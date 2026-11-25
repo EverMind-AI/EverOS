@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **`http(s)` content items no longer reach private addresses.** The
+  parser fetched any `uri` a caller sent, followed redirects anywhere, and
+  returned the page through search, so a caller could make the server read
+  loopback services, the local network or cloud metadata
+  (`169.254.169.254`). EverOS now fetches the uri itself: a host that
+  resolves to a loopback, private, link-local or reserved address is
+  refused with `415`, on each of at most 5 redirects, and the request goes
+  to the address that was checked, so DNS rebinding cannot swap it. Bodies
+  are capped by `[multimodal] uri_max_bytes` (default 50 MiB). Reported by
+  Teycir.
+- **Knowledge documents and topics stay inside their app and project.**
+  `GET`, `PUT`, `PATCH` and `DELETE /knowledge/documents/{doc_id}` and
+  `GET /knowledge/topics/{topic_id}` acted on the id whatever `app_id` /
+  `project_id` the request named, while the listings were scoped. They now
+  answer a record of another app or project as not found, and a delete
+  removes nothing. Reported by Teycir.
+
+### Upgrade
+
+- A client that sends `http(s)` content items pointing at an intranet host
+  needs that host name or its network in `[multimodal] uri_allow_hosts`
+  (`EVEROS_MULTIMODAL__URI_ALLOW_HOSTS`, e.g. `'["docs.corp",
+  "10.0.0.0/8"]'`); until then `/memory/add` answers `415`. The fetch
+  ignores `HTTP_PROXY` / `HTTPS_PROXY`.
+
 ## [1.8.0] - 2026-11-25
 
 EverOS 1.8.0 closes the API to other sites' browser pages and makes searching

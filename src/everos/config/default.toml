@@ -199,6 +199,10 @@ max_concurrency = 4
 # file the server can (your own risk); never pair it with host = "0.0.0.0".
 # file_uri_allow_dirs = ["/srv/uploads"]
 # file_uri_max_bytes = 52428800   # 50 MiB cap per file:// asset
+# http(s) content items: fetched by EverOS from public addresses only.
+# uri_allow_hosts lists names / CIDR networks that may be private.
+# uri_allow_hosts = ["docs.corp", "10.0.0.0/8"]
+# uri_max_bytes = 52428800        # 50 MiB cap per fetched body
 
 [embedding]
 # OpenAI-compatible embedding endpoint. Override via env:

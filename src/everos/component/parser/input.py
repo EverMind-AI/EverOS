@@ -25,6 +25,8 @@ from everalgo.types import RawFile
 from everos.config import Settings
 from everos.core.observability.logging import get_logger
 
+from ._fetch import fetch_http_uri, is_http_uri
+
 logger = get_logger(__name__)
 
 type RawFileBuilder = Callable[[dict[str, Any]], Awaitable[RawFile]]
@@ -33,13 +35,13 @@ type RawFileBuilder = Callable[[dict[str, Any]], Awaitable[RawFile]]
 def to_raw_file(item: dict[str, Any]) -> RawFile:
     """Build an :class:`everalgo.types.RawFile` from a ContentItem dict.
 
-    ``uri``-backed items are handed to everalgo as-is (it fetches ``http(s)``
-    and dispatches by Content-Type). ``base64``-backed items are decoded and
-    keyed by the item's ``ext`` (everalgo dispatches by extension).
+    ``uri``-backed items are returned as a bare uri RawFile; ``base64``-backed
+    items are decoded and keyed by the item's ``ext`` (everalgo dispatches by
+    extension).
 
-    Note: ``file://`` uris are **not** resolved here — they are hydrated
-    upstream by :func:`build_raw_file`. A ``file://`` item reaching this
-    function is returned as a uri RawFile (which everalgo then rejects).
+    Note: ``file://`` and ``http(s)`` uris are **not** fetched here — they
+    are hydrated upstream by :func:`build_raw_file`, which applies the file
+    and address policies. Parse a RawFile from this function only after that.
 
     Raises:
         ValueError: When the item carries neither ``uri`` nor ``base64``.
@@ -173,15 +175,23 @@ async def read_file_uri(
 async def build_raw_file(
     item: dict[str, Any], *, settings_source: Callable[[], Settings]
 ) -> RawFile:
-    """Build a RawFile for the parser, hydrating ``file://`` uris locally.
+    """Build a RawFile for the parser, hydrating ``file://`` and ``http(s)`` uris.
 
-    ``http(s)`` uris and ``base64`` payloads route through the synchronous
-    :func:`to_raw_file`. A ``file://`` uri is read here into a hydrated
-    RawFile (``content`` bytes + ``extension``) so everalgo never touches the
-    filesystem. The original item dict is left unchanged (the buffer keeps the
-    lightweight ``file://`` uri, not the inlined bytes).
+    A ``file://`` uri is read here into a hydrated RawFile (``content`` bytes
+    + ``extension``) so everalgo never touches the filesystem. An ``http(s)``
+    uri is fetched here under the private-address policy of
+    :func:`~everos.component.parser._fetch.fetch_http_uri`; the RawFile keeps
+    the uri, so the parser still treats it as a web page. ``base64`` payloads
+    route through the synchronous :func:`to_raw_file`. The original item dict
+    is left unchanged (the buffer keeps the uri, not the inlined bytes).
     """
     uri = item.get("uri")
+    if uri and is_http_uri(uri):
+        cfg = settings_source().multimodal
+        body, mime = await fetch_http_uri(
+            uri, allow_hosts=cfg.uri_allow_hosts, max_bytes=cfg.uri_max_bytes
+        )
+        return RawFile(uri=uri, content=body, mime=mime)
     if uri and _is_file_uri(uri):
         content, ext = await read_file_uri(
             uri, ext_hint=item.get("ext"), settings_source=settings_source

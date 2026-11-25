@@ -682,6 +682,8 @@ class MultimodalSettings(BaseModel):
         EVEROS_MULTIMODAL__MAX_CONCURRENCY
         EVEROS_MULTIMODAL__FILE_URI_ALLOW_DIRS
         EVEROS_MULTIMODAL__FILE_URI_MAX_BYTES
+        EVEROS_MULTIMODAL__URI_ALLOW_HOSTS
+        EVEROS_MULTIMODAL__URI_MAX_BYTES
     """
 
     model: str = "google/gemini-3.8-flash"
@@ -704,6 +706,15 @@ class MultimodalSettings(BaseModel):
     every ``file://`` uri; list directories to opt in."""
     file_uri_max_bytes: int = 50 * 1024 * 1024
     """Max size (bytes) of a ``file://`` asset; larger files are rejected."""
+
+    # ``http(s)`` content items (fetched by EverOS, then parsed by everalgo).
+    uri_allow_hosts: list[str] = []
+    """Host names and networks (CIDR, e.g. ``10.0.0.0/8``) an ``http(s)`` uri
+    may reach although they are private. Empty (the default): only public
+    addresses are fetched; loopback, private, link-local (cloud metadata) and
+    reserved addresses are refused, on every redirect too."""
+    uri_max_bytes: int = Field(default=50 * 1024 * 1024, ge=1)
+    """Max size (bytes) of a fetched ``http(s)`` body; larger ones are refused."""
 
 
 class EmbeddingSettings(BaseModel):
