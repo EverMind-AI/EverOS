@@ -611,7 +611,14 @@ curl .../documents?app_id=tenant_b&project_id=proj_1
 ```
 
 Storage paths, SQLite rows, and derived index rows are all scoped by
-`app_id` + `project_id`.
+`app_id` + `project_id`. The routes keyed by `doc_id` or `topic_id` (get,
+replace, patch, delete) answer a document or topic of another tenant pair
+as not found (`404`; delete answers `204` and removes nothing), as the
+listings leave it out.
+
+EverOS has no authentication, so `app_id` / `project_id` are a namespace,
+not an access control: anyone who can reach the API can name any pair.
+A gateway that maps its users to tenant pairs must set them itself.
 
 ## End-to-end walkthrough
 

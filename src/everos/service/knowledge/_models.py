@@ -17,6 +17,7 @@ __all__ = [
     "TopicDetail",
     "TopicOverview",
     "compile_knowledge_where",
+    "in_scope",
 ]
 
 import dataclasses
@@ -26,6 +27,7 @@ from typing import Protocol
 
 from everalgo.types import CategorySpec, KnowledgeMemory, ParsedContent
 
+from everos.memory.models import KnowledgeDocument, KnowledgeTopic
 from everos.memory.ports import Filter, all_of, eq
 
 _SCOPE_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_.\-@+]+$")
@@ -212,3 +214,15 @@ def compile_knowledge_where(app_id: str, project_id: str) -> Filter:
     _validate_scope_id(app_id, "app_id")
     _validate_scope_id(project_id, "project_id")
     return all_of(eq("app_id", app_id), eq("project_id", project_id))
+
+
+def in_scope(
+    record: KnowledgeDocument | KnowledgeTopic, app_id: str, project_id: str
+) -> bool:
+    """Whether a catalog record belongs to the caller's app / project.
+
+    Catalog lookups by ``doc_id`` / ``topic_id`` take no scope, so the
+    use cases check it here: a record of another scope is answered as not
+    found, the way the scoped listings already leave it out.
+    """
+    return record.app_id == app_id and record.project_id == project_id

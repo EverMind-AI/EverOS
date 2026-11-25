@@ -14,9 +14,11 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from everalgo.types import ParsedContent
 
 from everos.core.errors import (
     DocumentNotFoundError,
+    DuplicateDocumentError,
     PathTraversalError,
     TopicNotFoundError,
 )
@@ -491,3 +493,98 @@ async def test_patch_document_category_move_rejects_escaping_target(
 
     assert doc_dir.is_dir()
     assert not any(outside.iterdir())
+
+
+# ── scope: doc_id / topic_id alone do not open another app or project ────────
+
+
+@pytest.mark.parametrize(("app_id", "project_id"), [("app2", "proj1"), ("app1", "p2")])
+async def test_a_document_of_another_scope_is_not_found(
+    app_id: str, project_id: str
+) -> None:
+    """The listings leave it out; the doc_id-keyed reads must too."""
+    mock_doc_repo = MagicMock()
+    mock_doc_repo.get_by_doc_id = AsyncMock(return_value=_doc_row())
+
+    with pytest.raises(DocumentNotFoundError):
+        await make_knowledge_service(documents=mock_doc_repo).get_document(
+            "d_testdoc00001", app_id, project_id
+        )
+
+
+async def test_a_topic_of_another_scope_is_not_found() -> None:
+    mock_topic_repo = MagicMock()
+    mock_topic_repo.get_topics_by_ids = AsyncMock(return_value=[_topic_row()])
+
+    with pytest.raises(TopicNotFoundError):
+        await make_knowledge_service(topics=mock_topic_repo).get_topic(
+            "n_topic0001", "app2", "proj1"
+        )
+
+
+async def test_delete_from_another_scope_leaves_the_document(tmp_path: Path) -> None:
+    mock_doc_repo = MagicMock()
+    mock_topic_repo = MagicMock()
+    root = MemoryRoot(tmp_path)
+    doc_dir = _lay_out_doc(root, "Technology")
+    doc = _doc_row(md_path=str((doc_dir / "index.md").relative_to(root.root)))
+    mock_doc_repo.get_by_doc_id = AsyncMock(return_value=doc)
+    mock_topic_repo.count_by_doc_id = AsyncMock(return_value=3)
+
+    result = await make_knowledge_service(
+        documents=mock_doc_repo, topics=mock_topic_repo, root=root
+    ).delete_document("d_testdoc00001", "app2", "proj1")
+
+    assert result.deleted_topics == 0
+    assert doc_dir.exists()
+
+
+async def test_patch_from_another_scope_is_not_found(tmp_path: Path) -> None:
+    mock_doc_repo = MagicMock()
+    mock_doc_repo.get_by_doc_id = AsyncMock(return_value=_doc_row())
+    mock_doc_repo.upsert_from_handler = AsyncMock(return_value=None)
+    root = MemoryRoot(tmp_path)
+    _lay_out_doc(root, "Technology")
+
+    with pytest.raises(DocumentNotFoundError):
+        await make_knowledge_service(documents=mock_doc_repo, root=root).patch_document(
+            "d_testdoc00001", "app2", "proj1", title="Taken"
+        )
+    mock_doc_repo.upsert_from_handler.assert_not_awaited()
+
+
+async def test_replace_from_another_scope_is_not_found() -> None:
+    mock_doc_repo = MagicMock()
+    mock_doc_repo.get_by_doc_id = AsyncMock(return_value=_doc_row())
+
+    with pytest.raises(DocumentNotFoundError):
+        await make_knowledge_service(documents=mock_doc_repo).replace_document(
+            doc_id="d_testdoc00001",
+            parsed=ParsedContent(text="new body"),
+            title="Taken",
+            app_id="app2",
+            project_id="proj1",
+        )
+
+
+@pytest.mark.parametrize(
+    ("app_id", "hint"), [("app1", "use PUT"), ("app2", "choose another doc_id")]
+)
+async def test_a_taken_doc_id_says_whether_put_can_replace_it(
+    tmp_path: Path, app_id: str, hint: str
+) -> None:
+    """doc_id is unique everywhere; PUT would answer 404 from another scope."""
+    mock_doc_repo = MagicMock()
+    mock_doc_repo.doc_id_exists = AsyncMock(return_value=True)
+    mock_doc_repo.get_by_doc_id = AsyncMock(return_value=_doc_row())
+
+    with pytest.raises(DuplicateDocumentError, match=hint):
+        await make_knowledge_service(
+            documents=mock_doc_repo, root=tmp_path
+        ).create_document(
+            parsed=ParsedContent(text="body"),
+            title="Taken",
+            doc_id="d_testdoc00001",
+            app_id=app_id,
+            project_id="proj1",
+        )
