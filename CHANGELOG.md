@@ -31,8 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A client that sends `http(s)` content items pointing at an intranet host
   needs that host name or its network in `[multimodal] uri_allow_hosts`
   (`EVEROS_MULTIMODAL__URI_ALLOW_HOSTS`, e.g. `'["docs.corp",
-  "10.0.0.0/8"]'`); until then `/memory/add` answers `415`. The fetch
-  ignores `HTTP_PROXY` / `HTTPS_PROXY`.
+  "10.0.0.0/8"]'`); until then `/memory/add` answers `415`.
+- The fetch ignores `HTTP_PROXY` / `HTTPS_PROXY`. A network with no direct
+  way out sets `[multimodal] uri_proxy` (`EVEROS_MULTIMODAL__URI_PROXY`,
+  e.g. `http://proxy.corp:3128`); the proxy then decides what a uri can
+  reach. A proxy tool in fake-ip mode (Clash, Surge with TUN) answers every
+  name from `198.18.0.0/15` and gets every uri refused; see
+  [multimodal.md](docs/multimodal.md) for the workaround.
 
 ## [1.8.0] - 2026-11-25
 

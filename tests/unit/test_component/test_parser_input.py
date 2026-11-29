@@ -7,6 +7,7 @@ from functools import partial
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from everos.component.parser.input import build_raw_file, read_file_uri, to_raw_file
 from everos.config import Settings
@@ -280,14 +281,17 @@ async def test_an_http_uri_is_fetched_under_the_address_policy(
     the uri, so the parser still treats the bytes as that web page."""
     seen: dict[str, object] = {}
 
-    async def fake_fetch(uri: str, *, allow_hosts: list[str], max_bytes: int):
-        seen.update(uri=uri, allow_hosts=allow_hosts, max_bytes=max_bytes)
+    async def fake_fetch(
+        uri: str, *, allow_hosts: list[str], max_bytes: int, proxy: str | None
+    ):
+        seen.update(uri=uri, allow_hosts=allow_hosts, max_bytes=max_bytes, proxy=proxy)
         return b"<html>page</html>", "text/html"
 
     monkeypatch.setattr("everos.component.parser.input.fetch_http_uri", fake_fetch)
     settings = Settings()
     settings.multimodal.uri_allow_hosts = ["intranet.example"]
     settings.multimodal.uri_max_bytes = 123
+    settings.multimodal.uri_proxy = SecretStr("http://proxy.corp:3128")
     raw = await build_raw_file(
         {"type": "html", "uri": "https://docs.example/a"},
         settings_source=lambda: settings,
@@ -301,6 +305,7 @@ async def test_an_http_uri_is_fetched_under_the_address_policy(
         "uri": "https://docs.example/a",
         "allow_hosts": ["intranet.example"],
         "max_bytes": 123,
+        "proxy": "http://proxy.corp:3128",
     }
 
 

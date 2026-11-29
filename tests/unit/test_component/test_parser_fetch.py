@@ -7,6 +7,7 @@ which address each request was sent to.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping, Sequence
 
 import httpx
@@ -219,3 +220,129 @@ async def test_a_connection_error_is_reported_without_the_address() -> None:
             transport=httpx.MockTransport(refuse),
         )
     assert _PUBLIC not in str(caught.value)
+
+
+_PROXY_VARS = ("http_proxy", "https_proxy", "all_proxy")
+
+
+def _clear_proxy_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in _PROXY_VARS:
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.upper(), raising=False)
+
+
+def _refusing_transport() -> httpx.MockTransport:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused", request=request)
+
+    return httpx.MockTransport(refuse)
+
+
+async def test_a_connection_error_points_at_uri_proxy_when_the_env_sets_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The fetch ignores HTTPS_PROXY by design; the error says what to set."""
+    _clear_proxy_env(monkeypatch)
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.corp:3128")
+    with pytest.raises(ValueError, match="EVEROS_MULTIMODAL__URI_PROXY"):
+        await fetch_http_uri(
+            "https://docs.example/",
+            allow_hosts=[],
+            max_bytes=10,
+            resolve=_resolver({"docs.example": [_PUBLIC]}),
+            transport=_refusing_transport(),
+        )
+
+
+async def test_a_connection_error_has_no_proxy_hint_without_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _clear_proxy_env(monkeypatch)
+    with pytest.raises(ValueError, match=r"failed: ConnectError$"):
+        await fetch_http_uri(
+            "https://docs.example/",
+            allow_hosts=[],
+            max_bytes=10,
+            resolve=_resolver({"docs.example": [_PUBLIC]}),
+            transport=_refusing_transport(),
+        )
+
+
+async def _proxied(
+    uri: str, server: _Server, table: Mapping[str, Sequence[str]]
+) -> tuple[bytes, str]:
+    return await fetch_http_uri(
+        uri,
+        allow_hosts=[],
+        max_bytes=1024,
+        proxy="http://proxy.corp:3128",
+        resolve=_resolver(table),
+        transport=server.transport,
+    )
+
+
+async def test_through_the_proxy_the_request_names_the_host_not_an_address() -> None:
+    """The proxy resolves and connects; a host only its DNS knows is left to it."""
+    server = _Server({"intranet-only.example/doc": httpx.Response(200, content=b"ok")})
+    body, _ = await _proxied("https://intranet-only.example/doc", server, {})
+    assert body == b"ok"
+    sent = server.requests[0]
+    assert sent.url.host == "intranet-only.example"
+    assert "sni_hostname" not in sent.extensions
+
+
+@pytest.mark.parametrize(
+    ("uri", "table"),
+    [
+        ("http://169.254.169.254/latest/meta-data/", {}),
+        ("http://localhost:8000/", {"localhost": ["127.0.0.1"]}),
+    ],
+)
+async def test_through_the_proxy_a_locally_private_host_is_still_refused(
+    uri: str, table: Mapping[str, Sequence[str]]
+) -> None:
+    server = _Server({})
+    with pytest.raises(ValueError, match="private or reserved address"):
+        await _proxied(uri, server, table)
+    assert server.requests == []
+
+
+async def test_through_the_proxy_a_redirect_to_a_private_address_is_refused() -> None:
+    server = _Server(
+        {
+            "evil.example/": httpx.Response(
+                302, headers={"location": "http://169.254.169.254/"}
+            )
+        }
+    )
+    with pytest.raises(ValueError, match="private or reserved address"):
+        await _proxied("http://evil.example/", server, {"evil.example": [_PUBLIC]})
+
+
+async def test_a_real_proxy_receives_the_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No injected transport: httpx sends the request to the configured proxy."""
+    _clear_proxy_env(monkeypatch)
+    seen: list[bytes] = []
+
+    async def proxy(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        seen.append(await reader.readline())
+        while (await reader.readline()) not in (b"\r\n", b""):
+            pass
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nvia proxy")
+        await writer.drain()
+        writer.close()
+
+    server = await asyncio.start_server(proxy, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    async with server:
+        body, _ = await fetch_http_uri(
+            "http://nowhere.example/page",
+            allow_hosts=[],
+            max_bytes=1024,
+            proxy=f"http://127.0.0.1:{port}",
+            resolve=_resolver({}),
+        )
+    assert body == b"via proxy"
+    assert seen == [b"GET http://nowhere.example/page HTTP/1.1\r\n"]

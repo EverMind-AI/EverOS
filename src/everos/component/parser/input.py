@@ -189,7 +189,10 @@ async def build_raw_file(
     if uri and is_http_uri(uri):
         cfg = settings_source().multimodal
         body, mime = await fetch_http_uri(
-            uri, allow_hosts=cfg.uri_allow_hosts, max_bytes=cfg.uri_max_bytes
+            uri,
+            allow_hosts=cfg.uri_allow_hosts,
+            max_bytes=cfg.uri_max_bytes,
+            proxy=cfg.uri_proxy.get_secret_value() if cfg.uri_proxy else None,
         )
         return RawFile(uri=uri, content=body, mime=mime)
     if uri and _is_file_uri(uri):

@@ -15,8 +15,14 @@ fetches them itself and hands everalgo the bytes. Every hop of the fetch:
 * stops reading past ``[multimodal] uri_max_bytes``.
 
 ``[multimodal] uri_allow_hosts`` lists host names and networks (CIDR) that may
-be private, such as an intranet document server. Proxy environment variables
-are ignored: the fetch connects directly to the address it checked.
+be private, such as an intranet document server.
+
+Proxy environment variables are ignored: the fetch connects directly to the
+address it checked. A network with no direct way out sets ``[multimodal]
+uri_proxy`` instead. Through a proxy, the proxy resolves and connects, so the
+fetch can no longer pin the address: a host that resolves locally is still
+checked, one that does not is left to the proxy, and what the proxy can reach
+decides what a uri can reach.
 """
 
 from __future__ import annotations
@@ -27,6 +33,7 @@ import ipaddress
 import socket
 from collections.abc import Awaitable, Callable, Sequence
 from urllib.parse import urlsplit
+from urllib.request import getproxies_environment
 
 import anyio
 import httpx
@@ -58,6 +65,7 @@ async def fetch_http_uri(
     *,
     allow_hosts: Sequence[str],
     max_bytes: int,
+    proxy: str | None = None,
     resolve: Resolver = _resolve,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> tuple[bytes, str]:
@@ -68,8 +76,10 @@ async def fetch_http_uri(
         allow_hosts: ``[multimodal] uri_allow_hosts``: host names and CIDR
             networks that may be private.
         max_bytes: ``[multimodal] uri_max_bytes``.
+        proxy: ``[multimodal] uri_proxy``; ``None`` connects directly.
         resolve: Host name lookup (tests inject one).
-        transport: The HTTP transport (tests inject one).
+        transport: The HTTP transport (tests inject one); it replaces the
+            network, the proxy included.
 
     Returns:
         The body and its media type, lower-cased without parameters (empty
@@ -84,6 +94,7 @@ async def fetch_http_uri(
     url = httpx.URL(uri)
     async with httpx.AsyncClient(
         transport=transport,
+        proxy=proxy if transport is None else None,
         follow_redirects=False,
         trust_env=False,
         timeout=_TIMEOUT_SECONDS,
@@ -91,8 +102,11 @@ async def fetch_http_uri(
         for _ in range(MAX_REDIRECTS + 1):
             if url.scheme not in ("http", "https") or not url.host:
                 raise ValueError(f"uri {uri!r} redirects to a non-http(s) location")
-            address = await _checked_address(uri, url, names, networks, resolve)
-            location = await _get(client, uri, url, address, max_bytes)
+            address = await _checked_address(
+                uri, url, names, networks, resolve, via_proxy=proxy is not None
+            )
+            pin = None if proxy is not None else address
+            location = await _get(client, uri, url, pin, max_bytes)
             if isinstance(location, tuple):
                 return location
             url = url.join(location)
@@ -103,23 +117,34 @@ async def _get(
     client: httpx.AsyncClient,
     uri: str,
     url: httpx.URL,
-    address: IPAddress,
+    pin: IPAddress | None,
     max_bytes: int,
 ) -> tuple[bytes, str] | str:
-    """One request pinned to ``address``: the body, or a redirect target."""
-    extensions = {"sni_hostname": url.host} if url.scheme == "https" else {}
-    headers = {"Host": url.netloc.decode("ascii"), "User-Agent": _USER_AGENT}
-    request = client.build_request(
-        "GET",
-        url.copy_with(host=str(address)),
-        headers=headers,
-        extensions=extensions,
-    )
+    """One request, pinned to ``pin`` unless it goes through the proxy.
+
+    Returns the body and media type, or the redirect target.
+    """
+    if pin is None:
+        request = client.build_request("GET", url, headers={"User-Agent": _USER_AGENT})
+    else:
+        request = client.build_request(
+            "GET",
+            url.copy_with(host=str(pin)),
+            headers={"Host": url.netloc.decode("ascii"), "User-Agent": _USER_AGENT},
+            extensions={"sni_hostname": url.host} if url.scheme == "https" else {},
+        )
     try:
         response = await client.send(request, stream=True)
     except httpx.HTTPError as exc:
         logger.info("uri_fetch_failed", uri=uri, error=type(exc).__name__)
-        raise ValueError(f"fetching uri {uri!r} failed: {type(exc).__name__}") from exc
+        hint = ""
+        if pin is not None and isinstance(
+            exc, httpx.ConnectError | httpx.ConnectTimeout
+        ):
+            hint = _proxy_hint()
+        raise ValueError(
+            f"fetching uri {uri!r} failed: {type(exc).__name__}{hint}"
+        ) from exc
     try:
         if response.is_redirect:
             return response.headers["location"]
@@ -143,6 +168,21 @@ async def _get(
     return bytes(body), media_type.strip().lower()
 
 
+def _proxy_hint() -> str:
+    """Point a direct fetch that cannot connect at ``uri_proxy``.
+
+    Only when the environment names a proxy, which suggests the network needs
+    one: the fetch ignores those variables by design.
+    """
+    found = getproxies_environment()
+    if not any(found.get(k) for k in ("http", "https", "all")):
+        return ""
+    return (
+        "; the environment sets a proxy, which this fetch does not use. If the "
+        "network has no direct way out, set EVEROS_MULTIMODAL__URI_PROXY"
+    )
+
+
 def _too_large(uri: str, max_bytes: int) -> ValueError:
     return ValueError(
         f"uri {uri!r} is larger than {max_bytes} bytes "
@@ -156,8 +196,14 @@ async def _checked_address(
     names: frozenset[str],
     networks: Sequence[ipaddress.IPv4Network | ipaddress.IPv6Network],
     resolve: Resolver,
-) -> IPAddress:
-    """The address to connect to, once every address of the host passes."""
+    *,
+    via_proxy: bool,
+) -> IPAddress | None:
+    """The address to connect to, once every address of the host passes.
+
+    Through a proxy, a host that does not resolve here is left to the proxy
+    (an intranet name only its DNS knows), and ``None`` is returned.
+    """
     host = url.host.lower()
     try:
         addresses = [ipaddress.ip_address(host)]
@@ -166,9 +212,13 @@ async def _checked_address(
         try:
             found = await resolve(host, port)
         except OSError as exc:
+            if via_proxy:
+                return None
             raise ValueError(f"cannot resolve the host of uri {uri!r}") from exc
         addresses = [ipaddress.ip_address(a.split("%", 1)[0]) for a in found]
     if not addresses:
+        if via_proxy:
+            return None
         raise ValueError(f"cannot resolve the host of uri {uri!r}")
     if host not in names:
         for address in addresses:

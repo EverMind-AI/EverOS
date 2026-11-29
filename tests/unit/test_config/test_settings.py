@@ -272,3 +272,36 @@ def test_an_allowed_hosts_entry_that_never_matches_fails_at_load(
 
     with pytest.raises(ValidationError, match="is not a host name"):
         ApiSettings(allowed_hosts=[entry])
+
+
+def test_uri_proxy_is_kept_secret_and_blank_means_unset() -> None:
+    """A proxy URL can carry a password: it is masked like an API key."""
+    from everos.config.settings import MultimodalSettings
+
+    cfg = MultimodalSettings(uri_proxy=" http://u:pw@proxy.corp:3128 ")
+    assert cfg.uri_proxy is not None
+    assert cfg.uri_proxy.get_secret_value() == "http://u:pw@proxy.corp:3128"
+    assert "pw" not in repr(cfg)
+    assert MultimodalSettings(uri_proxy="").uri_proxy is None
+    assert MultimodalSettings().uri_proxy is None
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "u:s3cret@proxy.corp:3128",
+        "ftp://u:s3cret@proxy.corp:21",
+        "http://u:s3cret@proxy.corp/path",
+        "http://",
+    ],
+)
+def test_a_uri_proxy_that_is_not_a_proxy_url_fails_without_echoing_it(
+    entry: str,
+) -> None:
+    from pydantic import ValidationError
+
+    from everos.config.settings import MultimodalSettings
+
+    with pytest.raises(ValidationError, match="is not a proxy URL") as caught:
+        MultimodalSettings(uri_proxy=entry)
+    assert "s3cret" not in str(caught.value)

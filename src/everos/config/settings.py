@@ -684,7 +684,11 @@ class MultimodalSettings(BaseModel):
         EVEROS_MULTIMODAL__FILE_URI_MAX_BYTES
         EVEROS_MULTIMODAL__URI_ALLOW_HOSTS
         EVEROS_MULTIMODAL__URI_MAX_BYTES
+        EVEROS_MULTIMODAL__URI_PROXY
     """
+
+    # A rejected value is not echoed: api_key and uri_proxy carry credentials.
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     model: str = "google/gemini-3.8-flash"
     api_key: SecretStr | None = None
@@ -715,6 +719,42 @@ class MultimodalSettings(BaseModel):
     reserved addresses are refused, on every redirect too."""
     uri_max_bytes: int = Field(default=50 * 1024 * 1024, ge=1)
     """Max size (bytes) of a fetched ``http(s)`` body; larger ones are refused."""
+    uri_proxy: SecretStr | None = None
+    """HTTP proxy ``http(s)`` uris are fetched through, for a network that has
+    no direct way out (``http://user:pass@proxy.corp:3128``). Unset (the
+    default): EverOS connects directly to the address it checked and ignores
+    ``HTTP_PROXY`` / ``HTTPS_PROXY``. Set, the proxy resolves and connects, so
+    what it can reach decides what a uri can reach: use an egress proxy that
+    refuses private addresses. Hosts that resolve locally are still checked."""
+
+    @field_validator("uri_proxy", mode="before")
+    @classmethod
+    def _blank_proxy(cls, v: object) -> object:
+        return _blank_to_none(v)
+
+    @field_validator("uri_proxy")
+    @classmethod
+    def _check_proxy(cls, v: SecretStr | None) -> SecretStr | None:
+        if v is None:
+            return v
+        parts = urlsplit(v.get_secret_value().strip())
+        try:
+            port = parts.port
+        except ValueError:
+            port = -1
+        if (
+            parts.scheme not in ("http", "https")
+            or not parts.hostname
+            or port == -1
+            or parts.path not in ("", "/")
+            or parts.query
+            or parts.fragment
+        ):
+            raise ValueError(
+                "uri_proxy is not a proxy URL; use scheme://[user:pass@]host:port, "
+                "e.g. http://proxy.corp:3128"
+            )
+        return SecretStr(v.get_secret_value().strip())
 
 
 class EmbeddingSettings(BaseModel):

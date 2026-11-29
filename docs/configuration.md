@@ -370,6 +370,7 @@ Episodes are folded one owner at a time. A run folds the episode that triggered 
 | `file_uri_max_bytes` | int | `52428800` | No | Max size (bytes) of a `file://` asset; larger files are rejected. |
 | `uri_allow_hosts` | list[string] | `[]` | No | Host names and CIDR networks (`"10.0.0.0/8"`) an `http(s)` content item may reach although they are private. Empty = only public addresses are fetched; loopback, private, link-local (cloud metadata) and reserved addresses are refused, on every redirect too. |
 | `uri_max_bytes` | int | `52428800` | No | Max size (bytes) of a fetched `http(s)` body; larger ones are refused. |
+| `uri_proxy` | secret string | unset | No | HTTP proxy `http(s)` content items are fetched through (`http://[user:pass@]host:port`), for a network with no direct way out. Unset = connect directly to the checked address; `HTTP_PROXY` / `HTTPS_PROXY` are ignored. Set = the proxy resolves and connects, so it decides what a uri can reach; hosts that resolve locally are still checked. |
 
 ### `[embedding]`
 

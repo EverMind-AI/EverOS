@@ -155,6 +155,19 @@ connects to the address it checked and ignores proxy environment
 variables. To fetch from an intranet host, list its name or network in
 `EVEROS_MULTIMODAL__URI_ALLOW_HOSTS` (e.g. `["docs.corp", "10.0.0.0/8"]`).
 
+On a network with no direct way out, set `EVEROS_MULTIMODAL__URI_PROXY`
+(`http://[user:pass@]proxy.corp:3128`). The proxy then resolves and
+connects, so the server can no longer pin the address: a host that
+resolves locally is still checked, one that does not is left to the proxy,
+and what the proxy can reach decides what a uri can reach. Use an egress
+proxy that refuses private addresses.
+
+A proxy tool in fake-ip mode (Clash, Surge and the like with TUN enabled)
+answers every name with an address in `198.18.0.0/15`, a reserved range, so
+every uri is refused. Listing `198.18.0.0/15` in `uri_allow_hosts` lets the
+fetches through and hands the address check to that tool; keep it to a
+machine only you can call.
+
 **Prefer `uri` for anything large.** A multi-MB base64 blob becomes
 multi-MB of SQLite buffer text for the buffer's lifetime and slows
 request parsing. The bytes are never persisted past extraction either
@@ -284,6 +297,7 @@ containers and CI).
 | `file_uri_allow_dirs` | `[]` (off) | Base dirs `file://` URIs may be read from; empty refuses them |
 | `uri_allow_hosts` | `[]` | Host names and CIDR networks an `http(s)` URI may reach although private; empty fetches public addresses only |
 | `uri_max_bytes` | `52428800` (50 MiB) | Max size of a fetched `http(s)` body |
+| `uri_proxy` | unset | HTTP proxy `http(s)` URIs are fetched through; unset connects directly and ignores `HTTP_PROXY` / `HTTPS_PROXY` |
 
 ## Errors and limits
 

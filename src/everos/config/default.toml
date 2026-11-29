@@ -203,6 +203,10 @@ max_concurrency = 4
 # uri_allow_hosts lists names / CIDR networks that may be private.
 # uri_allow_hosts = ["docs.corp", "10.0.0.0/8"]
 # uri_max_bytes = 52428800        # 50 MiB cap per fetched body
+# HTTP_PROXY / HTTPS_PROXY are ignored. With no direct way out, fetch through
+# a proxy; it then decides what a uri can reach (prefer the env var: it may
+# carry a password): EVEROS_MULTIMODAL__URI_PROXY
+# uri_proxy = "http://proxy.corp:3128"
 
 [embedding]
 # OpenAI-compatible embedding endpoint. Override via env:
