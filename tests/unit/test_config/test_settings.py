@@ -305,3 +305,24 @@ def test_a_uri_proxy_that_is_not_a_proxy_url_fails_without_echoing_it(
     with pytest.raises(ValidationError, match="is not a proxy URL") as caught:
         MultimodalSettings(uri_proxy=entry)
     assert "s3cret" not in str(caught.value)
+
+
+def test_uri_allow_hosts_are_normalised() -> None:
+    from everos.config.settings import MultimodalSettings
+
+    cfg = MultimodalSettings(uri_allow_hosts=[" Docs.Corp ", "10.1.2.3/8", "::1"])
+    assert cfg.uri_allow_hosts == ["docs.corp", "10.0.0.0/8", "::1/128"]
+
+
+@pytest.mark.parametrize(
+    "entry", ["http://docs.corp", "docs.corp:8080", "10.0.0.0/33", "", "a b"]
+)
+def test_a_uri_allow_hosts_entry_that_would_never_match_fails_at_load(
+    entry: str,
+) -> None:
+    from pydantic import ValidationError
+
+    from everos.config.settings import MultimodalSettings
+
+    with pytest.raises(ValidationError, match="neither a host name nor a CIDR"):
+        MultimodalSettings(uri_allow_hosts=[entry])

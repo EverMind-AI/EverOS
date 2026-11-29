@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 import httpx
 import pytest
 
+from everos.component.parser import _fetch as fetch_module
 from everos.component.parser._fetch import MAX_REDIRECTS, fetch_http_uri
 
 _PUBLIC = "93.184.215.14"
@@ -346,3 +347,47 @@ async def test_a_real_proxy_receives_the_request(
         )
     assert body == b"via proxy"
     assert seen == [b"GET http://nowhere.example/page HTTP/1.1\r\n"]
+
+
+async def test_a_refused_redirect_names_the_host_to_list() -> None:
+    """Listing the uri's own host would not help: the message names the hop."""
+    server = _Server(
+        {
+            "docs.example/": httpx.Response(
+                302, headers={"location": "http://files.corp/doc"}
+            )
+        }
+    )
+    table = {"docs.example": [_PUBLIC], "files.corp": ["10.0.0.7"]}
+    with pytest.raises(
+        ValueError, match=r"through a redirect to 'files.corp'.*list 'files.corp'"
+    ) as caught:
+        await _fetch("http://docs.example/", server, table)
+    assert "10.0.0.7" not in str(caught.value)
+
+
+async def test_a_fake_ip_answer_points_at_the_proxy_tool() -> None:
+    with pytest.raises(ValueError, match="fake-ip mode"):
+        await _fetch(
+            "https://docs.example/", _Server({}), {"docs.example": ["198.18.0.9"]}
+        )
+
+
+async def test_a_fetch_past_the_deadline_is_given_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The per-read timeout alone lets a server trickle bytes for ever."""
+    monkeypatch.setattr(fetch_module, "DEADLINE_SECONDS", 0.05)
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(5)
+        return httpx.Response(200)
+
+    with pytest.raises(ValueError, match=r"took longer than 0\.05 s"):
+        await fetch_http_uri(
+            "http://docs.example/",
+            allow_hosts=[],
+            max_bytes=10,
+            resolve=_resolver({"docs.example": [_PUBLIC]}),
+            transport=httpx.MockTransport(slow),
+        )

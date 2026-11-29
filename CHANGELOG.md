@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   resolves to a loopback, private, link-local or reserved address is
   refused with `415`, on each of at most 5 redirects, and the request goes
   to the address that was checked, so DNS rebinding cannot swap it. Bodies
-  are capped by `[multimodal] uri_max_bytes` (default 50 MiB). Reported by
+  are capped by `[multimodal] uri_max_bytes` (default 50 MiB) and a fetch
+  is given up after 120 s. Reported by
   Teycir.
 - **Knowledge documents and topics stay inside their app and project.**
   `GET`, `PUT`, `PATCH` and `DELETE /knowledge/documents/{doc_id}` and

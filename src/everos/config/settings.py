@@ -22,6 +22,7 @@ call. Tests that mutate environment variables must call
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 from collections.abc import Iterable, Mapping
@@ -726,6 +727,30 @@ class MultimodalSettings(BaseModel):
     ``HTTP_PROXY`` / ``HTTPS_PROXY``. Set, the proxy resolves and connects, so
     what it can reach decides what a uri can reach: use an egress proxy that
     refuses private addresses. Hosts that resolve locally are still checked."""
+
+    @field_validator("uri_allow_hosts")
+    @classmethod
+    def _normalise_uri_hosts(cls, v: list[str]) -> list[str]:
+        """Each entry is a CIDR network or a bare host name.
+
+        Anything else (a URL, a port, a bad prefix) would never match, so it
+        fails at load time instead.
+        """
+        out = []
+        for raw in v:
+            entry = raw.strip().lower()
+            try:
+                out.append(str(ipaddress.ip_network(entry, strict=False)))
+                continue
+            except ValueError:
+                pass
+            if not entry or any(c in entry for c in "/:@?#[] "):
+                raise ValueError(
+                    f"uri_allow_hosts entry {raw!r} is neither a host name nor a "
+                    "CIDR network; use e.g. docs.corp or 10.0.0.0/8"
+                )
+            out.append(entry)
+        return out
 
     @field_validator("uri_proxy", mode="before")
     @classmethod

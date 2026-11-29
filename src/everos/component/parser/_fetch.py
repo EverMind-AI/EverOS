@@ -12,7 +12,11 @@ fetches them itself and hands everalgo the bytes. Every hop of the fetch:
   that changes between check and connect (rebinding) cannot reach a private
   address. HTTPS keeps the host name for SNI and certificate checks;
 * follows at most :data:`MAX_REDIRECTS` redirects, each checked the same way;
-* stops reading past ``[multimodal] uri_max_bytes``.
+* stops reading past ``[multimodal] uri_max_bytes``, and gives up after
+  :data:`DEADLINE_SECONDS` in all, so a server that trickles bytes cannot hold
+  a parse open.
+
+Logs name the host only: a presigned URL carries its signature in the query.
 
 ``[multimodal] uri_allow_hosts`` lists host names and networks (CIDR) that may
 be private, such as an intranet document server.
@@ -27,7 +31,7 @@ decides what a uri can reach.
 
 from __future__ import annotations
 
-__all__ = ["MAX_REDIRECTS", "fetch_http_uri", "is_http_uri"]
+__all__ = ["DEADLINE_SECONDS", "MAX_REDIRECTS", "fetch_http_uri", "is_http_uri"]
 
 import ipaddress
 import socket
@@ -46,7 +50,10 @@ type IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
 type Resolver = Callable[[str, int], Awaitable[Sequence[str]]]
 
 MAX_REDIRECTS = 5
+DEADLINE_SECONDS = 120.0
 _TIMEOUT_SECONDS = 30.0
+# Proxy tools in fake-ip mode (Clash, Surge with TUN) answer every name here.
+_FAKE_IP = ipaddress.ip_network("198.18.0.0/15")
 _USER_AGENT = "Mozilla/5.0 (compatible; everos)"
 
 
@@ -87,9 +94,29 @@ async def fetch_http_uri(
 
     Raises:
         ValueError: A refused address, too many redirects, an error status,
-            a body over ``max_bytes`` or a failed request. Messages name the
-            caller's ``uri`` and never the resolved address.
+            a body over ``max_bytes``, a fetch past :data:`DEADLINE_SECONDS`
+            or a failed request. Messages name the caller's ``uri`` (and a
+            redirect's host) and never a resolved address.
     """
+    try:
+        with anyio.fail_after(DEADLINE_SECONDS):
+            return await _follow(uri, allow_hosts, max_bytes, proxy, resolve, transport)
+    except TimeoutError as exc:
+        logger.info("uri_fetch_timed_out", host=httpx.URL(uri).host)
+        raise ValueError(
+            f"fetching uri {uri!r} took longer than {DEADLINE_SECONDS:g} s"
+        ) from exc
+
+
+async def _follow(
+    uri: str,
+    allow_hosts: Sequence[str],
+    max_bytes: int,
+    proxy: str | None,
+    resolve: Resolver,
+    transport: httpx.AsyncBaseTransport | None,
+) -> tuple[bytes, str]:
+    """Fetch ``uri``, following and checking each redirect."""
     names, networks = _parse_allow(allow_hosts)
     url = httpx.URL(uri)
     async with httpx.AsyncClient(
@@ -136,7 +163,7 @@ async def _get(
     try:
         response = await client.send(request, stream=True)
     except httpx.HTTPError as exc:
-        logger.info("uri_fetch_failed", uri=uri, error=type(exc).__name__)
+        logger.info("uri_fetch_failed", host=url.host, error=type(exc).__name__)
         hint = ""
         if pin is not None and isinstance(
             exc, httpx.ConnectError | httpx.ConnectTimeout
@@ -223,12 +250,26 @@ async def _checked_address(
     if host not in names:
         for address in addresses:
             if not _is_public(address) and not any(address in n for n in networks):
-                logger.warning("uri_fetch_refused", uri=uri, address=str(address))
-                raise ValueError(
-                    f"uri {uri!r} points to a private or reserved address; "
-                    "list its host in EVEROS_MULTIMODAL__URI_ALLOW_HOSTS to permit it"
-                )
+                logger.warning("uri_fetch_refused", host=host, address=str(address))
+                raise _refused(uri, host, address)
     return addresses[0]
+
+
+def _refused(uri: str, host: str, address: IPAddress) -> ValueError:
+    """Say which host to list; never the address it resolved to."""
+    via = ""
+    if host != httpx.URL(uri).host.lower():
+        via = f" through a redirect to {host!r}"
+    hint = ""
+    if address in _FAKE_IP:
+        hint = (
+            " (a proxy tool in fake-ip mode answers every name from "
+            "198.18.0.0/15; see docs/multimodal.md)"
+        )
+    return ValueError(
+        f"uri {uri!r} points{via} to a private or reserved address; list "
+        f"{host!r} in EVEROS_MULTIMODAL__URI_ALLOW_HOSTS to permit it{hint}"
+    )
 
 
 def _is_public(address: IPAddress) -> bool:
