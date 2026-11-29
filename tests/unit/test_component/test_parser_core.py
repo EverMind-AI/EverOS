@@ -52,3 +52,26 @@ async def test_other_hydrated_files_go_to_the_file_parser(
 ) -> None:
     await aparse_file(raw, llm=object())
     assert routed == ["file"]
+
+
+@pytest.mark.parametrize("hydrated", [{"content": b""}, {}])
+async def test_an_unfetched_http_uri_is_refused_without_a_second_fetch(
+    monkeypatch: pytest.MonkeyPatch, hydrated: dict[str, bytes]
+) -> None:
+    """everalgo fetches a uri RawFile without content itself, past the address
+    policy; a public host answering the checked fetch with an empty body could
+    then redirect that second fetch to cloud metadata."""
+    from everos.core.errors import UnsupportedModalityError
+
+    fetched: list[str] = []
+
+    async def fetch_uri(uri: str, **_: Any) -> tuple[bytes, str]:
+        fetched.append(uri)
+        return b"<html>metadata</html>", "text/html"
+
+    monkeypatch.setattr("everalgo.parser.url.fetch_uri", fetch_uri)
+    monkeypatch.setattr("everalgo.utils.fetch_uri", fetch_uri)
+    raw = RawFile(uri="https://evil.example/", mime="text/html", **hydrated)
+    with pytest.raises(UnsupportedModalityError, match="was not fetched"):
+        await aparse_file(raw, llm=object())
+    assert fetched == []

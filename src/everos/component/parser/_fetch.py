@@ -8,10 +8,13 @@ fetches them itself and hands everalgo the bytes. Every hop of the fetch:
   public (globally routable, not multicast). Loopback, private, link-local
   (cloud metadata at ``169.254.169.254``), shared and reserved ranges are
   refused, including IPv4 addresses mapped into IPv6;
-* connects to the address it checked, not to a second lookup, so a DNS answer
-  that changes between check and connect (rebinding) cannot reach a private
-  address. HTTPS keeps the host name for SNI and certificate checks;
+* connects to the addresses it checked, not to a second lookup, so a DNS
+  answer that changes between check and connect (rebinding) cannot reach a
+  private address. They are tried in resolver order until one connects, and
+  HTTPS keeps the host name for SNI and certificate checks;
 * follows at most :data:`MAX_REDIRECTS` redirects, each checked the same way;
+* refuses an empty body: everalgo fetches a uri RawFile without content
+  itself, past this policy, so a fetched RawFile always carries bytes;
 * stops reading past ``[multimodal] uri_max_bytes``, and gives up after
   :data:`DEADLINE_SECONDS` in all, so a server that trickles bytes cannot hold
   a parse open.
@@ -129,15 +132,38 @@ async def _follow(
         for _ in range(MAX_REDIRECTS + 1):
             if url.scheme not in ("http", "https") or not url.host:
                 raise ValueError(f"uri {uri!r} redirects to a non-http(s) location")
-            address = await _checked_address(
+            addresses = await _checked_addresses(
                 uri, url, names, networks, resolve, via_proxy=proxy is not None
             )
-            pin = None if proxy is not None else address
-            location = await _get(client, uri, url, pin, max_bytes)
+            pins = [None] if proxy is not None or addresses is None else addresses
+            location = await _get_any(client, uri, url, pins, max_bytes)
             if isinstance(location, tuple):
                 return location
             url = url.join(location)
     raise ValueError(f"uri {uri!r} redirects more than {MAX_REDIRECTS} times")
+
+
+class _UnreachableError(Exception):
+    """One address did not connect; the next may."""
+
+
+async def _get_any(
+    client: httpx.AsyncClient,
+    uri: str,
+    url: httpx.URL,
+    pins: Sequence[IPAddress | None],
+    max_bytes: int,
+) -> tuple[bytes, str] | str:
+    """:func:`_get` on each checked address in turn until one connects."""
+    for pin in pins:
+        try:
+            return await _get(client, uri, url, pin, max_bytes)
+        except _UnreachableError as exc:
+            failure = exc.__cause__
+    error = type(failure).__name__
+    logger.info("uri_fetch_failed", host=url.host, error=error)
+    hint = _proxy_hint() if pins[-1] is not None else ""
+    raise ValueError(f"fetching uri {uri!r} failed: {error}{hint}") from failure
 
 
 async def _get(
@@ -149,7 +175,8 @@ async def _get(
 ) -> tuple[bytes, str] | str:
     """One request, pinned to ``pin`` unless it goes through the proxy.
 
-    Returns the body and media type, or the redirect target.
+    Returns the body and media type, or the redirect target. Raises
+    :class:`_UnreachableError` when the connection cannot be made.
     """
     if pin is None:
         request = client.build_request("GET", url, headers={"User-Agent": _USER_AGENT})
@@ -162,16 +189,11 @@ async def _get(
         )
     try:
         response = await client.send(request, stream=True)
+    except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+        raise _UnreachableError from exc
     except httpx.HTTPError as exc:
         logger.info("uri_fetch_failed", host=url.host, error=type(exc).__name__)
-        hint = ""
-        if pin is not None and isinstance(
-            exc, httpx.ConnectError | httpx.ConnectTimeout
-        ):
-            hint = _proxy_hint()
-        raise ValueError(
-            f"fetching uri {uri!r} failed: {type(exc).__name__}{hint}"
-        ) from exc
+        raise ValueError(f"fetching uri {uri!r} failed: {type(exc).__name__}") from exc
     try:
         if response.is_redirect:
             return response.headers["location"]
@@ -191,6 +213,8 @@ async def _get(
         raise ValueError(f"fetching uri {uri!r} failed: {type(exc).__name__}") from exc
     finally:
         await response.aclose()
+    if not body:
+        raise ValueError(f"uri {uri!r} answered an empty body; nothing to parse")
     media_type = response.headers.get("content-type", "").split(";")[0]
     return bytes(body), media_type.strip().lower()
 
@@ -217,7 +241,7 @@ def _too_large(uri: str, max_bytes: int) -> ValueError:
     )
 
 
-async def _checked_address(
+async def _checked_addresses(
     uri: str,
     url: httpx.URL,
     names: frozenset[str],
@@ -225,8 +249,8 @@ async def _checked_address(
     resolve: Resolver,
     *,
     via_proxy: bool,
-) -> IPAddress | None:
-    """The address to connect to, once every address of the host passes.
+) -> list[IPAddress] | None:
+    """The addresses to connect to, once every address of the host passes.
 
     Through a proxy, a host that does not resolve here is left to the proxy
     (an intranet name only its DNS knows), and ``None`` is returned.
@@ -252,7 +276,7 @@ async def _checked_address(
             if not _is_public(address) and not any(address in n for n in networks):
                 logger.warning("uri_fetch_refused", host=host, address=str(address))
                 raise _refused(uri, host, address)
-    return addresses[0]
+    return list(dict.fromkeys(addresses))
 
 
 def _refused(uri: str, host: str, address: IPAddress) -> ValueError:

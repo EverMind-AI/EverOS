@@ -391,3 +391,51 @@ async def test_a_fetch_past_the_deadline_is_given_up(
             resolve=_resolver({"docs.example": [_PUBLIC]}),
             transport=httpx.MockTransport(slow),
         )
+
+
+@pytest.mark.parametrize("status", [200, 204])
+async def test_an_empty_body_is_refused(status: int) -> None:
+    """Empty content would make everalgo fetch the uri again, unchecked."""
+    server = _Server({"docs.example/": httpx.Response(status)})
+    with pytest.raises(ValueError, match="empty body"):
+        await _fetch("http://docs.example/", server, {"docs.example": [_PUBLIC]})
+
+
+_OTHER_PUBLIC = "93.184.215.15"
+
+
+async def test_the_next_checked_address_is_tried_when_one_does_not_connect() -> None:
+    """Pinning must not lose the fallback a plain connect has across addresses."""
+    tried: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        tried.append(request.url.host)
+        if request.url.host == _PUBLIC:
+            raise httpx.ConnectError("unreachable", request=request)
+        return httpx.Response(200, content=b"ok")
+
+    body, _ = await fetch_http_uri(
+        "https://docs.example/",
+        allow_hosts=[],
+        max_bytes=10,
+        resolve=_resolver({"docs.example": [_PUBLIC, _OTHER_PUBLIC, _PUBLIC]}),
+        transport=httpx.MockTransport(handler),
+    )
+    assert body == b"ok"
+    assert tried == [_PUBLIC, _OTHER_PUBLIC]
+
+
+async def test_no_address_connecting_reports_the_uri_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _clear_proxy_env(monkeypatch)
+    with pytest.raises(ValueError, match=r"failed: ConnectError$") as caught:
+        await fetch_http_uri(
+            "https://docs.example/",
+            allow_hosts=[],
+            max_bytes=10,
+            resolve=_resolver({"docs.example": [_PUBLIC, _OTHER_PUBLIC]}),
+            transport=_refusing_transport(),
+        )
+    assert _PUBLIC not in str(caught.value)
+    assert _OTHER_PUBLIC not in str(caught.value)
