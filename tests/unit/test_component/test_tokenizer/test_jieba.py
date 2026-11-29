@@ -128,3 +128,66 @@ def test_build_tokenizer_returns_jieba_default() -> None:
         from everos.component.tokenizer.jieba_provider import JiebaTokenizer
 
     assert isinstance(build_tokenizer(), JiebaTokenizer)
+
+
+def test_tokenize_hangul_two_syllables_is_one_bigram() -> None:
+    """A two-syllable Hangul word survives the default length floor."""
+    assert build_tokenizer().tokenize("진지") == ["진지"]
+
+
+def test_tokenize_hangul_three_syllables_are_overlapping_bigrams() -> None:
+    """Longer Hangul words are indexed as overlapping character bigrams."""
+    assert _make_tokenizer().tokenize("방어선") == ["방어", "어선"]
+
+
+def test_tokenize_hangul_single_syllable_kept_at_default_min_length() -> None:
+    """One Hangul syllable is a whole word, not a dropped jieba fragment.
+
+    At ``min_token_length=1`` jieba already emits the syllable, so the Hangul
+    pass must not append a second copy.
+    """
+    assert _make_tokenizer(min_token_length=2).tokenize("침") == ["침"]
+    assert _make_tokenizer(min_token_length=1).tokenize("침") == ["침"]
+
+
+def test_tokenize_hangul_mixed_with_english() -> None:
+    """English jieba tokens stay first; Hangul bigrams are appended."""
+    assert _make_tokenizer().tokenize("진지 defense") == ["defense", "진지"]
+
+
+def test_tokenize_hangul_empty_and_whitespace() -> None:
+    """Empty and whitespace-only input still yield no tokens."""
+    tokenizer = _make_tokenizer()
+    assert tokenizer.tokenize("") == []
+    assert tokenizer.tokenize(" ") == []
+    assert tokenizer.tokenize(" \n\t ") == []
+
+
+def test_tokenize_english_and_chinese_streams_unchanged() -> None:
+    """Hangul bigrams are append-only, so other scripts stay byte-identical."""
+    tokenizer = _make_tokenizer()
+    assert tokenizer.tokenize("hello world") == ["hello", "world"]
+    assert tokenizer.tokenize("HELLO World") == ["hello", "world"]
+    assert tokenizer.tokenize("the quick brown fox") == ["quick", "brown", "fox"]
+    assert tokenizer.tokenize("a quick b run") == ["quick", "run"]
+    assert tokenizer.tokenize("我爱北京天安门") == [
+        "北京",
+        "天安",
+        "天安门",
+    ]
+
+
+def test_tokenize_hangul_runs_do_not_cross_non_hangul() -> None:
+    """A space or punctuation mark ends a Hangul run."""
+    tokenizer = _make_tokenizer()
+    assert tokenizer.tokenize("진 지") == ["진", "지"]
+    assert tokenizer.tokenize("진지,방어선") == [
+        "진지",
+        "방어",
+        "어선",
+    ]
+
+
+def test_tokenize_repeated_hangul_bigram_keeps_each_occurrence() -> None:
+    """Overlapping bigrams are not collapsed, so term frequency stays."""
+    assert _make_tokenizer().tokenize("가가가") == ["가가", "가가"]
