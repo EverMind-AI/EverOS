@@ -245,6 +245,7 @@ async def test_create_document_rejects_duplicate_doc_id(
         patch(f"{_MOD}.parse_taxonomy", return_value=[]),
     ):
         mock_repo.doc_id_exists = AsyncMock(return_value=True)
+        mock_repo.get_by_doc_id = AsyncMock(return_value=None)
 
         with pytest.raises(DuplicateDocumentError):
             await make_knowledge_service(

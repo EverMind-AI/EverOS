@@ -5,8 +5,8 @@ multimodal parse → unprocessed_buffer. Proves the three paths the unit
 tests can only mock:
 
 1. ``type="html"`` + base64 + ``ext="html"`` — the normal HTML-file call.
-2. ``type="html"`` + ``https`` uri — everalgo fetches the page and
-   dispatches by the response Content-Type.
+2. ``type="html"`` + ``https`` uri — EverOS fetches the page (public
+   addresses only) and everalgo dispatches by the response Content-Type.
 3. ``type="html"`` + ``file://`` uri — EverOS reads the file locally and
    hands everalgo hydrated bytes (the library never touches the fs).
 

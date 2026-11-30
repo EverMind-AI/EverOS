@@ -32,6 +32,7 @@ from ._models import (
     DeleteResult,
     KnowledgeExtractor,
     PatchResult,
+    in_scope,
 )
 from ._upload import (
     KnowledgeUpload,
@@ -117,9 +118,15 @@ class DocumentManager:
         """Extract ``parsed`` into a new document and write it."""
         doc_id = doc_id or await self._mint_doc_id()
         if await self._catalog.document_exists(doc_id):
-            raise DuplicateDocumentError(
-                f"Document {doc_id!r} already exists; use PUT to replace"
+            existing = await self._catalog.get_document(doc_id)
+            # doc_id is unique across every app and project: PUT only helps
+            # when the document is the caller's own.
+            hint = (
+                "use PUT to replace"
+                if existing is None or in_scope(existing, app_id, project_id)
+                else "choose another doc_id"
             )
+            raise DuplicateDocumentError(f"Document {doc_id!r} already exists; {hint}")
         memories = await self._extract(
             parsed, doc_id, title, app_id, project_id, category_id
         )
@@ -152,7 +159,7 @@ class DocumentManager:
         it here.
         """
         previous = await self._catalog.get_document(doc_id)
-        if previous is None:
+        if previous is None or not in_scope(previous, app_id, project_id):
             raise DocumentNotFoundError(f"Document {doc_id!r} not found")
         memories = await self._extract(
             parsed, doc_id, title, app_id, project_id, category_id
@@ -174,7 +181,8 @@ class DocumentManager:
         would index it right back in.
         """
         document = await self._catalog.get_document(doc_id)
-        if document is None:
+        if document is None or not in_scope(document, app_id, project_id):
+            # Not recorded in this scope: only this scope's markdown can go.
             removed = await self._store.delete_document(app_id, project_id, doc_id)
             logger.info(
                 "document deleted", doc_id=doc_id, topic_count=removed, indexed=False
@@ -196,10 +204,11 @@ class DocumentManager:
         category_id: str | None,
     ) -> PatchResult:
         """Write the changed metadata to md (truth) and the catalog (now)."""
-        current = await self._catalog.get_document(
-            doc_id
-        ) or await self._store.read_document(app_id, project_id, doc_id)
+        current = await self._catalog.get_document(doc_id)
         if current is None:
+            # Not catalogued yet: the markdown of this scope is the truth.
+            current = await self._store.read_document(app_id, project_id, doc_id)
+        if current is None or not in_scope(current, app_id, project_id):
             raise DocumentNotFoundError(f"Document {doc_id!r} not found")
 
         updated = current.model_copy(

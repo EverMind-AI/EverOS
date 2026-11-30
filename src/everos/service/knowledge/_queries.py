@@ -24,6 +24,7 @@ from ._models import (
     DocumentOverviewItem,
     TopicDetail,
     TopicOverview,
+    in_scope,
 )
 
 
@@ -39,10 +40,16 @@ class KnowledgeQueries:
         self._store = store
         self._catalog = catalog
 
-    async def get_document(self, doc_id: str) -> DocumentDetail:
-        """The document with its topic list and stored original."""
+    async def get_document(
+        self, doc_id: str, app_id: str, project_id: str
+    ) -> DocumentDetail:
+        """The document with its topic list and stored original.
+
+        A document of another app or project is not found, as it is not
+        listed: ``doc_id`` alone does not open a scope.
+        """
         document = await self._catalog.get_document(doc_id)
-        if document is None:
+        if document is None or not in_scope(document, app_id, project_id):
             raise DocumentNotFoundError(f"Document {doc_id!r} not found")
         topics = await self._catalog.topics_of(doc_id)
         original = await self._store.original_file(document)
@@ -101,10 +108,12 @@ class KnowledgeQueries:
             page_size=page_size,
         )
 
-    async def get_topic(self, topic_id: str) -> TopicDetail:
-        """One topic with its full content."""
+    async def get_topic(
+        self, topic_id: str, app_id: str, project_id: str
+    ) -> TopicDetail:
+        """One topic with its full content; one of another scope is not found."""
         topics = await self._catalog.get_topics([topic_id])
-        if not topics:
+        if not topics or not in_scope(topics[0], app_id, project_id):
             raise TopicNotFoundError(f"Topic {topic_id!r} not found")
         t = topics[0]
         return TopicDetail(

@@ -7,6 +7,7 @@ from functools import partial
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from everos.component.parser.input import build_raw_file, read_file_uri, to_raw_file
 from everos.config import Settings
@@ -219,7 +220,6 @@ async def test_injected_source_is_read_for_each_file_only(tmp_path: Path) -> Non
         return settings
 
     build = partial(build_raw_file, settings_source=settings_source)
-    assert (await build({"uri": "https://example.com/data"})).uri
     assert (await build({"base64": "YWJj", "ext": "txt"})).content == b"abc"
     assert calls == []
     assert (await build({"uri": path.as_uri()})).content == b"abc"
@@ -272,3 +272,46 @@ async def test_memory_service_passes_injected_hydration_to_ingest(
         assert item == {"type": "document", "uri": path.as_uri()}
     finally:
         await service.aclose()
+
+
+async def test_an_http_uri_is_fetched_under_the_address_policy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """EverOS fetches it (everalgo would follow redirects anywhere) and keeps
+    the uri, so the parser still treats the bytes as that web page."""
+    seen: dict[str, object] = {}
+
+    async def fake_fetch(
+        uri: str, *, allow_hosts: list[str], max_bytes: int, proxy: str | None
+    ):
+        seen.update(uri=uri, allow_hosts=allow_hosts, max_bytes=max_bytes, proxy=proxy)
+        return b"<html>page</html>", "text/html"
+
+    monkeypatch.setattr("everos.component.parser.input.fetch_http_uri", fake_fetch)
+    settings = Settings()
+    settings.multimodal.uri_allow_hosts = ["intranet.example"]
+    settings.multimodal.uri_max_bytes = 123
+    settings.multimodal.uri_proxy = SecretStr("http://proxy.corp:3128")
+    raw = await build_raw_file(
+        {"type": "html", "uri": "https://docs.example/a"},
+        settings_source=lambda: settings,
+    )
+    assert (raw.uri, raw.content, raw.mime) == (
+        "https://docs.example/a",
+        b"<html>page</html>",
+        "text/html",
+    )
+    assert seen == {
+        "uri": "https://docs.example/a",
+        "allow_hosts": ["intranet.example"],
+        "max_bytes": 123,
+        "proxy": "http://proxy.corp:3128",
+    }
+
+
+async def test_a_refused_http_uri_fails_the_item() -> None:
+    with pytest.raises(ValueError, match="private or reserved address"):
+        await build_raw_file(
+            {"type": "html", "uri": "http://169.254.169.254/latest/meta-data/"},
+            settings_source=Settings,
+        )
