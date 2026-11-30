@@ -98,6 +98,8 @@ async def test_a_public_page_is_fetched_from_the_checked_address() -> None:
         ("http://[64:ff9b::a00:5]/", {}),  # NAT64 for 10.0.0.5
         ("http://[::ffff:0:7f00:1]/", {}),  # IPv4-translated 127.0.0.1
         ("http://[::7f00:1]/", {}),  # IPv4-compatible 127.0.0.1
+        ("http://[2002:a00:5::1]/", {}),  # 6to4 for 10.0.0.5
+        ("http://[64:ff9b:1::a00:5]/", {}),  # local-use NAT64 (RFC 8215)
         ("http://nat64.example/", {"nat64.example": ["64:ff9b::a9fe:a9fe"]}),
         ("http://169.254.169.254/latest/meta-data/", {}),  # cloud metadata
         ("http://10.0.0.5/", {}),
@@ -486,3 +488,15 @@ async def test_no_address_connecting_reports_the_uri_only(
         )
     assert _PUBLIC not in str(caught.value)
     assert _OTHER_PUBLIC not in str(caught.value)
+
+
+async def test_a_6to4_address_is_judged_by_the_ipv4_it_carries() -> None:
+    """ipaddress calls all of 2002::/16 non-global on 3.13 but global on
+    3.12.3; judging the embedded IPv4 gives the same answer on both."""
+    server = _Server({"sixtofour.example/doc": httpx.Response(200, content=b"ok")})
+    body, _ = await _fetch(
+        "http://sixtofour.example/doc",
+        server,
+        {"sixtofour.example": ["2002:5db8:d70e::1"]},  # 93.184.215.14
+    )
+    assert body == b"ok"

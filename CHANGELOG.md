@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`169.254.169.254`). EverOS now fetches the uri itself: a host that
   resolves to a loopback, private, link-local or reserved address is
   refused with `415` (an IPv6 address that embeds an IPv4 one, such as
-  NAT64 `64:ff9b::/96`, is judged by the IPv4 address), on each of at
+  NAT64 `64:ff9b::/96` or 6to4, is judged by the IPv4 address), on each of at
   most 5 redirects, and the request goes to the address that was checked,
   so DNS rebinding cannot swap it. Bodies are capped by `[multimodal]
   uri_max_bytes` (default 50 MiB), an empty body is refused and a fetch is
@@ -38,8 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SSL_CERT_DIR` still apply, so a private CA keeps working). A network
   with no direct way out sets `[multimodal] uri_proxy`
   (`EVEROS_MULTIMODAL__URI_PROXY`, e.g. `http://proxy.corp:3128`); the
-  proxy then decides what a uri can reach. A proxy tool in fake-ip mode (Clash, Surge with TUN) answers every
-  name from `198.18.0.0/15` and gets every uri refused; see
+  proxy then decides what a uri can reach. A proxy tool in fake-ip mode
+  (Clash, Surge with TUN) answers every name from `198.18.0.0/15` and gets
+  every uri refused; see
   [multimodal.md](docs/multimodal.md) for the workaround.
 
 ## [1.8.0] - 2026-11-25

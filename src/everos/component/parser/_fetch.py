@@ -8,8 +8,11 @@ fetches them itself and hands everalgo the bytes. Every hop of the fetch:
   public (globally routable, not multicast). Loopback, private, link-local
   (cloud metadata at ``169.254.169.254``), shared and reserved ranges are
   refused. An IPv6 address that carries an IPv4 address (mapped, NAT64
-  ``64:ff9b::/96``, translated, compatible) is judged by that IPv4 address,
-  which a NAT64 gateway or the stack connects to;
+  ``64:ff9b::/96``, translated, compatible, 6to4) is judged by that IPv4
+  address, which a NAT64 gateway, a relay or the stack connects to, and the
+  local-use NAT64 prefix ``64:ff9b:1::/48`` is never public. These are spelt
+  out rather than left to ``ipaddress``, whose ranges differ by Python patch
+  release (3.12.3 reports 6to4 and local-use NAT64 as global);
 * connects to the addresses it checked, not to a second lookup, so a DNS
   answer that changes between check and connect (rebinding) cannot reach a
   private address. They are tried in resolver order until one connects, and
@@ -67,6 +70,9 @@ _USER_AGENT = "Mozilla/5.0 (compatible; everos)"
 _EMBEDS_IPV4 = tuple(
     ipaddress.IPv6Network(n) for n in ("64:ff9b::/96", "::ffff:0:0:0/96", "::/96")
 )
+# RFC 8215 local-use NAT64: translates into the operator's own networks, and
+# where the IPv4 address sits depends on the prefix length the operator chose.
+_LOCAL_NAT64 = ipaddress.IPv6Network("64:ff9b:1::/48")
 
 
 def is_http_uri(uri: str) -> bool:
@@ -317,12 +323,16 @@ def _ipv4_inside(address: IPAddress) -> ipaddress.IPv4Address | None:
         return None
     if address.ipv4_mapped:
         return address.ipv4_mapped
+    if address.sixtofour:  # 2002::/16 (RFC 3056)
+        return address.sixtofour
     if any(address in n for n in _EMBEDS_IPV4):
         return ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
     return None
 
 
 def _is_public(address: IPAddress) -> bool:
+    if address in _LOCAL_NAT64:
+        return False
     return address.is_global and not address.is_multicast
 
 

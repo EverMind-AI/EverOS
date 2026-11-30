@@ -153,7 +153,8 @@ link-local (cloud metadata such as `169.254.169.254`) and reserved
 addresses are refused with `415`, on each of up to 5 redirects, and a
 fetch that takes over 120 s in all or answers an empty body is refused; the server
 connects to the address it checked and ignores proxy environment
-variables. To fetch from an intranet host, list its name or network in
+variables (`SSL_CERT_FILE` / `SSL_CERT_DIR` still apply, so a private CA
+keeps working). To fetch from an intranet host, list its name or network in
 `EVEROS_MULTIMODAL__URI_ALLOW_HOSTS` (e.g. `["docs.corp", "10.0.0.0/8"]`).
 
 On a network with no direct way out, set `EVEROS_MULTIMODAL__URI_PROXY`
