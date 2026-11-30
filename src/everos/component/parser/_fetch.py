@@ -7,7 +7,9 @@ fetches them itself and hands everalgo the bytes. Every hop of the fetch:
 * resolves the host and refuses it unless every address it resolves to is
   public (globally routable, not multicast). Loopback, private, link-local
   (cloud metadata at ``169.254.169.254``), shared and reserved ranges are
-  refused, including IPv4 addresses mapped into IPv6;
+  refused. An IPv6 address that carries an IPv4 address (mapped, NAT64
+  ``64:ff9b::/96``, translated, compatible) is judged by that IPv4 address,
+  which a NAT64 gateway or the stack connects to;
 * connects to the addresses it checked, not to a second lookup, so a DNS
   answer that changes between check and connect (rebinding) cannot reach a
   private address. They are tried in resolver order until one connects, and
@@ -25,7 +27,8 @@ Logs name the host only: a presigned URL carries its signature in the query.
 be private, such as an intranet document server.
 
 Proxy environment variables are ignored: the fetch connects directly to the
-address it checked. A network with no direct way out sets ``[multimodal]
+address it checked. ``SSL_CERT_FILE`` / ``SSL_CERT_DIR`` still apply, so a
+private CA keeps working. A network with no direct way out sets ``[multimodal]
 uri_proxy`` instead. Through a proxy, the proxy resolves and connects, so the
 fetch can no longer pin the address: a host that resolves locally is still
 checked, one that does not is left to the proxy, and what the proxy can reach
@@ -58,6 +61,12 @@ _TIMEOUT_SECONDS = 30.0
 # Proxy tools in fake-ip mode (Clash, Surge with TUN) answer every name here.
 _FAKE_IP = ipaddress.ip_network("198.18.0.0/15")
 _USER_AGENT = "Mozilla/5.0 (compatible; everos)"
+# IPv6 prefixes whose last 32 bits are an IPv4 address that a translator or
+# the stack connects to: NAT64 (RFC 6052), IPv4-translated (RFC 2765) and
+# IPv4-compatible (RFC 4291). IPv4-mapped is read through ``ipv4_mapped``.
+_EMBEDS_IPV4 = tuple(
+    ipaddress.IPv6Network(n) for n in ("64:ff9b::/96", "::ffff:0:0:0/96", "::/96")
+)
 
 
 def is_http_uri(uri: str) -> bool:
@@ -127,6 +136,9 @@ async def _follow(
         proxy=proxy if transport is None else None,
         follow_redirects=False,
         trust_env=False,
+        # trust_env=False also drops SSL_CERT_FILE / SSL_CERT_DIR; read them
+        # here so a private CA still verifies while proxy variables stay off.
+        verify=httpx.create_ssl_context(),
         timeout=_TIMEOUT_SECONDS,
     ) as client:
         for _ in range(MAX_REDIRECTS + 1):
@@ -273,7 +285,10 @@ async def _checked_addresses(
         raise ValueError(f"cannot resolve the host of uri {uri!r}")
     if host not in names:
         for address in addresses:
-            if not _is_public(address) and not any(address in n for n in networks):
+            target = _ipv4_inside(address) or address
+            if not _is_public(target) and not any(
+                address in n or target in n for n in networks
+            ):
                 logger.warning("uri_fetch_refused", host=host, address=str(address))
                 raise _refused(uri, host, address)
     return list(dict.fromkeys(addresses))
@@ -296,9 +311,18 @@ def _refused(uri: str, host: str, address: IPAddress) -> ValueError:
     )
 
 
+def _ipv4_inside(address: IPAddress) -> ipaddress.IPv4Address | None:
+    """The IPv4 address an IPv6 address carries and connects to, if any."""
+    if not isinstance(address, ipaddress.IPv6Address):
+        return None
+    if address.ipv4_mapped:
+        return address.ipv4_mapped
+    if any(address in n for n in _EMBEDS_IPV4):
+        return ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+    return None
+
+
 def _is_public(address: IPAddress) -> bool:
-    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
-        address = address.ipv4_mapped
     return address.is_global and not address.is_multicast
 
 

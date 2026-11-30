@@ -8,8 +8,10 @@ which address each request was sent to.
 from __future__ import annotations
 
 import asyncio
+import ssl
 from collections.abc import Mapping, Sequence
 
+import certifi
 import httpx
 import pytest
 
@@ -92,6 +94,11 @@ async def test_a_public_page_is_fetched_from_the_checked_address() -> None:
         ("http://127.0.0.1:8000/api/v2/memory/search", {}),
         ("http://[::1]/", {}),
         ("http://[::ffff:127.0.0.1]/", {}),  # IPv4 mapped into IPv6
+        # IPv6 forms a NAT64 gateway or the stack turns into the IPv4 inside
+        ("http://[64:ff9b::a00:5]/", {}),  # NAT64 for 10.0.0.5
+        ("http://[::ffff:0:7f00:1]/", {}),  # IPv4-translated 127.0.0.1
+        ("http://[::7f00:1]/", {}),  # IPv4-compatible 127.0.0.1
+        ("http://nat64.example/", {"nat64.example": ["64:ff9b::a9fe:a9fe"]}),
         ("http://169.254.169.254/latest/meta-data/", {}),  # cloud metadata
         ("http://10.0.0.5/", {}),
         ("http://100.64.0.1/", {}),  # carrier-grade NAT
@@ -174,6 +181,46 @@ async def test_a_listed_host_or_network_may_be_private(allow: list[str]) -> None
         allow=allow,
     )
     assert body == b"ok"
+
+
+async def test_a_nat64_address_of_a_public_ipv4_is_fetched() -> None:
+    server = _Server({"v6only.example/doc": httpx.Response(200, content=b"ok")})
+    body, _ = await _fetch(
+        "http://v6only.example/doc",
+        server,
+        {"v6only.example": ["64:ff9b::5db8:d70e"]},  # 93.184.215.14
+    )
+    assert body == b"ok"
+    assert server.requests[0].url.host == "64:ff9b::5db8:d70e"
+
+
+async def test_a_listed_ipv4_network_covers_its_nat64_form() -> None:
+    server = _Server({"intranet.example/doc": httpx.Response(200, content=b"ok")})
+    body, _ = await _fetch(
+        "http://intranet.example/doc",
+        server,
+        {"intranet.example": ["64:ff9b::a00:5"]},
+        allow=["10.0.0.0/8"],
+    )
+    assert body == b"ok"
+
+
+async def test_the_tls_context_reads_ssl_cert_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Proxy variables are ignored, but a private CA in SSL_CERT_FILE applies."""
+    cafiles: list[str | None] = []
+    real = ssl.create_default_context
+
+    def spy(*args, **kwargs):
+        cafiles.append(kwargs.get("cafile"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(ssl, "create_default_context", spy)
+    monkeypatch.setenv("SSL_CERT_FILE", certifi.where())
+    server = _Server({"docs.example/doc": httpx.Response(200, content=b"ok")})
+    await _fetch("https://docs.example/doc", server, {"docs.example": [_PUBLIC]})
+    assert certifi.where() in cafiles
 
 
 async def test_a_listed_network_does_not_open_other_private_ranges() -> None:
