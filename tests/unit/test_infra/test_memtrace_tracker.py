@@ -49,6 +49,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from portalocker.exceptions import AlreadyLocked
+from smartcomment.runtime import ExecNetwork
 
 from everos.infra.memtrace.tracker import GraphKey, MemTraceTracker
 from everos.memory.search.dto import (
@@ -1300,6 +1302,143 @@ async def test_concurrent_search_requests_share_one_graph(
     data = _load_export(tracker)
     assert _hit_node(data, "alice_ep_1")
     assert _hit_node(data, "alice_ep_2")
+
+
+async def test_running_tracker_scans_only_changed_paths_between_full_reconciles(
+    tracker: MemTraceTracker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scanning = asyncio.Event()
+    proceed = asyncio.Event()
+    scanned: list[set[str] | None] = []
+    sync_files = tracker._sync_files
+
+    async def paused_sync(*, trigger: str, paths: set[str] | None = None) -> None:
+        scanned.append(paths)
+        if trigger == "reconcile":
+            scanning.set()
+            await proceed.wait()
+        await sync_files(trigger=trigger, paths=paths)
+
+    monkeypatch.setattr(tracker, "_sync_files", paused_sync)
+    tracker.start()
+    try:
+        async with asyncio.timeout(5):
+            await scanning.wait()
+            tracker.note_md_change("default_app/default_project/users/alice/user.md")
+            await asyncio.gather(
+                tracker.on_search(_req(), _resp(), request_id="first"),
+                tracker.on_search(_req(), _resp(), request_id="second"),
+            )
+            await tracker.on_answer(
+                app_id="default",
+                project_id="default",
+                owner="alice",
+                request_id="first",
+                answer="queued answer",
+            )
+            assert not list(tracker.out_dir.glob("*.json"))
+    finally:
+        proceed.set()
+        await tracker.sync_now()
+
+    assert scanned == [None, {"default_app/default_project/users/alice/user.md"}, None]
+    assert {"query-alice-first", "query-alice-second"} <= _nodes_by_name(
+        _load_export(tracker)
+    ).keys()
+    assert "queued answer" in json.dumps(_load_export(tracker))
+
+
+async def test_graph_export_retains_recent_trace_sessions(
+    tracker: MemTraceTracker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = importlib.import_module("everos.infra.memtrace.tracker")
+    monkeypatch.setattr(module, "_MAX_GRAPH_SESSIONS", 3)
+    for i in range(5):
+        await tracker.on_search(_req(), _resp(), request_id=f"search-{i}")
+
+    data = _load_export(tracker)
+    queries = {name for name in _nodes_by_name(data) if name.startswith("query-")}
+    assert queries == {
+        "query-alice-search-2",
+        "query-alice-search-3",
+        "query-alice-search-4",
+    }
+    assert ExecNetwork.import_graph(data).session_count <= 4
+
+
+async def test_export_directory_has_one_background_writer(
+    tracker: MemTraceTracker,
+) -> None:
+    second = MemTraceTracker()
+    tracker.start()
+    try:
+        with pytest.raises(AlreadyLocked):
+            second.start()
+    finally:
+        await tracker.sync_now()
+
+    replacement = MemTraceTracker()
+    replacement.start()
+    await replacement.sync_now()
+
+
+@pytest.mark.parametrize("canonical_exists", [True, False])
+async def test_forget_session_removes_search_copies_after_restart(
+    tracker: MemTraceTracker, tmp_path: Path, canonical_exists: bool
+) -> None:
+    episode = tmp_path / "default_app/default_project/users/alice/episodes/ep.md"
+    if canonical_exists:
+        episode.parent.mkdir(parents=True)
+        episode.write_text(_EPISODE_MD, encoding="utf-8")
+    await tracker.on_search(_req(), _resp("ep_1"))
+    await tracker.on_search(_req(user_id="bob"), _resp())
+    assert _hit_node(_load_export(tracker), "alice_ep_1")
+
+    episode.unlink(missing_ok=True)
+    partial_export = tracker._graph_path(("default", "default", "alice", "sess_a"))
+    partial_export.with_suffix(".json.tmp").write_text(
+        '{"raw": "secret', encoding="utf-8"
+    )
+    restarted = MemTraceTracker()
+    await restarted.forget(app_id="default", project_id="default", session_id="sess_a")
+    await restarted.sync_now()
+
+    surviving = list(tracker.out_dir.glob("*.json"))
+    assert [
+        json.loads(path.read_text(encoding="utf-8"))["user_id"] for path in surviving
+    ] == ["bob"]
+    assert not list(tracker.out_dir.glob("*.json.tmp"))
+
+
+@pytest.mark.parametrize("export_fails", [False, True])
+async def test_forget_owner_removes_pending_message_copies(
+    tracker: MemTraceTracker, monkeypatch: pytest.MonkeyPatch, export_fails: bool
+) -> None:
+    message = UnprocessedMessageDTO(
+        id="m-1",
+        session_id="sess_a",
+        sender_id="alice",
+        sender_name="Alice",
+        role="user",
+        content="alice private pending text",
+        timestamp=_TS,
+    )
+
+    def fail_export(*_: object) -> None:
+        raise OSError("simulated export failure")
+
+    with monkeypatch.context() as m:
+        if export_fails:
+            m.setattr(tracker, "_export", fail_export)
+        await tracker.on_search(_req(user_id="bob"), _resp(unprocessed=[message]))
+    if not export_fails:
+        exports = list(tracker.out_dir.glob("*.json"))
+        assert "alice private pending text" in exports[0].read_text(encoding="utf-8")
+
+    await tracker.forget(app_id="default", project_id="default", owner_id="alice")
+    await tracker.sync_now()
+
+    assert not list(tracker.out_dir.glob("*.json"))
 
 
 async def test_entry_move_between_files_records_no_update(

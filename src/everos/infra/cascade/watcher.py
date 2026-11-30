@@ -14,7 +14,7 @@ file content — that's the worker's job after :meth:`claim_one`.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from watchdog.events import (
@@ -54,11 +54,12 @@ class CascadeWatcher:
         memory_root: MemoryRoot,
         loop: asyncio.AbstractEventLoop,
         ledger: MdChangeStateRepo,
+        on_md_change: Callable[[str], None] | None = None,
     ) -> None:
         self._memory_root = memory_root
         self._loop = loop
         self._observer = Observer()
-        self._handler = _Handler(memory_root, loop, ledger)
+        self._handler = _Handler(memory_root, loop, ledger, on_md_change)
         self._started = False
 
     def start(self) -> None:
@@ -105,10 +106,12 @@ class _Handler(FileSystemEventHandler):
         memory_root: MemoryRoot,
         loop: asyncio.AbstractEventLoop,
         ledger: MdChangeStateRepo,
+        on_md_change: Callable[[str], None] | None = None,
     ) -> None:
         self._memory_root = memory_root
         self._loop = loop
         self._ledger = ledger
+        self._on_md_change = on_md_change
         # Upserts for one path must commit in delivery order. Each one awaits
         # the database, so left concurrent the last committer wins and a stale
         # duplicate overwrites a newer row. Windows synthesises a ``created``
@@ -158,6 +161,8 @@ class _Handler(FileSystemEventHandler):
         rel = _relative_to_root(self._memory_root.root, raw_path)
         if rel is None:
             return
+        if self._on_md_change is not None and rel.endswith(".md"):
+            self._loop.call_soon_threadsafe(self._on_md_change, rel)
         spec = match_kind(rel)
         if spec is None:
             return

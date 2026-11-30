@@ -165,6 +165,54 @@ async def test_user_delete_empties_the_owner(
     assert await _index_ids(storage_view) == {other.id}
 
 
+async def test_session_delete_removes_raw_text_from_memtrace_export(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, storage_view: StorageView
+) -> None:
+    monkeypatch.setenv("EVEROS_MEMTRACE_ENABLED", "1")
+    trace_dir = tmp_path / "trace"
+    monkeypatch.setenv("EVEROS_MEMTRACE_DIR", str(trace_dir))
+    await storage_view.create_schema()
+    await _seed(storage_view, "u1", "s1")
+    application = build_application(load_settings(), providers=make_providers())
+    try:
+        app = create_app(application=application)
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://t"
+        ) as c:
+            added = await c.post(
+                "/api/v2/memory/add",
+                json={
+                    "session_id": "s1",
+                    "defer_extraction": True,
+                    "messages": [
+                        {
+                            "sender_id": "u1",
+                            "role": "user",
+                            "timestamp": _TS,
+                            "content": "raw message to erase",
+                        }
+                    ],
+                },
+            )
+            assert added.status_code == 200, added.text
+            before = "\n".join(
+                p.read_text(encoding="utf-8") for p in trace_dir.glob("*.json")
+            )
+            assert "raw message to erase" in before
+            assert "u1 said something in s1" in before
+
+            deleted = await c.post("/api/v2/memory/delete", json={"session_id": "s1"})
+            assert deleted.status_code == 200, deleted.text
+            assert deleted.json()["data"]["count"] == 1
+            after = "\n".join(
+                p.read_text(encoding="utf-8") for p in trace_dir.glob("*.json")
+            )
+            assert "raw message to erase" not in after
+            assert "u1 said something in s1" not in after
+    finally:
+        await application.aclose()
+
+
 async def test_unknown_scope_answers_zero(client: AsyncClient) -> None:
     resp = await client.post(
         "/api/v2/memory/delete", json={"user_id": "nobody", "session_id": "none"}

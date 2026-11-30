@@ -45,6 +45,7 @@ from everos.memory.ports import MemoryRef, Scope, SessionKey
 
 if TYPE_CHECKING:
     from everos.config import MemorizeSettings
+    from everos.infra.memtrace import MemTraceTracker
     from everos.memory.deps import Stores
     from everos.memory.ports import IndexEraser, OwnerType
 
@@ -85,11 +86,17 @@ class Deleter:
     """
 
     def __init__(
-        self, *, stores: Stores, eraser: IndexEraser, settings: MemorizeSettings
+        self,
+        *,
+        stores: Stores,
+        eraser: IndexEraser,
+        settings: MemorizeSettings,
+        memtrace_tracker: MemTraceTracker | None = None,
     ) -> None:
         self._stores = stores
         self._eraser = eraser
         self._wait = settings.delete_wait_seconds
+        self._memtrace_tracker = memtrace_tracker
 
     async def delete(
         self,
@@ -101,11 +108,13 @@ class Deleter:
         session_id: str | None,
     ) -> DeleteResult:
         """Delete one scope; at least one of the three ids is set."""
+        removed: list[tuple[Scope, Removed]] = []
         if user_id is None and agent_id is None:
             if session_id is None:
                 raise ValueError("a deletion needs user_id, agent_id or session_id")
             session = SessionKey(app_id, project_id, session_id)
-            count = await self._erase(await self._session(session))
+            removed = await self._session(session)
+            count = await self._erase(removed)
             filters = ["session_id"]
         else:
             owner_type: OwnerType = "user" if user_id is not None else "agent"
@@ -119,9 +128,26 @@ class Deleter:
             if session_id is None:
                 count = await self._owner(scope)
             else:
-                removed = await _incomplete(self._remove_session(scope, session_id))
-                count = await self._erase([(scope, removed)])
+                removed = [
+                    (scope, await _incomplete(self._remove_session(scope, session_id)))
+                ]
+                count = await self._erase(removed)
                 filters.append("session_id")
+        if self._memtrace_tracker is not None:
+            await _incomplete(
+                self._memtrace_tracker.forget(
+                    app_id=app_id,
+                    project_id=project_id,
+                    owner_id=user_id or agent_id,
+                    session_id=session_id,
+                    memory_ids=frozenset(
+                        ref.id
+                        for _, tables in removed
+                        for refs in tables.values()
+                        for ref in refs
+                    ),
+                )
+            )
         logger.info(
             "memory_deleted",
             app_id=app_id,
@@ -311,6 +337,17 @@ class Deleter:
         fact_refs = await facts.remove_by_parents(scope, closure)
         failpoint("by_ids.after_step3")
         await self._detach_from_clusters(scope, closure)
+        if self._memtrace_tracker is not None:
+            await self._memtrace_tracker.forget(
+                app_id=scope.app_id,
+                project_id=scope.project_id,
+                owner_id=scope.owner_id,
+                memory_ids=frozenset(
+                    [f"{scope.owner_id}_{entry_id}" for entry_id in closure]
+                    + [ref.id for ref in fact_refs]
+                ),
+                match_partition=False,
+            )
         await episodes.clear_deprecations(scope, closure)
         failpoint("by_ids.after_step5")
         await self._eraser.erase(

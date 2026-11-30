@@ -1,5 +1,7 @@
 # EverOS MemTrace：开发者接入指南
 
+[English](memtrace-instrumentation.md)
+
 MemTrace 是我们ZJUNLP实验室的工作，它相当于是为 EverOS 增加了一条可回看的“记忆流水线”。这个pipeline把一次对话从写入、整理、保存，到下一次检索和回答的关键数据串起来，并导出为可查看、可合并、可供归因工具消费的执行图。
 
 本文面向需要开发、调试或评估 EverOS 的工程师， 本文内容包括：
@@ -52,7 +54,7 @@ MemTrace 默认关闭，只在需要时按进程打开：
 export EVEROS_MEMTRACE_ENABLED=1
 ```
 
-只用于调试和评测，不要在生产环境打开：每次 `/memory/add`、`/memory/flush`、`/memory/search` 返回前都会在一把进程级锁里对比整个记忆根，耗时随 Markdown 文件数增长，并发请求会互相等待；导出的图保留消息原文和记忆正文，`/memory/delete` 和清空数据（purge）都不会删除导出目录，需要自行删除。详见 [memtrace-graphs.md](memtrace-graphs.md#enabling-tracing)。
+只用于调试和评测。服务将 `/memory/add`、`/memory/flush` 和 `/memory/search` 的追踪记录交给后台写入任务；内存队列满时丢弃新记录。导出可能包含消息原文和记忆正文。删除接口和清空数据（purge）会移除受影响的图文件，也会移除文件里的其他追踪历史。详见 [memtrace-graphs.md](memtrace-graphs.md#enabling-tracing)。
 
 图默认写到 `<memory-root>/memtrace/`。调试时可以指定一个独立目录：
 
@@ -61,7 +63,7 @@ export EVEROS_MEMTRACE_ENABLED=1
 export EVEROS_MEMTRACE_DIR=/tmp/everos-memtrace
 ```
 
-启动 EverOS，正常执行几次 `/memory/add`、`/memory/flush` 和 `/memory/search`。请求结束后，在上述目录中可以看到一个或多个 `.json` 图文件。服务关闭时，API lifespan 会再做一次同步，补上最后的 Markdown 变化。
+启动 EverOS，正常执行几次 `/memory/add`、`/memory/flush` 和 `/memory/search`。后台处理完成后，上述目录中会出现一个或多个 `.json` 图文件。服务关闭时会先处理队列中的记录，再同步剩余的 Markdown 变化。
 
 ### 用图做一次本地检查
 
@@ -113,7 +115,7 @@ export EVEROS_MEMTRACE_DIR=/tmp/everos-memtrace
 
 1. **先找 query 或输入消息。** 它们是这次请求的起点。
 2. **沿着箭头看业务链。** 常见路径是“消息 → buffer → boundary result → memcell → 抽取结果 → Markdown 记忆 → 候选池 → hit → context”。
-3. **再看版本和来源。** `construction_event` 表示在业务步骤中现场捕获；`file_diff` 表示请求结束时扫描 Markdown 发现的变化，只能证明“观察到变化”，不能证明是哪一个请求造成的。
+3. **再看版本和来源。** `construction_event` 表示在业务步骤中现场捕获；`file_diff` 表示通过 Markdown 文件比较发现的变化，只能证明“观察到变化”，不能证明是哪一个请求造成的。
 4. **最后看回答链。** 只有调用方补录了实际回答和评测，图中才会出现 prediction、golden answers 和 judge response。
 
 候选池是阶段快照，默认只保存最多 50 个 ID、分数和来源，同时保存 `total_count` 与 `truncated`。所以“图里没有某个候选”不等于“它从未被召回”。命中（hit）是本次 query 的结果；持久记忆是它引用的历史版本，两者不要混为一谈。
@@ -138,10 +140,10 @@ export EVEROS_MEMTRACE_DIR=/tmp/everos-memtrace
 
 ## 运行成本与边界
 
-- **它不是零成本日志。** add、flush、search 请求结束时会扫描 memory root，并对脏图做序列化；启用后会增加一定延迟和磁盘占用。
+- **后台写入仍占用资源。** 写入任务处理文件监听器和 Episode 落盘事件报告的路径，并在启动、运行期间每隔 30 秒以及关闭时对比整个记忆根。每个图保留最近 1,000 个 SmartComment 记录会话，另有一个哨兵会话。
 - **它不是完整录屏。** 当前不会自动保存所有 LLM prompt、原始 response、每轮 retry、OME 内部演化、LanceDB/embedding 的每个索引步骤，也不会自动记录回答模型。
 - **文件差分是后验观察。** 两次扫描之间发生又被覆盖的中间状态可能不可见；`file_diff` 不能单独证明因果关系。
-- **多进程需要规划写入方式。** 文件锁可以避免导出文件写坏，但不会合并不同 worker 的内存图。生产环境请选择单写者，或为每个 worker 指定独立的 `EVEROS_MEMTRACE_DIR`。
+- **每个导出目录只有一个服务写入。** 第二个使用相同 `EVEROS_MEMTRACE_DIR` 的追踪服务会在启动时报告锁冲突。
 - **图可能包含正文。** 消息、记忆和回答内容可能出现在 JSON 中。共享图或提交 issue 前，请按数据敏感级别设置目录权限并做好脱敏。
 
 如果项目只需要 EverOS 的正常记忆能力，可以不安装 `memtrace` extra，核心路径照常运行。安装并启用它的主要收益，是在出现“记忆为什么不对”或“回答为什么错”时，多一条可以复盘的证据链。

@@ -136,7 +136,10 @@ class MemoryService:
         self._extractions = extractions or ExtractionSupervisor()
         self._stores = stores
         self._deleter = Deleter(
-            stores=stores, eraser=index_eraser, settings=settings.memorize
+            stores=stores,
+            eraser=index_eraser,
+            settings=settings.memorize,
+            memtrace_tracker=memtrace_tracker,
         )
         self._memorizer = Memorizer(
             settings=settings,
@@ -181,15 +184,18 @@ class MemoryService:
             return await self._search_manager.search(req)
 
         request_id = resolve_request_id()
+        revision = getattr(tracker, "revision", None)
         with collect_search_trace() as stages:
             try:
                 resp = await self._search_manager.search(req)
             except Exception as exc:
-                await tracker.on_search_error(
-                    req, stages=stages, error=exc, request_id=request_id
-                )
+                if getattr(tracker, "revision", None) == revision:
+                    await tracker.on_search_error(
+                        req, stages=stages, error=exc, request_id=request_id
+                    )
                 raise
-        await tracker.on_search(req, resp, stages=stages, request_id=request_id)
+        if getattr(tracker, "revision", None) == revision:
+            await tracker.on_search(req, resp, stages=stages, request_id=request_id)
         return resp
 
     async def get(self, req: GetRequest) -> GetResponse:
@@ -488,6 +494,7 @@ class MemoryService:
         """
         request_id = resolve_request_id()
         tracker = getattr(self, "_memtrace_tracker", None)
+        revision = getattr(tracker, "revision", None)
         context = (
             collect_construction_trace()
             if tracker is not None and getattr(tracker, "enabled", False)
@@ -499,7 +506,10 @@ class MemoryService:
                     payload, is_final=is_final, defer_extraction=defer_extraction
                 )
             except BaseException as exc:
-                if tracker is not None:
+                if (
+                    tracker is not None
+                    and getattr(tracker, "revision", None) == revision
+                ):
                     await tracker.on_memorize_error(
                         payload,
                         is_final=is_final,
@@ -509,7 +519,7 @@ class MemoryService:
                         **({"construction_events": events} if events else {}),
                     )
                 raise
-            if tracker is not None:
+            if tracker is not None and getattr(tracker, "revision", None) == revision:
                 await tracker.on_memorize(
                     payload,
                     is_final=is_final,
