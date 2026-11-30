@@ -387,10 +387,10 @@ def build_application(
     root = MemoryRoot(resolve_root())
     database = SqliteDatabase(root, settings.sqlite)
     sqlite = SqliteRepos.over(database)
-    memtrace_tracker = MemTraceTracker()
-    memtrace_tracker.set_memcell_repo(sqlite.memcell)
     index = build_derived_index(settings, root)
     stores = build_stores(root, sqlite)
+    memtrace_tracker = MemTraceTracker(episode_store=stores.episode)
+    memtrace_tracker.set_memcell_repo(sqlite.memcell)
     indexes = build_indexes(index)
     deps = MemoryDeps(
         llms=providers.llms,

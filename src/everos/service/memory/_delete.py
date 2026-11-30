@@ -18,8 +18,8 @@ what was merged into them, their facts, and their cluster membership (see
 :meth:`Deleter.delete_by_ids`).
 
 Once anything is deleted, a failure is reported as incomplete (500): the
-same request finishes the job. Index rows are removed last and never fail
-the request (the markdown is gone; the cascade catches up).
+same request finishes the job. Index erasure is best-effort (the markdown
+is gone; the cascade catches up).
 """
 
 from __future__ import annotations
@@ -287,8 +287,8 @@ class Deleter:
            marks, so it still works on a resend after step 1);
         3. the atomic facts of all of those;
         4. those episodes out of their clusters, under the clustering lock;
-        5. the merge marks keyed by them -- last, a resend after 1 needs them;
-        6. their index rows.
+        5. their index rows, then their trace exports;
+        6. the merge marks keyed by them, needed on a resend of steps 2-5.
 
         ``user_id`` optionally restricts deletion to that exact owner; other
         owners' ids are treated as absent. Returns the number of requested
@@ -337,6 +337,10 @@ class Deleter:
         fact_refs = await facts.remove_by_parents(scope, closure)
         failpoint("by_ids.after_step3")
         await self._detach_from_clusters(scope, closure)
+        await self._eraser.erase(
+            scope, {"episode": [*first, *merged], "atomic_fact": fact_refs}
+        )
+        # Invalidate searches that started while the index still held the rows.
         if self._memtrace_tracker is not None:
             await self._memtrace_tracker.forget(
                 app_id=scope.app_id,
@@ -348,11 +352,8 @@ class Deleter:
                 ),
                 match_partition=False,
             )
-        await episodes.clear_deprecations(scope, closure)
         failpoint("by_ids.after_step5")
-        await self._eraser.erase(
-            scope, {"episode": [*first, *merged], "atomic_fact": fact_refs}
-        )
+        await episodes.clear_deprecations(scope, closure)
         return [ref.entry_id for ref in first]
 
     async def _detach_from_clusters(self, scope: Scope, gone: set[str]) -> None:

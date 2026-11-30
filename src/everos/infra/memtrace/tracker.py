@@ -178,11 +178,13 @@ import portalocker
 from everos.core.observability.logging import get_logger
 from everos.core.utils.datetime import from_iso_format, get_utc_now
 from everos.infra.persistence.memory_root import MemoryRoot
+from everos.memory.ports import Scope
 
 from .descriptions import describe_sentinels, stage_comments
 from .parsing import MemoryFileEntry, MemoryFileSnapshot, parse_memory_file
 
 if TYPE_CHECKING:
+    from everos.memory.ports import EpisodeStore
     from everos.memory.search.dto import (
         SearchRequest,
         SearchResponse,
@@ -456,7 +458,8 @@ class MemTraceTracker:
     writer. The JSON exports double as restart and reconciliation state.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, episode_store: EpisodeStore | None = None) -> None:
+        self._episode_store = episode_store
         self._memcell_repo: Any = None
         self._root: Path = MemoryRoot.resolve().root
         env_enabled = os.environ.get("EVEROS_MEMTRACE_ENABLED", "").lower() in (
@@ -1128,6 +1131,21 @@ class MemTraceTracker:
             return
         try:
             await self._sync_changed_paths(trigger="search")
+            # Cascade may still need to remove rows after an index erase fails.
+            if self._episode_store is not None and resp.data.episodes:
+                owner = req.owner_id
+                scope = Scope(
+                    app_id=req.app_id,
+                    project_id=req.project_id,
+                    owner_id=owner,
+                    owner_type="user",
+                )
+                entry_ids = {
+                    episode.id.removeprefix(f"{owner}_")
+                    for episode in resp.data.episodes
+                }
+                if await self._episode_store.exists(scope, entry_ids) != entry_ids:
+                    return
             await self._record_search(req, resp, stages=stages, request_id=request_id)
         except Exception as exc:
             logger.warning("memtrace_on_search_failed", error=str(exc))
