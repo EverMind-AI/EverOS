@@ -1307,6 +1307,7 @@ async def test_concurrent_search_requests_share_one_graph(
 async def test_running_tracker_scans_only_changed_paths_between_full_reconciles(
     tracker: MemTraceTracker, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    changed_path = Path("default_app/default_project/users/alice/user.md")
     scanning = asyncio.Event()
     proceed = asyncio.Event()
     scanned: list[set[str] | None] = []
@@ -1324,7 +1325,7 @@ async def test_running_tracker_scans_only_changed_paths_between_full_reconciles(
     try:
         async with asyncio.timeout(5):
             await scanning.wait()
-            tracker.note_md_change("default_app/default_project/users/alice/user.md")
+            tracker.note_md_change(changed_path.as_posix())
             await asyncio.gather(
                 tracker.on_search(_req(), _resp(), request_id="first"),
                 tracker.on_search(_req(), _resp(), request_id="second"),
@@ -1341,7 +1342,7 @@ async def test_running_tracker_scans_only_changed_paths_between_full_reconciles(
         proceed.set()
         await tracker.sync_now()
 
-    assert scanned == [None, {"default_app/default_project/users/alice/user.md"}, None]
+    assert scanned == [None, {str(changed_path)}, None]
     assert {"query-alice-first", "query-alice-second"} <= _nodes_by_name(
         _load_export(tracker)
     ).keys()
