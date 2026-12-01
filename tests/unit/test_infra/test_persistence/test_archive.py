@@ -882,3 +882,47 @@ def test_input_log_restored_with_private_permissions_and_runtime_empty_root(
     if os.name == "posix":
         assert stat.S_IMODE(log_dir.stat().st_mode) == 0o700
         assert stat.S_IMODE(log_file.stat().st_mode) == 0o600
+
+
+def test_post_staging_count_pass_skips_non_markdown_and_never_calls_read_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """count_root_entries never calls read_bytes or opens non-Markdown files."""
+    from everos.infra.persistence.archive import count_root_entries
+
+    root = _seed_root(tmp_path / "src_root")
+    arc = tmp_path / "with_log.tar.gz"
+    export_archive(root, arc, everos_version="1.8.0", include_input_log=True)
+
+    # Forbid Path.read_bytes so no whole-root dict[str, bytes] pass can exist.
+    def fail_read_bytes(self: Path) -> bytes:
+        raise AssertionError(f"unexpected Path.read_bytes() call on {self}")
+
+    opened_for_read: list[str] = []
+    real_open = Path.open
+
+    def tracking_open(self: Path, mode: str = "r", *args: object, **kwargs: object):
+        if "r" in mode:
+            opened_for_read.append(self.name)
+        return real_open(self, mode, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Path, "read_bytes", fail_read_bytes)
+    monkeypatch.setattr(Path, "open", tracking_open)
+
+    restored = tmp_path / "restored"
+    verified, files_restored, restored_counts = extract_archive(
+        arc, MemoryRoot(restored), force=False
+    )
+    assert files_restored == verified.file_count
+    assert restored_counts == verified.entry_counts
+
+    # Non-counted files (skill references, configs, input logs) were never read back.
+    assert "notes.md" not in opened_for_read
+    assert "everos.toml" not in opened_for_read
+    assert "ome.toml" not in opened_for_read
+    assert "2026-06-01.jsonl" not in opened_for_read
+
+    opened_for_read.clear()
+    assert count_root_entries(MemoryRoot(restored)) == verified.entry_counts
+    assert "notes.md" not in opened_for_read
+    assert "2026-06-01.jsonl" not in opened_for_read

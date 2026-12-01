@@ -458,23 +458,20 @@ def _collect_portability_warnings(
     return tuple(warnings)
 
 
-def _collect_root_files(
-    root: MemoryRoot, *, include_input_log: bool
-) -> dict[str, bytes]:
-    """Walk ``root`` and collect all source-of-truth files as ``rel_posix -> bytes``."""
+def count_root_entries(root: MemoryRoot) -> dict[str, int]:
+    """Count Markdown entries per kind incrementally without retaining payloads."""
     base = root.root
     if not base.exists():
         raise NotFoundError(f"memory root does not exist: {base}")
     if not base.is_dir():
         raise InvalidInputError(f"memory root is not a directory: {base}")
 
-    collected: dict[str, bytes] = {}
+    counts: dict[str, int] = {kind: 0 for kind in ENTRY_KINDS}
     for current_str, dirnames, filenames in os.walk(base, followlinks=False):
         current = Path(current_str)
         rel_dir = current.relative_to(base)
         rel_parts = rel_dir.parts
 
-        # Prune excluded directories in-place so os.walk never descends into them.
         kept_dirs: list[str] = []
         for dirname in sorted(dirnames):
             candidate = current / dirname
@@ -484,17 +481,15 @@ def _collect_root_files(
                     f"{candidate.relative_to(base).as_posix()}"
                 )
             if not rel_parts:
-                # Top level of memory root: skip .index, .tmp, and other hidden dirs.
                 if (
                     dirname in _SYSTEM_TOP_LEVEL
                     or dirname in _MOUNT_OR_RUNTIME_ENTRIES
                     or dirname.startswith(".")
                 ):
                     continue
-            elif len(rel_parts) == 1 and dirname.startswith("."):
-                # Project level (<app>/<project>): skip hidden project dirs.
-                continue
-            elif dirname == _INPUT_LOG_DIR and not include_input_log:
+            elif (len(rel_parts) == 1 and dirname.startswith(".")) or (
+                dirname == _INPUT_LOG_DIR
+            ):
                 continue
             kept_dirs.append(dirname)
         dirnames[:] = kept_dirs
@@ -510,20 +505,31 @@ def _collect_root_files(
                 if filename not in _ROOT_CONFIG_FILES:
                     continue
             elif len(rel_parts) < 2:
-                # Files directly under <app>/ sit outside <app>/<project>/.
                 continue
 
             rel_posix = candidate.relative_to(base).as_posix()
-            _validate_rel_path(rel_posix, allow_input_log=include_input_log)
-            collected[rel_posix] = candidate.read_bytes()
+            _validate_rel_path(rel_posix, allow_input_log=False)
+            if _match_kind(rel_posix) is None:
+                continue
 
-    return collected
+            md_buf = bytearray()
+            size = 0
+            with candidate.open("rb") as fh:
+                while chunk := fh.read(_STREAM_CHUNK_BYTES):
+                    size += len(chunk)
+                    if size > MAX_SINGLE_FILE_BYTES:
+                        raise ArchiveIntegrityError(
+                            f"file {rel_posix!r} exceeds per-file archive limit "
+                            f"({MAX_SINGLE_FILE_BYTES} bytes)"
+                        )
+                    md_buf.extend(chunk)
 
+            counted = _count_single_file_entries(rel_posix, bytes(md_buf))
+            if counted is not None:
+                kind, delta = counted
+                counts[kind] += delta
 
-def count_root_entries(root: MemoryRoot) -> dict[str, int]:
-    """Count Markdown entries per kind currently on disk under ``root``."""
-    files = _collect_root_files(root, include_input_log=False)
-    return count_markdown_entries(files)
+    return counts
 
 
 def _is_ignorable_empty_entry(entry: Path, ignored: frozenset[str]) -> bool:
