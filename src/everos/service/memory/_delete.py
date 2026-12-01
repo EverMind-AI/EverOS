@@ -20,6 +20,8 @@ what was merged into them, their facts, and their cluster membership (see
 Once anything is deleted, a failure is reported as incomplete (500): the
 same request finishes the job. Index rows are removed last and never fail
 the request (the markdown is gone; the cascade catches up).
+
+Deletions with a session ID remove its input log before removing memories.
 """
 
 from __future__ import annotations
@@ -47,6 +49,7 @@ if TYPE_CHECKING:
     from everos.config import MemorizeSettings
     from everos.memory.deps import Stores
     from everos.memory.ports import IndexEraser, OwnerType
+    from everos.service.memory._input_log import InputLogWriter
 
 logger = get_logger("everos.service.memory")
 
@@ -82,14 +85,21 @@ class Deleter:
         stores: Write-side stores.
         eraser: Removes the deleted entries' index rows.
         settings: ``[memorize]`` (``delete_wait_seconds``).
+        input_log: Removes the raw input for deletions with a session ID.
     """
 
     def __init__(
-        self, *, stores: Stores, eraser: IndexEraser, settings: MemorizeSettings
+        self,
+        *,
+        stores: Stores,
+        eraser: IndexEraser,
+        settings: MemorizeSettings,
+        input_log: InputLogWriter | None = None,
     ) -> None:
         self._stores = stores
         self._eraser = eraser
         self._wait = settings.delete_wait_seconds
+        self._input_log = input_log
 
     async def delete(
         self,
@@ -119,6 +129,7 @@ class Deleter:
             if session_id is None:
                 count = await self._owner(scope)
             else:
+                await self._delete_input_log(SessionKey(app_id, project_id, session_id))
                 removed = await _incomplete(self._remove_session(scope, session_id))
                 count = await self._erase([(scope, removed)])
                 filters.append("session_id")
@@ -130,6 +141,21 @@ class Deleter:
             count=count,
         )
         return DeleteResult(filters=filters, count=count)
+
+    async def _delete_input_log(self, session: SessionKey) -> None:
+        """Remove raw input first so a crash cannot leave it behind."""
+        if self._input_log is None:
+            return
+        try:
+            await self._input_log.delete_session(
+                app_id=session.app_id,
+                project_id=session.project_id,
+                session_id=session.session_id,
+            )
+        except Exception as exc:
+            raise DeletionIncompleteError(
+                "input log cleanup failed; resend the deletion"
+            ) from exc
 
     async def _erase(self, deleted: Sequence[tuple[Scope, Removed]]) -> int:
         """Remove the deleted entries' index rows; how many entries."""
@@ -154,6 +180,7 @@ class Deleter:
             raise SessionBusyError(_LOCKED) from None
 
     async def _purge_session(self, session: SessionKey) -> list[tuple[Scope, Removed]]:
+        await self._delete_input_log(session)
         records = await self._stores.session_purge.purge(session)
         failpoint("delete.after_sqlite")
         senders = dict.fromkeys(s for record in records for s in record.sender_ids)

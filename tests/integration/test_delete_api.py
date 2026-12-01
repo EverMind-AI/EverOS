@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import os
 import sys
 import textwrap
@@ -237,6 +238,69 @@ async def test_failpoint_exits_137_and_the_resend_finishes(
     assert resp.json()["data"]["count"] == 1
     assert await _md_ids(storage_view, ref) == set()
     assert await _index_ids(storage_view) == set()
+
+
+async def test_crash_after_memory_delete_leaves_no_session_input(
+    storage_view: StorageView, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A crash after deleting the memories must leave no raw session input."""
+    monkeypatch.setenv("EVEROS_MEMORIZE__INPUT_LOG__ENABLED", "true")
+    await storage_view.create_schema()
+    ref = await _seed(storage_view, "u1", "s1")
+    script = textwrap.dedent(
+        """
+        import asyncio
+        import os
+        from everos.config import load_settings
+        from everos.service import build_application
+        from everos.service.memory._delete import Deleter
+        from tests.fakes import make_providers
+
+        delete = Deleter.delete
+
+        async def crash_after_delete(self, **kwargs):
+            await delete(self, **kwargs)
+            os._exit(137)
+
+        Deleter.delete = crash_after_delete
+
+        async def main():
+            app = build_application(load_settings(), providers=make_providers())
+            for session in ("s1", "s2"):
+                await app.memory.log_add(
+                    {"session_id": session, "messages": [{"content": "raw input"}]},
+                    request_id=session,
+                )
+            await app.memory.delete(
+                app_id="default", project_id="default",
+                user_id=None, agent_id=None, session_id="s1",
+            )
+
+        asyncio.run(main())
+        """
+    )
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-c",
+        script,
+        env=os.environ | {"PYTHONPATH": str(_REPO)},
+        cwd=_REPO,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    _, stderr = await asyncio.wait_for(proc.communicate(), 120)
+
+    assert proc.returncode == 137, stderr.decode()[-2000:]
+    assert await _md_ids(storage_view, ref) == set()
+    async with build_application(load_settings(), providers=make_providers()):
+        log_dir = tmp_path / "default_app" / "default_project" / ".input_log"
+        logged_sessions = []
+        for path in log_dir.glob("*.jsonl"):
+            contents = await asyncio.to_thread(path.read_text, encoding="utf-8")
+            logged_sessions.extend(
+                json.loads(line)["session_id"] for line in contents.splitlines()
+            )
+        assert logged_sessions == ["s2"]
 
 
 async def test_by_ids_deletes_a_merged_episode_and_its_sources(
