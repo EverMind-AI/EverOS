@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Portable memory archive CLI (`everos export`, `everos verify`, `everos import`).**
+  `everos export <out>` packages a memory root's source-of-truth Markdown,
+  root config (`everos.toml`, `ome.toml`), and a `manifest.json` with per-file
+  SHA-256 digests and per-kind entry counts into a `.tar.gz` archive (excluding
+  `.index/`, `.tmp/`, `.lock`, and—unless `--include-input-log` is passed—raw
+  `.input_log/` transcripts). `everos verify` stream-checks archive bounds,
+  checksums, and entry counts offline. `everos import` stages and verifies the
+  archive inside `<root>/.tmp/` before swapping, rebuilds the SQLite and
+  derived index offline without requiring LLM credentials (or skips rebuild
+  with `--no-rebuild`), and verifies restored entry and index row counts
+  against the manifest (#642).
+
 ### Security
 
 - **`http(s)` content items no longer reach private addresses.** The

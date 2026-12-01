@@ -23,6 +23,7 @@ External usage::
 
 from everos.core.errors import ArchiveConflictError as ArchiveConflictError
 from everos.core.errors import ArchiveIntegrityError as ArchiveIntegrityError
+from everos.core.errors import ArchiveRebuildError as ArchiveRebuildError
 from everos.core.errors import DocumentNotFoundError as DocumentNotFoundError
 from everos.core.errors import DuplicateDocumentError as DuplicateDocumentError
 from everos.core.errors import ExtractionEmptyError as ExtractionEmptyError
@@ -110,6 +111,7 @@ __all__ = [
     "ArchiveImportResult",
     "ArchiveIntegrityError",
     "ArchiveManifest",
+    "ArchiveRebuildError",
     "ArchiveVerifyResult",
     "BackfillDeps",
     "BackfillOutcome",

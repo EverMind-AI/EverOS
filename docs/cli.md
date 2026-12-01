@@ -115,12 +115,37 @@ everos import backup.tar.gz --root /data/everos-restored
   `.input_log/` is excluded unless `--include-input-log` is passed.
 - **`everos verify <archive>`** validates the archive structure, path layout,
   every SHA-256 digest, and per-kind entry counts without touching any live
-  memory root.
-- **`everos import <archive>`** verifies the archive completely before writing
-  anything, refuses to overwrite a non-empty root unless `--force` is passed
-  (replacing rather than merging), rebuilds the derived index from restored
-  Markdown (unless `--no-rebuild` is given), and verifies that before/after
-  entry counts and rebuilt index row counts match the manifest.
+  memory root, and warns on paths that may not restore on Windows or
+  case-insensitive filesystems.
+- **`everos import <archive>`** stream-verifies and stages the archive inside
+  `<root>/.tmp/` before replacing anything, refuses to overwrite a non-empty
+  root unless `--force` is passed (replacing rather than merging, with rollback
+  if replacement fails), rebuilds the derived index from restored Markdown
+  (unless `--no-rebuild` is given), and verifies that before/after entry counts
+  and rebuilt index row counts (across all seven kinds, including SQLite
+  `knowledge_document`) match the manifest. If index rebuild fails after
+  Markdown extraction completes, the restored Markdown files remain in place and
+  `everos cascade rebuild --yes` finishes indexing once configuration or
+  permissions are resolved.
+
+### Operational and security notes
+
+- **Flush before exporting & non-Markdown SQLite state**: SQLite tables that
+  Markdown cannot rebuild (`unprocessed_buffer` for `/add` messages awaiting
+  boundary extraction, `memorize_inbox`, `cluster` / `cluster_member`,
+  `sender_name`, `conversation_status`, and `reflection_report`) are not
+  exported and are dropped by `import --force`. Call `/flush` and let background
+  extraction settle before exporting.
+- **Snapshot consistency**: `everos export` acquires no lock so it can run while
+  the server is online, which means an export taken during active writes is not
+  an atomic point-in-time snapshot. Stop `everos server` (or pause writes) first
+  when an exact snapshot is required.
+- **Secrets and untrusted archives**: `everos.toml` is archived as-is; if you
+  keep `api_key` values in `everos.toml` rather than environment variables,
+  treat the archive as secret material. During `everos import`, index rebuild
+  loads the restored `everos.toml` and calls its configured `[embedding]
+  base_url` if an embedding key is present — pass `--no-rebuild` and inspect
+  `everos.toml` first when restoring an archive from another source.
 
 ## `everos server start`
 

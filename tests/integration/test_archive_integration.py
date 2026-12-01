@@ -378,3 +378,65 @@ def test_import_refuses_when_ome_lock_is_held(
         )
     assert res.exit_code == 3
     assert "stop `everos server`" in (res.stdout + (res.stderr or ""))
+
+
+def test_import_streams_once_verifies_knowledge_doc_rows_and_reports_rebuild_hint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Import streams once, counts knowledge_document, and guides rebuild."""
+    from everos.infra.persistence import archive as archive_mod
+
+    _unset_provider_keys(monkeypatch)
+    source_dir = tmp_path / "source_root"
+    _seed_full_root(source_dir)
+    archive_path = tmp_path / "good.tar.gz"
+    runner = CliRunner()
+
+    assert (
+        runner.invoke(
+            app, ["export", str(archive_path), "--root", str(source_dir)]
+        ).exit_code
+        == 0
+    )
+
+    # 1. Single-pass archive streaming during import + knowledge_document count output.
+    stream_calls = 0
+    real_stream = archive_mod._stream_archive
+
+    def counting_stream(*args: object, **kwargs: object):
+        nonlocal stream_calls
+        stream_calls += 1
+        return real_stream(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(archive_mod, "_stream_archive", counting_stream)
+    restored = tmp_path / "restored_single_pass"
+    res_ok = runner.invoke(app, ["import", str(archive_path), "--root", str(restored)])
+    monkeypatch.undo()
+
+    assert res_ok.exit_code == 0, res_ok.stdout + (res_ok.stderr or "")
+    assert stream_calls == 1
+    assert "knowledge_document:" in res_ok.stdout
+
+    # 2. Invalid everos.toml in archive fails post-extract rebuild cleanly (exit 1,
+    # no Python traceback) and tells the user Markdown is in place + cascade rebuild.
+    bad_cfg_src = tmp_path / "bad_cfg_src"
+    _seed_full_root(bad_cfg_src)
+    _write(bad_cfg_src / "everos.toml", "[memory\nbroken_toml = \n")
+    bad_cfg_arc = tmp_path / "bad_cfg.tar.gz"
+    assert (
+        runner.invoke(
+            app, ["export", str(bad_cfg_arc), "--root", str(bad_cfg_src)]
+        ).exit_code
+        == 0
+    )
+
+    restored_bad_cfg = tmp_path / "restored_bad_cfg"
+    res_bad = runner.invoke(
+        app, ["import", str(bad_cfg_arc), "--root", str(restored_bad_cfg)]
+    )
+    assert res_bad.exit_code == 1
+    combined = res_bad.stdout + (res_bad.stderr or "")
+    assert "restored Markdown files are in place" in combined
+    assert "everos cascade rebuild --yes" in combined
+    assert "Traceback" not in combined
+    assert (restored_bad_cfg / "everos.toml").is_file()

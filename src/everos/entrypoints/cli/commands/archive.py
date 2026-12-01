@@ -12,7 +12,7 @@ and ``everos demo``).
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Annotated
 
@@ -38,6 +38,11 @@ def _echo_entry_counts(label: str, counts: Mapping[str, int]) -> None:
     for kind, count in counts.items():
         typer.echo(f"  {kind + ':':<22} {count}")
     typer.echo(f"  {'total:':<22} {sum(counts.values())}")
+
+
+def _echo_warnings(warnings: Sequence[str]) -> None:
+    for warning in warnings:
+        typer.secho(f"warning: {warning}", fg=typer.colors.YELLOW, err=True)
 
 
 def register(parent: typer.Typer) -> None:
@@ -105,10 +110,12 @@ def register(parent: typer.Typer) -> None:
             ArchiveIntegrityError,
             InvalidInputError,
             NotFoundError,
+            OSError,
         ) as exc:
             typer.echo(f"error: {exc}", err=True)
             raise typer.Exit(code=1) from None
 
+        _echo_warnings(result.warnings)
         typer.secho(f"exported: {result.archive_path}", fg=typer.colors.GREEN)
         typer.echo(f"everos version: {result.manifest.everos_version}")
         typer.echo(f"files: {result.file_count} ({result.total_bytes} bytes)")
@@ -140,10 +147,16 @@ def register(parent: typer.Typer) -> None:
         configure_interactive(verbose=verbose)
         try:
             result = verify_memory_archive(archive)
-        except (ArchiveIntegrityError, InvalidInputError, NotFoundError) as exc:
+        except (
+            ArchiveIntegrityError,
+            InvalidInputError,
+            NotFoundError,
+            OSError,
+        ) as exc:
             typer.echo(f"error: {exc}", err=True)
             raise typer.Exit(code=1) from None
 
+        _echo_warnings(result.warnings)
         typer.secho(f"verified: {result.archive_path}", fg=typer.colors.GREEN)
         typer.echo(f"everos version: {result.manifest.everos_version}")
         typer.echo(f"created at: {result.manifest.created_at}")
@@ -230,10 +243,12 @@ def register(parent: typer.Typer) -> None:
             ArchiveIntegrityError,
             InvalidInputError,
             NotFoundError,
+            OSError,
         ) as exc:
             typer.echo(f"error: {exc}", err=True)
             raise typer.Exit(code=1) from None
 
+        _echo_warnings(result.warnings)
         typer.secho(f"imported into: {result.target_root}", fg=typer.colors.GREEN)
         typer.echo(f"files restored: {result.files_restored}")
         _echo_entry_counts("entry counts (manifest)", result.entry_counts_before)

@@ -4,9 +4,9 @@ EverOS is local-first with Markdown as the single source of truth. This module
 implements the portable archive contract (issue #642):
 
 - **Archive format**: gzip-compressed tar (``.tar.gz``) containing:
-  - ``manifest.json`` at the archive root: schema version, EverOS version,
-    UTC creation timestamp, ``includes_input_log`` flag, per-file POSIX path /
-    size / SHA-256 checksum list, and entry counts per memory kind.
+  - ``manifest.json`` as the first regular member: schema version, EverOS
+    version, UTC creation timestamp, ``includes_input_log`` flag, per-file POSIX
+    path / size / SHA-256 checksum list, and entry counts per memory kind.
   - ``data/<relpath>`` for every archived source-of-truth file.
 - **Exclusions**:
   - ``.index/`` (derived SQLite + LanceDB indexes) is never archived; restore
@@ -17,16 +17,23 @@ implements the portable archive contract (issue #642):
   - ``.input_log/`` (raw ``/add`` conversation audit trail) is excluded by
     default and included only when ``include_input_log=True``.
 - **Safety & integrity invariants**:
-  - Verification inspects every tar member before any write: rejects symlinks,
-    hardlinks, special files, path traversal, duplicate members, unexpected or
-    missing files, forbidden ``.index/`` or unrequested ``.input_log/`` paths,
-    SHA-256 or byte-size mismatches, and manifest vs Markdown entry-count drift.
-  - Extraction refuses a non-empty target root unless ``force=True``; with
-    ``force=True`` it replaces existing contents cleanly rather than merging.
+  - ``manifest.json`` is read and bounded first; member count, per-file size,
+    and aggregate archive bytes are capped before streaming ``data/`` payloads.
+  - Payloads are hashed in fixed-size chunks (never buffered whole in memory),
+    and streamed directly into ``<target_root>/.tmp/`` during extraction so
+    mount-point roots never cross filesystems.
+  - Cross-platform portability hazards (Windows-reserved names, trailing dots
+    or spaces, case/Unicode-folding collisions) emit warnings on ``export`` and
+    ``verify`` so valid POSIX roots can always be backed up, while actual
+    target-filesystem collisions or unrepresentable names are rejected during
+    import staging before any live root entry is replaced.
+  - Root replacement tracks moved entries individually and rolls back only
+    staged/moved items if a move fails mid-swap.
 """
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import hashlib
 import io
@@ -39,16 +46,18 @@ import tempfile
 import unicodedata
 from collections.abc import Iterable, Mapping
 from pathlib import Path, PurePosixPath
-from typing import Literal
+from typing import IO, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from everos.core.errors import (
     ArchiveConflictError,
     ArchiveIntegrityError,
+    DomainError,
     InvalidInputError,
     NotFoundError,
 )
+from everos.core.observability.logging import get_logger
 from everos.core.utils.datetime import get_utc_now, to_iso_format
 from everos.infra.persistence.markdown import (
     AgentCaseDailyFrontmatter,
@@ -64,11 +73,17 @@ from everos.infra.persistence.markdown import (
 )
 from everos.infra.persistence.memory_root import MemoryRoot
 
+logger = get_logger(__name__)
+
 __all__ = [
     "ARCHIVE_MANIFEST_VERSION",
     "DATA_PREFIX",
     "ENTRY_KINDS",
     "MANIFEST_FILENAME",
+    "MAX_ARCHIVE_FILES",
+    "MAX_MANIFEST_BYTES",
+    "MAX_SINGLE_FILE_BYTES",
+    "MAX_TOTAL_ARCHIVE_BYTES",
     "ArchiveExportResult",
     "ArchiveFileEntry",
     "ArchiveImportResult",
@@ -91,10 +106,34 @@ MANIFEST_FILENAME = "manifest.json"
 DATA_PREFIX = "data/"
 """Member prefix under which source-of-truth root files live inside the archive."""
 
+MAX_MANIFEST_BYTES = 64 * 1024 * 1024
+"""Upper bound on ``manifest.json`` size (64 MiB)."""
+
+MAX_ARCHIVE_FILES = 250_000
+"""Upper bound on the number of files declared in a portable archive."""
+
+MAX_SINGLE_FILE_BYTES = 256 * 1024 * 1024
+"""Upper bound on a single archived file's uncompressed size (256 MiB)."""
+
+MAX_TOTAL_ARCHIVE_BYTES = 8 * 1024 * 1024 * 1024
+"""Upper bound on total uncompressed payload bytes in an archive (8 GiB)."""
+
+_STREAM_CHUNK_BYTES = 256 * 1024
+_MAX_WARNING_ITEMS = 20
+
 _SYSTEM_TOP_LEVEL = frozenset({".index", ".tmp", ".lock"})
+_MOUNT_OR_RUNTIME_ENTRIES = frozenset(
+    {".lock", ".fseventsd", ".Spotlight-V100", ".Trashes", "lost+found", ".DS_Store"}
+)
 _INPUT_LOG_DIR = ".input_log"
+_PRIVATE_DIR_MODE = 0o700
+_PRIVATE_FILE_MODE = 0o600
+_POSIX = os.name == "posix"
+_WINDOWS = os.name == "nt"
+
 _ROOT_CONFIG_FILES = frozenset({"everos.toml", "ome.toml"})
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_API_KEY_LINE_RE = re.compile(r"""(?m)^\s*api_key\s*=\s*(?:["'][^"'\s]+["']|\S+)""")
 _WINDOWS_FORBIDDEN_CHARS = frozenset('<>:"|?*')
 _WINDOWS_RESERVED_NAMES = frozenset(
     {
@@ -143,9 +182,9 @@ _KNOWLEDGE_FM_TYPE: dict[str, str] = {
 
 
 class ArchiveFileEntry(BaseModel):
-    """Integrity record for a single archived payload file."""
+    """Per-file metadata and integrity digest stored in ``manifest.json``."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     path: str = Field(min_length=1)
     sha256: str
@@ -154,7 +193,7 @@ class ArchiveFileEntry(BaseModel):
     @field_validator("sha256")
     @classmethod
     def _validate_sha256(cls, value: str) -> str:
-        if not _SHA256_RE.fullmatch(value):
+        if not _SHA256_RE.match(value):
             raise ValueError(f"invalid sha256 hex digest: {value!r}")
         return value
 
@@ -196,6 +235,7 @@ class ArchiveExportResult:
     manifest: ArchiveManifest
     file_count: int
     total_bytes: int
+    warnings: tuple[str, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -207,6 +247,7 @@ class ArchiveVerifyResult:
     file_count: int
     total_bytes: int
     entry_counts: dict[str, int]
+    warnings: tuple[str, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -222,6 +263,7 @@ class ArchiveImportResult:
     rebuilt: bool
     processed_md_files: int
     index_rows: dict[str, int]
+    warnings: tuple[str, ...] = ()
 
 
 def _sha256_hex(payload: bytes) -> str:
@@ -251,41 +293,45 @@ def _count_single_file_entries(
         raise ArchiveIntegrityError(
             f"markdown file is not valid UTF-8: {rel_posix}"
         ) from exc
-    frontmatter, body = parse_frontmatter(text)
+
+    try:
+        frontmatter, body = parse_frontmatter(text)
+    except ValueError as exc:
+        raise ArchiveIntegrityError(
+            f"invalid frontmatter in {rel_posix}: {exc}"
+        ) from exc
+
     if is_daily:
         return kind, len(split_entries(body))
     expected_type = _KNOWLEDGE_FM_TYPE.get(kind)
-    if expected_type is not None:
-        fm_type = frontmatter.get("type")
-        if fm_type != expected_type:
-            return kind, 0
+    if expected_type is not None and frontmatter.get("type") != expected_type:
+        return kind, 0
     return kind, 1
 
 
-def count_markdown_entries(files_bytes: Mapping[str, bytes]) -> dict[str, int]:
-    """Count entries per registered kind across a ``rel_posix -> bytes`` map."""
-    counts: dict[str, int] = dict.fromkeys(ENTRY_KINDS, 0)
-    for rel_posix in sorted(files_bytes):
-        counted = _count_single_file_entries(rel_posix, files_bytes[rel_posix])
+def count_markdown_entries(files: Mapping[str, bytes]) -> dict[str, int]:
+    """Compute canonical per-kind Markdown entry counts over ``rel_posix -> bytes``."""
+    counts: dict[str, int] = {kind: 0 for kind in ENTRY_KINDS}
+    for rel_posix in sorted(files):
+        counted = _count_single_file_entries(rel_posix, files[rel_posix])
         if counted is not None:
-            kind, n = counted
-            counts[kind] += n
+            kind, delta = counted
+            counts[kind] += delta
     return counts
 
 
 def _validate_rel_path(raw: str, *, allow_input_log: bool) -> PurePosixPath:
-    """Validate an archive payload relative path against traversal and layout rules.
+    """Validate structural and security rules for a ``data/``-relative POSIX path.
 
-    Valid payload paths under a memory root are either:
-    - Root configuration files (``everos.toml``, ``ome.toml``), or
-    - Scoped files under ``<app>/<project>/...`` (with ``.input_log`` allowed
-      only when ``allow_input_log=True``).
+    Rejects path traversal, absolute paths, backslashes, Windows drive prefixes,
+    control characters, forbidden system directories, and layout violations.
+    Platform-specific naming quirks (such as Windows reserved stems or trailing
+    dots that EverOS itself may write on POSIX) are surfaced as warnings rather
+    than structural errors, and enforced on the destination OS during staging.
     """
-    if not raw or "\x00" in raw or "\\" in raw:
+    if not raw or raw.startswith("/") or "\\" in raw:
         raise ArchiveIntegrityError(f"invalid archive path: {raw!r}")
-    if raw.startswith("/") or raw.endswith("/"):
-        raise ArchiveIntegrityError(f"archive path must be relative file: {raw!r}")
-    if ":" in raw.split("/", 1)[0]:
+    if len(raw) >= 2 and raw[1] == ":":
         raise ArchiveIntegrityError(f"drive-prefixed path not allowed: {raw!r}")
 
     path = PurePosixPath(raw)
@@ -295,17 +341,9 @@ def _validate_rel_path(raw: str, *, allow_input_log: bool) -> PurePosixPath:
     if path.as_posix() != raw:
         raise ArchiveIntegrityError(f"non-canonical archive path: {raw!r}")
     for part in parts:
-        if any(ord(ch) < 32 or ch in _WINDOWS_FORBIDDEN_CHARS for ch in part):
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in part):
             raise ArchiveIntegrityError(
-                f"non-portable character in archive path segment: {raw!r}"
-            )
-        if part.endswith((" ", ".")):
-            raise ArchiveIntegrityError(
-                f"trailing space or dot is not portable across filesystems: {raw!r}"
-            )
-        if part.split(".", 1)[0].upper() in _WINDOWS_RESERVED_NAMES:
-            raise ArchiveIntegrityError(
-                f"Windows-reserved path segment is not portable: {raw!r}"
+                f"control character in archive path segment: {raw!r}"
             )
 
     top = parts[0]
@@ -338,40 +376,86 @@ def _validate_rel_path(raw: str, *, allow_input_log: bool) -> PurePosixPath:
 
 
 def _portable_fold(path: str) -> str:
-    """Normalize a POSIX path for case-insensitive and Unicode-normalizing FS checks."""
+    """Normalize a POSIX path for case-insensitive and Unicode-normalizing checks."""
     return unicodedata.normalize("NFC", path).casefold()
 
 
-def _validate_portable_path_collisions(rel_paths: Iterable[str]) -> None:
-    """Reject case-insensitive or Unicode-equivalent file and directory collisions."""
+def _windows_segment_issue(part: str) -> str | None:
+    """Return a reason string if ``part`` cannot be represented cleanly on Windows."""
+    if any(ch in _WINDOWS_FORBIDDEN_CHARS for ch in part):
+        return f"contains Windows-forbidden character in segment {part!r}"
+    if part.endswith((" ", ".")):
+        return f"trailing space or dot in segment {part!r} is stripped on Windows"
+    if part.split(".", 1)[0].upper() in _WINDOWS_RESERVED_NAMES:
+        return f"Windows-reserved device name in segment {part!r}"
+    return None
+
+
+def _collect_portability_warnings(
+    rel_paths: Iterable[str], *, everos_toml_bytes: bytes | None = None
+) -> tuple[str, ...]:
+    """Collect advisory cross-platform portability and secret warnings."""
+    warnings: list[str] = []
+
+    if everos_toml_bytes is not None:
+        text = everos_toml_bytes.decode("utf-8", errors="ignore")
+        if _API_KEY_LINE_RE.search(text):
+            warnings.append(
+                "everos.toml contains an api_key setting; keep the archive "
+                "private or move credentials to environment variables"
+            )
+
     seen_files: dict[str, str] = {}
     seen_dirs: dict[str, str] = {}
+    warned_dirs: set[str] = set()
+
     for rel_posix in sorted(rel_paths):
+        parts = PurePosixPath(rel_posix).parts
+        for part in parts:
+            issue = _windows_segment_issue(part)
+            if issue is not None:
+                warnings.append(f"non-Windows-portable path {rel_posix!r}: {issue}")
+                break
+
         folded = _portable_fold(rel_posix)
         if folded in seen_files:
-            raise ArchiveIntegrityError(
-                "archive paths collide on case-insensitive or normalizing "
+            warnings.append(
+                "paths collide on case-insensitive or Unicode-normalizing "
                 f"filesystems: {seen_files[folded]!r} and {rel_posix!r}"
             )
-        seen_files[folded] = rel_posix
-        parts = PurePosixPath(rel_posix).parts
+        else:
+            seen_files[folded] = rel_posix
+
         for idx in range(1, len(parts)):
             dir_posix = "/".join(parts[:idx])
             dir_folded = _portable_fold(dir_posix)
             existing_dir = seen_dirs.get(dir_folded)
-            if existing_dir is not None and existing_dir != dir_posix:
-                raise ArchiveIntegrityError(
-                    "archive directory paths collide on case-insensitive or "
-                    f"normalizing filesystems: {existing_dir!r} and {dir_posix!r}"
+            if (
+                existing_dir is not None
+                and existing_dir != dir_posix
+                and dir_folded not in warned_dirs
+            ):
+                warned_dirs.add(dir_folded)
+                warnings.append(
+                    "directory paths collide on case-insensitive or "
+                    f"Unicode-normalizing filesystems: {existing_dir!r} and "
+                    f"{dir_posix!r}"
                 )
-            seen_dirs[dir_folded] = dir_posix
+            else:
+                seen_dirs.setdefault(dir_folded, dir_posix)
 
     for folded, rel_posix in seen_files.items():
         if folded in seen_dirs:
-            raise ArchiveIntegrityError(
-                "archive file collides with directory path on case-insensitive "
-                f"or normalizing filesystems: {rel_posix!r} and {seen_dirs[folded]!r}"
+            warnings.append(
+                "file collides with directory path on case-insensitive or "
+                f"Unicode-normalizing filesystems: {rel_posix!r} and "
+                f"{seen_dirs[folded]!r}"
             )
+
+    if len(warnings) > _MAX_WARNING_ITEMS:
+        extra = len(warnings) - _MAX_WARNING_ITEMS
+        return (*warnings[:_MAX_WARNING_ITEMS], f"... and {extra} more warning(s)")
+    return tuple(warnings)
 
 
 def _collect_root_files(
@@ -401,7 +485,11 @@ def _collect_root_files(
                 )
             if not rel_parts:
                 # Top level of memory root: skip .index, .tmp, and other hidden dirs.
-                if dirname in _SYSTEM_TOP_LEVEL or dirname.startswith("."):
+                if (
+                    dirname in _SYSTEM_TOP_LEVEL
+                    or dirname in _MOUNT_OR_RUNTIME_ENTRIES
+                    or dirname.startswith(".")
+                ):
                     continue
             elif len(rel_parts) == 1 and dirname.startswith("."):
                 # Project level (<app>/<project>): skip hidden project dirs.
@@ -438,15 +526,29 @@ def count_root_entries(root: MemoryRoot) -> dict[str, int]:
     return count_markdown_entries(files)
 
 
+def _is_ignorable_empty_entry(entry: Path, ignored: frozenset[str]) -> bool:
+    if entry.name in ignored:
+        return True
+    if entry.name == ".tmp" and entry.is_dir() and not entry.is_symlink():
+        try:
+            return not any(entry.iterdir())
+        except OSError:
+            return False
+    return False
+
+
 def is_root_empty(
     root: MemoryRoot, *, ignore_names: frozenset[str] = frozenset()
 ) -> bool:
-    """Return ``True`` if ``root`` does not exist or has no entries (ignoring names)."""
+    """Return ``True`` if ``root`` is absent or holds only runtime/mount entries."""
     if not root.root.exists():
         return True
     if not root.root.is_dir():
         raise InvalidInputError(f"target root is not a directory: {root.root}")
-    return all(entry.name in ignore_names for entry in root.root.iterdir())
+    ignored = ignore_names | _MOUNT_OR_RUNTIME_ENTRIES
+    return all(
+        _is_ignorable_empty_entry(entry, ignored) for entry in root.root.iterdir()
+    )
 
 
 def _add_tar_bytes(tar: tarfile.TarFile, arcname: str, payload: bytes) -> None:
@@ -479,7 +581,8 @@ def export_archive(
         force: Overwrite ``output_path`` if it already exists.
 
     Returns:
-        :class:`ArchiveExportResult` with the written path, manifest, and totals.
+        :class:`ArchiveExportResult` with the written path, manifest, totals,
+        and any cross-platform portability warnings.
     """
     resolved_out = output_path.expanduser().resolve()
     if resolved_out.is_dir():
@@ -499,17 +602,121 @@ def export_archive(
             f"output archive already exists (pass --force to overwrite): {resolved_out}"
         )
 
-    files_bytes = _collect_root_files(root, include_input_log=include_input_log)
-    _validate_portable_path_collisions(files_bytes.keys())
-    file_entries = [
-        ArchiveFileEntry(
-            path=rel_posix,
-            sha256=_sha256_hex(payload),
-            size=len(payload),
+    base = root.root
+    if not base.exists():
+        raise NotFoundError(f"memory root does not exist: {base}")
+    if not base.is_dir():
+        raise InvalidInputError(f"memory root is not a directory: {base}")
+
+    # Stream two light passes: build manifest metadata/counts without keeping
+    # non-Markdown payloads in RAM, then stream files into the tar.gz archive.
+    rel_paths: list[str] = []
+    everos_toml_bytes: bytes | None = None
+    for current_str, dirnames, filenames in os.walk(base, followlinks=False):
+        current = Path(current_str)
+        rel_dir = current.relative_to(base)
+        rel_parts = rel_dir.parts
+
+        kept_dirs: list[str] = []
+        for dirname in sorted(dirnames):
+            candidate = current / dirname
+            if candidate.is_symlink():
+                raise ArchiveIntegrityError(
+                    f"symlinks are not supported in portable archives: "
+                    f"{candidate.relative_to(base).as_posix()}"
+                )
+            if not rel_parts:
+                if (
+                    dirname in _SYSTEM_TOP_LEVEL
+                    or dirname in _MOUNT_OR_RUNTIME_ENTRIES
+                    or dirname.startswith(".")
+                ):
+                    continue
+            elif (len(rel_parts) == 1 and dirname.startswith(".")) or (
+                dirname == _INPUT_LOG_DIR and not include_input_log
+            ):
+                continue
+            kept_dirs.append(dirname)
+        dirnames[:] = kept_dirs
+
+        for filename in sorted(filenames):
+            candidate = current / filename
+            if candidate.is_symlink():
+                raise ArchiveIntegrityError(
+                    f"symlinks are not supported in portable archives: "
+                    f"{candidate.relative_to(base).as_posix()}"
+                )
+            if not rel_parts:
+                if filename not in _ROOT_CONFIG_FILES:
+                    continue
+            elif len(rel_parts) < 2:
+                continue
+
+            rel_posix = candidate.relative_to(base).as_posix()
+            _validate_rel_path(rel_posix, allow_input_log=include_input_log)
+            rel_paths.append(rel_posix)
+
+    rel_paths.sort()
+    if len(rel_paths) > MAX_ARCHIVE_FILES:
+        raise ArchiveIntegrityError(
+            f"memory root file count ({len(rel_paths)}) exceeds archive limit "
+            f"({MAX_ARCHIVE_FILES})"
         )
-        for rel_posix, payload in sorted(files_bytes.items())
-    ]
-    entry_counts = count_markdown_entries(files_bytes)
+
+    entry_counts: dict[str, int] = {kind: 0 for kind in ENTRY_KINDS}
+    file_entries: list[ArchiveFileEntry] = []
+    total_bytes = 0
+
+    for rel_posix in rel_paths:
+        src_file = base / PurePosixPath(rel_posix)
+        hasher = hashlib.sha256()
+        size = 0
+        is_md = _match_kind(rel_posix) is not None
+        md_buf = bytearray() if is_md else None
+        is_everos_toml = rel_posix == "everos.toml"
+        toml_buf = bytearray() if is_everos_toml else None
+
+        with src_file.open("rb") as fh:
+            while chunk := fh.read(_STREAM_CHUNK_BYTES):
+                size += len(chunk)
+                if size > MAX_SINGLE_FILE_BYTES:
+                    raise ArchiveIntegrityError(
+                        f"file {rel_posix!r} exceeds per-file archive limit "
+                        f"({MAX_SINGLE_FILE_BYTES} bytes)"
+                    )
+                hasher.update(chunk)
+                if md_buf is not None:
+                    md_buf.extend(chunk)
+                if toml_buf is not None:
+                    toml_buf.extend(chunk)
+
+        total_bytes += size
+        if total_bytes > MAX_TOTAL_ARCHIVE_BYTES:
+            raise ArchiveIntegrityError(
+                f"total archive payload exceeds limit ({MAX_TOTAL_ARCHIVE_BYTES} bytes)"
+            )
+        if md_buf is not None:
+            counted = _count_single_file_entries(rel_posix, bytes(md_buf))
+            if counted is not None:
+                kind, delta = counted
+                entry_counts[kind] += delta
+        if toml_buf is not None:
+            everos_toml_bytes = bytes(toml_buf)
+
+        file_entries.append(
+            ArchiveFileEntry(
+                path=rel_posix,
+                sha256=hasher.hexdigest(),
+                size=size,
+            )
+        )
+
+    warnings = _collect_portability_warnings(
+        rel_paths, everos_toml_bytes=everos_toml_bytes
+    )
+    for warning in warnings:
+        logger.warning("archive_export_warning", warning=warning)
+
     manifest = ArchiveManifest(
         manifest_version=ARCHIVE_MANIFEST_VERSION,
         everos_version=everos_version,
@@ -540,9 +747,21 @@ def export_archive(
         with tarfile.open(tmp_path, mode="w:gz", compresslevel=6) as tar:
             _add_tar_bytes(tar, MANIFEST_FILENAME, manifest_bytes)
             for entry in file_entries:
-                _add_tar_bytes(
-                    tar, f"{DATA_PREFIX}{entry.path}", files_bytes[entry.path]
+                src_file = base / PurePosixPath(entry.path)
+                info = tarfile.TarInfo(name=f"{DATA_PREFIX}{entry.path}")
+                info.size = entry.size
+                info.mode = (
+                    _PRIVATE_FILE_MODE
+                    if _INPUT_LOG_DIR in PurePosixPath(entry.path).parts
+                    else 0o644
                 )
+                info.mtime = 0
+                info.uid = 0
+                info.gid = 0
+                info.uname = ""
+                info.gname = ""
+                with src_file.open("rb") as fh:
+                    tar.addfile(info, fh)
         os.replace(tmp_path, resolved_out)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
@@ -552,232 +771,424 @@ def export_archive(
         archive_path=resolved_out,
         manifest=manifest,
         file_count=len(file_entries),
-        total_bytes=sum(entry.size for entry in file_entries),
+        total_bytes=total_bytes,
+        warnings=warnings,
     )
 
 
-def _read_and_validate_archive(
-    archive_path: Path,
-) -> tuple[ArchiveManifest, dict[str, bytes]]:
-    """Read, validate, and verify every member of ``archive_path`` in memory."""
-    resolved = archive_path.expanduser().resolve()
-    if not resolved.exists():
-        raise NotFoundError(f"archive does not exist: {resolved}")
-    if not resolved.is_file():
-        raise ArchiveIntegrityError(f"archive path is not a file: {resolved}")
+def _normalize_tar_member_name(raw_name: str) -> str:
+    """Normalize a tar member name while rejecting traversal or unsafe prefixes."""
+    name = raw_name.removeprefix("./")
+    if not name or name.startswith("/") or "\\" in name:
+        raise ArchiveIntegrityError(f"unsafe tar member path: {raw_name!r}")
+    if len(name) >= 2 and name[1] == ":":
+        raise ArchiveIntegrityError(f"drive-prefixed tar member path: {raw_name!r}")
+    parts = PurePosixPath(name).parts
+    if any(part in ("", ".", "..") for part in parts):
+        raise ArchiveIntegrityError(f"path traversal in tar member: {raw_name!r}")
+    return name.rstrip("/")
 
-    seen_members: set[str] = set()
-    manifest_raw: bytes | None = None
-    data_files: dict[str, bytes] = {}
 
+def _open_staged_file(
+    staging_resolved: Path,
+    rel_posix: str,
+    created_dirs: set[str],
+) -> IO[bytes]:
+    """Create parent directories and open ``rel_posix`` exclusively under staging."""
+    parts = PurePosixPath(rel_posix).parts
+    if _WINDOWS:
+        for part in parts:
+            issue = _windows_segment_issue(part)
+            if issue is not None:
+                raise ArchiveIntegrityError(
+                    f"archive path {rel_posix!r} cannot be materialized on Windows: "
+                    f"{issue}"
+                )
+
+    for idx in range(1, len(parts)):
+        dir_posix = "/".join(parts[:idx])
+        if dir_posix in created_dirs:
+            continue
+        dir_path = staging_resolved / PurePosixPath(dir_posix)
+        if dir_path.exists():
+            raise ArchiveIntegrityError(
+                "target filesystem merges distinct archive directory path "
+                f"{dir_posix!r} onto an existing path"
+            )
+        is_private_dir = _INPUT_LOG_DIR in parts[:idx]
+        try:
+            if is_private_dir:
+                dir_path.mkdir(mode=_PRIVATE_DIR_MODE)
+                if _POSIX:
+                    os.chmod(dir_path, _PRIVATE_DIR_MODE)
+            else:
+                dir_path.mkdir()
+        except OSError as exc:
+            raise ArchiveIntegrityError(
+                f"cannot create directory for {rel_posix!r} on target filesystem: {exc}"
+            ) from exc
+        created_dirs.add(dir_posix)
+
+    dest = staging_resolved / PurePosixPath(rel_posix)
     try:
-        with tarfile.open(resolved, mode="r:gz") as tar:
-            for member in tar.getmembers():
-                raw_name = member.name
-                if not raw_name or "\x00" in raw_name or "\\" in raw_name:
-                    raise ArchiveIntegrityError(
-                        f"unsafe archive member name: {raw_name!r}"
-                    )
-                if raw_name.startswith("/"):
-                    raise ArchiveIntegrityError(
-                        f"absolute archive member name not allowed: {raw_name!r}"
-                    )
-                parts = PurePosixPath(raw_name).parts
-                if any(part == ".." for part in parts):
-                    raise ArchiveIntegrityError(
-                        f"path traversal in archive member: {raw_name!r}"
-                    )
-                if member.issym() or member.islnk():
-                    raise ArchiveIntegrityError(
-                        f"link member not allowed in archive: {raw_name!r}"
-                    )
-                if member.isdir():
-                    continue
-                if not member.isfile():
-                    raise ArchiveIntegrityError(
-                        f"unsupported non-regular member in archive: {raw_name!r}"
-                    )
-
-                normalized = PurePosixPath(raw_name).as_posix()
-                if normalized in seen_members:
-                    raise ArchiveIntegrityError(
-                        f"duplicate member in archive: {normalized!r}"
-                    )
-                seen_members.add(normalized)
-
-                extracted = tar.extractfile(member)
-                if extracted is None:
-                    raise ArchiveIntegrityError(
-                        f"failed to read archive member: {normalized!r}"
-                    )
-                payload = extracted.read()
-
-                if normalized == MANIFEST_FILENAME:
-                    manifest_raw = payload
-                elif normalized.startswith(DATA_PREFIX):
-                    rel_posix = normalized[len(DATA_PREFIX) :]
-                    data_files[rel_posix] = payload
-                else:
-                    raise ArchiveIntegrityError(
-                        f"unexpected member outside manifest/data: {normalized!r}"
-                    )
-    except (tarfile.TarError, OSError, EOFError) as exc:
+        dest.resolve().relative_to(staging_resolved)
+    except ValueError as exc:
         raise ArchiveIntegrityError(
-            f"failed to read gzip tar archive {resolved}: {exc}"
+            f"extracted path escaped target root: {rel_posix!r}"
         ) from exc
 
-    if manifest_raw is None:
-        raise ArchiveIntegrityError(f"archive is missing {MANIFEST_FILENAME}")
+    is_private_file = _INPUT_LOG_DIR in parts
+    try:
+        if is_private_file and _POSIX:
+            fd = os.open(
+                dest,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                _PRIVATE_FILE_MODE,
+            )
+            try:
+                os.chmod(dest, _PRIVATE_FILE_MODE)
+            except BaseException:
+                os.close(fd)
+                raise
+            return os.fdopen(fd, "wb")
+        return dest.open("xb")
+    except FileExistsError as exc:
+        raise ArchiveIntegrityError(
+            f"target filesystem path collision while staging {rel_posix!r}"
+        ) from exc
+    except OSError as exc:
+        raise ArchiveIntegrityError(
+            f"cannot materialize {rel_posix!r} on target filesystem: {exc}"
+        ) from exc
+
+
+def _parse_and_validate_manifest_bytes(
+    raw_manifest: bytes,
+) -> tuple[ArchiveManifest, dict[str, ArchiveFileEntry], int]:
+    """Parse ``manifest.json`` bytes and enforce file-count and size ceilings."""
+    try:
+        manifest_obj = json.loads(raw_manifest.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ArchiveIntegrityError(f"invalid manifest.json: {exc}") from exc
 
     try:
-        manifest_obj = json.loads(manifest_raw.decode("utf-8"))
         manifest = ArchiveManifest.model_validate(manifest_obj)
-    except (UnicodeDecodeError, json.JSONDecodeError, ValidationError) as exc:
-        raise ArchiveIntegrityError(f"invalid {MANIFEST_FILENAME}: {exc}") from exc
+    except ValidationError as exc:
+        raise ArchiveIntegrityError(
+            f"manifest schema validation failed: {exc}"
+        ) from exc
+
+    if len(manifest.files) > MAX_ARCHIVE_FILES:
+        raise ArchiveIntegrityError(
+            f"manifest declares {len(manifest.files)} files, exceeding limit "
+            f"({MAX_ARCHIVE_FILES})"
+        )
 
     manifest_map: dict[str, ArchiveFileEntry] = {}
+    total_declared = 0
     for entry in manifest.files:
         _validate_rel_path(entry.path, allow_input_log=manifest.includes_input_log)
         if entry.path in manifest_map:
             raise ArchiveIntegrityError(
                 f"duplicate file path in manifest: {entry.path!r}"
             )
+        if entry.size > MAX_SINGLE_FILE_BYTES:
+            raise ArchiveIntegrityError(
+                f"manifest entry {entry.path!r} size ({entry.size}) exceeds "
+                f"per-file limit ({MAX_SINGLE_FILE_BYTES})"
+            )
+        total_declared += entry.size
+        if total_declared > MAX_TOTAL_ARCHIVE_BYTES:
+            raise ArchiveIntegrityError(
+                f"manifest total size ({total_declared}) exceeds archive limit "
+                f"({MAX_TOTAL_ARCHIVE_BYTES})"
+            )
         manifest_map[entry.path] = entry
 
-    for rel_posix in data_files:
-        _validate_rel_path(rel_posix, allow_input_log=manifest.includes_input_log)
-    _validate_portable_path_collisions(data_files.keys())
+    return manifest, manifest_map, total_declared
 
-    manifest_paths = set(manifest_map)
-    archive_paths = set(data_files)
-    missing = sorted(manifest_paths - archive_paths)
-    extra = sorted(archive_paths - manifest_paths)
-    if missing or extra:
+
+def _stream_archive(
+    archive_path: Path,
+    *,
+    staging_dir: Path | None = None,
+) -> ArchiveVerifyResult:
+    """Stream-verify ``archive_path`` and optionally stage into ``staging_dir``."""
+    resolved = archive_path.expanduser().resolve()
+    if not resolved.exists():
+        raise NotFoundError(f"archive does not exist: {resolved}")
+    if not resolved.is_file():
+        raise ArchiveIntegrityError(f"archive path is not a file: {resolved}")
+
+    staging_resolved = staging_dir.resolve() if staging_dir is not None else None
+    created_dirs: set[str] = set()
+    manifest: ArchiveManifest | None = None
+    manifest_map: dict[str, ArchiveFileEntry] = {}
+    total_declared = 0
+    seen_data_files: set[str] = set()
+    computed_counts: dict[str, int] = {kind: 0 for kind in ENTRY_KINDS}
+    everos_toml_bytes: bytes | None = None
+    max_tar_headers = MAX_ARCHIVE_FILES * 3 + 64
+    headers_seen = 0
+
+    try:
+        with tarfile.open(resolved, mode="r:*") as tar:
+            for member in tar:
+                headers_seen += 1
+                if headers_seen > max_tar_headers:
+                    raise ArchiveIntegrityError(
+                        f"archive exceeds tar header limit ({max_tar_headers})"
+                    )
+                if member.issym() or member.islnk():
+                    raise ArchiveIntegrityError(
+                        f"link member not allowed in portable archive: {member.name!r}"
+                    )
+                if not (member.isfile() or member.isdir()):
+                    raise ArchiveIntegrityError(
+                        f"unsupported tar member type for {member.name!r}"
+                    )
+
+                name = _normalize_tar_member_name(member.name)
+                if member.isdir():
+                    continue
+
+                if manifest is None:
+                    if name != MANIFEST_FILENAME:
+                        raise ArchiveIntegrityError(
+                            f"archive is missing {MANIFEST_FILENAME!r} as its first "
+                            f"file member (got {name!r})"
+                        )
+                    if member.size < 0 or member.size > MAX_MANIFEST_BYTES:
+                        raise ArchiveIntegrityError(
+                            f"manifest.json size ({member.size}) exceeds limit "
+                            f"({MAX_MANIFEST_BYTES})"
+                        )
+                    extracted = tar.extractfile(member)
+                    if extracted is None:
+                        raise ArchiveIntegrityError("cannot extract manifest.json")
+                    raw_manifest = extracted.read(MAX_MANIFEST_BYTES + 1)
+                    if len(raw_manifest) != member.size:
+                        raise ArchiveIntegrityError(
+                            "manifest.json stream length disagrees with tar header"
+                        )
+                    manifest, manifest_map, total_declared = (
+                        _parse_and_validate_manifest_bytes(raw_manifest)
+                    )
+                    continue
+
+                if name == MANIFEST_FILENAME:
+                    raise ArchiveIntegrityError("duplicate manifest.json in archive")
+                if not name.startswith(DATA_PREFIX):
+                    raise ArchiveIntegrityError(
+                        f"unexpected archive member outside {DATA_PREFIX!r}: {name!r}"
+                    )
+
+                rel_posix = name[len(DATA_PREFIX) :]
+                _validate_rel_path(
+                    rel_posix, allow_input_log=manifest.includes_input_log
+                )
+                if rel_posix in seen_data_files:
+                    raise ArchiveIntegrityError(f"duplicate archive member: {name!r}")
+
+                entry = manifest_map.get(rel_posix)
+                if entry is None:
+                    raise ArchiveIntegrityError(
+                        "archive file list does not match manifest "
+                        f"(extra={[rel_posix]})"
+                    )
+                if member.size != entry.size:
+                    raise ArchiveIntegrityError(
+                        f"size mismatch for {rel_posix!r}: "
+                        f"expected {entry.size}, got {member.size}"
+                    )
+
+                seen_data_files.add(rel_posix)
+                extracted = tar.extractfile(member)
+                if extracted is None:
+                    raise ArchiveIntegrityError(
+                        f"cannot extract archive member: {name!r}"
+                    )
+
+                is_md = _match_kind(rel_posix) is not None
+                md_buf = bytearray() if is_md else None
+                toml_buf = bytearray() if rel_posix == "everos.toml" else None
+                hasher = hashlib.sha256()
+                bytes_read = 0
+
+                out_fh: IO[bytes] | None = None
+                if staging_resolved is not None:
+                    out_fh = _open_staged_file(
+                        staging_resolved, rel_posix, created_dirs
+                    )
+
+                try:
+                    while chunk := extracted.read(_STREAM_CHUNK_BYTES):
+                        bytes_read += len(chunk)
+                        if bytes_read > entry.size:
+                            raise ArchiveIntegrityError(
+                                f"size mismatch for {rel_posix!r}: stream exceeded "
+                                f"{entry.size} bytes"
+                            )
+                        hasher.update(chunk)
+                        if md_buf is not None:
+                            md_buf.extend(chunk)
+                        if toml_buf is not None:
+                            toml_buf.extend(chunk)
+                        if out_fh is not None:
+                            out_fh.write(chunk)
+                except OSError as exc:
+                    if isinstance(exc, tarfile.TarError):
+                        raise
+                    raise ArchiveIntegrityError(
+                        f"failed writing {rel_posix!r} to staging: {exc}"
+                    ) from exc
+                finally:
+                    if out_fh is not None:
+                        out_fh.close()
+
+                if bytes_read != entry.size:
+                    raise ArchiveIntegrityError(
+                        f"size mismatch for {rel_posix!r}: "
+                        f"expected {entry.size}, got {bytes_read}"
+                    )
+                digest = hasher.hexdigest()
+                if digest != entry.sha256:
+                    raise ArchiveIntegrityError(
+                        f"sha256 checksum mismatch for {rel_posix!r}: "
+                        f"expected {entry.sha256}, got {digest}"
+                    )
+
+                if md_buf is not None:
+                    counted = _count_single_file_entries(rel_posix, bytes(md_buf))
+                    if counted is not None:
+                        kind, delta = counted
+                        computed_counts[kind] += delta
+                if toml_buf is not None:
+                    everos_toml_bytes = bytes(toml_buf)
+    except (tarfile.TarError, EOFError) as exc:
         raise ArchiveIntegrityError(
-            f"archive file list does not match manifest "
-            f"(missing={missing[:5]}, extra={extra[:5]})"
+            f"corrupt or unreadable tar archive: {exc}"
+        ) from exc
+
+    if manifest is None:
+        raise ArchiveIntegrityError(f"archive is missing {MANIFEST_FILENAME}")
+
+    missing = sorted(set(manifest_map) - seen_data_files)
+    if missing:
+        raise ArchiveIntegrityError(
+            f"archive file list does not match manifest (missing={missing[:5]})"
         )
 
-    for rel_posix, entry in manifest_map.items():
-        payload = data_files[rel_posix]
-        if len(payload) != entry.size:
-            raise ArchiveIntegrityError(
-                f"size mismatch for {rel_posix!r}: "
-                f"expected {entry.size}, got {len(payload)}"
-            )
-        digest = _sha256_hex(payload)
-        if digest != entry.sha256:
-            raise ArchiveIntegrityError(
-                f"sha256 checksum mismatch for {rel_posix!r}: "
-                f"expected {entry.sha256}, got {digest}"
-            )
-
-    computed_counts = count_markdown_entries(data_files)
     if computed_counts != manifest.entry_counts:
         raise ArchiveIntegrityError(
             f"entry_counts mismatch: manifest={manifest.entry_counts}, "
             f"computed={computed_counts}"
         )
 
-    return manifest, data_files
+    if staging_resolved is not None:
+        materialized = sum(len(files) for _, _, files in os.walk(staging_resolved))
+        if materialized != len(manifest_map):
+            raise ArchiveIntegrityError(
+                "staged file count mismatch on target filesystem: "
+                f"expected={len(manifest_map)}, actual={materialized}"
+            )
 
+    warnings = _collect_portability_warnings(
+        manifest_map.keys(), everos_toml_bytes=everos_toml_bytes
+    )
+    for warning in warnings:
+        logger.warning("archive_verify_warning", warning=warning)
 
-def verify_archive(archive_path: Path) -> ArchiveVerifyResult:
-    """Verify checksums, layout, and entry counts without modifying any root."""
-    resolved = archive_path.expanduser().resolve()
-    manifest, data_files = _read_and_validate_archive(resolved)
     return ArchiveVerifyResult(
         archive_path=resolved,
         manifest=manifest,
         file_count=len(manifest.files),
-        total_bytes=sum(len(payload) for payload in data_files.values()),
+        total_bytes=total_declared,
         entry_counts=dict(manifest.entry_counts),
+        warnings=warnings,
     )
 
 
-def _clear_directory(
-    directory: Path, *, preserve_names: frozenset[str] = frozenset()
-) -> None:
-    """Remove every child of ``directory`` except ``preserve_names``."""
-    if not directory.is_dir():
+def verify_archive(archive_path: Path) -> ArchiveVerifyResult:
+    """Verify checksums, layout, and entry counts without modifying any root."""
+    return _stream_archive(archive_path, staging_dir=None)
+
+
+def _remove_path(path: Path) -> None:
+    if not path.exists() and not path.is_symlink():
         return
-    for child in sorted(directory.iterdir()):
-        if child.name in preserve_names:
-            continue
-        if child.is_dir() and not child.is_symlink():
-            shutil.rmtree(child)
-        else:
-            child.unlink()
-
-
-def _stage_archive_files(staging_dir: Path, data_files: Mapping[str, bytes]) -> None:
-    """Materialize ``data_files`` into ``staging_dir`` on the target filesystem.
-
-    Uses exclusive file creation (``xb``) and checks the on-disk file count so
-    any target-filesystem collision (such as Unicode normalization folding) or
-    unrepresentable path fails here before the live root is touched.
-    """
-    staging_resolved = staging_dir.resolve()
-    for rel_posix in sorted(data_files):
-        dest = (staging_resolved / PurePosixPath(rel_posix)).resolve()
-        try:
-            dest.relative_to(staging_resolved)
-        except ValueError as exc:
-            raise ArchiveIntegrityError(
-                f"extracted path escaped target root: {rel_posix!r}"
-            ) from exc
-        try:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            with dest.open("xb") as handle:
-                handle.write(data_files[rel_posix])
-        except FileExistsError as exc:
-            raise ArchiveIntegrityError(
-                f"target filesystem path collision while staging {rel_posix!r}"
-            ) from exc
-        except OSError as exc:
-            raise ArchiveIntegrityError(
-                f"cannot materialize {rel_posix!r} on target filesystem: {exc}"
-            ) from exc
-
-    materialized = sum(len(files) for _, _, files in os.walk(staging_resolved))
-    if materialized != len(data_files):
-        raise ArchiveIntegrityError(
-            "staged file count mismatch on target filesystem: "
-            f"expected={len(data_files)}, actual={materialized}"
-        )
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
 
 
 def _commit_staged_root(
     staging_dir: Path,
-    target_root: Path,
+    target_root: MemoryRoot,
     *,
     preserve_names: frozenset[str] = frozenset(),
 ) -> None:
-    """Replace ``target_root`` contents with ``staging_dir`` with rollback."""
-    target_root.mkdir(parents=True, exist_ok=True)
-    backup_dir = Path(
-        tempfile.mkdtemp(prefix=".everos-import-backup-", dir=target_root.parent)
-    )
-    moved_old: list[str] = []
+    """Swap ``staging_dir`` children into ``target_root`` with exact rollback.
+
+    Both ``staging_dir`` and ``backup_dir`` live inside ``<target_root>/.tmp/``,
+    so every ``os.replace`` stays on the target root's own filesystem (including
+    container volume mount points). On mid-swap failure, only entries actually
+    moved from staging are removed and only entries actually moved to backup are
+    moved back — unmoved entries in ``target_root`` are never touched.
+    """
+    root_dir = target_root.root
+    tmp_dir = target_root.tmp_dir
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    backup_dir = Path(tempfile.mkdtemp(prefix=".archive-backup-", dir=tmp_dir))
+
+    skip_top = preserve_names | _MOUNT_OR_RUNTIME_ENTRIES | {".tmp"}
+    moved_to_backup: list[str] = []
+    moved_from_staging: list[str] = []
+
     try:
-        for child in sorted(target_root.iterdir()):
-            if child.name in preserve_names:
+        for child in sorted(root_dir.iterdir()):
+            if child.name in skip_top:
                 continue
             os.replace(child, backup_dir / child.name)
-            moved_old.append(child.name)
+            moved_to_backup.append(child.name)
 
         for staged_child in sorted(staging_dir.iterdir()):
-            os.replace(staged_child, target_root / staged_child.name)
-    except BaseException:
-        # Roll back partial replacement so the previous root stays intact.
-        _clear_directory(target_root, preserve_names=preserve_names)
-        for name in moved_old:
-            old_path = backup_dir / name
-            if old_path.exists():
-                os.replace(old_path, target_root / name)
+            os.replace(staged_child, root_dir / staged_child.name)
+            moved_from_staging.append(staged_child.name)
+    except BaseException as exc:
+        for name in reversed(moved_from_staging):
+            placed = root_dir / name
+            if placed.exists() or placed.is_symlink():
+                try:
+                    os.replace(placed, staging_dir / name)
+                except OSError:
+                    _remove_path(placed)
+        for name in reversed(moved_to_backup):
+            backed_up = backup_dir / name
+            if backed_up.exists() or backed_up.is_symlink():
+                with contextlib.suppress(OSError):
+                    os.replace(backed_up, root_dir / name)
         shutil.rmtree(backup_dir, ignore_errors=True)
+        if isinstance(exc, OSError) and not isinstance(exc, DomainError):
+            raise ArchiveIntegrityError(
+                f"failed to replace target memory root (rolled back cleanly): {exc}"
+            ) from exc
         raise
+
     shutil.rmtree(backup_dir, ignore_errors=True)
+    # Clean any pre-existing scratch entries in .tmp other than active staging_dir.
+    for tmp_entry in list(tmp_dir.iterdir()):
+        if tmp_entry.name != staging_dir.name:
+            _remove_path(tmp_entry)
+
+
+def _prune_empty_dir(path: Path) -> None:
+    try:
+        if path.is_dir() and not path.is_symlink() and not any(path.iterdir()):
+            path.rmdir()
+    except OSError:
+        pass
 
 
 def extract_archive(
@@ -787,25 +1198,21 @@ def extract_archive(
     force: bool = False,
     preserve_names: frozenset[str] = frozenset(),
 ) -> tuple[ArchiveVerifyResult, int, dict[str, int]]:
-    """Verify and extract a portable archive into ``target_root``.
+    """Stream-verify and extract a portable archive into ``target_root``.
 
-    Verification and target-filesystem staging complete before any existing
-    files in ``target_root`` are replaced. When ``target_root`` is non-empty,
-    extraction fails unless ``force=True``, in which case existing contents
-    are replaced cleanly (never merged) only after staging succeeds.
+    Streams and verifies the archive once directly into ``<target_root>/.tmp/``
+    before replacing any existing entry in ``target_root``. When ``target_root``
+    is non-empty, extraction fails unless ``force=True``, in which case existing
+    contents are swapped out cleanly with rollback protection.
 
     Returns:
         ``(verify_result, files_restored, restored_entry_counts)``.
     """
     resolved_archive = archive_path.expanduser().resolve()
-    manifest, data_files = _read_and_validate_archive(resolved_archive)
-    verified = ArchiveVerifyResult(
-        archive_path=resolved_archive,
-        manifest=manifest,
-        file_count=len(manifest.files),
-        total_bytes=sum(len(payload) for payload in data_files.values()),
-        entry_counts=dict(manifest.entry_counts),
-    )
+    if not resolved_archive.exists():
+        raise NotFoundError(f"archive does not exist: {resolved_archive}")
+    if not resolved_archive.is_file():
+        raise ArchiveIntegrityError(f"archive path is not a file: {resolved_archive}")
 
     if not is_root_empty(target_root, ignore_names=preserve_names) and not force:
         raise ArchiveConflictError(
@@ -813,13 +1220,21 @@ def extract_archive(
             f"{target_root.root}"
         )
 
-    staging_parent = target_root.root.parent
-    staging_parent.mkdir(parents=True, exist_ok=True)
-    staging_dir = Path(
-        tempfile.mkdtemp(prefix=".everos-import-stage-", dir=staging_parent)
-    )
+    root_existed = target_root.root.exists()
+    tmp_existed = target_root.tmp_dir.exists()
     try:
-        _stage_archive_files(staging_dir, data_files)
+        target_root.tmp_dir.mkdir(parents=True, exist_ok=True)
+        staging_dir = Path(
+            tempfile.mkdtemp(prefix=".archive-stage-", dir=target_root.tmp_dir)
+        )
+    except OSError as exc:
+        raise ArchiveIntegrityError(
+            f"cannot create staging directory under {target_root.tmp_dir}: {exc}"
+        ) from exc
+
+    committed = False
+    try:
+        verified = _stream_archive(resolved_archive, staging_dir=staging_dir)
         restored_counts = count_root_entries(MemoryRoot(staging_dir))
         if restored_counts != verified.entry_counts:
             raise ArchiveIntegrityError(
@@ -828,10 +1243,15 @@ def extract_archive(
             )
         _commit_staged_root(
             staging_dir,
-            target_root.root,
+            target_root,
             preserve_names=preserve_names,
         )
+        committed = True
     finally:
         shutil.rmtree(staging_dir, ignore_errors=True)
+        if not tmp_existed or committed:
+            _prune_empty_dir(target_root.tmp_dir)
+        if not committed and not root_existed:
+            _prune_empty_dir(target_root.root)
 
-    return verified, len(data_files), restored_counts
+    return verified, verified.file_count, restored_counts

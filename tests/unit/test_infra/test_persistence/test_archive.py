@@ -17,7 +17,7 @@ import io
 import json
 import tarfile
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -231,8 +231,12 @@ def _rewrite_tar(
                 assert extracted is not None
                 members[info.name] = extracted.read()
     transform(members)
+    ordered_names = ([MANIFEST_FILENAME] if MANIFEST_FILENAME in members else []) + [
+        name for name in members if name != MANIFEST_FILENAME
+    ]
     with tarfile.open(dest, "w:gz") as out:
-        for name, data in members.items():
+        for name in ordered_names:
+            data = members[name]
             info = tarfile.TarInfo(name=name)
             info.size = len(data)
             out.addfile(info, io.BytesIO(data))
@@ -450,10 +454,10 @@ def _add_manifest_file(
     members[MANIFEST_FILENAME] = json.dumps(manifest).encode("utf-8")
 
 
-def test_verify_and_extract_reject_case_collision_without_clearing_target(
+def test_verify_warns_on_case_collision_and_extract_rejects_on_colliding_fs(
     tmp_path: Path,
 ) -> None:
-    """Case-colliding non-counted files are rejected before touching target root."""
+    """Case-colliding files warn on verify and fail staging on case-insensitive FS."""
     root = _seed_root(tmp_path / "src_root")
     good = tmp_path / "good.tar.gz"
     export_archive(root, good, everos_version="1.8.0")
@@ -466,16 +470,19 @@ def test_verify_and_extract_reject_case_collision_without_clearing_target(
 
     _rewrite_tar(good, colliding, add_case_collision)
 
-    with pytest.raises(ArchiveIntegrityError, match="case-insensitive"):
-        verify_archive(colliding)
+    verified = verify_archive(colliding)
+    assert any("collide" in warning for warning in verified.warnings)
 
-    target_dir = tmp_path / "existing_root"
-    sentinel = target_dir / "existing_app" / "p1" / "keep.md"
-    _write(sentinel, "do not lose me")
+    probe_dir = tmp_path / "case_probe"
+    (probe_dir / "Upper").mkdir(parents=True)
+    if (probe_dir / "upper").exists():
+        target_dir = tmp_path / "existing_root"
+        sentinel = target_dir / "existing_app" / "p1" / "keep.md"
+        _write(sentinel, "do not lose me")
 
-    with pytest.raises(ArchiveIntegrityError, match="case-insensitive"):
-        extract_archive(colliding, MemoryRoot(target_dir), force=True)
-    assert sentinel.read_text(encoding="utf-8") == "do not lose me"
+        with pytest.raises(ArchiveIntegrityError, match="collision"):
+            extract_archive(colliding, MemoryRoot(target_dir), force=True)
+        assert sentinel.read_text(encoding="utf-8") == "do not lose me"
 
 
 @pytest.mark.parametrize(
@@ -483,14 +490,16 @@ def test_verify_and_extract_reject_case_collision_without_clearing_target(
     [
         ("CON.md", "Windows-reserved"),
         ("nul.txt", "Windows-reserved"),
-        ("bad:name.md", "non-portable character"),
+        ("bad:name.md", "Windows-forbidden"),
         ("trailing_dot.", "trailing space or dot"),
     ],
 )
-def test_verify_and_extract_reject_non_portable_segments_without_clearing(
-    tmp_path: Path, bad_name: str, match: str
+def test_windows_target_rejects_unrepresentable_segments_without_clearing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bad_name: str, match: str
 ) -> None:
-    """Windows-reserved or non-portable segments fail before touching target root."""
+    """Verify warns on non-Windows names; Windows target rejects safely."""
+    from everos.infra.persistence import archive as archive_mod
+
     root = _seed_root(tmp_path / "src_root")
     good = tmp_path / "good.tar.gz"
     export_archive(root, good, everos_version="1.8.0")
@@ -503,16 +512,85 @@ def test_verify_and_extract_reject_non_portable_segments_without_clearing(
 
     _rewrite_tar(good, bad_archive, add_bad_member)
 
-    with pytest.raises(ArchiveIntegrityError, match=match):
-        verify_archive(bad_archive)
+    verified = verify_archive(bad_archive)
+    assert any(match in warning for warning in verified.warnings)
 
+    monkeypatch.setattr(archive_mod, "_WINDOWS", True)
     target_dir = tmp_path / "existing_root"
     sentinel = target_dir / "existing_app" / "p1" / "keep.md"
     _write(sentinel, "still intact")
 
     with pytest.raises(ArchiveIntegrityError, match=match):
-        extract_archive(bad_archive, MemoryRoot(target_dir), force=True)
+        archive_mod.extract_archive(bad_archive, MemoryRoot(target_dir), force=True)
     assert sentinel.read_text(encoding="utf-8") == "still intact"
+
+
+def test_export_allows_valid_everos_posix_names_with_warnings(tmp_path: Path) -> None:
+    """EverOS-valid POSIX names (trailing dot, aux, con.smith@...) export."""
+    import os
+
+    root_dir = tmp_path / "everos_valid_names"
+    _seed_root(root_dir)
+    _write(
+        root_dir / "everos.toml",
+        '[memory]\ntimezone = "UTC"\n[embedding]\napi_key = "sk-inline-secret"\n',
+    )
+
+    if os.name != "nt":
+        scope = root_dir / "default_app" / "default_project"
+        _write(
+            scope
+            / "agents"
+            / "a_ops"
+            / "skills"
+            / "skill_Deploy_the_app."
+            / "SKILL.md",
+            "---\n"
+            "id: skill_a_ops_deploy\n"
+            "type: agent_skill\n"
+            "schema_version: 1\n"
+            "agent_id: a_ops\n"
+            "track: agent\n"
+            "name: Deploy the app.\n"
+            "description: Deploy workflow.\n"
+            "confidence: 0.9\n"
+            "maturity_score: 0.8\n"
+            "---\n"
+            "Deploy steps.\n",
+        )
+        for uid in ("aux", "con.smith@example.com"):
+            _write(
+                scope / "users" / uid / "user.md",
+                "---\n"
+                f"id: profile_{uid}\n"
+                "type: user_profile\n"
+                "schema_version: 1\n"
+                f"user_id: {uid}\n"
+                "track: user\n"
+                "confidence: 0.9\n"
+                "---\n"
+                f"Profile for {uid}.\n",
+            )
+
+    archive_path = tmp_path / "valid_names.tar.gz"
+    exported = export_archive(
+        MemoryRoot(root_dir), archive_path, everos_version="1.8.0"
+    )
+    assert any("api_key" in w for w in exported.warnings)
+    if os.name != "nt":
+        assert any("skill_Deploy_the_app." in w for w in exported.warnings)
+        assert any("aux" in w for w in exported.warnings)
+        assert any("con.smith@example.com" in w for w in exported.warnings)
+
+        verified = verify_archive(archive_path)
+        assert verified.entry_counts["agent_skill"] == 2
+        assert verified.entry_counts["user_profile"] == 3
+
+        restored_dir = tmp_path / "restored_posix"
+        _, _, restored_counts = extract_archive(
+            archive_path, MemoryRoot(restored_dir), force=False
+        )
+        assert restored_counts == verified.entry_counts
 
 
 def test_extract_force_preserves_existing_root_on_staging_os_error(
@@ -540,12 +618,8 @@ def test_extract_force_preserves_existing_root_on_staging_os_error(
     with pytest.raises(ArchiveIntegrityError, match="cannot materialize"):
         archive_mod.extract_archive(good, MemoryRoot(target_dir), force=True)
 
-    # Existing root is completely preserved and no staging dirs are left behind.
     assert sentinel.read_text(encoding="utf-8") == "precious data"
-    leftovers = [
-        p.name for p in tmp_path.iterdir() if p.name.startswith(".everos-import-")
-    ]
-    assert leftovers == []
+    assert not (target_dir / ".tmp").exists()
 
 
 def test_extract_force_preserves_existing_root_on_staging_collision(
@@ -572,10 +646,7 @@ def test_extract_force_preserves_existing_root_on_staging_collision(
         extract_archive(good, MemoryRoot(target_dir), force=True)
 
     assert sentinel.read_text(encoding="utf-8") == "keep intact"
-    leftovers = [
-        p.name for p in tmp_path.iterdir() if p.name.startswith(".everos-import-")
-    ]
-    assert leftovers == []
+    assert not (target_dir / ".tmp").exists()
 
 
 @pytest.mark.parametrize(
@@ -595,10 +666,10 @@ def test_extract_force_preserves_existing_root_on_staging_collision(
         ),
     ],
 )
-def test_verify_and_extract_reject_directory_aliases_without_clearing_target(
+def test_directory_aliases_warn_on_verify_and_fail_staging_when_fs_merges(
     tmp_path: Path, path_a: str, path_b: str
 ) -> None:
-    """Case-distinct or Unicode-equivalent directory scopes cannot merge on import."""
+    """Directory aliases warn on verify and fail staging when target FS merges them."""
     root = _seed_root(tmp_path / "src_root")
     good = tmp_path / "good.tar.gz"
     export_archive(root, good, everos_version="1.8.0")
@@ -611,13 +682,203 @@ def test_verify_and_extract_reject_directory_aliases_without_clearing_target(
 
     _rewrite_tar(good, aliased, add_aliased_dirs)
 
-    with pytest.raises(ArchiveIntegrityError, match="directory paths collide"):
-        verify_archive(aliased)
+    verified = verify_archive(aliased)
+    assert any("directory paths collide" in w for w in verified.warnings)
 
-    target_dir = tmp_path / "existing_root"
-    sentinel = target_dir / "existing_app" / "p1" / "keep.md"
-    _write(sentinel, "keep scope intact")
+    probe = tmp_path / "alias_probe"
+    (probe / PurePosixPath(path_a).parts[0]).mkdir(parents=True)
+    second_first_part = PurePosixPath(path_b).parts[0]
+    first_merges = (probe / second_first_part).exists() and (
+        PurePosixPath(path_a).parts[0] != second_first_part
+    )
+    probe2 = tmp_path / "alias_probe2"
+    (probe2 / "Alpha").mkdir(parents=True)
+    case_insensitive = (probe2 / "alpha").exists()
 
-    with pytest.raises(ArchiveIntegrityError, match="directory paths collide"):
-        extract_archive(aliased, MemoryRoot(target_dir), force=True)
-    assert sentinel.read_text(encoding="utf-8") == "keep scope intact"
+    if first_merges or (case_insensitive and path_a.lower() == path_b.lower()):
+        target_dir = tmp_path / "existing_root"
+        sentinel = target_dir / "existing_app" / "p1" / "keep.md"
+        _write(sentinel, "keep scope intact")
+
+        with pytest.raises(ArchiveIntegrityError, match="merges distinct archive"):
+            extract_archive(aliased, MemoryRoot(target_dir), force=True)
+        assert sentinel.read_text(encoding="utf-8") == "keep scope intact"
+
+
+def test_archive_bounds_reject_missing_manifest_and_oversized_headers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Header-only bombs and size/count limit violations fail before payload reads."""
+    from everos.infra.persistence import archive as archive_mod
+
+    # 1. Tar header declaring a 1 GiB member with no manifest.json first:
+    # rejected immediately at the first header without reading payload bytes.
+    header_bomb = tmp_path / "header_bomb.tar.gz"
+    with GzipRawTarWithoutManifest(header_bomb, declared_size=1024**3):
+        pass
+    with pytest.raises(ArchiveIntegrityError, match="first file member"):
+        verify_archive(header_bomb)
+
+    # 2. Enforce MAX_SINGLE_FILE_BYTES, MAX_TOTAL_ARCHIVE_BYTES, and MAX_ARCHIVE_FILES.
+    root = _seed_root(tmp_path / "src_root")
+    good = tmp_path / "good.tar.gz"
+    export_archive(root, good, everos_version="1.8.0")
+
+    monkeypatch.setattr(archive_mod, "MAX_ARCHIVE_FILES", 2)
+    with pytest.raises(ArchiveIntegrityError, match="exceeding limit"):
+        verify_archive(good)
+    monkeypatch.undo()
+
+    monkeypatch.setattr(archive_mod, "MAX_SINGLE_FILE_BYTES", 10)
+    with pytest.raises(ArchiveIntegrityError, match="per-file limit"):
+        verify_archive(good)
+    monkeypatch.undo()
+
+    monkeypatch.setattr(archive_mod, "MAX_TOTAL_ARCHIVE_BYTES", 50)
+    with pytest.raises(ArchiveIntegrityError, match="archive limit"):
+        verify_archive(good)
+    monkeypatch.undo()
+
+    monkeypatch.setattr(archive_mod, "MAX_MANIFEST_BYTES", 16)
+    with pytest.raises(ArchiveIntegrityError, match=r"manifest\.json size"):
+        verify_archive(good)
+
+
+class GzipRawTarWithoutManifest:
+    """Write a minimal valid gzip tar stream declaring ``declared_size``."""
+
+    def __init__(self, path: Path, *, declared_size: int) -> None:
+        self._path = path
+        self._declared_size = declared_size
+
+    def __enter__(self) -> None:
+        import gzip
+
+        info = tarfile.TarInfo(name="data/everos.toml")
+        info.size = self._declared_size
+        header_bytes = info.tobuf()
+        with gzip.open(self._path, "wb") as gz:
+            gz.write(header_bytes)
+
+    def __exit__(self, *_: object) -> None:
+        return None
+
+
+def test_swap_stays_inside_target_root_and_partial_swap_preserves_all_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Swap stays inside target_root and partial move failure loses nothing."""
+    import os
+
+    root = _seed_root(tmp_path / "src_root")
+    good = tmp_path / "good.tar.gz"
+    export_archive(root, good, everos_version="1.8.0")
+
+    # 1. Every os.replace during extract stays strictly inside target_dir.
+    mount_root = tmp_path / "mounted_volume"
+    _write(mount_root / "old_a" / "f.txt", "old")
+    real_replace = os.replace
+    replace_pairs: list[tuple[Path, Path]] = []
+
+    def tracking_replace(
+        src: str | os.PathLike[str], dst: str | os.PathLike[str]
+    ) -> None:
+        src_p, dst_p = Path(src).resolve(), Path(dst).resolve()
+        replace_pairs.append((src_p, dst_p))
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", tracking_replace)
+    extract_archive(good, MemoryRoot(mount_root), force=True)
+    monkeypatch.undo()
+
+    mount_resolved = mount_root.resolve()
+    assert replace_pairs
+    for src_p, dst_p in replace_pairs:
+        assert src_p.is_relative_to(mount_resolved)
+        assert dst_p.is_relative_to(mount_resolved)
+
+    # 2. Fault injection during backup moves (3rd os.replace fails):
+    # unmoved children c and d MUST NOT be deleted, and a and b MUST be restored!
+    partial_root = tmp_path / "partial_backup_fail"
+    for name in ("a", "b", "c", "d"):
+        _write(partial_root / name / "keep.txt", f"payload-{name}")
+
+    calls = 0
+
+    def fail_on_third_move(
+        src: str | os.PathLike[str], dst: str | os.PathLike[str]
+    ) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 3:
+            raise PermissionError("simulated move failure on c")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", fail_on_third_move)
+    with pytest.raises(ArchiveIntegrityError, match="rolled back cleanly"):
+        extract_archive(good, MemoryRoot(partial_root), force=True)
+    monkeypatch.undo()
+
+    for name in ("a", "b", "c", "d"):
+        assert (partial_root / name / "keep.txt").read_text(encoding="utf-8") == (
+            f"payload-{name}"
+        )
+
+    # 3. Fault injection during staged moves into target_root (6th os.replace fails,
+    # after a..d moved to backup and 1st staged entry moved in): all a..d restored!
+    partial_root2 = tmp_path / "partial_stage_in_fail"
+    for name in ("a", "b", "c", "d"):
+        _write(partial_root2 / name / "keep.txt", f"payload2-{name}")
+
+    calls2 = 0
+
+    def fail_on_sixth_move(
+        src: str | os.PathLike[str], dst: str | os.PathLike[str]
+    ) -> None:
+        nonlocal calls2
+        calls2 += 1
+        if calls2 == 6:
+            raise OSError("simulated failure mid stage-in")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", fail_on_sixth_move)
+    with pytest.raises(ArchiveIntegrityError, match="rolled back cleanly"):
+        extract_archive(good, MemoryRoot(partial_root2), force=True)
+    monkeypatch.undo()
+
+    for name in ("a", "b", "c", "d"):
+        assert (partial_root2 / name / "keep.txt").read_text(encoding="utf-8") == (
+            f"payload2-{name}"
+        )
+    assert not (partial_root2 / "everos.toml").exists()
+
+
+def test_input_log_restored_with_private_permissions_and_runtime_empty_root(
+    tmp_path: Path,
+) -> None:
+    """Restored .input_log is 0700/0600 on POSIX; .lock/.fseventsd are empty."""
+    import os
+    import stat
+
+    from everos.infra.persistence.archive import is_root_empty
+
+    # 1. Runtime / mount metadata entries do not block non-forced import retries.
+    retry_root = tmp_path / "retry_root"
+    _write(retry_root / ".lock", "")
+    (retry_root / ".fseventsd").mkdir(parents=True)
+    (retry_root / "lost+found").mkdir(parents=True)
+    (retry_root / ".tmp").mkdir(parents=True)
+    assert is_root_empty(MemoryRoot(retry_root)) is True
+
+    # 2. Restored .input_log gets 0700 directory and 0600 files on POSIX (#636).
+    src = _seed_root(tmp_path / "src_with_log")
+    arc = tmp_path / "with_log.tar.gz"
+    export_archive(src, arc, everos_version="1.8.0", include_input_log=True)
+
+    extract_archive(arc, MemoryRoot(retry_root), force=False)
+    log_dir = retry_root / "default_app" / "default_project" / ".input_log"
+    log_file = log_dir / "2026-06-01.jsonl"
+    assert log_file.is_file()
+    if os.name == "posix":
+        assert stat.S_IMODE(log_dir.stat().st_mode) == 0o700
+        assert stat.S_IMODE(log_file.stat().st_mode) == 0o600

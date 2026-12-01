@@ -97,6 +97,10 @@ class ArchiveIntegrityError(InvalidInputError):
     """A portable memory archive failed format, layout, checksum, or count checks."""
 
 
+class ArchiveRebuildError(ArchiveIntegrityError):
+    """Restored Markdown is in place, but rebuilding the derived index failed."""
+
+
 class ExtractionEmptyError(InvalidInputError):
     """An extraction pipeline produced no output when output was required."""
 

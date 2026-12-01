@@ -31,6 +31,7 @@ __all__ = [
     "ArchiveFileEntry",
     "ArchiveImportResult",
     "ArchiveManifest",
+    "ArchiveRebuildError",
     "ArchiveVerifyResult",
     "LLMTaskResolution",
     "Providers",
@@ -58,6 +59,7 @@ from zoneinfo import ZoneInfo
 
 from everalgo.boundary import BoundaryDetector
 from everalgo.llm import LLMClient
+from pydantic import ValidationError
 
 from everos.component.embedding import EmbeddingProvider, build_embedding_provider
 from everos.component.llm import (
@@ -86,7 +88,9 @@ from everos.config.search_runtime import SearchConfigSource
 from everos.core.errors import (
     ArchiveConflictError,
     ArchiveIntegrityError,
+    ArchiveRebuildError,
     MemoryRootLockedError,
+    NotFoundError,
 )
 from everos.core.observability.logging import configure_logging, get_logger
 from everos.core.observability.metrics import configure_metrics
@@ -503,6 +507,7 @@ async def _rebuild_restored_index(
                 await admin.attest_embedding_model(settings.embedding.model or "")
             summary = await admin.queue_summary()
             index_rows = await admin.count_index_rows()
+            index_rows["knowledge_document"] = await sqlite.knowledge_document.count()
         finally:
             await admin.close_index()
             await admin.dispose()
@@ -517,6 +522,23 @@ async def _rebuild_restored_index(
     return processed, index_rows
 
 
+def _cleanup_fresh_failed_root(memory_root: MemoryRoot) -> None:
+    """Remove lock/empty root created only for an import that failed before commit."""
+    memory_root.lock_file.unlink(missing_ok=True)
+    with contextlib.suppress(OSError):
+        if memory_root.root.is_dir() and not any(memory_root.root.iterdir()):
+            memory_root.root.rmdir()
+
+
+def _resolve_existing_archive(archive: Path) -> Path:
+    resolved = archive.expanduser().resolve()
+    if not resolved.exists():
+        raise NotFoundError(f"archive does not exist: {resolved}")
+    if not resolved.is_file():
+        raise ArchiveIntegrityError(f"archive path is not a file: {resolved}")
+    return resolved
+
+
 async def import_memory_archive(
     archive: Path,
     *,
@@ -528,17 +550,17 @@ async def import_memory_archive(
 ) -> ArchiveImportResult:
     """Verify and restore a portable archive into ``root``, then rebuild its index.
 
-    Verification runs completely before any write to ``root``. Non-empty target
-    roots are refused unless ``force=True`` (which replaces rather than merges).
-    Index rebuild runs without requiring LLM credentials and verifies that
-    restored Markdown and rebuilt index counts match the manifest.
+    Streams and verifies the archive once into ``<root>/.tmp/`` before replacing
+    any existing entry in ``root``. Non-empty target roots are refused unless
+    ``force=True`` (which replaces rather than merges). Index rebuild runs
+    without requiring LLM credentials and verifies all 7 registered kinds
+    (including SQLite ``knowledge_document`` rows) against the manifest.
     """
-    # 1. Verify archive integrity completely before touching target root.
-    verified = await asyncio.to_thread(verify_archive, archive)
+    resolved_archive = await asyncio.to_thread(_resolve_existing_archive, archive)
 
     memory_root = MemoryRoot(resolve_root(str(root) if root is not None else None))
 
-    # 2. Refuse if a live server holds the target root's OME lock.
+    # 1. Refuse if a live server holds the target root's OME lock.
     ome_lock_path = Path(str(memory_root.ome_db) + ".lock")
     if await asyncio.to_thread(ome_lock_path.is_file):
         is_free = await asyncio.to_thread(OmeLock(memory_root.ome_db).is_free)
@@ -547,51 +569,67 @@ async def import_memory_archive(
                 f"another process holds this memory root's OME lock at {ome_lock_path}"
             )
 
-    # 3. Refuse non-empty target root BEFORE creating any lock file or directory.
+    # 2. Refuse non-empty target root BEFORE creating any lock file or directory.
     if not await asyncio.to_thread(is_root_empty, memory_root) and not force:
         raise ArchiveConflictError(
             f"target memory root is not empty (pass --force to overwrite): "
             f"{memory_root.root}"
         )
 
-    # 4. Extract under the root-level exclusive lock, then release it before
-    # rebuilding the derived index (LanceDB's own schema/table operations
-    # acquire memory_root_lock internally, so holding it across rebuild would
-    # self-deadlock; rebuild is guarded by OmeLock instead).
+    # 3. Single-pass stream + stage + swap under the root-level exclusive lock,
+    # then release it before rebuilding the derived index (LanceDB's own schema
+    # operations acquire memory_root_lock internally; rebuild holds OmeLock).
+    root_existed = await asyncio.to_thread(memory_root.root.exists)
+    extracted_ok = False
     try:
         async with memory_root_lock(memory_root, blocking=False):
             verified, files_restored, restored_counts = await asyncio.to_thread(
                 extract_archive,
-                archive,
+                resolved_archive,
                 memory_root,
                 force=force,
                 preserve_names=frozenset({".lock"}),
             )
+            extracted_ok = True
     except LockError as exc:
         raise MemoryRootLockedError(str(exc)) from exc
+    finally:
+        if not extracted_ok and not root_existed:
+            await asyncio.to_thread(_cleanup_fresh_failed_root, memory_root)
 
     processed = 0
     index_rows: dict[str, int] = {}
     if rebuild:
-        effective_settings = (
-            settings
-            if settings is not None
-            else await asyncio.to_thread(_load_settings_for_root, memory_root)
-        )
-        processed, index_rows = await _rebuild_restored_index(
-            memory_root,
-            settings=effective_settings,
-            embedding=embedding,
-        )
-        mismatches = {
-            kind: (verified.entry_counts[kind], index_rows[kind])
-            for kind in verified.entry_counts
-            if kind in index_rows and index_rows[kind] != verified.entry_counts[kind]
-        }
-        if mismatches:
-            raise ArchiveIntegrityError(
-                f"rebuilt index row counts do not match archive manifest: {mismatches}"
+        try:
+            effective_settings = (
+                settings
+                if settings is not None
+                else await asyncio.to_thread(_load_settings_for_root, memory_root)
             )
+            processed, index_rows = await _rebuild_restored_index(
+                memory_root,
+                settings=effective_settings,
+                embedding=embedding,
+            )
+            mismatches = {
+                kind: (expected_count, index_rows.get(kind))
+                for kind, expected_count in verified.entry_counts.items()
+                if index_rows.get(kind) != expected_count
+            }
+            if mismatches:
+                raise ArchiveIntegrityError(
+                    f"rebuilt index row counts do not match archive manifest: "
+                    f"{mismatches}"
+                )
+        except MemoryRootLockedError:
+            raise
+        except (ArchiveIntegrityError, ValidationError, ValueError, OSError) as exc:
+            raise ArchiveRebuildError(
+                f"restored Markdown files are in place at {memory_root.root}, "
+                f"but rebuilding the derived index failed: {exc}\n"
+                "  Inspect everos.toml / filesystem permissions and run "
+                "`everos cascade rebuild --yes` to finish indexing."
+            ) from exc
 
     logger.info(
         "memory_archive_imported",
@@ -611,6 +649,7 @@ async def import_memory_archive(
         rebuilt=rebuild,
         processed_md_files=processed,
         index_rows=index_rows,
+        warnings=verified.warnings,
     )
 
 
