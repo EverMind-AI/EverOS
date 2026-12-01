@@ -14,6 +14,15 @@ After segmentation we drop:
   fragments mostly hurt BM25 precision),
 * tokens in a small bilingual stopword set (Chinese function words +
   English articles / prepositions / aux verbs).
+
+Kana is outside jieba's dictionary: ``cut_for_search`` yields one character
+per token, and the length floor then drops every character, so Japanese
+words written in kana never reach the BM25 columns. After jieba's own
+tokens are collected, each maximal run of kana (Hiragana U+3040..U+309F,
+Katakana U+30A0..U+30FF, half-width Katakana U+FF66..U+FF9F) is appended as
+overlapping character bigrams. A one-character run is kept as it stands,
+even when it is shorter than ``min_token_length``. English and Chinese
+streams stay byte-identical because this pass only appends.
 """
 
 from __future__ import annotations
@@ -111,6 +120,67 @@ _DEFAULT_STOPWORDS: Final[frozenset[str]] = frozenset(
 
 _DEFAULT_MIN_TOKEN_LENGTH: Final[int] = 2
 
+# Kana blocks. The Katakana range includes the long-vowel mark (U+30FC),
+# so a run does not break inside a word like ``タワー``; the half-width
+# range includes its voicing marks (U+FF9E..U+FF9F).
+_KANA_RANGES: Final[tuple[tuple[int, int], ...]] = (
+    (0x3040, 0x309F),  # Hiragana
+    (0x30A0, 0x30FF),  # Katakana
+    (0xFF66, 0xFF9F),  # Half-width Katakana
+)
+
+
+def _is_kana(char: str) -> bool:
+    code = ord(char)
+    return any(first <= code <= last for first, last in _KANA_RANGES)
+
+
+def _tokens_for_kana_run(run: str) -> list[str]:
+    """Overlapping character bigrams, or the character itself when it is alone."""
+    if len(run) == 1:
+        return [run]
+    return [run[index : index + 2] for index in range(len(run) - 1)]
+
+
+def _kana_run_tokens(text: str) -> list[str]:
+    """Bigram tokens for each maximal kana run in ``text``."""
+    tokens: list[str] = []
+    start: int | None = None
+    for index, char in enumerate(text):
+        if _is_kana(char):
+            if start is None:
+                start = index
+            continue
+        if start is not None:
+            tokens.extend(_tokens_for_kana_run(text[start:index]))
+            start = None
+    if start is not None:
+        tokens.extend(_tokens_for_kana_run(text[start:]))
+    return tokens
+
+
+def _kana_tokens_to_append(
+    text: str,
+    *,
+    min_len: int,
+    stopwords: frozenset[str],
+    already: set[str],
+) -> list[str]:
+    """Kana tokens not already emitted by jieba.
+
+    One-character runs skip the length floor. Bigrams still honor it. Tokens
+    jieba already kept are not repeated.
+    """
+    appended: list[str] = []
+    for raw in _kana_run_tokens(text):
+        tok = raw.lower()
+        if tok in already or tok in stopwords:
+            continue
+        if len(tok) < min_len and len(tok) != 1:
+            continue
+        appended.append(tok)
+    return appended
+
 
 class JiebaTokenizer:
     """Tokenizer that calls into ``jieba.cut_for_search`` and filters."""
@@ -144,6 +214,16 @@ class JiebaTokenizer:
             if tok in self._stopwords:
                 continue
             out.append(tok)
+        # Append only. Jieba's own tokens stay in front, unchanged, so
+        # English and Chinese streams stay byte-identical.
+        out.extend(
+            _kana_tokens_to_append(
+                text,
+                min_len=self._min_len,
+                stopwords=self._stopwords,
+                already=set(out),
+            )
+        )
         return out
 
     def tokenize_batch(self, texts: Sequence[str]) -> list[list[str]]:

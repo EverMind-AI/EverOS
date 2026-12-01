@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Keyword search no longer drops Japanese kana.** The jieba tokenizer
+  segmented hiragana and katakana into single characters, and the
+  minimum-length filter dropped every one of them, so only kanji compounds
+  reached the BM25 token columns and `method="keyword"` could not find
+  words written in kana at all. Each maximal run of kana (Hiragana,
+  Katakana, half-width Katakana) is now appended to jieba's own tokens as
+  overlapping character bigrams; Chinese and English token streams are
+  unchanged. Rows written before this change keep their old tokens — run
+  `everos cascade rebuild` to index existing Japanese text. The rebuild
+  re-reads every memory from its markdown source and re-embeds every row,
+  so expect it to take a while on a large store.
+
 ### Security
 
 - **`http(s)` content items no longer reach private addresses.** The
