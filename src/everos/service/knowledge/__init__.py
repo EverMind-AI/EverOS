@@ -269,9 +269,10 @@ class KnowledgeService:
         """Fetch a document with its topic list.
 
         Raises:
-            DocumentNotFoundError: When no record exists for ``doc_id``.
+            DocumentNotFoundError: When no record exists for ``doc_id`` in
+                this app / project.
         """
-        return await self._queries.get_document(doc_id)
+        return await self._queries.get_document(doc_id, app_id, project_id)
 
     async def list_documents(
         self,
@@ -301,9 +302,10 @@ class KnowledgeService:
         """Fetch a single topic with full content.
 
         Raises:
-            TopicNotFoundError: When no record exists for ``topic_id``.
+            TopicNotFoundError: When no record exists for ``topic_id`` in
+                this app / project.
         """
-        return await self._queries.get_topic(topic_id)
+        return await self._queries.get_topic(topic_id, app_id, project_id)
 
     async def list_categories(
         self, app_id: str, project_id: str

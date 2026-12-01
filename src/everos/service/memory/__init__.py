@@ -40,7 +40,6 @@ from typing import TYPE_CHECKING, Any
 
 from everos.core.context import resolve_request_id
 from everos.core.errors import (
-    DeletionIncompleteError,
     PathTraversalError,
     SessionBusyError,
 )
@@ -140,6 +139,7 @@ class MemoryService:
             eraser=index_eraser,
             settings=settings.memorize,
             memtrace_tracker=memtrace_tracker,
+            input_log=input_log,
         )
         self._memorizer = Memorizer(
             settings=settings,
@@ -166,6 +166,8 @@ class MemoryService:
 
     async def start(self) -> None:
         """Start delivering the ``async_mode`` queue."""
+        if self._input_log is not None:
+            await self._input_log.sweep_retention()
         if not self._queue.accepting:
             logger.info("memorize_queue_not_accepting_async")
         await self._queue.start()
@@ -219,29 +221,14 @@ class MemoryService:
         half would leave the scope half deleted.
         """
 
-        async def _delete_and_cleanup() -> Any:
-            result = await self._deleter.delete(
+        task = self._extractions.supervise(
+            self._deleter.delete(
                 app_id=app_id,
                 project_id=project_id,
                 user_id=user_id,
                 agent_id=agent_id,
                 session_id=session_id,
-            )
-            if session_id is not None and self._input_log is not None:
-                try:
-                    await self._input_log.delete_session(
-                        app_id=app_id, project_id=project_id, session_id=session_id
-                    )
-                except Exception as exc:
-                    # The memories are gone but the privacy log is not; report
-                    # the deletion as incomplete so a retry finishes it.
-                    raise DeletionIncompleteError(
-                        "input log cleanup failed; resend the deletion"
-                    ) from exc
-            return result
-
-        task = self._extractions.supervise(
-            _delete_and_cleanup(),
+            ),
             session_id=session_id,
             memcell_ids=[],
             label="memory_delete",

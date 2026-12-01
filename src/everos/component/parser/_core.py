@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING
 from everos.config import missing_config_error
 from everos.core.errors import MultimodalNotEnabledError, UnsupportedModalityError
 
+from ._fetch import is_http_uri
+
 if TYPE_CHECKING:
     from everalgo.llm import LLMClient
     from everalgo.types import ParsedContent, RawFile
@@ -70,6 +72,7 @@ async def aparse_file(raw_file: RawFile, *, llm: LLMClient | None) -> ParsedCont
         UnsupportedModalityError: File format not supported by the parser.
     """
     from everalgo.parser import aparse  # Deferred: optional dep
+    from everalgo.parser import url as url_parser
 
     from everos.component.llm import LLMCallError, LLMNotConfiguredError
     from everos.core.errors import LLMServiceError
@@ -79,6 +82,15 @@ async def aparse_file(raw_file: RawFile, *, llm: LLMClient | None) -> ParsedCont
             missing_config_error("Multimodal LLM api_key and base_url", "multimodal")
         )
     try:
+        if raw_file.uri and is_http_uri(raw_file.uri):
+            if not raw_file.content:
+                # everalgo would fetch the uri itself, past the address policy.
+                raise ValueError(
+                    f"uri {raw_file.uri!r} was not fetched; nothing to parse"
+                )
+            # Fetched by EverOS under its address policy: parse it as the web
+            # page it is (Content-Type routing, page metadata), not as a file.
+            return await url_parser.aparse(raw_file, llm=llm)
         return await aparse(raw_file, llm=llm)
     except NotImplementedError as exc:
         raise UnsupportedModalityError(f"modality not supported: {exc}") from exc

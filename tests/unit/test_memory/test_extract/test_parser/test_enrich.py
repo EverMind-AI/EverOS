@@ -133,14 +133,19 @@ async def test_enrich_http_uri_routes_as_uri(
         seen["content"] = raw_file.content
         return ParsedContent(text="URL PARSED")
 
+    async def fake_fetch(uri: str, **_: Any) -> tuple[bytes, str]:
+        return b"<html>page</html>", "text/html"
+
     monkeypatch.setattr(_APARSE_FILE_TARGET, fake_aparse)
+    monkeypatch.setattr("everos.component.parser.input.fetch_http_uri", fake_fetch)
     items = [_html_uri_item()]
     await enrich_content_items(items, llm=_LLM, raw_file_builder=_BUILD_RAW_FILE)
 
     assert items[0]["parsed_content"] == "URL PARSED"
     assert items[0]["parse_status"] == "success"
+    # EverOS fetched it under its address policy; the parser keeps the uri.
     assert seen["uri"] == "https://example.com/page.html"
-    assert seen["content"] == b""
+    assert seen["content"] == b"<html>page</html>"
 
 
 async def test_enrich_html_text_only_raises_unsupported(

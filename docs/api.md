@@ -376,7 +376,12 @@ as `type: "text"`.
 **`uri`** — `http(s)://` or `file://` pointer to the asset. An
 `http(s)` uri is fetched by the server and dispatched by the response
 Content-Type (use it for assets hosted elsewhere — S3 / OSS presigned
-URL, http server). A `file://` uri is read from the **server's** local
+URL, http server). The fetch reaches public addresses only: a host that
+resolves to a loopback, private, link-local (cloud metadata) or reserved
+address is refused with `415`, on every redirect too (at most 5), unless
+`EVEROS_MULTIMODAL__URI_ALLOW_HOSTS` lists it (a network that must go
+through a proxy sets `EVEROS_MULTIMODAL__URI_PROXY`); bodies over
+`EVEROS_MULTIMODAL__URI_MAX_BYTES` (default 50 MiB) are refused. A `file://` uri is read from the **server's** local
 filesystem (the path must be reachable by the server process), subject
 to these guardrails:
 
