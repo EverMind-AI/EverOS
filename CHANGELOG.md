@@ -150,6 +150,15 @@ tokenizer should be rebuilt. See Upgrade below.
   repeats the query term. Vector search is unaffected and LanceDB 0.36 fixes
   it; raising the `<0.35` pin is a separate, validated upgrade. The test now
   waits up to one optimize interval for the hit.
+- **An owner-only deletion now removes the owner's raw input-log lines.**
+  `/memory/delete` with `user_id` or `agent_id` previously left those lines
+  behind, including assistant replies that can quote the deleted user. A line
+  containing the owner is removed whole; a pure session deletion keeps its
+  existing whole-line behavior. The rewrite streams each daily file and locks
+  per scope, so it does not read the file into memory or block `/add` in
+  another project. The owner's messages remain in memcells and the boundary
+  buffer; a session deletion is what removes the conversation's raw text
+  everywhere.
 - **An LLM reply cut off at the output cap is sent once more instead of
   failing its call.** A generation that runs away until `max_tokens`
   (`finish_reason` `length`) usually finishes when the identical request is
