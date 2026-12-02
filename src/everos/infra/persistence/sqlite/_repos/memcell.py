@@ -63,6 +63,27 @@ class MemcellRepo(RepoBase[Memcell]):
                 by_id.update((r.memcell_id, r) for r in rows)
         return [by_id[mid] for mid in memcell_ids if mid in by_id]
 
+    async def mark_delivery_state(self, memcell_id: str, state: str) -> None:
+        """Move one memcell's delivery state; an unknown id updates nothing."""
+        stmt = (
+            update(Memcell)
+            .where(Memcell.memcell_id == memcell_id)
+            .values(delivery_state=state)
+        )
+        async with session_scope(self._factory) as s:
+            await s.execute(stmt)
+            await s.commit()
+
+    async def find_pending(self, session_id: str) -> list[Memcell]:
+        """Rows of one session whose extraction is not ``done``."""
+        stmt = select(Memcell).where(
+            Memcell.session_id == session_id,
+            Memcell.delivery_state != "done",
+        )
+        async with session_scope(self._factory) as s:
+            rows = (await s.execute(stmt)).scalars().all()
+        return list(rows)
+
     async def mark_case_extracted(
         self,
         memcell_id: str,
