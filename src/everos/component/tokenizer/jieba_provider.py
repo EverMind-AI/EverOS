@@ -24,12 +24,17 @@ half-width Katakana); the long-vowel mark, voiced / iteration marks and
 half-width voicing marks only extend a run, so a ``・`` in a Chinese
 transliterated name or a lone mark never becomes a token. Each run is
 NFKC-normalized first, so half-width katakana and a base kana plus a
-combining voiced mark fold to the same full-width form. A one-character
+combining voiced mark fold to the same full-width form. The spacing
+voiced / semi-voiced marks (U+309B, U+309C) end a run instead of
+extending it: NFKC expands them to a space plus a combining mark, so
+keeping them in a run would put a space inside a token. Stopwords are
+matched against the NFKC-normalized kana tokens, so a custom stopword
+must be given in full-width form. A one-character
 run is kept as it stands, even when it is shorter than
 ``min_token_length``; bigrams honor the floor, so a floor above 2 excludes
 them. When the text has no kana run the pass is skipped entirely, so
-kana-free Chinese and English streams stay byte-identical at no extra
-cost.
+kana-free Chinese and English streams stay byte-identical, paying only a
+single cheap regex scan.
 
 Known limits: one-kana particles (``の``, ``を``) become tokens; bigrams
 cross word boundaries and match unrelated words that share two kana
@@ -136,14 +141,18 @@ _DEFAULT_STOPWORDS: Final[frozenset[str]] = frozenset(
 _DEFAULT_MIN_TOKEN_LENGTH: Final[int] = 2
 
 # A kana run starts at a kana letter (Unicode Lo in the Hiragana,
-# Katakana and half-width Katakana blocks). The long-vowel mark, voiced /
+# Katakana and half-width Katakana blocks), including the digraphs
+# U+309F (ゟ) and U+30FF (ヿ). The long-vowel mark, voiced /
 # iteration marks and half-width voicing marks only extend a run, so they
 # never become tokens on their own and a ``・`` (U+30FB, used in Chinese
-# transliterated names) never starts one. Unassigned code points
+# transliterated names) never starts one. The spacing voiced /
+# semi-voiced marks U+309B / U+309C are excluded from the continuation
+# class: NFKC expands them to a space plus a combining mark, so keeping
+# them in a run would put a space inside a token. Unassigned code points
 # (U+3040, U+3097, U+3098) are excluded from both classes.
 _KANA_RUN: Final[re.Pattern[str]] = re.compile(
-    "[\u3041-\u3096\u30a1-\u30fa\uff66-\uff6f\uff71-\uff9d]"
-    "[\u3041-\u3096\u3099-\u309e\u30a1-\u30fa\u30fc-\u30fe\uff66-\uff9f]*"
+    "[\u3041-\u3096\u309f\u30a1-\u30fa\u30ff\uff66-\uff6f\uff71-\uff9d]"
+    "[\u3041-\u3096\u3099-\u309a\u309d-\u309f\u30a1-\u30fa\u30fc-\u30fe\u30ff\uff66-\uff9f]*"
 )
 
 
@@ -223,9 +232,9 @@ class JiebaTokenizer:
                 continue
             out.append(tok)
         # Kana bigrams are append-only. When the text has no kana run at
-        # all the pass is skipped entirely — no scan and no set(out) — so
-        # kana-free Chinese and English streams stay byte-identical and
-        # pay no measurable cost.
+        # all the pass is skipped entirely — a single cheap regex scan and
+        # no set(out) — so kana-free Chinese and English streams stay
+        # byte-identical and pay no measurable cost.
         runs = _kana_runs(text)
         if runs:
             out.extend(

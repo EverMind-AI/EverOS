@@ -208,6 +208,31 @@ def test_tokenize_kana_combining_voiced_mark_composes() -> None:
     assert tokenizer.tokenize("カ\u3099") == tokenizer.tokenize("ガ") == ["ガ"]
 
 
+def test_tokenize_kana_spacing_voiced_mark_ends_run() -> None:
+    """A spacing voiced mark ends a run instead of joining it.
+
+    NFKC expands U+309B / U+309C to a space plus a combining mark, so a
+    run containing one would yield tokens with a space inside (``カ゛``
+    used to tokenize to ``["カ ", " ゙"]``). The mark now ends the run
+    like any other symbol, leaving only the base kana.
+    """
+    tokenizer = _make_tokenizer()
+    assert tokenizer.tokenize("カ\u309b") == ["カ"]
+    assert tokenizer.tokenize("カ\u309c") == ["カ"]
+    assert tokenizer.tokenize("カ\u309b") == tokenizer.tokenize("カ")
+
+
+def test_tokenize_kana_digraph_letters_start_runs() -> None:
+    """The kana digraphs U+309F and U+30FF are kana letters.
+
+    NFKC expands them to their constituent kana, so they fold to the
+    same tokens as the expanded form, like half-width katakana does.
+    """
+    tokenizer = _make_tokenizer()
+    assert tokenizer.tokenize("\u309f") == tokenizer.tokenize("より") == ["より"]
+    assert tokenizer.tokenize("\u30ff") == tokenizer.tokenize("コト") == ["コト"]
+
+
 def test_tokenize_chinese_with_nakaguro_is_unchanged() -> None:
     """``・`` in a Chinese transliterated name is not a token.
 
