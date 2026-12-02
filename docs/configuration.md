@@ -528,8 +528,9 @@ joins it only behind its session's backlog)
 
 ### `[memorize.input_log]`
 
-An append-only JSONL record of accepted `/add` requests, independent of
-extraction (issue #537). A session deletion removes that session's lines; an
+An append-only JSONL record of accepted `/add` and `/device/add` requests,
+independent of extraction (issue #537). A device batch is normalized first,
+so its lines carry one sender per person rather than the device envelope. A session deletion removes that session's lines; an
 owner-only deletion removes every line that contains that owner's messages,
 even when another owner also appears in it. A purge removes the covered
 scopes' `.input_log/` directories.

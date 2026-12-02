@@ -392,6 +392,9 @@ class MemoryService:
             "project_id": project_id,
             "messages": batch.messages,
         }
+        # The device batch enters the same write path as /add; record the
+        # normalized messages, not the raw device envelope.
+        await self.log_add(payload, request_id=request_id)
         result = await self.add(
             payload,
             request_id=request_id,

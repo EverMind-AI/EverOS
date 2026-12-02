@@ -150,6 +150,10 @@ tokenizer should be rebuilt. See Upgrade below.
 
 ### Fixed
 
+- **`/memory/device/add` is now part of the input log.** The route previously
+  wrote raw input only for `/add`, so a device batch was missing from the
+  audit trail and from owner/session deletion. The normalized device messages
+  (one sender per person) are logged before the write path.
 - **Two intermittently red tests now fail only on a real regression.** The
   real-SIGINT backfill test sent its Ctrl-C from a fixed 0.3s timer; on a
   loaded host the timer fired after the 5s mocked phase had finished, the
