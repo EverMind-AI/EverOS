@@ -151,6 +151,7 @@ class MemoryService:
             extractions=self._extractions,
             raw_file_builder=raw_file_builder,
             sender_names=stores.sender_name,
+            memcells=stores.memcell,
             purge_marks=purge_marks,
         )
         queue_cfg = settings.memorize.async_queue

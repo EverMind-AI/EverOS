@@ -168,6 +168,9 @@ class SqliteMemcellStore:
         rows = await self._repo.find_by_ids(list(memcell_ids))
         return [MemCell.model_validate_json(row.payload_json) for row in rows]
 
+    async def mark_delivery_state(self, memcell_id: str, state: str) -> None:
+        await self._repo.mark_delivery_state(memcell_id, state)
+
     async def mark_case_extracted(
         self,
         memcell_id: str,
