@@ -126,7 +126,9 @@ everos import backup.tar.gz --root /data/everos-restored
   `knowledge_document`) match the manifest. If index rebuild fails after
   Markdown extraction completes, the restored Markdown files remain in place and
   `everos cascade rebuild --yes` finishes indexing once configuration or
-  permissions are resolved.
+  permissions are resolved. If replacement fails and rollback cannot restore
+  all original files, the command reports the backup path under `<root>/.tmp/`.
+  Inspect that backup before resuming use of the root.
 
 ### Operational and security notes
 

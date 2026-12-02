@@ -220,7 +220,11 @@ def _seed_root(root_dir: Path) -> MemoryRoot:
 
 
 def _rewrite_tar(
-    source: Path, dest: Path, transform: Callable[[dict[str, bytes]], None]
+    source: Path,
+    dest: Path,
+    transform: Callable[[dict[str, bytes]], None],
+    *,
+    tar_format: int = tarfile.PAX_FORMAT,
 ) -> None:
     """Copy ``source`` tar.gz to ``dest`` applying ``transform(members_dict)``."""
     members: dict[str, bytes] = {}
@@ -234,7 +238,7 @@ def _rewrite_tar(
     ordered_names = ([MANIFEST_FILENAME] if MANIFEST_FILENAME in members else []) + [
         name for name in members if name != MANIFEST_FILENAME
     ]
-    with tarfile.open(dest, "w:gz") as out:
+    with tarfile.open(dest, "w:gz", format=tar_format) as out:
         for name in ordered_names:
             data = members[name]
             info = tarfile.TarInfo(name=name)
@@ -744,6 +748,46 @@ def test_archive_bounds_reject_missing_manifest_and_oversized_headers(
         verify_archive(good)
 
 
+@pytest.mark.parametrize(
+    "tar_format", [tarfile.PAX_FORMAT, tarfile.GNU_FORMAT], ids=["pax", "gnu"]
+)
+def test_verify_and_extract_bound_long_path_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tar_format: int
+) -> None:
+    """A normal long path round-trips and obeys the metadata read budget."""
+    from everos.infra.persistence import archive as archive_mod
+
+    source = _seed_root(tmp_path / "source")
+    original = tmp_path / "original.tar.gz"
+    export_archive(source, original, everos_version="1.8.0")
+    path = f"default_app/default_project/{'memo-' * 22}.txt"
+    extended = tmp_path / "long-path.tar.gz"
+    _rewrite_tar(
+        original,
+        extended,
+        lambda members: _add_manifest_file(members, path, b"normal long-path memo"),
+        tar_format=tar_format,
+    )
+
+    target = MemoryRoot(tmp_path / "target")
+    verified = verify_archive(extended)
+    assert any(entry.path == path for entry in verified.manifest.files)
+    extract_archive(extended, target)
+    assert (target.root / path).read_text(encoding="utf-8") == "normal long-path memo"
+
+    with monkeypatch.context() as limited:
+        limited.setattr(archive_mod, "_MAX_TAR_EXTENSION_BYTES", 64)
+        with pytest.raises(ArchiveIntegrityError, match="tar extended header size"):
+            verify_archive(extended)
+        with pytest.raises(ArchiveIntegrityError, match="tar extended header size"):
+            extract_archive(extended, target, force=True)
+    assert (target.root / path).read_text(encoding="utf-8") == "normal long-path memo"
+
+    monkeypatch.setattr(archive_mod, "_MAX_TOTAL_TAR_EXTENSION_BYTES", 64)
+    with pytest.raises(ArchiveIntegrityError, match="total tar extended header limit"):
+        verify_archive(extended)
+
+
 class GzipRawTarWithoutManifest:
     """Write a minimal valid gzip tar stream declaring ``declared_size``."""
 
@@ -851,6 +895,48 @@ def test_swap_stays_inside_target_root_and_partial_swap_preserves_all_entries(
             f"payload2-{name}"
         )
     assert not (partial_root2 / "everos.toml").exists()
+
+
+def test_extract_keeps_backup_when_rollback_cannot_restore_original(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Unrestored originals survive both rollback and a later import."""
+    import os
+
+    source = _seed_root(tmp_path / "source")
+    archive = tmp_path / "original.tar.gz"
+    export_archive(source, archive, everos_version="1.8.0")
+    target = MemoryRoot(tmp_path / "target")
+    for name in ("a", "b", "c"):
+        _write(target.root / name / "keep.txt", name)
+
+    real_replace = os.replace
+
+    def fail_swap_and_restore(
+        src: str | os.PathLike[str], dst: str | os.PathLike[str]
+    ) -> None:
+        src_path, dst_path = Path(src), Path(dst)
+        if src_path == target.root / "c":
+            raise PermissionError("simulated backup move failure")
+        if dst_path == target.root / "b":
+            raise PermissionError("simulated restore failure")
+        real_replace(src, dst)
+
+    with monkeypatch.context() as failures:
+        failures.setattr(os, "replace", fail_swap_and_restore)
+        with pytest.raises(ArchiveIntegrityError, match="Rollback incomplete") as error:
+            extract_archive(archive, target, force=True)
+
+    (backup,) = target.tmp_dir.glob(".archive-backup-*")
+    assert str(backup) in str(error.value)
+    assert "simulated restore failure" in str(error.value)
+    assert (backup / "b/keep.txt").read_text(encoding="utf-8") == "b"
+    assert (target.root / "a/keep.txt").read_text(encoding="utf-8") == "a"
+    assert (target.root / "c/keep.txt").read_text(encoding="utf-8") == "c"
+    assert not list(target.tmp_dir.glob(".archive-stage-*"))
+
+    extract_archive(archive, target, force=True)
+    assert (backup / "b/keep.txt").read_text(encoding="utf-8") == "b"
 
 
 def test_input_log_restored_with_private_permissions_and_runtime_empty_root(

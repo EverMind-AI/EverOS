@@ -33,7 +33,6 @@ implements the portable archive contract (issue #642):
 
 from __future__ import annotations
 
-import contextlib
 import dataclasses
 import hashlib
 import io
@@ -119,6 +118,21 @@ MAX_TOTAL_ARCHIVE_BYTES = 8 * 1024 * 1024 * 1024
 """Upper bound on total uncompressed payload bytes in an archive (8 GiB)."""
 
 _STREAM_CHUNK_BYTES = 256 * 1024
+_MAX_TAR_EXTENSION_BYTES = 64 * 1024
+_MAX_TOTAL_TAR_EXTENSION_BYTES = 64 * 1024 * 1024
+_MAX_GLOBAL_PAX_BYTES = 1024 * 1024
+_MAX_GLOBAL_PAX_FIELDS = 64
+_MAX_TAR_EXTENSION_DEPTH = 8
+_TAR_EXTENSION_TYPES = frozenset(
+    {
+        tarfile.XHDTYPE,
+        tarfile.XGLTYPE,
+        tarfile.SOLARIS_XHDTYPE,
+        tarfile.GNUTYPE_LONGNAME,
+        tarfile.GNUTYPE_LONGLINK,
+    }
+)
+_ARCHIVE_BACKUP_PREFIX = ".archive-backup-"
 _MAX_WARNING_ITEMS = 20
 
 _SYSTEM_TOP_LEVEL = frozenset({".index", ".tmp", ".lock"})
@@ -914,6 +928,69 @@ def _parse_and_validate_manifest_bytes(
     return manifest, manifest_map, total_declared
 
 
+class _ArchiveTarInfo(tarfile.TarInfo):
+    """Check raw headers before tarfile reads or interprets tar extensions."""
+
+    def _proc_member(self, tar: _ArchiveTarFile) -> tarfile.TarInfo:
+        # TarFile iteration hides these headers, and reading a PAX or GNU
+        # extension can recurse into the next header before yielding a member.
+        tar.header_count += 1
+        max_headers = MAX_ARCHIVE_FILES * 3 + 64
+        if tar.header_count > max_headers:
+            raise ArchiveIntegrityError(
+                f"archive exceeds tar header limit ({max_headers})"
+            )
+        # Global PAX fields are applied to every following member.
+        if len(tar.pax_headers) > _MAX_GLOBAL_PAX_FIELDS:
+            raise ArchiveIntegrityError("archive exceeds global PAX field limit")
+        if self.type == tarfile.GNUTYPE_SPARSE:
+            raise ArchiveIntegrityError("sparse tar members are not supported")
+        if self.type not in _TAR_EXTENSION_TYPES:
+            return super()._proc_member(tar)
+
+        if not 0 <= self.size <= _MAX_TAR_EXTENSION_BYTES:
+            raise ArchiveIntegrityError(
+                f"tar extended header size ({self.size}) exceeds limit "
+                f"({_MAX_TAR_EXTENSION_BYTES} bytes)"
+            )
+        tar.extension_bytes += self.size
+        if tar.extension_bytes > _MAX_TOTAL_TAR_EXTENSION_BYTES:
+            raise ArchiveIntegrityError(
+                "archive exceeds total tar extended header limit"
+            )
+        if self.type == tarfile.XGLTYPE:
+            tar.global_pax_bytes += self.size
+            if tar.global_pax_bytes > _MAX_GLOBAL_PAX_BYTES:
+                raise ArchiveIntegrityError("archive exceeds global PAX header limit")
+        if tar.extension_depth >= _MAX_TAR_EXTENSION_DEPTH:
+            raise ArchiveIntegrityError(
+                "archive exceeds nested tar extended header limit"
+            )
+
+        tar.extension_depth += 1
+        try:
+            return super()._proc_member(tar)
+        finally:
+            tar.extension_depth -= 1
+
+    def _proc_gnusparse_10(
+        self,
+        member: tarfile.TarInfo,
+        pax_headers: dict[str, str],
+        tar: tarfile.TarFile,
+    ) -> None:
+        # This PAX variant reads its sparse map from the data member itself.
+        raise ArchiveIntegrityError("sparse tar members are not supported")
+
+
+class _ArchiveTarFile(tarfile.TarFile):
+    tarinfo = _ArchiveTarInfo
+    header_count = 0
+    extension_bytes = 0
+    global_pax_bytes = 0
+    extension_depth = 0
+
+
 def _stream_archive(
     archive_path: Path,
     *,
@@ -934,17 +1011,15 @@ def _stream_archive(
     seen_data_files: set[str] = set()
     computed_counts: dict[str, int] = {kind: 0 for kind in ENTRY_KINDS}
     everos_toml_bytes: bytes | None = None
-    max_tar_headers = MAX_ARCHIVE_FILES * 3 + 64
-    headers_seen = 0
 
     try:
-        with tarfile.open(resolved, mode="r:*") as tar:
+        with _ArchiveTarFile.open(resolved, mode="r:*") as tar:
             for member in tar:
-                headers_seen += 1
-                if headers_seen > max_tar_headers:
-                    raise ArchiveIntegrityError(
-                        f"archive exceeds tar header limit ({max_tar_headers})"
-                    )
+                # tarfile may cache TarInfo objects. Keep their resolved fields
+                # without retaining a copy of the PAX metadata for each member.
+                member.pax_headers.clear()
+                if member.issparse():
+                    raise ArchiveIntegrityError("sparse tar members are not supported")
                 if member.issym() or member.islnk():
                     raise ArchiveIntegrityError(
                         f"link member not allowed in portable archive: {member.name!r}"
@@ -1141,12 +1216,13 @@ def _commit_staged_root(
     so every ``os.replace`` stays on the target root's own filesystem (including
     container volume mount points). On mid-swap failure, only entries actually
     moved from staging are removed and only entries actually moved to backup are
-    moved back — unmoved entries in ``target_root`` are never touched.
+    moved back. Unmoved entries in ``target_root`` are never touched, and any
+    backup entries that cannot be restored are retained for recovery.
     """
     root_dir = target_root.root
     tmp_dir = target_root.tmp_dir
     tmp_dir.mkdir(parents=True, exist_ok=True)
-    backup_dir = Path(tempfile.mkdtemp(prefix=".archive-backup-", dir=tmp_dir))
+    backup_dir = Path(tempfile.mkdtemp(prefix=_ARCHIVE_BACKUP_PREFIX, dir=tmp_dir))
 
     skip_top = preserve_names | _MOUNT_OR_RUNTIME_ENTRIES | {".tmp"}
     moved_to_backup: list[str] = []
@@ -1163,18 +1239,27 @@ def _commit_staged_root(
             os.replace(staged_child, root_dir / staged_child.name)
             moved_from_staging.append(staged_child.name)
     except BaseException as exc:
+        rollback_error: OSError | None = None
         for name in reversed(moved_from_staging):
             placed = root_dir / name
-            if placed.exists() or placed.is_symlink():
+            try:
+                os.replace(placed, staging_dir / name)
+            except OSError:
                 try:
-                    os.replace(placed, staging_dir / name)
-                except OSError:
                     _remove_path(placed)
+                except OSError as error:
+                    rollback_error = rollback_error or error
         for name in reversed(moved_to_backup):
-            backed_up = backup_dir / name
-            if backed_up.exists() or backed_up.is_symlink():
-                with contextlib.suppress(OSError):
-                    os.replace(backed_up, root_dir / name)
+            try:
+                os.replace(backup_dir / name, root_dir / name)
+            except OSError as error:
+                rollback_error = rollback_error or error
+        if rollback_error is not None:
+            raise ArchiveIntegrityError(
+                f"failed to replace target memory root: {exc}. "
+                f"Rollback incomplete: {rollback_error}. "
+                f"Recovery backup retained at {backup_dir}"
+            ) from exc
         shutil.rmtree(backup_dir, ignore_errors=True)
         if isinstance(exc, OSError) and not isinstance(exc, DomainError):
             raise ArchiveIntegrityError(
@@ -1183,9 +1268,11 @@ def _commit_staged_root(
         raise
 
     shutil.rmtree(backup_dir, ignore_errors=True)
-    # Clean any pre-existing scratch entries in .tmp other than active staging_dir.
+    # Keep recovery backups from earlier failed swaps.
     for tmp_entry in list(tmp_dir.iterdir()):
-        if tmp_entry.name != staging_dir.name:
+        if tmp_entry.name != staging_dir.name and not tmp_entry.name.startswith(
+            _ARCHIVE_BACKUP_PREFIX
+        ):
             _remove_path(tmp_entry)
 
 
