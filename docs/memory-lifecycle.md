@@ -100,6 +100,11 @@ These are being addressed but are not guaranteed on `main` yet:
 - boundary LLM retry budget — #577;
 - BTree index on the business-table `id` — #578;
 - owner-only deletion log redaction — #640;
+- private memory-root modes — #652;
+- input-log write-failure health — #653.
+
+## Landed
+
 - private `.input_log` directory/file modes — #636;
 - idle-scope retention sweep at startup — #637.
 
