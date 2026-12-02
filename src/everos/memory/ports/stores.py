@@ -388,6 +388,10 @@ class MemcellStore(Protocol):
 
     async def find_by_ids(self, memcell_ids: Sequence[str]) -> list[MemCell]: ...
 
+    async def delivery_states(self, memcell_ids: Sequence[str]) -> Mapping[str, str]:
+        """Delivery state per known id; missing ids are omitted."""
+        ...
+
     async def pending_sessions(self) -> list[tuple[str, str, str]]:
         """Distinct spaces/sessions that still have unfinished memcells."""
         ...

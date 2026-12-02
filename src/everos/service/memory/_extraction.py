@@ -14,7 +14,7 @@ from everos.memory.ports import all_of, eq
 if TYPE_CHECKING:
     from collections.abc import Collection, Coroutine
 
-    from everos.memory.ports import EpisodeIndex
+    from everos.memory.ports import EpisodeIndex, MemcellStore
 
 logger = get_logger("everos.service.memory")
 
@@ -148,13 +148,21 @@ class FinishedMemcells:
     """
 
     def __init__(
-        self, extractions: ExtractionSupervisor, episodes: EpisodeIndex
+        self,
+        extractions: ExtractionSupervisor,
+        episodes: EpisodeIndex,
+        memcells: MemcellStore,
     ) -> None:
         self._extractions = extractions
         self._episodes = episodes
+        self._memcells = memcells
 
     async def __call__(self, memcell_ids: Collection[str]) -> set[str]:
         finished = self._extractions.accounted_for(memcell_ids)
+        # A row still pending belongs to the resume path: drop the resend so
+        # it cannot cut a second memcell; the startup scan owns the replay.
+        states = await self._memcells.delivery_states(list(memcell_ids))
+        finished |= {mid for mid, state in states.items() if state == "pending"}
         for memcell_id in set(memcell_ids) - finished:
             parent = all_of(eq("parent_type", "memcell"), eq("parent_id", memcell_id))
             if await self._episodes.find(parent, limit=1):

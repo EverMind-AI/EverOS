@@ -88,6 +88,16 @@ class MemcellRepo(RepoBase[Memcell]):
             rows = (await s.execute(stmt)).scalars().all()
         return list(rows)
 
+    async def delivery_states(self, memcell_ids: list[str]) -> dict[str, str]:
+        if not memcell_ids:
+            return {}
+        stmt = select(Memcell.memcell_id, Memcell.delivery_state).where(
+            Memcell.memcell_id.in_(memcell_ids)
+        )
+        async with session_scope(self._factory) as s:
+            rows = (await s.execute(stmt)).all()
+        return {row[0]: row[1] for row in rows}
+
     async def pending_sessions(self) -> list[tuple[str, str, str]]:
         """Distinct ``(app_id, project_id, session_id)`` with unfinished rows."""
         stmt = (
