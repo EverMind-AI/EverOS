@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with `--no-rebuild`), and verifies restored entry and index row counts
   against the manifest (#642).
 
+### Fixed
+
+- Archive commands print each portability warning once. Windows imports list
+  all file paths with incompatible names before staging file contents.
+
 ### Security
 
 - **`http(s)` content items no longer reach private addresses.** The

@@ -123,7 +123,9 @@ everos import backup.tar.gz --root /data/everos-restored
   if replacement fails), rebuilds the derived index from restored Markdown
   (unless `--no-rebuild` is given), and verifies that before/after entry counts
   and rebuilt index row counts (across all seven kinds, including SQLite
-  `knowledge_document`) match the manifest. If index rebuild fails after
+  `knowledge_document`) match the manifest. On Windows, import reports all
+  archive file paths with incompatible names before staging file contents.
+  If index rebuild fails after
   Markdown extraction completes, the restored Markdown files remain in place and
   `everos cascade rebuild --yes` finishes indexing once configuration or
   permissions are resolved. If replacement fails and rollback cannot restore

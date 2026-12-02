@@ -529,6 +529,50 @@ def test_windows_target_rejects_unrepresentable_segments_without_clearing(
     assert sentinel.read_text(encoding="utf-8") == "still intact"
 
 
+def test_windows_import_lists_every_incompatible_path_before_staging(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+
+    from everos.infra.persistence import archive as archive_mod
+
+    source = _seed_root(tmp_path / "source")
+    original = tmp_path / "original.tar.gz"
+    export_archive(source, original, everos_version="1.8.0")
+    archive = tmp_path / "nonportable.tar.gz"
+    project = "default_app/default_project"
+    bad_paths = (
+        f"{project}/agents/a_ops/skills/skill_Deploy_the_app./references/notes.md",
+        f"{project}/users/aux/notes.txt",
+    )
+
+    def add_bad_members(members: dict[str, bytes]) -> None:
+        for path in bad_paths:
+            _add_manifest_file(members, path, b"portable test payload")
+
+    _rewrite_tar(original, archive, add_bad_members)
+    warnings = verify_archive(archive).warnings
+    assert all(any(path in warning for warning in warnings) for path in bad_paths)
+
+    target = MemoryRoot(tmp_path / "existing_root")
+    sentinel = target.root / "existing_app" / "keep.md"
+    _write(sentinel, "still intact")
+    open_staged_file = Mock(wraps=archive_mod._open_staged_file)
+    monkeypatch.setattr(archive_mod, "_open_staged_file", open_staged_file)
+    monkeypatch.setattr(archive_mod, "_WINDOWS", True)
+
+    with pytest.raises(
+        ArchiveIntegrityError, match="cannot be materialized on Windows"
+    ) as error:
+        extract_archive(archive, target, force=True)
+    message = str(error.value)
+    assert all(path in message for path in bad_paths)
+    assert "trailing space or dot" in message
+    assert "Windows-reserved device name" in message
+    open_staged_file.assert_not_called()
+    assert sentinel.read_text(encoding="utf-8") == "still intact"
+
+
 def test_export_allows_valid_everos_posix_names_with_warnings(tmp_path: Path) -> None:
     """EverOS-valid POSIX names (trailing dot, aux, con.smith@...) export."""
     import os
