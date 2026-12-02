@@ -384,6 +384,13 @@ class InMemoryMemcellStore:
             and self.delivery.get(memcell_id) != "done"
         ]
 
+    async def delivery_states(self, memcell_ids: Sequence[str]) -> dict[str, str]:
+        return {
+            memcell_id: self.delivery.get(memcell_id, "pending")
+            for memcell_id in memcell_ids
+            if memcell_id in self.cells
+        }
+
     async def pending_sessions(self) -> list[tuple[str, str, str]]:
         return sorted(
             {
