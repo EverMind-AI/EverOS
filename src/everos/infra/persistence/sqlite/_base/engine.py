@@ -8,6 +8,7 @@ the engine's underlying sync engine for that purpose.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from sqlalchemy import event
@@ -17,6 +18,32 @@ from everos.config import SqliteSettings
 from everos.core.observability.logging import get_logger
 
 logger = get_logger(__name__)
+
+_PRIVATE_DIR = 0o700
+_PRIVATE_FILE = 0o600
+_POSIX = os.name == "posix"
+
+
+def secure_sqlite_files(db_path: Path) -> None:
+    """Make the database and its sidecars owner-only on POSIX.
+
+    The engine creates ``system.db`` (and later ``-wal`` / ``-shm``) with the
+    process umask, so a shared machine can read the state the memory root is
+    meant to keep private. Existing files are tightened; missing sidecars are
+    skipped.
+    """
+    if not _POSIX:
+        return
+    directories = [db_path.parent]
+    if db_path.parent.name == "sqlite" and db_path.parent.parent.name == ".index":
+        directories.append(db_path.parent.parent)
+    for directory in directories:
+        if directory.is_dir():
+            os.chmod(directory, _PRIVATE_DIR)
+    for suffix in ("", "-wal", "-shm"):
+        path = db_path.with_name(db_path.name + suffix)
+        if path.exists():
+            os.chmod(path, _PRIVATE_FILE)
 
 
 def create_system_engine(
@@ -77,7 +104,7 @@ def create_system_engine(
     )
 
     _register_parent_dir_listener(engine, db_path)
-    _register_pragma_listener(engine, sqlite_settings)
+    _register_pragma_listener(engine, sqlite_settings, db_path)
     _register_pool_saturation_listener(engine, sqlite_settings)
     return engine
 
@@ -88,6 +115,7 @@ def _register_parent_dir_listener(engine: AsyncEngine, db_path: Path) -> None:
     @event.listens_for(engine.sync_engine, "do_connect")
     def _ensure_parent(_dialect, _rec, _cargs, _cparams) -> None:  # type: ignore[no-untyped-def]
         db_path.parent.mkdir(parents=True, exist_ok=True)
+        secure_sqlite_files(db_path)
 
 
 def _register_pool_saturation_listener(
@@ -125,6 +153,7 @@ def _register_pool_saturation_listener(
 def _register_pragma_listener(
     engine: AsyncEngine,
     sqlite_settings: SqliteSettings,
+    db_path: Path,
 ) -> None:
     """Attach a ``connect`` listener that applies PRAGMAs on every new connection."""
 
@@ -146,3 +175,4 @@ def _register_pragma_listener(
             cursor.execute(f"PRAGMA cache_size=-{sqlite_settings.cache_size_kb}")
         finally:
             cursor.close()
+        secure_sqlite_files(db_path)
