@@ -386,6 +386,8 @@ Episodes are folded one owner at a time. A run folds the episode that triggered 
 | `batch_size` | int | `10` | No | Texts per batch request. |
 | `max_concurrent` | int | `10` | No | Max parallel batch requests from write paths. |
 | `query_max_concurrent` | int | `16` | No | Separate budget for interactive query embeds, so a search is not queued behind cascade writes. Each hybrid or vector search holds one slot for one embedding call, so the sustainable search rate is about this value divided by the endpoint's per-call latency; lower it if the endpoint is rate-limited. |
+| `query_extra_body` | table | — | No | Extra JSON fields added to the request body of query embeds only (search). Nothing extra is sent when unset. |
+| `document_extra_body` | table | — | No | Same, for indexing embeds (memorize, cascade). |
 
 `timeout_seconds` bounds one request, and one request carries up to
 `batch_size` texts (the cascade embeds a file's changed entries in one
@@ -472,6 +474,31 @@ OpenAI-compatible protocol. Rerank endpoints share no request format, so
 | `max_retries` | int | `3` | No | Retry count on failure. |
 | `batch_size` | int | `10` | No | Documents per batch. |
 | `max_concurrent` | int | `5` | No | Max parallel batch requests. |
+
+#### Example: AssetFeed embedding and rerank
+
+[AssetFeed](https://assetfeed.com/models) serves an OpenAI-compatible embeddings endpoint and a rerank endpoint with the request and response shape of the `vllm` provider. Create an API key at [assetfeed.com/api-keys](https://assetfeed.com/api-keys).
+
+```toml
+[embedding]
+model = "assetfeed/assetfeed-embed-v1"
+api_key = "<your AssetFeed API key>"
+base_url = "https://api.assetfeed.com/api/v1/models"
+dim = 1024          # the model's widths are 1024, 512 and 256
+dimensions = 1024   # optional; keep equal to dim
+query_extra_body = { input_type = "query" }
+document_extra_body = { input_type = "document" }
+
+[rerank]
+provider = "vllm"
+model = "assetfeed/assetfeed-rerank-v1"
+api_key = "<your AssetFeed API key>"
+base_url = "https://api.assetfeed.com/api/v1/models"
+```
+
+- Embeddings: one request takes up to 64 texts, so keep `batch_size` at or below 64 (the default is 10). To use a narrower vector, set `dim` and `dimensions` to the same value (`512` or `256`); on an existing index, run `everos cascade rebuild` afterwards. `input_type` tells the model whether a text is a search query or a stored document; the two `*_extra_body` settings above send it for search and for indexing respectively.
+- Rerank: one request takes up to 100 documents, so keep `batch_size` at or below 100 (the default is 10). Each document is truncated at 4,096 tokens.
+- Details: [embeddings](https://assetfeed.com/models/embeddings), [reranker](https://assetfeed.com/models/reranker).
 
 ### `[boundary_detection]`
 

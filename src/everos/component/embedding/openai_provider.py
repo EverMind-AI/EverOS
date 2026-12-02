@@ -25,7 +25,8 @@ Concurrency model:
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 import openai
 
@@ -74,6 +75,11 @@ class OpenAIEmbeddingProvider:
         max_concurrent: Cap on in-flight chunked requests from write paths.
         query_max_concurrent: Separate cap for interactive query embeds, so
             a search is not queued behind the cascade (issue #473).
+        query_extra_body: Extra JSON fields merged into the request body of
+            ``embed_query`` calls only (e.g. ``{"input_type": "query"}`` for
+            endpoints that encode queries and documents differently).
+        document_extra_body: Same, for ``embed`` / ``embed_batch`` calls.
+            Both default to ``None``: no extra fields are sent.
     """
 
     def __init__(
@@ -89,6 +95,8 @@ class OpenAIEmbeddingProvider:
         batch_size: int = 10,
         max_concurrent: int = 5,
         query_max_concurrent: int = 16,
+        query_extra_body: Mapping[str, Any] | None = None,
+        document_extra_body: Mapping[str, Any] | None = None,
     ) -> None:
         self.dim = dim
         self._dimensions = dimensions
@@ -96,6 +104,10 @@ class OpenAIEmbeddingProvider:
         self._batch_size = batch_size
         self._semaphore = asyncio.Semaphore(max_concurrent)
         self._query_semaphore = asyncio.Semaphore(query_max_concurrent)
+        self._query_extra_body = dict(query_extra_body) if query_extra_body else None
+        self._document_extra_body = (
+            dict(document_extra_body) if document_extra_body else None
+        )
         self._client = openai.AsyncOpenAI(
             api_key=api_key,
             base_url=base_url,
@@ -105,7 +117,7 @@ class OpenAIEmbeddingProvider:
 
     async def embed(self, text: str) -> list[float]:
         """Embed a single string on the shared write budget."""
-        vectors = await self._embed_chunk([text])
+        vectors = await self._embed_chunk([text], extra_body=self._document_extra_body)
         return vectors[0]
 
     async def embed_query(self, text: str) -> list[float]:
@@ -113,7 +125,11 @@ class OpenAIEmbeddingProvider:
 
         See :meth:`EmbeddingProvider.embed_query` for why this is separate.
         """
-        vectors = await self._embed_chunk([text], semaphore=self._query_semaphore)
+        vectors = await self._embed_chunk(
+            [text],
+            semaphore=self._query_semaphore,
+            extra_body=self._query_extra_body,
+        )
         return vectors[0]
 
     async def embed_batch(self, texts: Sequence[str]) -> list[list[float]]:
@@ -124,18 +140,28 @@ class OpenAIEmbeddingProvider:
             list(texts[i : i + self._batch_size])
             for i in range(0, len(texts), self._batch_size)
         ]
-        results = await asyncio.gather(*(self._embed_chunk(chunk) for chunk in chunks))
+        results = await asyncio.gather(
+            *(
+                self._embed_chunk(chunk, extra_body=self._document_extra_body)
+                for chunk in chunks
+            )
+        )
         # gather preserves order across awaitables, and each chunk preserves
         # its internal order — so flattening yields the input order back.
         return [vec for chunk in results for vec in chunk]
 
     async def _embed_chunk(
-        self, chunk: list[str], *, semaphore: asyncio.Semaphore | None = None
+        self,
+        chunk: list[str],
+        *,
+        semaphore: asyncio.Semaphore | None = None,
+        extra_body: Mapping[str, Any] | None = None,
     ) -> list[list[float]]:
         """One ``/embeddings`` call, semaphore-guarded.
 
         ``semaphore`` selects the budget: the write path's by default, the
-        query path's when :meth:`embed_query` passes its own.
+        query path's when :meth:`embed_query` passes its own. ``extra_body``
+        is the role-specific request fields chosen by the caller.
         """
         # Wrap in an EMBEDDING-typed span so token usage lands on an embedding
         # observation (which Langfuse can price) rather than the enclosing
@@ -149,6 +175,7 @@ class OpenAIEmbeddingProvider:
                     response = await self._client.embeddings.create(
                         model=self._model,
                         input=chunk,
+                        **({"extra_body": dict(extra_body)} if extra_body else {}),
                         dimensions=self._dimensions
                         if self._dimensions is not None
                         else openai.NOT_GIVEN,
