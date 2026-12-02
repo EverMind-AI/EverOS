@@ -17,9 +17,13 @@ from tests.fakes.storage import Storage
 class _Pipeline:
     def __init__(self) -> None:
         self.calls: list[str] = []
+        self.skips: list[tuple[str, frozenset[str]]] = []
 
     async def run_cell(self, ingested: object, prepared: object) -> CellOutcome:
         self.calls.append(prepared.memcell_id)  # type: ignore[attr-defined]
+        self.skips.append(
+            (prepared.memcell_id, prepared.skip_senders)  # type: ignore[attr-defined]
+        )
         return CellOutcome(message_count=1)
 
 
@@ -214,3 +218,61 @@ async def test_resume_retries_a_failed_memcell(storage: Storage) -> None:
 
     assert pipeline.calls == ["mc1", "mc1"]
     assert await stores.memcell.find_pending_ids("s1", app_id="a", project_id="p") == []
+
+
+async def test_resume_completes_a_partial_sender_fanout(storage: Storage) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    cell = MemCell(
+        items=[
+            ChatMessage(
+                id="m1", role="user", content="one", sender_id="u1", timestamp=1
+            ),
+            ChatMessage(
+                id="m2", role="user", content="two", sender_id="u2", timestamp=2
+            ),
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1", "m2"],
+                sender_ids=["u1", "u2"],
+            )
+        ],
+    )
+    await stores.episode.append(
+        Scope(app_id="a", project_id="p", owner_id="u1", owner_type="user"),
+        Episode(
+            owner_id="u1",
+            episode="already written",
+            timestamp=1_747_216_800_000,
+            subject="Chat",
+            summary="short",
+            session_id="s1",
+            sender_ids=["u1"],
+            parent_id="mc1",
+        ),
+        only_if=NO_SOURCE_CHECK,
+    )
+    pipeline = _Pipeline()
+    service = make_memory_service(
+        stores=stores,
+        user_pipeline=pipeline,
+        agent_pipeline=_Pipeline(),
+        bus=_Bus(),
+    )
+    try:
+        assert (
+            await service.resume_session(app_id="a", project_id="p", session_id="s1")
+            == 1
+        )
+    finally:
+        await service.aclose()
+
+    assert pipeline.skips == [("mc1", frozenset({"u1"}))]

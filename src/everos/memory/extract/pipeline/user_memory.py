@@ -90,7 +90,11 @@ class UserMemoryPipeline:
         cell, memcell_id = prepared.cell, prepared.memcell_id
         events: list[Event] = []
         md_paths: list[str] = []
-        user_senders = _unique_user_senders(cell)
+        user_senders = [
+            sender
+            for sender in _unique_user_senders(cell)
+            if sender not in prepared.skip_senders
+        ]
         if user_senders:
             record_construction(
                 "extraction_attempt",
