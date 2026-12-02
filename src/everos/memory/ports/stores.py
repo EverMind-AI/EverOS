@@ -388,6 +388,10 @@ class MemcellStore(Protocol):
 
     async def find_by_ids(self, memcell_ids: Sequence[str]) -> list[MemCell]: ...
 
+    async def pending_sessions(self) -> list[tuple[str, str, str]]:
+        """Distinct spaces/sessions that still have unfinished memcells."""
+        ...
+
     async def find_pending_ids(
         self, session_id: str, *, app_id: str, project_id: str
     ) -> list[str]:

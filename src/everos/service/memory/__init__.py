@@ -168,7 +168,8 @@ class MemoryService:
     # ── lifecycle ──────────────────────────────────────────────────────────
 
     async def start(self) -> None:
-        """Start delivering the ``async_mode`` queue."""
+        """Resume unfinished extractions, then start the async queue."""
+        await self.resume_pending()
         if self._input_log is not None:
             await self._input_log.sweep_retention()
         if not self._queue.accepting:
@@ -441,6 +442,15 @@ class MemoryService:
         return await self._memorizer.resume(
             app_id=app_id, project_id=project_id, session_id=session_id
         )
+
+    async def resume_pending(self) -> int:
+        """Resume every session that still has unfinished memcells."""
+        sessions = await self._stores.memcell.pending_sessions()
+        for app_id, project_id, session_id in sessions:
+            await self.resume_session(
+                app_id=app_id, project_id=project_id, session_id=session_id
+            )
+        return len(sessions)
 
     async def _has_backlog(self, payload: dict[str, Any]) -> bool:
         return await self.has_queued(
