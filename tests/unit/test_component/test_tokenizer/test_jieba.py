@@ -172,15 +172,75 @@ def test_tokenize_kana_mixed_with_kanji_compounds() -> None:
     ]
 
 
-def test_tokenize_kana_halfwidth_katakana() -> None:
-    """Half-width katakana forms runs too, voicing marks included."""
-    assert _make_tokenizer().tokenize("ﾃﾞﾌｪﾝｽ") == [
-        "ﾃﾞ",
-        "ﾞﾌ",
-        "ﾌｪ",
-        "ｪﾝ",
-        "ﾝｽ",
+def test_tokenize_kana_halfwidth_katakana_normalizes_to_fullwidth() -> None:
+    """Half-width katakana folds to full-width, so both widths match."""
+    tokenizer = _make_tokenizer()
+    assert tokenizer.tokenize("ﾃﾞﾌｪﾝｽ") == [
+        "デフ",
+        "フェ",
+        "ェン",
+        "ンス",
     ]
+    assert tokenizer.tokenize("ﾃﾞﾌｪﾝｽ") == tokenizer.tokenize("デフェンス")
+    assert tokenizer.tokenize("ｺｰﾋｰ") == tokenizer.tokenize("コーヒー")
+
+
+def test_kana_runs_start_at_letters_and_normalize() -> None:
+    """Runs start at a kana letter; marks only extend one.
+
+    ``・`` and the lone marks in this input start no run, and the
+    half-width run folds to the same full-width run as ``コーヒー``.
+    """
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", "invalid escape sequence", DeprecationWarning)
+        from everos.component.tokenizer.jieba_provider import _kana_runs
+
+    assert _kana_runs("列奥纳多・达・芬奇 ｺｰﾋｰ と コーヒー ゝ ー") == [
+        "コーヒー",
+        "と",
+        "コーヒー",
+    ]
+
+
+def test_tokenize_kana_combining_voiced_mark_composes() -> None:
+    """A base kana plus a combining voiced mark is the precomposed kana."""
+    tokenizer = _make_tokenizer()
+    assert tokenizer.tokenize("カ\u3099") == tokenizer.tokenize("ガ") == ["ガ"]
+
+
+def test_tokenize_chinese_with_nakaguro_is_unchanged() -> None:
+    """``・`` in a Chinese transliterated name is not a token.
+
+    The Chinese token stream is exactly jieba's own output: no kana run
+    starts, so nothing is appended.
+    """
+    assert _make_tokenizer().tokenize("列奥纳多・达・芬奇是意大利画家") == [
+        "列奥",
+        "奥纳多",
+        "列奥纳多",
+        "芬奇",
+        "大利",
+        "意大利",
+        "画家",
+    ]
+
+
+def test_tokenize_lone_kana_marks_produce_no_tokens() -> None:
+    """A lone long-vowel / voiced / iteration mark never starts a run."""
+    tokenizer = _make_tokenizer()
+    for text in ("ゝ", "ゞ", "ヽ", "ヾ", "ー", "ｰ", "・", "゠", "゛", "゜", "ﾞ", "ﾟ"):
+        assert tokenizer.tokenize(text) == []
+
+
+def test_tokenize_kana_min_length_above_two_excludes_bigrams() -> None:
+    """Bigrams honor ``min_token_length``; a floor above 2 excludes them.
+
+    One-character runs are still kept: a caller choosing 3 chooses to
+    exclude two-character tokens, including kana bigrams.
+    """
+    tokenizer = _make_tokenizer(min_token_length=3)
+    assert tokenizer.tokenize("カタカナ") == []
+    assert tokenizer.tokenize("あ") == ["あ"]
 
 
 def test_tokenize_kana_single_character_kept_at_default_min_length() -> None:
