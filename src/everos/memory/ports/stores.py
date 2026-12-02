@@ -153,6 +153,14 @@ class EpisodeStore(Protocol):
         """
         ...
 
+    async def has_parent(self, scope: Scope, parent_id: str) -> bool:
+        """Whether an episode of this scope points at ``parent_id``.
+
+        Resume uses it as an idempotency guard: a memcell whose episode was
+        already written must not get a second one after a crash.
+        """
+        ...
+
     async def exists(self, scope: Scope, entry_ids: Collection[str]) -> set[str]:
         """The ``entry_ids`` still in the owner's files, merged or not.
 
