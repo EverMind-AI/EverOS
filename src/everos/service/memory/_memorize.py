@@ -34,6 +34,7 @@ from everos.core.purge_marks import origin_or_now
 from everos.memory.extract.ingest import process as ingest_process
 from everos.memory.extract.pipeline import PipelineOutcome, PreparedCell
 from everos.memory.extract.trace import record_construction
+from everos.memory.models import MemcellDeliveryState
 from everos.service.memory._extraction import ExtractionSupervisor
 from everos.service.memory._models import MemorizeResult
 
@@ -49,7 +50,7 @@ if TYPE_CHECKING:
     from everos.memory import IngestResult
     from everos.memory.extract.boundary import BoundaryDetection, BoundaryOutcome
     from everos.memory.extract.pipeline import CellOutcome, Pipeline
-    from everos.memory.ports import EventBus, SenderNameStore
+    from everos.memory.ports import EventBus, MemcellStore, SenderNameStore
 
 logger = get_logger("everos.service.memory")
 
@@ -97,11 +98,13 @@ class Memorizer:
         extractions: ExtractionSupervisor,
         raw_file_builder: RawFileBuilder,
         sender_names: SenderNameStore,
+        memcells: MemcellStore,
         purge_marks: PurgeMarks | None = None,
     ) -> None:
         self._purge_marks = purge_marks
         self._raw_file_builder = raw_file_builder
         self._sender_names = sender_names
+        self._memcells = memcells
         self._settings = settings
         self._boundary = boundary
         self._multimodal_llm = multimodal_llm
@@ -323,13 +326,23 @@ class Memorizer:
                 *(p.run_cell(ingested, prepared) for p in pipelines.values()),
                 return_exceptions=True,
             )
+            cell_failed = False
             for track, result in zip(pipelines, results, strict=True):
                 if isinstance(result, BaseException):
                     _log_cell_failure(ingested, prepared, track, result)
                     first_error = first_error or result
+                    cell_failed = True
                     continue
                 outcomes[track].append(result)
                 await self._bus.publish(result.events)
+            await self._memcells.mark_delivery_state(
+                prepared.memcell_id,
+                (
+                    MemcellDeliveryState.FAILED
+                    if cell_failed
+                    else MemcellDeliveryState.DONE
+                ),
+            )
         if first_error is not None:
             if isinstance(first_error, LLMOutputError):
                 # Every attempt got a reply the operator rejected: the model

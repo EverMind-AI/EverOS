@@ -376,6 +376,10 @@ class MemcellStore(Protocol):
 
     async def find_by_ids(self, memcell_ids: Sequence[str]) -> list[MemCell]: ...
 
+    async def mark_delivery_state(self, memcell_id: str, state: str) -> None:
+        """Move one memcell's delivery state; unknown ids are a no-op."""
+        ...
+
     async def mark_case_extracted(
         self,
         memcell_id: str,
