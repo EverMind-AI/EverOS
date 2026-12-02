@@ -131,10 +131,22 @@ class Deleter:
                 owner_type=owner_type,
             )
             filters = [f"{owner_type}_id"]
+            owner_id = user_id or agent_id or ""
             if session_id is None:
+                await self._delete_owner_input_log(
+                    app_id=app_id,
+                    project_id=project_id,
+                    owner_id=owner_id,
+                    session_id=None,
+                )
                 count = await self._owner(scope)
             else:
-                await self._delete_input_log(SessionKey(app_id, project_id, session_id))
+                await self._delete_owner_input_log(
+                    app_id=app_id,
+                    project_id=project_id,
+                    owner_id=owner_id,
+                    session_id=session_id,
+                )
                 removed = [
                     (scope, await _incomplete(self._remove_session(scope, session_id)))
                 ]
@@ -163,6 +175,29 @@ class Deleter:
             count=count,
         )
         return DeleteResult(filters=filters, count=count)
+
+    async def _delete_owner_input_log(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        owner_id: str,
+        session_id: str | None,
+    ) -> None:
+        """Remove one owner's raw lines before removing their memories."""
+        if self._input_log is None:
+            return
+        try:
+            await self._input_log.delete_owner(
+                app_id=app_id,
+                project_id=project_id,
+                owner_id=owner_id,
+                session_id=session_id,
+            )
+        except Exception as exc:
+            raise DeletionIncompleteError(
+                "input log cleanup failed; resend the deletion"
+            ) from exc
 
     async def _delete_input_log(self, session: SessionKey) -> None:
         """Remove raw input first so a crash cannot leave it behind."""
