@@ -282,13 +282,19 @@ class Memorizer:
                 for item in cell.items
                 if (sender := getattr(item, "sender_id", None))
             ]
-            if await self._already_delivered(
+            done_tracks = await self._delivered_tracks(
                 app_id=app_id,
                 project_id=project_id,
                 memcell_id=memcell_id,
                 senders=senders,
                 mode=mode,
-            ):
+            )
+            pending_pipelines = {
+                track: pipeline
+                for track, pipeline in pipelines.items()
+                if track not in done_tracks
+            }
+            if not pending_pipelines:
                 await self._memcells.mark_delivery_state(
                     memcell_id, MemcellDeliveryState.DONE
                 )
@@ -297,11 +303,11 @@ class Memorizer:
                 cell=cell, memcell_id=memcell_id, sender_ids=senders
             )
             results = await asyncio.gather(
-                *(p.run_cell(ingested, prepared) for p in pipelines.values()),
+                *(p.run_cell(ingested, prepared) for p in pending_pipelines.values()),
                 return_exceptions=True,
             )
             failed = False
-            for track, result in zip(pipelines, results, strict=True):
+            for track, result in zip(pending_pipelines, results, strict=True):
                 if isinstance(result, BaseException):
                     _log_cell_failure(ingested, prepared, track, result)
                     failed = True
@@ -313,7 +319,7 @@ class Memorizer:
             )
         return len(pending)
 
-    async def _already_delivered(
+    async def _delivered_tracks(
         self,
         *,
         app_id: str,
@@ -321,16 +327,22 @@ class Memorizer:
         memcell_id: str,
         senders: list[str],
         mode: Mode,
-    ) -> bool:
+    ) -> set[str]:
+        """Pipelines already represented for this memcell.
+
+        User and agent tracks are independent: an episode written before a
+        crash must not suppress the agent-case replay.
+        """
+        done: set[str] = set()
         for sender in senders:
-            scope = Scope(
+            episode_scope = Scope(
                 app_id=app_id,
                 project_id=project_id,
                 owner_id=sender,
                 owner_type="user",
             )
-            if await self._episodes.has_parent(scope, memcell_id):
-                return True
+            if await self._episodes.has_parent(episode_scope, memcell_id):
+                done.add("user_memory")
             if mode == "agent":
                 agent_scope = Scope(
                     app_id=app_id,
@@ -339,8 +351,8 @@ class Memorizer:
                     owner_type="agent",
                 )
                 if await self._agent_cases.has_parent(agent_scope, memcell_id):
-                    return True
-        return False
+                    done.add("agent_memory")
+        return done
 
     async def _cut(
         self,
