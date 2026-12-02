@@ -244,6 +244,10 @@ recovery. A terminal result for one provider call is neither a blanket ban on
 future execution under changed conditions nor permission for unconditional
 outer retries. Delivery and duplicate guarantees must be selected explicitly;
 this architecture does not prescribe exactly-once delivery, outbox, or UoW.
+Per-memcell extraction does carry a delivery state (`pending` / `done` /
+`failed`): startup resumes unfinished rows under the session lock, and a
+memcell whose episode already names it as `parent_id` is not extracted
+again.
 
 ## Read path
 

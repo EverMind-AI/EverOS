@@ -208,6 +208,11 @@ tokenizer should be rebuilt. See Upgrade below.
 
 ### Fixed
 
+- **A crash after a memcell is written no longer loses its extraction.**
+  Each memcell now carries `pending` / `done` / `failed`; startup replays
+  only the unfinished rows, under the session lock. A memcell whose episode
+  or agent case already names it as `parent_id` is skipped, so a crash after
+  the write but before `done` does not duplicate it.
 - **Two intermittently red tests now fail only on a real regression.** The
   real-SIGINT backfill test sent its Ctrl-C from a fixed 0.3s timer; on a
   loaded host the timer fired after the 5s mocked phase had finished, the
