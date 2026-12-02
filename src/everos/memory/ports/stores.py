@@ -257,6 +257,10 @@ class ProfileStore(Protocol):
 class AgentCaseStore(Protocol):
     """Agent-case truth: append-only daily logs per agent (``only_if``: above)."""
 
+    async def has_parent(self, scope: Scope, parent_id: str) -> bool:
+        """Whether an agent case of this scope points at ``parent_id``."""
+        ...
+
     async def append(
         self,
         scope: Scope,
@@ -383,6 +387,12 @@ class MemcellStore(Protocol):
     ) -> None: ...
 
     async def find_by_ids(self, memcell_ids: Sequence[str]) -> list[MemCell]: ...
+
+    async def find_pending_ids(
+        self, session_id: str, *, app_id: str, project_id: str
+    ) -> list[str]:
+        """Ids of one session's rows whose delivery is not ``done``."""
+        ...
 
     async def mark_delivery_state(self, memcell_id: str, state: str) -> None:
         """Move one memcell's delivery state; unknown ids are a no-op."""
