@@ -286,7 +286,7 @@ class Memorizer:
                 app_id=app_id,
                 project_id=project_id,
                 memcell_id=memcell_id,
-                senders=senders,
+                cell=cell,
                 mode=mode,
             )
             pending_pipelines = {
@@ -325,7 +325,7 @@ class Memorizer:
         app_id: str,
         project_id: str,
         memcell_id: str,
-        senders: list[str],
+        cell: Any,
         mode: Mode,
     ) -> set[str]:
         """Pipelines already represented for this memcell.
@@ -334,24 +334,49 @@ class Memorizer:
         crash must not suppress the agent-case replay.
         """
         done: set[str] = set()
-        for sender in senders:
-            episode_scope = Scope(
-                app_id=app_id,
-                project_id=project_id,
-                owner_id=sender,
-                owner_type="user",
-            )
-            if await self._episodes.has_parent(episode_scope, memcell_id):
-                done.add("user_memory")
-            if mode == "agent":
-                agent_scope = Scope(
+        user_senders = [
+            sender
+            for item in cell.items
+            if getattr(item, "role", None) == "user"
+            if (sender := getattr(item, "sender_id", None))
+        ]
+        user_done = True
+        for sender in user_senders:
+            if not await self._episodes.has_parent(
+                Scope(
                     app_id=app_id,
                     project_id=project_id,
                     owner_id=sender,
-                    owner_type="agent",
-                )
-                if await self._agent_cases.has_parent(agent_scope, memcell_id):
-                    done.add("agent_memory")
+                    owner_type="user",
+                ),
+                memcell_id,
+            ):
+                user_done = False
+                break
+        if user_done:
+            done.add("user_memory")
+        if mode == "agent":
+            agent_senders = [
+                sender
+                for item in cell.items
+                if getattr(item, "role", None) != "user"
+                if (sender := getattr(item, "sender_id", None))
+            ]
+            agent_done = True
+            for sender in agent_senders:
+                if not await self._agent_cases.has_parent(
+                    Scope(
+                        app_id=app_id,
+                        project_id=project_id,
+                        owner_id=sender,
+                        owner_type="agent",
+                    ),
+                    memcell_id,
+                ):
+                    agent_done = False
+                    break
+            if agent_done:
+                done.add("agent_memory")
         return done
 
     async def _cut(
