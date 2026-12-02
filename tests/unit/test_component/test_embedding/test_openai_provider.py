@@ -104,3 +104,43 @@ def _response_with(n: int):  # type: ignore[no-untyped-def]
     resp.data = items
     resp.usage = None
     return resp
+
+
+def _wire(provider: OpenAIEmbeddingProvider) -> mock.AsyncMock:
+    item = mock.MagicMock()
+    item.embedding = [0.1, 0.2, 0.3, 0.4]
+    response = mock.MagicMock()
+    response.data = [item]
+    create = mock.AsyncMock(return_value=response)
+    provider._client = mock.AsyncMock()
+    provider._client.embeddings.create = create
+    return create
+
+
+async def test_extra_body_is_role_specific() -> None:
+    """Query embeds send the query fields, write embeds the document fields."""
+    provider = _make_provider(
+        query_extra_body={"input_type": "query"},
+        document_extra_body={"input_type": "document"},
+    )
+    create = _wire(provider)
+
+    await provider.embed_query("q")
+    await provider.embed("d")
+    await provider.embed_batch(["d"])
+
+    bodies = [c.kwargs["extra_body"] for c in create.await_args_list]
+    assert bodies == [
+        {"input_type": "query"},
+        {"input_type": "document"},
+        {"input_type": "document"},
+    ]
+
+
+async def test_extra_body_unset_sends_nothing_extra() -> None:
+    provider = _make_provider()
+    create = _wire(provider)
+
+    await provider.embed_query("q")
+
+    assert "extra_body" not in create.await_args.kwargs

@@ -51,4 +51,6 @@ def build_embedding_provider(
         batch_size=settings.batch_size,
         max_concurrent=settings.max_concurrent,
         query_max_concurrent=settings.query_max_concurrent,
+        query_extra_body=settings.query_extra_body,
+        document_extra_body=settings.document_extra_body,
     )

@@ -823,6 +823,12 @@ class EmbeddingSettings(BaseModel):
     max_retries: int = Field(default=3, ge=0)
     batch_size: int = Field(default=10, ge=1)
     max_concurrent: int = Field(default=10, ge=1)
+    query_extra_body: dict[str, Any] | None = None
+    """Extra JSON fields added to the request body of query embeds only,
+    e.g. ``{ input_type = "query" }`` for endpoints that encode queries and
+    documents differently. ``None`` (default) sends nothing extra."""
+    document_extra_body: dict[str, Any] | None = None
+    """Same as ``query_extra_body``, for indexing (write-path) embeds."""
     query_max_concurrent: int = Field(default=16, ge=1)
     """Concurrency budget reserved for interactive query embeds, separate
     from ``max_concurrent``, which the cascade's background writes draw on.
