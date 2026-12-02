@@ -6,36 +6,36 @@ import asyncio
 
 import pytest
 
-from everos.service.memory._delete import DeleteResult
+from everos.config import InputLogSettings
+from everos.infra.persistence.factories import build_stores
+from everos.service.memory import InputLogWriter
 from tests.fakes import make_memory_service
+from tests.fakes.storage import Storage
 
 
-class _SlowDeleter:
-    def __init__(self) -> None:
-        self.started = asyncio.Event()
-        self.release = asyncio.Event()
+async def test_cancelled_delete_still_cleans_the_session_log(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await storage.create_schema()
+    root = storage.root.root
+    input_log = InputLogWriter(root=root, settings=InputLogSettings(enabled=True))
+    await input_log.log_add(
+        {"app_id": "a", "project_id": "p", "session_id": "s1"}, request_id="r1"
+    )
+    (log,) = (root / "a" / "p" / ".input_log").glob("*.jsonl")
+    started = asyncio.Event()
+    release = asyncio.Event()
+    delete_session = input_log.delete_session
 
-    async def delete(self, **_: object) -> DeleteResult:
-        self.started.set()
-        await self.release.wait()
-        return DeleteResult(filters=["session_id"], count=0)
+    async def pause_cleanup(**scope: str) -> None:
+        started.set()
+        await release.wait()
+        await delete_session(**scope)
 
-
-class _RecordingInputLog:
-    def __init__(self) -> None:
-        self.cleaned = asyncio.Event()
-
-    async def delete_session(self, **_: object) -> None:
-        self.cleaned.set()
-
-
-async def test_cancelled_delete_still_cleans_the_session_log() -> None:
-    service = make_memory_service()
-    deleter = _SlowDeleter()
-    input_log = _RecordingInputLog()
-    service._deleter = deleter  # type: ignore[attr-defined]
-    service._input_log = input_log  # type: ignore[attr-defined]
-
+    monkeypatch.setattr(input_log, "delete_session", pause_cleanup)
+    service = make_memory_service(
+        stores=build_stores(storage.root, storage.sqlite), input_log=input_log
+    )
     task = asyncio.create_task(
         service.delete(
             app_id="a",
@@ -45,10 +45,13 @@ async def test_cancelled_delete_still_cleans_the_session_log() -> None:
             session_id="s1",
         )
     )
-    await deleter.started.wait()
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
+    try:
+        await asyncio.wait_for(started.wait(), timeout=2.0)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        release.set()
+        await service.aclose()
 
-    deleter.release.set()
-    await asyncio.wait_for(input_log.cleaned.wait(), timeout=1.0)
+    assert not log.exists()

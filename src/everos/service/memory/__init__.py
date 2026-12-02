@@ -40,7 +40,6 @@ from typing import TYPE_CHECKING, Any
 
 from everos.core.context import resolve_request_id
 from everos.core.errors import (
-    DeletionIncompleteError,
     PathTraversalError,
     SessionBusyError,
 )
@@ -136,7 +135,11 @@ class MemoryService:
         self._extractions = extractions or ExtractionSupervisor()
         self._stores = stores
         self._deleter = Deleter(
-            stores=stores, eraser=index_eraser, settings=settings.memorize
+            stores=stores,
+            eraser=index_eraser,
+            settings=settings.memorize,
+            memtrace_tracker=memtrace_tracker,
+            input_log=input_log,
         )
         self._memorizer = Memorizer(
             settings=settings,
@@ -183,15 +186,18 @@ class MemoryService:
             return await self._search_manager.search(req)
 
         request_id = resolve_request_id()
+        revision = getattr(tracker, "revision", None)
         with collect_search_trace() as stages:
             try:
                 resp = await self._search_manager.search(req)
             except Exception as exc:
-                await tracker.on_search_error(
-                    req, stages=stages, error=exc, request_id=request_id
-                )
+                if getattr(tracker, "revision", None) == revision:
+                    await tracker.on_search_error(
+                        req, stages=stages, error=exc, request_id=request_id
+                    )
                 raise
-        await tracker.on_search(req, resp, stages=stages, request_id=request_id)
+        if getattr(tracker, "revision", None) == revision:
+            await tracker.on_search(req, resp, stages=stages, request_id=request_id)
         return resp
 
     async def get(self, req: GetRequest) -> GetResponse:
@@ -215,29 +221,14 @@ class MemoryService:
         half would leave the scope half deleted.
         """
 
-        async def _delete_and_cleanup() -> Any:
-            result = await self._deleter.delete(
+        task = self._extractions.supervise(
+            self._deleter.delete(
                 app_id=app_id,
                 project_id=project_id,
                 user_id=user_id,
                 agent_id=agent_id,
                 session_id=session_id,
-            )
-            if session_id is not None and self._input_log is not None:
-                try:
-                    await self._input_log.delete_session(
-                        app_id=app_id, project_id=project_id, session_id=session_id
-                    )
-                except Exception as exc:
-                    # The memories are gone but the privacy log is not; report
-                    # the deletion as incomplete so a retry finishes it.
-                    raise DeletionIncompleteError(
-                        "input log cleanup failed; resend the deletion"
-                    ) from exc
-            return result
-
-        task = self._extractions.supervise(
-            _delete_and_cleanup(),
+            ),
             session_id=session_id,
             memcell_ids=[],
             label="memory_delete",
@@ -401,6 +392,9 @@ class MemoryService:
             "project_id": project_id,
             "messages": batch.messages,
         }
+        # The device batch enters the same write path as /add; record the
+        # normalized messages, not the raw device envelope.
+        await self.log_add(payload, request_id=request_id)
         result = await self.add(
             payload,
             request_id=request_id,
@@ -490,6 +484,7 @@ class MemoryService:
         """
         request_id = resolve_request_id()
         tracker = getattr(self, "_memtrace_tracker", None)
+        revision = getattr(tracker, "revision", None)
         context = (
             collect_construction_trace()
             if tracker is not None and getattr(tracker, "enabled", False)
@@ -501,7 +496,10 @@ class MemoryService:
                     payload, is_final=is_final, defer_extraction=defer_extraction
                 )
             except BaseException as exc:
-                if tracker is not None:
+                if (
+                    tracker is not None
+                    and getattr(tracker, "revision", None) == revision
+                ):
                     await tracker.on_memorize_error(
                         payload,
                         is_final=is_final,
@@ -511,7 +509,7 @@ class MemoryService:
                         **({"construction_events": events} if events else {}),
                     )
                 raise
-            if tracker is not None:
+            if tracker is not None and getattr(tracker, "revision", None) == revision:
                 await tracker.on_memorize(
                     payload,
                     is_final=is_final,

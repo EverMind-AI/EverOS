@@ -15,6 +15,7 @@ from sqlalchemy import delete
 from everos.core import failpoints
 from everos.core.purge_marks import MARKS
 from everos.core.utils.datetime import get_utc_now
+from everos.infra.memtrace import MemTraceTracker
 from everos.infra.persistence.sqlite import session_scope
 from everos.infra.persistence.sqlite._tables import Memcell
 from everos.service.purge import _runner
@@ -84,6 +85,35 @@ async def _row(p: Purge, job_id: str):  # type: ignore[no-untyped-def]
     row = await p.service.jobs.get(job_id)
     assert row is not None
     return row
+
+
+async def test_project_purge_discards_only_its_memtrace_exports(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("EVEROS_MEMTRACE_ENABLED", "1")
+    monkeypatch.setenv("EVEROS_MEMTRACE_DIR", str(tmp_path / "trace"))
+    p, job_id = await _confirmed(storage)
+    tracker = MemTraceTracker()
+    await tracker.sync_now()
+    assert len(list(tracker.out_dir.glob("*.json"))) == 2
+
+    monkeypatch.delenv("EVEROS_MEMTRACE_ENABLED")
+    p.service.memtrace_tracker = MemTraceTracker()
+    p.service.start()
+    try:
+        async with asyncio.timeout(10):
+            row = await _row(p, job_id)
+            while row.finished_at is None:
+                await asyncio.sleep(0.02)
+                row = await _row(p, job_id)
+        assert row.status == "succeeded"
+        projects = [
+            json.loads(path.read_text(encoding="utf-8"))["project_id"]
+            for path in tracker.out_dir.glob("*.json")
+        ]
+        assert projects == ["p2"]
+    finally:
+        await p.service.stop()
 
 
 async def test_happy_path_steps_and_order(

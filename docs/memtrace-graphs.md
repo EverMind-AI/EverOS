@@ -13,19 +13,22 @@ export EVEROS_MEMTRACE_DIR=/path/to/memtrace     # default: <memory-root>/memtra
 
 Use it for debugging and benchmark runs, not in production:
 
-- **Latency.** Every `/memory/add`, `/memory/flush` and `/memory/search` diffs
-  the whole memory root before it returns, under one process-wide lock. The
-  cost grows with the number of markdown files, and concurrent requests wait
-  for each other's diff. The first request after a start parses every file.
-- **Raw text.** The graphs keep message content and memory text.
-  `/memory/delete` and purge do not touch the export directory; delete it
-  yourself when the data it traced is deleted.
-- **Growth.** One graph per owner and session is rewritten after each request
-  and is never trimmed, so long sessions make the exports, and each rewrite,
-  larger.
-- **Workers.** Each process keeps its own in-memory graphs. With several
-  workers, run a single writer or give each worker its own
-  `EVEROS_MEMTRACE_DIR`.
+- **Latency.** The server queues add, flush and search traces for a background
+  writer. The writer processes changed Markdown paths reported by the cascade
+  watcher and episode persistence. It reconciles the whole root at startup,
+  every 30 seconds, and at shutdown. A full queue drops new trace requests.
+- **Raw text.** Graphs can contain message and memory text. Memory deletion
+  and purge discard affected graph files, including graphs that copied the
+  deleted text into search results. Discarding a file also removes the other
+  trace history it held. Manual Markdown edits are recorded as observations.
+- **Growth.** Each owner/session graph keeps at most 1,000 recent SmartComment
+  recording sessions plus its sentinel. Older sessions and their edges are
+  trimmed before export.
+- **Workers.** One server can write to an export directory at a time. A second
+  server configured to trace to the same directory fails at startup.
+
+See the [MemTrace instrumentation guide](memtrace-instrumentation.md) for
+local setup and for adding recording points.
 
 ## Recorded topology
 

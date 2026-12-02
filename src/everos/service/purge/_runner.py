@@ -41,6 +41,7 @@ if TYPE_CHECKING:
 
     from everos.config import PurgeSettings
     from everos.infra.cascade import DeleteFence
+    from everos.infra.memtrace import MemTraceTracker
     from everos.infra.ome import OfflineEngine
     from everos.infra.persistence.index import IndexRepositories
     from everos.infra.persistence.markdown import MarkdownScopePurger
@@ -162,6 +163,7 @@ class PurgeRunner:
         backoff: Callable[[int], float] = _backoff,
         poll_seconds: float = 5.0,
         input_log: Any = None,
+        memtrace_tracker: MemTraceTracker | None = None,
     ) -> None:
         self._settings = settings
         self._marks = marks
@@ -174,6 +176,7 @@ class PurgeRunner:
         self._fence = fence
         self._scope_of = scope_of
         self._input_log = input_log
+        self._memtrace_tracker = memtrace_tracker
         self._backoff = backoff
         self._poll = poll_seconds
         self._task: asyncio.Task[None] | None = None
@@ -401,6 +404,10 @@ class PurgeRunner:
         moved = await self._markdown.move_out(run.scope, run.job_id)
         if self._input_log is not None:
             await self._input_log.purge_scope(run.scope)
+        if self._memtrace_tracker is not None:
+            await self._memtrace_tracker.forget(
+                app_id=run.scope.app_id, project_id=run.scope.project_id
+            )
         reading = self._fence.in_flight()  # projections that may have read S's files
         await self._markdown.restore_counters(run.scope, run.job_id)
         await self._markdown.empty(run.scope, run.job_id)

@@ -18,8 +18,10 @@ what was merged into them, their facts, and their cluster membership (see
 :meth:`Deleter.delete_by_ids`).
 
 Once anything is deleted, a failure is reported as incomplete (500): the
-same request finishes the job. Index rows are removed last and never fail
-the request (the markdown is gone; the cascade catches up).
+same request finishes the job. Index erasure is best-effort (the markdown
+is gone; the cascade catches up).
+
+Deletions with a session ID remove its input log before removing memories.
 """
 
 from __future__ import annotations
@@ -45,8 +47,10 @@ from everos.memory.ports import MemoryRef, Scope, SessionKey
 
 if TYPE_CHECKING:
     from everos.config import MemorizeSettings
+    from everos.infra.memtrace import MemTraceTracker
     from everos.memory.deps import Stores
     from everos.memory.ports import IndexEraser, OwnerType
+    from everos.service.memory._input_log import InputLogWriter
 
 logger = get_logger("everos.service.memory")
 
@@ -82,14 +86,23 @@ class Deleter:
         stores: Write-side stores.
         eraser: Removes the deleted entries' index rows.
         settings: ``[memorize]`` (``delete_wait_seconds``).
+        input_log: Removes the raw input for deletions with a session ID.
     """
 
     def __init__(
-        self, *, stores: Stores, eraser: IndexEraser, settings: MemorizeSettings
+        self,
+        *,
+        stores: Stores,
+        eraser: IndexEraser,
+        settings: MemorizeSettings,
+        memtrace_tracker: MemTraceTracker | None = None,
+        input_log: InputLogWriter | None = None,
     ) -> None:
         self._stores = stores
         self._eraser = eraser
         self._wait = settings.delete_wait_seconds
+        self._memtrace_tracker = memtrace_tracker
+        self._input_log = input_log
 
     async def delete(
         self,
@@ -101,11 +114,13 @@ class Deleter:
         session_id: str | None,
     ) -> DeleteResult:
         """Delete one scope; at least one of the three ids is set."""
+        removed: list[tuple[Scope, Removed]] = []
         if user_id is None and agent_id is None:
             if session_id is None:
                 raise ValueError("a deletion needs user_id, agent_id or session_id")
             session = SessionKey(app_id, project_id, session_id)
-            count = await self._erase(await self._session(session))
+            removed = await self._session(session)
+            count = await self._erase(removed)
             filters = ["session_id"]
         else:
             owner_type: OwnerType = "user" if user_id is not None else "agent"
@@ -116,12 +131,42 @@ class Deleter:
                 owner_type=owner_type,
             )
             filters = [f"{owner_type}_id"]
+            owner_id = user_id or agent_id or ""
             if session_id is None:
+                await self._delete_owner_input_log(
+                    app_id=app_id,
+                    project_id=project_id,
+                    owner_id=owner_id,
+                    session_id=None,
+                )
                 count = await self._owner(scope)
             else:
-                removed = await _incomplete(self._remove_session(scope, session_id))
-                count = await self._erase([(scope, removed)])
+                await self._delete_owner_input_log(
+                    app_id=app_id,
+                    project_id=project_id,
+                    owner_id=owner_id,
+                    session_id=session_id,
+                )
+                removed = [
+                    (scope, await _incomplete(self._remove_session(scope, session_id)))
+                ]
+                count = await self._erase(removed)
                 filters.append("session_id")
+        if self._memtrace_tracker is not None:
+            await _incomplete(
+                self._memtrace_tracker.forget(
+                    app_id=app_id,
+                    project_id=project_id,
+                    owner_id=user_id or agent_id,
+                    session_id=session_id,
+                    memory_ids=frozenset(
+                        ref.id
+                        for _, tables in removed
+                        for refs in tables.values()
+                        for ref in refs
+                    ),
+                )
+            )
         logger.info(
             "memory_deleted",
             app_id=app_id,
@@ -130,6 +175,44 @@ class Deleter:
             count=count,
         )
         return DeleteResult(filters=filters, count=count)
+
+    async def _delete_owner_input_log(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        owner_id: str,
+        session_id: str | None,
+    ) -> None:
+        """Remove one owner's raw lines before removing their memories."""
+        if self._input_log is None:
+            return
+        try:
+            await self._input_log.delete_owner(
+                app_id=app_id,
+                project_id=project_id,
+                owner_id=owner_id,
+                session_id=session_id,
+            )
+        except Exception as exc:
+            raise DeletionIncompleteError(
+                "input log cleanup failed; resend the deletion"
+            ) from exc
+
+    async def _delete_input_log(self, session: SessionKey) -> None:
+        """Remove raw input first so a crash cannot leave it behind."""
+        if self._input_log is None:
+            return
+        try:
+            await self._input_log.delete_session(
+                app_id=session.app_id,
+                project_id=session.project_id,
+                session_id=session.session_id,
+            )
+        except Exception as exc:
+            raise DeletionIncompleteError(
+                "input log cleanup failed; resend the deletion"
+            ) from exc
 
     async def _erase(self, deleted: Sequence[tuple[Scope, Removed]]) -> int:
         """Remove the deleted entries' index rows; how many entries."""
@@ -154,6 +237,7 @@ class Deleter:
             raise SessionBusyError(_LOCKED) from None
 
     async def _purge_session(self, session: SessionKey) -> list[tuple[Scope, Removed]]:
+        await self._delete_input_log(session)
         records = await self._stores.session_purge.purge(session)
         failpoint("delete.after_sqlite")
         senders = dict.fromkeys(s for record in records for s in record.sender_ids)
@@ -261,8 +345,8 @@ class Deleter:
            marks, so it still works on a resend after step 1);
         3. the atomic facts of all of those;
         4. those episodes out of their clusters, under the clustering lock;
-        5. the merge marks keyed by them -- last, a resend after 1 needs them;
-        6. their index rows.
+        5. their index rows, then their trace exports;
+        6. the merge marks keyed by them, needed on a resend of steps 2-5.
 
         ``user_id`` optionally restricts deletion to that exact owner; other
         owners' ids are treated as absent. Returns the number of requested
@@ -311,11 +395,23 @@ class Deleter:
         fact_refs = await facts.remove_by_parents(scope, closure)
         failpoint("by_ids.after_step3")
         await self._detach_from_clusters(scope, closure)
-        await episodes.clear_deprecations(scope, closure)
-        failpoint("by_ids.after_step5")
         await self._eraser.erase(
             scope, {"episode": [*first, *merged], "atomic_fact": fact_refs}
         )
+        # Invalidate searches that started while the index still held the rows.
+        if self._memtrace_tracker is not None:
+            await self._memtrace_tracker.forget(
+                app_id=scope.app_id,
+                project_id=scope.project_id,
+                owner_id=scope.owner_id,
+                memory_ids=frozenset(
+                    [f"{scope.owner_id}_{entry_id}" for entry_id in closure]
+                    + [ref.id for ref in fact_refs]
+                ),
+                match_partition=False,
+            )
+        failpoint("by_ids.after_step5")
+        await episodes.clear_deprecations(scope, closure)
         return [ref.entry_id for ref in first]
 
     async def _detach_from_clusters(self, scope: Scope, gone: set[str]) -> None:

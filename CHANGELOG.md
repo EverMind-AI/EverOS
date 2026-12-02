@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Portable memory archive CLI (`everos export`, `everos verify`, `everos import`).**
+  `everos export <out>` packages a memory root's source-of-truth Markdown,
+  root config (`everos.toml`, `ome.toml`), and a `manifest.json` with per-file
+  SHA-256 digests and per-kind entry counts into a `.tar.gz` archive (excluding
+  `.index/`, `.tmp/`, `.lock`, and—unless `--include-input-log` is passed—raw
+  `.input_log/` transcripts). `everos verify` stream-checks archive bounds,
+  checksums, and entry counts offline. `everos import` stages and verifies the
+  archive inside `<root>/.tmp/` before swapping, rebuilds the SQLite and
+  derived index offline without requiring LLM credentials (or skips rebuild
+  with `--no-rebuild`), and verifies restored entry and index row counts
+  against the manifest (#642).
+
 ### Fixed
 
 - **Keyword search no longer drops Japanese kana.** The jieba tokenizer
@@ -36,13 +50,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   returned the page through search, so a caller could make the server read
   loopback services, the local network or cloud metadata
   (`169.254.169.254`). EverOS now fetches the uri itself: a host that
-  resolves to a loopback, private, link-local or reserved address is
-  refused with `415` (an IPv6 address that embeds an IPv4 one, such as
-  NAT64 `64:ff9b::/96` or 6to4, is judged by the IPv4 address), on each of at
-  most 5 redirects, and the request goes to the address that was checked,
-  so DNS rebinding cannot swap it. Bodies are capped by `[multimodal]
-  uri_max_bytes` (default 50 MiB), an empty body is refused and a fetch is
-  given up after 120 s. Reported by Teycir.
+  resolves to a loopback, private, link-local, site-local or reserved
+  address is refused with `415` (an IPv6 address that embeds an IPv4 one,
+  such as NAT64 `64:ff9b::/96` or 6to4, is judged by the IPv4 address), on
+  each of at most 5 redirects, and the request goes to the address that was
+  checked, so DNS rebinding cannot swap it. Bodies are capped by
+  `[multimodal] uri_max_bytes` (default 50 MiB), an empty body is refused
+  and a fetch is given up after 120 s. Reported by Teycir.
 - **Knowledge documents and topics stay inside their app and project.**
   `GET`, `PUT`, `PATCH` and `DELETE /knowledge/documents/{doc_id}` and
   `GET /knowledge/topics/{topic_id}` acted on the id whatever `app_id` /
@@ -158,6 +172,10 @@ tokenizer should be rebuilt. See Upgrade below.
 
 ### Fixed
 
+- **`/memory/device/add` is now part of the input log.** The route previously
+  wrote raw input only for `/add`, so a device batch was missing from the
+  audit trail and from owner/session deletion. The normalized device messages
+  (one sender per person) are logged before the write path.
 - **Two intermittently red tests now fail only on a real regression.** The
   real-SIGINT backfill test sent its Ctrl-C from a fixed 0.3s timer; on a
   loaded host the timer fired after the 5s mocked phase had finished, the
@@ -172,6 +190,15 @@ tokenizer should be rebuilt. See Upgrade below.
   repeats the query term. Vector search is unaffected and LanceDB 0.36 fixes
   it; raising the `<0.35` pin is a separate, validated upgrade. The test now
   waits up to one optimize interval for the hit.
+- **An owner-only deletion now removes the owner's raw input-log lines.**
+  `/memory/delete` with `user_id` or `agent_id` previously left those lines
+  behind, including assistant replies that can quote the deleted user. A line
+  containing the owner is removed whole; a pure session deletion keeps its
+  existing whole-line behavior. The rewrite streams each daily file and locks
+  per scope, so it does not read the file into memory or block `/add` in
+  another project. The owner's messages remain in memcells and the boundary
+  buffer; a session deletion is what removes the conversation's raw text
+  everywhere.
 - **An LLM reply cut off at the output cap is sent once more instead of
   failing its call.** A generation that runs away until `max_tokens`
   (`finish_reason` `length`) usually finishes when the identical request is

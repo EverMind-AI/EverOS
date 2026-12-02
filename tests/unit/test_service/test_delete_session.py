@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import pytest
 from everalgo.types import ChatMessage, MemCell
 
-from everos.config import MemorizeSettings
+from everos.config import InputLogSettings, MemorizeSettings
 from everos.core.errors import DeletionIncompleteError, SessionBusyError
 from everos.core.locks import LOCKS
 from everos.infra.persistence.factories import build_stores
@@ -22,6 +23,7 @@ from everos.infra.persistence.markdown import MarkdownReader
 from everos.memory.deps import Stores
 from everos.memory.models import AgentCase, AtomicFact, Episode, MemcellRecord, Profile
 from everos.memory.ports import NO_SOURCE_CHECK, MemoryRef, Scope, SessionKey
+from everos.service.memory import InputLogWriter
 from everos.service.memory._delete import Deleter
 from tests.fakes.storage import Storage
 
@@ -53,11 +55,30 @@ def eraser() -> _RecordingEraser:
     return _RecordingEraser()
 
 
-def _deleter(stores: Stores, eraser: _RecordingEraser, wait: float = 10.0) -> Deleter:
+@pytest.fixture
+async def session_input_log(storage: Storage) -> tuple[InputLogWriter, Path]:
+    root = storage.root.root
+    writer = InputLogWriter(root=root, settings=InputLogSettings(enabled=True))
+    await writer.log_add(
+        {"app_id": "a", "project_id": "p", "session_id": "s1"},
+        request_id="r_s1",
+    )
+    (path,) = (root / "a" / "p" / ".input_log").glob("*.jsonl")
+    return writer, path
+
+
+def _deleter(
+    stores: Stores,
+    eraser: _RecordingEraser,
+    wait: float = 10.0,
+    *,
+    input_log: InputLogWriter | None = None,
+) -> Deleter:
     return Deleter(
         stores=stores,
         eraser=eraser,  # type: ignore[arg-type]
         settings=MemorizeSettings(delete_wait_seconds=wait),
+        input_log=input_log,
     )
 
 
@@ -182,32 +203,42 @@ async def _snapshot(storage: Storage) -> list[tuple[str, int]]:
 
 
 async def test_busy_before_lock_503_nothing_deleted(
-    storage: Storage, stores: Stores, eraser: _RecordingEraser
+    storage: Storage,
+    stores: Stores,
+    eraser: _RecordingEraser,
+    session_input_log: tuple[InputLogWriter, Path],
 ) -> None:
     """A4 (a): queued work for the session -> 503, nothing changed."""
+    writer, log = session_input_log
+    raw_input = log.read_bytes()
     await _seed(stores, "s1")
     await _enqueue(stores)
     before = await _snapshot(storage)
 
     with pytest.raises(SessionBusyError, match="nothing was deleted, retry later"):
-        await _delete(_deleter(stores, eraser), session_id="s1")
+        await _delete(_deleter(stores, eraser, input_log=writer), session_id="s1")
 
     assert await _snapshot(storage) == before
     assert await stores.memcell.find_by_ids(["mc_p_s1"])
     assert eraser.erased == []
+    assert log.read_bytes() == raw_input
 
 
 async def test_busy_after_lock_503_nothing_deleted(
-    storage: Storage, stores: Stores, eraser: _RecordingEraser
+    storage: Storage,
+    stores: Stores,
+    eraser: _RecordingEraser,
+    session_input_log: tuple[InputLogWriter, Path],
 ) -> None:
     """A4 (b): a request queued while the deletion waited for the lock."""
+    writer, log = session_input_log
+    raw_input = log.read_bytes()
     await _seed(stores, "s1")
     before = await _snapshot(storage)
 
+    deleter = _deleter(stores, eraser, input_log=writer)
     async with LOCKS.hold("session", "a\x1fp\x1fs1"):  # an add() in progress
-        deletion = asyncio.create_task(
-            _delete(_deleter(stores, eraser), session_id="s1")
-        )
+        deletion = asyncio.create_task(_delete(deleter, session_id="s1"))
         await asyncio.sleep(0.05)
         await _enqueue(stores)
     with pytest.raises(SessionBusyError):
@@ -215,15 +246,24 @@ async def test_busy_after_lock_503_nothing_deleted(
 
     assert await _snapshot(storage) == before
     assert await stores.memcell.find_by_ids(["mc_p_s1"])
+    assert log.read_bytes() == raw_input
 
 
-async def test_lock_wait_timeout_503(stores: Stores, eraser: _RecordingEraser) -> None:
+async def test_lock_wait_timeout_503(
+    stores: Stores,
+    eraser: _RecordingEraser,
+    session_input_log: tuple[InputLogWriter, Path],
+) -> None:
     """A5: past delete_wait_seconds the deletion gives up, deleting nothing."""
+    writer, log = session_input_log
+    raw_input = log.read_bytes()
     await _seed(stores, "s1")
+    deleter = _deleter(stores, eraser, wait=0.05, input_log=writer)
     async with LOCKS.hold("session", "a\x1fp\x1fs1"), asyncio.timeout(2):
         with pytest.raises(SessionBusyError, match="session is busy"):
-            await _delete(_deleter(stores, eraser, wait=0.05), session_id="s1")
+            await _delete(deleter, session_id="s1")
     assert await stores.memcell.find_by_ids(["mc_p_s1"])
+    assert log.read_bytes() == raw_input
 
 
 async def test_filters_and_count_per_scope(
