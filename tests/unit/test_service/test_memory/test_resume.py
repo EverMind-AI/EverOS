@@ -57,10 +57,7 @@ async def test_resume_re_extracts_a_pending_memcell(storage: Storage) -> None:
         bus=_Bus(),
     )
     try:
-        assert (
-            await service.resume_session(app_id="a", project_id="p", session_id="s1")
-            == 1
-        )
+        assert await service.resume_pending() == 1
     finally:
         await service.aclose()
 
