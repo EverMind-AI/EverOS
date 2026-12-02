@@ -473,6 +473,29 @@ OpenAI-compatible protocol. Rerank endpoints share no request format, so
 | `batch_size` | int | `10` | No | Documents per batch. |
 | `max_concurrent` | int | `5` | No | Max parallel batch requests. |
 
+#### Example: AssetFeed embedding and rerank
+
+[AssetFeed](https://assetfeed.com/models) serves an OpenAI-compatible embeddings endpoint and a rerank endpoint with the request and response shape of the `vllm` provider. Create an API key at [assetfeed.com/api-keys](https://assetfeed.com/api-keys).
+
+```toml
+[embedding]
+model = "assetfeed/assetfeed-embed-v1"
+api_key = "<your AssetFeed API key>"
+base_url = "https://api.assetfeed.com/api/v1/models"
+dim = 1024          # the model's widths are 1024, 512 and 256
+dimensions = 1024   # optional; keep equal to dim
+
+[rerank]
+provider = "vllm"
+model = "assetfeed/assetfeed-rerank-v1"
+api_key = "<your AssetFeed API key>"
+base_url = "https://api.assetfeed.com/api/v1/models"
+```
+
+- Embeddings: one request takes up to 64 texts, so keep `batch_size` at or below 64 (the default is 10). To use a narrower vector, set `dim` and `dimensions` to the same value (`512` or `256`); on an existing index, run `everos cascade rebuild` afterwards. EverOS does not send AssetFeed's optional `input_type` field.
+- Rerank: one request takes up to 100 documents, so keep `batch_size` at or below 100 (the default is 10). Each document is truncated at 4,096 tokens.
+- Details: [embeddings](https://assetfeed.com/models/embeddings), [reranker](https://assetfeed.com/models/reranker).
+
 ### `[boundary_detection]`
 
 | Field | Type | Default | Description |
