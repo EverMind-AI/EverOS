@@ -177,6 +177,12 @@ class InMemoryEpisodeStore(_DailyLog[Episode]):
             return True
         return False
 
+    async def has_parent(self, scope: Scope, parent_id: str) -> bool:
+        return any(
+            stored.scope == scope and stored.item.parent_id == parent_id
+            for stored in self.records
+        )
+
     async def exists(self, scope: Scope, entry_ids: Collection[str]) -> set[str]:
         wanted = set(entry_ids)
         return {
@@ -264,6 +270,12 @@ class InMemoryAgentCaseStore(_DailyLog[AgentCase]):
     def __init__(self) -> None:
         super().__init__("ac", ".agent_cases")
 
+    async def has_parent(self, scope: Scope, parent_id: str) -> bool:
+        return any(
+            stored.scope == scope and stored.item.parent_id == parent_id
+            for stored in self.records
+        )
+
     async def append(
         self,
         scope: Scope,
@@ -338,6 +350,8 @@ class InMemoryMemcellStore:
     def __init__(self) -> None:
         self.cells: dict[str, MemCell] = {}
         self.case_marks: dict[str, tuple[str | None, dict[str, Any]]] = {}
+        self.delivery: dict[str, str] = {}
+        self.sessions: dict[str, tuple[str, str, str]] = {}
 
     def seed(self, memcell_id: str, cell: MemCell) -> None:
         self.cells[memcell_id] = cell
@@ -347,9 +361,37 @@ class InMemoryMemcellStore:
     ) -> None:
         for record in records:
             self.cells[record.memcell_id] = record.cell
+            self.delivery[record.memcell_id] = "pending"
+            self.sessions[record.memcell_id] = (
+                session.app_id,
+                session.project_id,
+                session.session_id,
+            )
 
     async def find_by_ids(self, memcell_ids: Sequence[str]) -> list[MemCell]:
         return [self.cells[i] for i in memcell_ids if i in self.cells]
+
+    async def mark_delivery_state(self, memcell_id: str, state: str) -> None:
+        self.delivery[memcell_id] = state
+
+    async def find_pending_ids(
+        self, session_id: str, *, app_id: str, project_id: str
+    ) -> list[str]:
+        return [
+            memcell_id
+            for memcell_id, meta in self.sessions.items()
+            if meta == (app_id, project_id, session_id)
+            and self.delivery.get(memcell_id) != "done"
+        ]
+
+    async def pending_sessions(self) -> list[tuple[str, str, str]]:
+        return sorted(
+            {
+                meta
+                for memcell_id, meta in self.sessions.items()
+                if self.delivery.get(memcell_id) != "done"
+            }
+        )
 
     async def mark_case_extracted(
         self,
