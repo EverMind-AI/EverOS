@@ -1,0 +1,164 @@
+"""#516: a pending memcell is re-extracted by ``resume_session``."""
+
+from __future__ import annotations
+
+import asyncio
+
+from everalgo.types import ChatMessage, MemCell
+
+from everos.infra.persistence.factories import build_stores
+from everos.memory.extract.pipeline import CellOutcome
+from everos.memory.models import Episode, MemcellRecord
+from everos.memory.ports import NO_SOURCE_CHECK, Scope, SessionKey
+from tests.fakes import make_memory_service
+from tests.fakes.storage import Storage
+
+
+class _Pipeline:
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    async def run_cell(self, ingested: object, prepared: object) -> CellOutcome:
+        self.calls.append(prepared.memcell_id)  # type: ignore[attr-defined]
+        return CellOutcome(message_count=1)
+
+
+class _Bus:
+    async def publish(self, events: object) -> None:
+        return None
+
+
+async def test_resume_re_extracts_a_pending_memcell(storage: Storage) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    cell = MemCell(
+        items=[
+            ChatMessage(id="m1", role="user", content="hi", sender_id="u1", timestamp=1)
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    pipeline = _Pipeline()
+    service = make_memory_service(
+        stores=stores,
+        user_pipeline=pipeline,
+        agent_pipeline=_Pipeline(),
+        bus=_Bus(),
+    )
+    try:
+        assert (
+            await service.resume_session(app_id="a", project_id="p", session_id="s1")
+            == 1
+        )
+    finally:
+        await service.aclose()
+
+    assert pipeline.calls == ["mc1"]
+    assert await stores.memcell.find_pending_ids("s1", app_id="a", project_id="p") == []
+
+
+async def test_resume_skips_a_memcell_whose_episode_exists(
+    storage: Storage,
+) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    cell = MemCell(
+        items=[
+            ChatMessage(id="m1", role="user", content="hi", sender_id="u1", timestamp=1)
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    await stores.episode.append(
+        Scope(app_id="a", project_id="p", owner_id="u1", owner_type="user"),
+        Episode(
+            owner_id="u1",
+            episode="already written",
+            timestamp=1_747_216_800_000,
+            subject="Chat",
+            summary="short",
+            session_id="s1",
+            sender_ids=["u1"],
+            parent_id="mc1",
+        ),
+        only_if=NO_SOURCE_CHECK,
+    )
+    pipeline = _Pipeline()
+    service = make_memory_service(
+        stores=stores,
+        user_pipeline=pipeline,
+        agent_pipeline=_Pipeline(),
+        bus=_Bus(),
+    )
+    try:
+        assert (
+            await service.resume_session(app_id="a", project_id="p", session_id="s1")
+            == 1
+        )
+    finally:
+        await service.aclose()
+
+    assert pipeline.calls == []
+    assert await stores.memcell.find_pending_ids("s1", app_id="a", project_id="p") == []
+
+
+async def test_two_concurrent_resumes_write_one_episode(storage: Storage) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    cell = MemCell(
+        items=[
+            ChatMessage(id="m1", role="user", content="hi", sender_id="u1", timestamp=1)
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    pipeline = _Pipeline()
+    service = make_memory_service(
+        stores=stores,
+        user_pipeline=pipeline,
+        agent_pipeline=_Pipeline(),
+        bus=_Bus(),
+    )
+    try:
+        first, second = await asyncio.gather(
+            service.resume_session(app_id="a", project_id="p", session_id="s1"),
+            service.resume_session(app_id="a", project_id="p", session_id="s1"),
+        )
+    finally:
+        await service.aclose()
+
+    assert sorted([first, second]) == [0, 1]
+    assert pipeline.calls == ["mc1"]

@@ -74,10 +74,14 @@ class MemcellRepo(RepoBase[Memcell]):
             await s.execute(stmt)
             await s.commit()
 
-    async def find_pending(self, session_id: str) -> list[Memcell]:
-        """Rows of one session whose extraction is not ``done``."""
+    async def find_pending(
+        self, session_id: str, *, app_id: str, project_id: str
+    ) -> list[Memcell]:
+        """Rows of one session and space whose extraction is not ``done``."""
         stmt = select(Memcell).where(
             Memcell.session_id == session_id,
+            Memcell.app_id == app_id,
+            Memcell.project_id == project_id,
             Memcell.delivery_state != "done",
         )
         async with session_scope(self._factory) as s:

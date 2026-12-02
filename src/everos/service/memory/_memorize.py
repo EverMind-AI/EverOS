@@ -34,7 +34,8 @@ from everos.core.purge_marks import origin_or_now
 from everos.memory.extract.ingest import process as ingest_process
 from everos.memory.extract.pipeline import PipelineOutcome, PreparedCell
 from everos.memory.extract.trace import record_construction
-from everos.memory.models import MemcellDeliveryState
+from everos.memory.models import IngestResult, MemcellDeliveryState
+from everos.memory.ports import Scope
 from everos.service.memory._extraction import ExtractionSupervisor
 from everos.service.memory._models import MemorizeResult
 
@@ -50,7 +51,13 @@ if TYPE_CHECKING:
     from everos.memory import IngestResult
     from everos.memory.extract.boundary import BoundaryDetection, BoundaryOutcome
     from everos.memory.extract.pipeline import CellOutcome, Pipeline
-    from everos.memory.ports import EventBus, MemcellStore, SenderNameStore
+    from everos.memory.ports import (
+        AgentCaseStore,
+        EpisodeStore,
+        EventBus,
+        MemcellStore,
+        SenderNameStore,
+    )
 
 logger = get_logger("everos.service.memory")
 
@@ -99,12 +106,16 @@ class Memorizer:
         raw_file_builder: RawFileBuilder,
         sender_names: SenderNameStore,
         memcells: MemcellStore,
+        episodes: EpisodeStore,
+        agent_cases: AgentCaseStore,
         purge_marks: PurgeMarks | None = None,
     ) -> None:
         self._purge_marks = purge_marks
         self._raw_file_builder = raw_file_builder
         self._sender_names = sender_names
         self._memcells = memcells
+        self._episodes = episodes
+        self._agent_cases = agent_cases
         self._settings = settings
         self._boundary = boundary
         self._multimodal_llm = multimodal_llm
@@ -219,6 +230,117 @@ class Memorizer:
                     memcell_ids=boundary.memcell_ids,
                 )
                 raise
+
+    async def resume(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        session_id: str,
+    ) -> int:
+        """Resume one session under its memorize lock."""
+        key = session_key(app_id, project_id, session_id)
+        timeout_s = self._settings.memorize.session_lock_timeout_seconds
+        async with LOCKS.hold("session", key, max_wait=timeout_s):
+            return await self._resume_locked(
+                app_id=app_id, project_id=project_id, session_id=session_id
+            )
+
+    async def _resume_locked(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        session_id: str,
+    ) -> int:
+        """Re-run extraction for a session's unfinished memcells.
+
+        Only ``pending``/``failed`` rows are considered. A memcell whose
+        episode or agent case already carries it as ``parent_id`` is not run
+        again; the state is just moved to ``done``. Returns the number of
+        rows examined.
+        """
+        pending = await self._memcells.find_pending_ids(
+            session_id, app_id=app_id, project_id=project_id
+        )
+        if not pending:
+            return 0
+        cells = await self._memcells.find_by_ids(pending)
+        ingested = IngestResult(
+            app_id=app_id,
+            project_id=project_id,
+            session_id=session_id,
+            messages=[],
+        )
+        mode = self._settings.memorize.mode
+        pipelines: dict[str, Pipeline] = {"user_memory": self._user_pipeline}
+        if mode == "agent":
+            pipelines["agent_memory"] = self._agent_pipeline
+        for memcell_id, cell in zip(pending, cells, strict=True):
+            senders = [
+                sender
+                for item in cell.items
+                if (sender := getattr(item, "sender_id", None))
+            ]
+            if await self._already_delivered(
+                app_id=app_id,
+                project_id=project_id,
+                memcell_id=memcell_id,
+                senders=senders,
+                mode=mode,
+            ):
+                await self._memcells.mark_delivery_state(
+                    memcell_id, MemcellDeliveryState.DONE
+                )
+                continue
+            prepared = PreparedCell(
+                cell=cell, memcell_id=memcell_id, sender_ids=senders
+            )
+            results = await asyncio.gather(
+                *(p.run_cell(ingested, prepared) for p in pipelines.values()),
+                return_exceptions=True,
+            )
+            failed = False
+            for track, result in zip(pipelines, results, strict=True):
+                if isinstance(result, BaseException):
+                    _log_cell_failure(ingested, prepared, track, result)
+                    failed = True
+                    continue
+                await self._bus.publish(result.events)
+            await self._memcells.mark_delivery_state(
+                memcell_id,
+                MemcellDeliveryState.FAILED if failed else MemcellDeliveryState.DONE,
+            )
+        return len(pending)
+
+    async def _already_delivered(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        memcell_id: str,
+        senders: list[str],
+        mode: Mode,
+    ) -> bool:
+        for sender in senders:
+            scope = Scope(
+                app_id=app_id,
+                project_id=project_id,
+                owner_id=sender,
+                owner_type="user",
+            )
+            if await self._episodes.has_parent(scope, memcell_id):
+                return True
+            if mode == "agent":
+                agent_scope = Scope(
+                    app_id=app_id,
+                    project_id=project_id,
+                    owner_id=sender,
+                    owner_type="agent",
+                )
+                if await self._agent_cases.has_parent(agent_scope, memcell_id):
+                    return True
+        return False
 
     async def _cut(
         self,

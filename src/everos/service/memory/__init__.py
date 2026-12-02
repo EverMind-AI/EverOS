@@ -152,6 +152,8 @@ class MemoryService:
             raw_file_builder=raw_file_builder,
             sender_names=stores.sender_name,
             memcells=stores.memcell,
+            episodes=stores.episode,
+            agent_cases=stores.agent_case,
             purge_marks=purge_marks,
         )
         queue_cfg = settings.memorize.async_queue
@@ -427,6 +429,17 @@ class MemoryService:
             )
         return await self._flush_inline(
             session_id=session_id, app_id=app_id, project_id=project_id
+        )
+
+    async def resume_session(
+        self, *, app_id: str, project_id: str, session_id: str
+    ) -> int:
+        """Resume unfinished memcell extraction for one session.
+
+        Returns the number of pending/failed rows examined.
+        """
+        return await self._memorizer.resume(
+            app_id=app_id, project_id=project_id, session_id=session_id
         )
 
     async def _has_backlog(self, payload: dict[str, Any]) -> bool:

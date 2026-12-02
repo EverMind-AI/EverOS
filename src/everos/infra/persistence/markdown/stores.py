@@ -444,6 +444,15 @@ class MarkdownAgentCaseStore(_DailyLogStore[AgentCase]):
 
     _KIND = "agent_case"
 
+    async def has_parent(self, scope: Scope, parent_id: str) -> bool:
+        """Whether one of the agent's case entries has this memcell parent."""
+        for path in await self._daily_files(scope):
+            for entry in split_entries(await MarkdownReader.read_text(path)):
+                inline = entry.as_structured().inline
+                if inline.get("parent_id") == parent_id:
+                    return True
+        return False
+
     def __init__(self, root: MemoryRoot) -> None:
         super().__init__(root, AgentCaseWriter(root), _agent_case_entry)
 

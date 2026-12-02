@@ -168,6 +168,14 @@ class SqliteMemcellStore:
         rows = await self._repo.find_by_ids(list(memcell_ids))
         return [MemCell.model_validate_json(row.payload_json) for row in rows]
 
+    async def find_pending_ids(
+        self, session_id: str, *, app_id: str, project_id: str
+    ) -> list[str]:
+        rows = await self._repo.find_pending(
+            session_id, app_id=app_id, project_id=project_id
+        )
+        return [row.memcell_id for row in rows]
+
     async def mark_delivery_state(self, memcell_id: str, state: str) -> None:
         await self._repo.mark_delivery_state(memcell_id, state)
 

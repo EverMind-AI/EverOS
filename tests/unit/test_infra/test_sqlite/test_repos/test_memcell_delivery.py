@@ -68,6 +68,6 @@ async def test_find_pending_scopes_to_the_session(repo: MemcellRepo) -> None:
     await repo.insert_many([_memcell("mc_1"), _memcell("mc_2")])
     await repo.mark_delivery_state("mc_2", "done")
 
-    pending = await repo.find_pending("s_test")
+    pending = await repo.find_pending("s_test", app_id="default", project_id="default")
 
     assert [row.memcell_id for row in pending] == ["mc_1"]
