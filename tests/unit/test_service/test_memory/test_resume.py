@@ -162,3 +162,58 @@ async def test_two_concurrent_resumes_write_one_episode(storage: Storage) -> Non
 
     assert sorted([first, second]) == [0, 1]
     assert pipeline.calls == ["mc1"]
+
+
+class _FlakyPipeline(_Pipeline):
+    async def run_cell(self, ingested: object, prepared: object) -> CellOutcome:
+        self.calls.append(prepared.memcell_id)  # type: ignore[attr-defined]
+        if len(self.calls) == 1:
+            raise RuntimeError("model down")
+        return CellOutcome(message_count=1)
+
+
+async def test_resume_retries_a_failed_memcell(storage: Storage) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    cell = MemCell(
+        items=[
+            ChatMessage(id="m1", role="user", content="hi", sender_id="u1", timestamp=1)
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    pipeline = _FlakyPipeline()
+    service = make_memory_service(
+        stores=stores,
+        user_pipeline=pipeline,
+        agent_pipeline=_Pipeline(),
+        bus=_Bus(),
+    )
+    try:
+        assert (
+            await service.resume_session(app_id="a", project_id="p", session_id="s1")
+            == 1
+        )
+        assert await stores.memcell.find_pending_ids(
+            "s1", app_id="a", project_id="p"
+        ) == ["mc1"]
+        assert (
+            await service.resume_session(app_id="a", project_id="p", session_id="s1")
+            == 1
+        )
+    finally:
+        await service.aclose()
+
+    assert pipeline.calls == ["mc1", "mc1"]
+    assert await stores.memcell.find_pending_ids("s1", app_id="a", project_id="p") == []
