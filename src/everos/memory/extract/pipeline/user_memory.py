@@ -267,6 +267,7 @@ class UserMemoryPipeline:
                 memcell_id=memcell_id,
                 owners=[ep.owner_id],
                 entry_id=ref.entry_id,
+                md_path=ref.md_path,
             )
             # Written .md path, memory-root-relative (only when
             # capture_content is on) — never the host absolute path.

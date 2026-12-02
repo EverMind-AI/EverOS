@@ -1465,13 +1465,17 @@ an unknown field) is `422`.
 
 #### What each scope deletes
 
-| Request sets | Memories deleted | Conversation state (buffers, memcells, session status) | Clusters, Reflection reports |
-|---|---|---|---|
-| `session_id` | every owner's episodes, atomic facts and agent cases of the session | deleted; a `failed` queued request of the session keeps its row with an empty body | kept |
-| `user_id` | everything of the user, `user.md` included | kept | the user's clusters and reports deleted |
-| `user_id` + `session_id` | the user's episodes and atomic facts of the session | kept | kept |
-| `agent_id` | every case and skill of the agent | kept | the agent's case clusters deleted |
-| `agent_id` + `session_id` | the agent's cases of the session | kept | kept |
+| Request sets | Memories deleted | Input log | Conversation state (buffers, memcells, session status) | Clusters, Reflection reports |
+|---|---|---|---|---|
+| `session_id` | every owner's episodes, atomic facts and agent cases of the session | every line of the session | deleted; a `failed` queued request of the session keeps its row with an empty body | kept |
+| `user_id` | everything of the user, `user.md` included | every line that contains the user's messages | kept | the user's clusters and reports deleted |
+| `user_id` + `session_id` | the user's episodes and atomic facts of the session | every line of the session that contains the user's messages | kept | kept |
+| `agent_id` | every case and skill of the agent | every line that contains the agent's messages | kept | the agent's case clusters deleted |
+| `agent_id` + `session_id` | the agent's cases of the session | every line of the session that contains the agent's messages | kept | kept |
+
+An owner deletion removes matching input-log lines, but the owner's raw
+messages remain in memcells and the boundary buffer. Use a `session_id`
+deletion to remove a conversation's raw messages everywhere.
 
 #### Response
 
