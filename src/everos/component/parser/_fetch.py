@@ -73,6 +73,8 @@ _EMBEDS_IPV4 = tuple(
 # RFC 8215 local-use NAT64: translates into the operator's own networks, and
 # where the IPv4 address sits depends on the prefix length the operator chose.
 _LOCAL_NAT64 = ipaddress.IPv6Network("64:ff9b:1::/48")
+# Site-local, deprecated by RFC 3879; Python still reports it as global.
+_SITE_LOCAL = ipaddress.IPv6Network("fec0::/10")
 
 
 def is_http_uri(uri: str) -> bool:
@@ -331,7 +333,7 @@ def _ipv4_inside(address: IPAddress) -> ipaddress.IPv4Address | None:
 
 
 def _is_public(address: IPAddress) -> bool:
-    if address in _LOCAL_NAT64:
+    if address in _LOCAL_NAT64 or address in _SITE_LOCAL:
         return False
     return address.is_global and not address.is_multicast
 

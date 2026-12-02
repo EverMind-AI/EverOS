@@ -100,6 +100,7 @@ async def test_a_public_page_is_fetched_from_the_checked_address() -> None:
         ("http://[::7f00:1]/", {}),  # IPv4-compatible 127.0.0.1
         ("http://[2002:a00:5::1]/", {}),  # 6to4 for 10.0.0.5
         ("http://[64:ff9b:1::a00:5]/", {}),  # local-use NAT64 (RFC 8215)
+        ("http://[fec0::1]/", {}),  # deprecated site-local (RFC 3879)
         ("http://nat64.example/", {"nat64.example": ["64:ff9b::a9fe:a9fe"]}),
         ("http://169.254.169.254/latest/meta-data/", {}),  # cloud metadata
         ("http://10.0.0.5/", {}),
