@@ -14,9 +14,10 @@ import json
 import os
 import sys
 import textwrap
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping, Sequence
 from pathlib import Path
 
+import anyio
 import pytest
 from everalgo.types import ChatMessage, MemCell
 from httpx import ASGITransport, AsyncClient
@@ -29,6 +30,7 @@ from everos.infra.persistence.markdown import MarkdownEpisodeStore, MarkdownRead
 from everos.infra.persistence.sqlite import SqliteMemcellStore
 from everos.memory.models import Episode, MemcellRecord
 from everos.memory.ports import NO_SOURCE_CHECK, MemoryRef, Scope, SessionKey
+from everos.memory.search import SearchRequest, SearchResponse
 from everos.service import build_application
 from tests.fakes import make_providers
 from tests.fakes.storage import StorageView
@@ -58,7 +60,9 @@ async def client(
     load_settings.cache_clear()
 
 
-async def _seed(view: StorageView, owner: str, session: str) -> MemoryRef:
+async def _seed(
+    view: StorageView, owner: str, session: str, *, index_text: str = "body"
+) -> MemoryRef:
     """One episode of ``owner`` in ``session``: md, memcell and index row."""
     (ref,) = await MarkdownEpisodeStore(view.root).append_many(
         _scope(owner),
@@ -109,8 +113,8 @@ async def _seed(view: StorageView, owner: str, session: str) -> MemoryRef:
                 timestamp=from_timestamp_ms(_TS),
                 parent_id=f"mc_{session}",
                 sender_ids=[owner],
-                episode="body",
-                episode_tokens="body",
+                episode=index_text,
+                episode_tokens=index_text,
                 md_path=ref.md_path,
                 content_sha256=hashlib.sha256(ref.id.encode()).hexdigest(),
                 vector=[0.1] * load_settings().embedding.dim,
@@ -129,6 +133,15 @@ async def _md_ids(view: StorageView, ref: MemoryRef) -> set[str]:
 
 async def _index_ids(view: StorageView) -> set[str]:
     return {row.id for row in await view.repos.episode.scan()}
+
+
+async def _read_trace_exports(trace_dir: Path) -> str:
+    def read() -> str:
+        return "\n".join(
+            p.read_text(encoding="utf-8") for p in trace_dir.glob("*.json")
+        )
+
+    return await anyio.to_thread.run_sync(read)
 
 
 async def test_session_delete_reaches_md_sqlite_and_index(
@@ -164,6 +177,178 @@ async def test_user_delete_empties_the_owner(
     assert resp.status_code == 200
     assert resp.json()["data"] == {"filters": ["user_id"], "count": 1}
     assert await _index_ids(storage_view) == {other.id}
+
+
+async def test_session_delete_removes_raw_text_from_memtrace_export(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, storage_view: StorageView
+) -> None:
+    monkeypatch.setenv("EVEROS_MEMTRACE_ENABLED", "1")
+    trace_dir = tmp_path / "trace"
+    monkeypatch.setenv("EVEROS_MEMTRACE_DIR", str(trace_dir))
+    await storage_view.create_schema()
+    await _seed(storage_view, "u1", "s1")
+    application = build_application(load_settings(), providers=make_providers())
+    try:
+        app = create_app(application=application)
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://t"
+        ) as c:
+            added = await c.post(
+                "/api/v2/memory/add",
+                json={
+                    "session_id": "s1",
+                    "defer_extraction": True,
+                    "messages": [
+                        {
+                            "sender_id": "u1",
+                            "role": "user",
+                            "timestamp": _TS,
+                            "content": "raw message to erase",
+                        }
+                    ],
+                },
+            )
+            assert added.status_code == 200, added.text
+            before = await _read_trace_exports(trace_dir)
+            assert "raw message to erase" in before
+            assert "u1 said something in s1" in before
+
+            deleted = await c.post("/api/v2/memory/delete", json={"session_id": "s1"})
+            assert deleted.status_code == 200, deleted.text
+            assert deleted.json()["data"]["count"] == 1
+            after = await _read_trace_exports(trace_dir)
+            assert "raw message to erase" not in after
+            assert "u1 said something in s1" not in after
+    finally:
+        await application.aclose()
+
+
+async def test_delete_by_ids_does_not_reexport_a_concurrent_search_hit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, storage_view: StorageView
+) -> None:
+    monkeypatch.setenv("EVEROS_MEMTRACE_ENABLED", "1")
+    trace_dir = tmp_path / "trace"
+    monkeypatch.setenv("EVEROS_MEMTRACE_DIR", str(trace_dir))
+    await storage_view.create_schema()
+    private_text = "reviewrace private indexed text"
+    ref = await _seed(storage_view, "u1", "s1", index_text=private_text)
+    application = build_application(load_settings(), providers=make_providers())
+    eraser = application.memory._deleter._eraser
+    search_manager = application.memory._search_manager
+    erase, search = eraser.erase, search_manager.search
+    erase_started, finish_erase = asyncio.Event(), asyncio.Event()
+    index_read, finish_search = asyncio.Event(), asyncio.Event()
+
+    async def pause_erase(
+        scope: Scope, removed: Mapping[str, Sequence[MemoryRef]]
+    ) -> None:
+        erase_started.set()
+        await finish_erase.wait()
+        await erase(scope, removed)
+
+    async def pause_search(req: SearchRequest) -> SearchResponse:
+        response = await search(req)
+        index_read.set()
+        await finish_search.wait()
+        return response
+
+    monkeypatch.setattr(eraser, "erase", pause_erase)
+    monkeypatch.setattr(search_manager, "search", pause_search)
+    try:
+        tracker = application._memtrace_tracker
+        assert tracker is not None and tracker.enabled
+        tracker.start()
+        app = create_app(application=application)
+        async with (
+            AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c,
+            asyncio.timeout(10),
+            asyncio.TaskGroup() as tasks,
+        ):
+            deleting = tasks.create_task(
+                c.post(
+                    "/api/v2/memory/delete_by_ids",
+                    json={"memory_type": "episode", "memory_ids": [ref.id]},
+                )
+            )
+            await erase_started.wait()
+            searching = tasks.create_task(
+                c.post(
+                    "/api/v2/memory/search",
+                    json={"user_id": "u1", "query": "reviewrace", "method": "keyword"},
+                )
+            )
+            await index_read.wait()
+            finish_erase.set()
+            deleted = await deleting
+            assert deleted.status_code == 200, deleted.text
+            assert deleted.json()["data"]["deleted"] == 1
+            finish_search.set()
+            response = await searching
+            assert response.status_code == 200, response.text
+            assert [hit["id"] for hit in response.json()["data"]["episodes"]] == [
+                ref.id
+            ]
+    finally:
+        finish_erase.set()
+        finish_search.set()
+        await application.aclose()
+
+    assert private_text not in await _read_trace_exports(trace_dir)
+
+
+async def test_delete_by_ids_does_not_reexport_text_after_index_erase_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, storage_view: StorageView
+) -> None:
+    monkeypatch.setenv("EVEROS_MEMTRACE_ENABLED", "1")
+    trace_dir = tmp_path / "trace"
+    monkeypatch.setenv("EVEROS_MEMTRACE_DIR", str(trace_dir))
+    await storage_view.create_schema()
+    deleted_text = "erasefailure private indexed text"
+    kept_text = "liveindex retained indexed text"
+    gone = await _seed(storage_view, "u1", "s1", index_text=deleted_text)
+    kept = await _seed(storage_view, "u1", "s2", index_text=kept_text)
+    application = build_application(load_settings(), providers=make_providers())
+
+    async def fail_index_delete(*_args: object, **_kwargs: object) -> None:
+        raise OSError("simulated episode index erase failure")
+
+    try:
+        tracker = application._memtrace_tracker
+        assert tracker is not None and tracker.enabled
+        tracker.start()
+        table = application.memory._deleter._eraser._index.episode
+        app = create_app(application=application)
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://t"
+        ) as c:
+            path = "/api/v2/memory/delete_by_ids"
+            payload = {"memory_type": "episode", "memory_ids": [gone.id]}
+            with monkeypatch.context() as patch:
+                patch.setattr(table, "delete", fail_index_delete)
+                deleted = await c.post(path, json=payload)
+            assert deleted.status_code == 200, deleted.text
+            assert deleted.json()["data"]["deleted"] == 1
+            assert await _md_ids(storage_view, gone) == {kept.entry_id}
+
+            retried = await c.post(path, json=payload)
+            assert retried.status_code == 200, retried.text
+            assert retried.json()["data"]["deleted"] == 0
+
+            for query, expected in (("erasefailure", gone.id), ("liveindex", kept.id)):
+                response = await c.post(
+                    "/api/v2/memory/search",
+                    json={"user_id": "u1", "query": query, "method": "keyword"},
+                )
+                assert response.status_code == 200, response.text
+                assert [hit["id"] for hit in response.json()["data"]["episodes"]] == [
+                    expected
+                ]
+    finally:
+        await application.aclose()
+
+    exported = await _read_trace_exports(trace_dir)
+    assert kept_text in exported
+    assert deleted_text not in exported
 
 
 async def test_unknown_scope_answers_zero(client: AsyncClient) -> None:

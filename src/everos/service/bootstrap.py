@@ -275,6 +275,8 @@ class Application:
         if retired["tables"] or retired["folders"]:
             logger.warning("retired_kind_data_removed", **retired)
 
+        if tracker is not None:
+            tracker.start()
         await self.ops.start()
         self._stack.push_async_callback(_shielded("cascade", self.ops.aclose))
 
@@ -385,10 +387,10 @@ def build_application(
     root = MemoryRoot(resolve_root())
     database = SqliteDatabase(root, settings.sqlite)
     sqlite = SqliteRepos.over(database)
-    memtrace_tracker = MemTraceTracker()
-    memtrace_tracker.set_memcell_repo(sqlite.memcell)
     index = build_derived_index(settings, root)
     stores = build_stores(root, sqlite)
+    memtrace_tracker = MemTraceTracker(episode_store=stores.episode)
+    memtrace_tracker.set_memcell_repo(sqlite.memcell)
     indexes = build_indexes(index)
     deps = MemoryDeps(
         llms=providers.llms,
@@ -420,6 +422,9 @@ def build_application(
         sqlite=sqlite,
         watcher_enabled=settings.cascade.watcher_enabled,
         fence=fence,
+        on_md_change=memtrace_tracker.note_md_change
+        if memtrace_tracker.enabled
+        else None,
     )
     eraser = FencedIndexEraser(index.repositories, fence, sqlite.md_change_state)
     marks = MARKS.for_root(root.root)
@@ -453,6 +458,7 @@ def build_application(
         engine=engine,
         fence=fence,
         input_log=input_log,
+        memtrace_tracker=memtrace_tracker,
     )
     vector_tables = index.repositories.with_vectors()
     return Application(
