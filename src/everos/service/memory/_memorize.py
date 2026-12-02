@@ -282,7 +282,7 @@ class Memorizer:
                 for item in cell.items
                 if (sender := getattr(item, "sender_id", None))
             ]
-            done_tracks = await self._delivered_tracks(
+            done_tracks, skip_senders = await self._delivered_tracks(
                 app_id=app_id,
                 project_id=project_id,
                 memcell_id=memcell_id,
@@ -300,7 +300,10 @@ class Memorizer:
                 )
                 continue
             prepared = PreparedCell(
-                cell=cell, memcell_id=memcell_id, sender_ids=senders
+                cell=cell,
+                memcell_id=memcell_id,
+                sender_ids=senders,
+                skip_senders=skip_senders,
             )
             results = await asyncio.gather(
                 *(p.run_cell(ingested, prepared) for p in pending_pipelines.values()),
@@ -327,13 +330,16 @@ class Memorizer:
         memcell_id: str,
         cell: Any,
         mode: Mode,
-    ) -> set[str]:
-        """Pipelines already represented for this memcell.
+    ) -> tuple[set[str], frozenset[str]]:
+        """Pipelines already represented, and user senders already written.
 
         User and agent tracks are independent: an episode written before a
-        crash must not suppress the agent-case replay.
+        crash must not suppress the agent-case replay. A user track with only
+        some senders written is not done; the written senders are returned as
+        ``skip_senders`` so the replay fills the rest without duplicating.
         """
         done: set[str] = set()
+        skip_senders: set[str] = set()
         user_senders = [
             sender
             for item in cell.items
@@ -342,7 +348,7 @@ class Memorizer:
         ]
         user_done = True
         for sender in user_senders:
-            if not await self._episodes.has_parent(
+            if await self._episodes.has_parent(
                 Scope(
                     app_id=app_id,
                     project_id=project_id,
@@ -351,8 +357,9 @@ class Memorizer:
                 ),
                 memcell_id,
             ):
+                skip_senders.add(sender)
+            else:
                 user_done = False
-                break
         if user_done:
             done.add("user_memory")
         if mode == "agent":
@@ -377,7 +384,7 @@ class Memorizer:
                     break
             if agent_done:
                 done.add("agent_memory")
-        return done
+        return done, frozenset(skip_senders)
 
     async def _cut(
         self,
