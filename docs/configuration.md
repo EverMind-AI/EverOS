@@ -532,7 +532,9 @@ An append-only JSONL record of accepted `/add` requests, independent of
 extraction (issue #537). A session deletion removes that session's lines; an
 owner-only deletion removes every line that contains that owner's messages,
 even when another owner also appears in it. A purge removes the covered
-scopes' `.input_log/` directories.
+scopes' `.input_log/` directories. Appends, rewrites, and retention take a
+per-directory file lock, so two processes cannot overwrite each other's daily
+file.
 
 | Field | Type | Default | Description |
 |---|---|---|---|

@@ -9,14 +9,17 @@ switch follow in a second PR.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime as dt
 import hashlib
 import json
 import os
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
+
+import portalocker
 
 from everos.config import InputLogSettings
 from everos.core.observability.logging import get_logger
@@ -28,6 +31,27 @@ _LOG_DIR = ".input_log"
 _PRIVATE_DIR = 0o700
 _PRIVATE_FILE = 0o600
 _POSIX = os.name == "posix"
+_LOCK_FILE = ".lock"
+
+
+@contextlib.contextmanager
+def _directory_lock(directory: Path) -> Iterator[None]:
+    """Serialise writers in other processes against one daily-file directory."""
+    directory.mkdir(parents=True, exist_ok=True, mode=_PRIVATE_DIR)
+    if _POSIX:
+        os.chmod(directory, _PRIVATE_DIR)
+    lock_path = directory / _LOCK_FILE
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, _PRIVATE_FILE)
+    try:
+        if _POSIX:
+            os.chmod(lock_path, _PRIVATE_FILE)
+        portalocker.lock(fd, portalocker.LOCK_EX)
+        yield
+    finally:
+        try:
+            portalocker.unlock(fd)
+        finally:
+            os.close(fd)
 
 
 class InputLogWriter:
@@ -96,11 +120,12 @@ class InputLogWriter:
     def _delete_session_sync(self, directory: Path, session_id: str) -> None:
         if not directory.is_dir():
             return
-        for path in directory.glob("*.jsonl"):
-            self._rewrite_streaming(
-                path,
-                lambda record: record.get("session_id") != session_id,
-            )
+        with _directory_lock(directory):
+            for path in directory.glob("*.jsonl"):
+                self._rewrite_streaming(
+                    path,
+                    lambda record: record.get("session_id") != session_id,
+                )
 
     async def delete_owner(
         self,
@@ -132,11 +157,12 @@ class InputLogWriter:
     ) -> None:
         if not directory.is_dir():
             return
-        for path in directory.glob("*.jsonl"):
-            self._rewrite_streaming(
-                path,
-                lambda record: not _owner_in_line(record, owner_id, session_id),
-            )
+        with _directory_lock(directory):
+            for path in directory.glob("*.jsonl"):
+                self._rewrite_streaming(
+                    path,
+                    lambda record: not _owner_in_line(record, owner_id, session_id),
+                )
 
     def _rewrite_streaming(
         self, path: Path, keep: Callable[[dict[str, Any]], bool]
@@ -178,7 +204,11 @@ class InputLogWriter:
         for directory in self._root.glob("*/*/.input_log"):
             if directory.is_dir():
                 async with self._lock_for(directory):
-                    await asyncio.to_thread(self._prune, directory, today)
+                    await asyncio.to_thread(self._prune_locked, directory, today)
+
+    def _prune_locked(self, directory: Path, today: dt.date) -> None:
+        with _directory_lock(directory):
+            self._prune(directory, today)
 
     async def purge_scope(self, scope: Any) -> None:
         """Remove every ``.input_log`` directory the purge scope covers."""
@@ -236,6 +266,12 @@ class InputLogWriter:
         return line
 
     def _append_sync(
+        self, directory: Path, now: dt.datetime, line: dict[str, Any]
+    ) -> None:
+        with _directory_lock(directory):
+            self._append_locked(directory, now, line)
+
+    def _append_locked(
         self, directory: Path, now: dt.datetime, line: dict[str, Any]
     ) -> None:
         directory.mkdir(parents=True, exist_ok=True, mode=_PRIVATE_DIR)

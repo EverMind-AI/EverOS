@@ -136,6 +136,10 @@ tokenizer should be rebuilt. See Upgrade below.
 
 ### Fixed
 
+- **Two processes can no longer overwrite each other's input-log lines.**
+  The writer's in-process lock did not cover a second process appending to or
+  rewriting the same daily file. Appends, deletions, and retention now take a
+  per-directory file lock before touching the file.
 - **Two intermittently red tests now fail only on a real regression.** The
   real-SIGINT backfill test sent its Ctrl-C from a fixed 0.3s timer; on a
   loaded host the timer fired after the 5s mocked phase had finished, the

@@ -382,3 +382,47 @@ async def test_delete_in_one_scope_does_not_block_another_scope(
     await asyncio.wait_for(writer.log_add(other, request_id="r2"), timeout=1)
     release.set()
     await delete
+
+
+def _hold_lock_in_child(directory: str, started: object, release: object) -> None:
+    from everos.service.memory._input_log import _directory_lock
+
+    with _directory_lock(Path(directory)):
+        started.set()  # type: ignore[attr-defined]
+        release.wait(timeout=5)  # type: ignore[attr-defined]
+
+
+def _acquire_lock_in_child(directory: str, acquired: object) -> None:
+    from everos.service.memory._input_log import _directory_lock
+
+    with _directory_lock(Path(directory)):
+        acquired.set()  # type: ignore[attr-defined]
+
+
+def test_directory_lock_excludes_another_process(tmp_path: Path) -> None:
+    import multiprocessing
+
+    ctx = multiprocessing.get_context("spawn")
+    directory = tmp_path / "scope" / ".input_log"
+    started = ctx.Event()
+    release = ctx.Event()
+    acquired = ctx.Event()
+    holder = ctx.Process(
+        target=_hold_lock_in_child, args=(str(directory), started, release)
+    )
+    waiter = ctx.Process(target=_acquire_lock_in_child, args=(str(directory), acquired))
+    try:
+        holder.start()
+        assert started.wait(timeout=5)
+        waiter.start()
+        assert not acquired.wait(timeout=0.5)
+        release.set()
+        assert acquired.wait(timeout=5)
+    finally:
+        release.set()
+        holder.join(timeout=5)
+        waiter.join(timeout=5)
+        if holder.is_alive():
+            holder.terminate()
+        if waiter.is_alive():
+            waiter.terminate()
