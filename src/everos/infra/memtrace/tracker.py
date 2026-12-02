@@ -1,12 +1,10 @@
 """MemTrace file-tracking tracer for EverOS.
 
-This tracer combines **file tracking** with captured pipeline events. The
-application injects it into :class:`everos.service.memory.MemoryService`, whose
-add, flush and search methods call it at each request boundary. It diffs the
-memory-root markdown files at every request
-boundary. File observations capture terminal disk changes; they cannot recover
-every intermediate construction/update/deletion between scans. Actual boundary
-and episode extractor inputs/results come from request-local construction events.
+This tracer combines file tracking with captured pipeline events. The running
+server queues add, flush and search observations for a background writer. The
+writer consumes changed markdown paths and periodically reconciles the memory
+root. File observations capture terminal disk changes. Actual boundary and
+extractor inputs and results come from request-local construction events.
 
 The ``/memory/search`` hook additionally records the per-stage candidate
 pools of the retrieval pipeline (sparse / dense recall, fusion, rerank)
@@ -36,11 +34,8 @@ them).
 Configuration (environment variables, no settings-schema change):
 
 * ``EVEROS_MEMTRACE_ENABLED`` — off by default; ``1``/``true``/``yes``
-  records. Tracing is a debugging and benchmarking aid, not a production
-  setting: every request diffs the whole memory root under one
-  process-wide lock (the cost grows with the markdown file count and
-  concurrent requests wait their turn), and the exported graphs keep raw
-  message and memory text that ``/memory/delete`` and purge do not remove.
+  records. Tracing is for debugging and benchmarking. The exported graphs
+  can contain raw message and memory text.
 * ``EVEROS_MEMTRACE_DIR`` — export directory (default ``<root>/memtrace``).
 
 Identity / category vocabulary (aligned with MemTraceBench and the earlier
@@ -158,14 +153,8 @@ Version-semantics notes:
   itself grows with the number of scopes (an eviction policy is future
   work).
 
-Every hook is fail-safe: tracing errors are logged and never propagate into
-the memory request path.
-
-Deployment constraint: graph exports are guarded by an inter-process
-``portalocker`` file lock, so concurrent writers cannot corrupt or
-last-write-trample a file — but each process still holds its own in-memory
-graph instance, so multi-worker deployments should either run a single
-writer or point each worker at its own ``EVEROS_MEMTRACE_DIR``.
+Recording errors are logged. Deletion and purge await graph removal before
+reporting success. Each server writer holds an exclusive export directory lock.
 """
 
 from __future__ import annotations
@@ -176,8 +165,12 @@ import json
 import os
 import re
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from contextlib import nullcontext
+from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
+from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 import portalocker
@@ -185,11 +178,13 @@ import portalocker
 from everos.core.observability.logging import get_logger
 from everos.core.utils.datetime import from_iso_format, get_utc_now
 from everos.infra.persistence.memory_root import MemoryRoot
+from everos.memory.ports import Scope
 
 from .descriptions import describe_sentinels, stage_comments
 from .parsing import MemoryFileEntry, MemoryFileSnapshot, parse_memory_file
 
 if TYPE_CHECKING:
+    from everos.memory.ports import EpisodeStore
     from everos.memory.search.dto import (
         SearchRequest,
         SearchResponse,
@@ -198,6 +193,10 @@ if TYPE_CHECKING:
     from everos.memory.search.trace import SearchStageRecord
 
 logger = get_logger(__name__)
+
+_FILE_RECONCILE_SECONDS = 30.0
+_TRACE_QUEUE_SIZE = 256
+_MAX_GRAPH_SESSIONS = 1000
 
 try:  # smartcomment is an optional tracing dependency.
     from smartcomment import (
@@ -275,6 +274,17 @@ def _scoped_name(raw: str) -> str:
     """
     digest = hashlib.sha1(raw.encode()).hexdigest()[:8]
     return f"{_safe_name(raw)[:40]}-{digest}"
+
+
+def _export_name_pattern(app_id: str | None, project_id: str | None) -> re.Pattern[str]:
+    """Recognize scoped export names even when a crash left unreadable JSON."""
+    fragment = r"[A-Za-z0-9_.-]{0,40}-[a-f0-9]{8}"
+    app = fragment if app_id is None else re.escape(_scoped_name(app_id))
+    project = fragment if project_id is None else re.escape(_scoped_name(project_id))
+    prefix = f"{app}__{project}__"
+    if app_id in (None, "default") and project_id in (None, "default"):
+        prefix = f"(?:{prefix})?"
+    return re.compile(rf"{prefix}{fragment}__{fragment}\.json")
 
 
 def _hit_identity(owner: str, raw_id: str) -> str:
@@ -421,6 +431,7 @@ def _unprocessed_message_snapshot(message: UnprocessedMessageDTO) -> dict[str, A
         "id": message.id,
         "content": content,
         "name": message.sender_name or message.sender_id,
+        "sender_id": message.sender_id,
         "role": message.role,
         "session_id": message.session_id,
         "timestamp": message.timestamp.isoformat(),
@@ -428,21 +439,27 @@ def _unprocessed_message_snapshot(message: UnprocessedMessageDTO) -> dict[str, A
     }
 
 
+@dataclass
+class _ExportedReferences:
+    entries: set[str] = field(default_factory=set)
+    hits: set[str] = field(default_factory=set)
+    source_sessions: set[str] = field(default_factory=set)
+    senders: set[tuple[str, str]] = field(default_factory=set)
+    facts: dict[str, set[str]] = field(default_factory=dict)
+
+
 class MemTraceTracker:
     """File-tracking tracer that maintains one execution graph per
     ``(app_id, project_id, user_id, session_id)``.
 
-    The tracker keeps a snapshot index of every memory markdown entry under
-    the memory root. :meth:`on_memorize` and :meth:`on_search` are called by
-    the service layer at each request boundary; both first diff the markdown
-    tree (catching asynchronous OME writes) and then record the request
-    itself. Graphs are exported as MemTraceBench-compatible JSON, batched so
-    each graph is written at most once per request phase; the exports double
-    as restart-recovery and downtime-reconciliation state (see the module
-    docstring).
+    The tracker indexes observed markdown entries. The server replays
+    request records and file observations on the writer task. Standalone
+    callers can await hooks for immediate recording without starting a
+    writer. The JSON exports double as restart and reconciliation state.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, episode_store: EpisodeStore | None = None) -> None:
+        self._episode_store = episode_store
         self._memcell_repo: Any = None
         self._root: Path = MemoryRoot.resolve().root
         env_enabled = os.environ.get("EVEROS_MEMTRACE_ENABLED", "").lower() in (
@@ -498,6 +515,12 @@ class MemTraceTracker:
         # ``search`` / ``shutdown`` / ``manual``); set by ``_sync_files``,
         # read by the file-diff op metadata.
         self._trigger = "manual"
+        self._queue: asyncio.Queue[Callable[[], Awaitable[None]] | None] | None = None
+        self._worker: asyncio.Task[None] | None = None
+        self._writer_lock: portalocker.Lock | None = None
+        self._export_io_lock = Lock()
+        self._changed_paths: set[str] = set()
+        self.revision = 0
 
     # ── public hooks ─────────────────────────────────────────────────────
 
@@ -519,6 +542,321 @@ class MemTraceTracker:
     def smartcomment_available(self) -> bool:
         """Whether the optional ``smartcomment`` dependency is importable."""
         return _SMARTCOMMENT_AVAILABLE
+
+    def start(self) -> None:
+        """Start the application's single background writer for this directory."""
+        if not self.enabled or self._worker is not None:
+            return
+        self._out_dir.mkdir(parents=True, exist_ok=True)
+        lock = self._directory_lock()
+        try:
+            lock.acquire()
+        except (OSError, portalocker.exceptions.LockException):
+            self._enabled = False
+            raise
+        self._writer_lock = lock
+        self._queue = asyncio.Queue(maxsize=_TRACE_QUEUE_SIZE)
+        self._worker = asyncio.create_task(
+            self._run_queue(self._queue), name="memtrace-writer"
+        )
+
+    def _directory_lock(self) -> portalocker.Lock:
+        return portalocker.Lock(str(self._out_dir / ".writer.lock"), timeout=0)
+
+    def note_md_change(self, path: str) -> None:
+        """Enqueue a relative path observed by the cascade watcher."""
+        if self._queue is None:
+            return
+        relative = Path(path)
+        if not relative.is_absolute() and ".." not in relative.parts:
+            self._changed_paths.add(str(relative))
+
+    def _submit(self, job: Callable[[], Awaitable[None]]) -> bool:
+        if self._queue is None or asyncio.current_task() is self._worker:
+            return False
+        try:
+            self._queue.put_nowait(job)
+        except asyncio.QueueFull:
+            logger.warning("memtrace_queue_full")
+        return True
+
+    async def _run_queue(
+        self, queue: asyncio.Queue[Callable[[], Awaitable[None]] | None]
+    ) -> None:
+        loop = asyncio.get_running_loop()
+        next_scan = loop.time()
+        while True:
+            try:
+                if loop.time() >= next_scan:
+                    await self._sync_files(trigger="reconcile")
+                    next_scan = loop.time() + _FILE_RECONCILE_SECONDS
+                try:
+                    async with asyncio.timeout(1):
+                        job = await queue.get()
+                except TimeoutError:
+                    await self._sync_changed_paths(trigger="watcher")
+                    continue
+                if job is None:
+                    return
+                await job()
+            except Exception as exc:
+                logger.warning("memtrace_background_failed", error=str(exc))
+                next_scan = loop.time() + _FILE_RECONCILE_SECONDS
+
+    async def _sync_changed_paths(self, *, trigger: str) -> None:
+        if self._queue is None:
+            await self._sync_files(trigger=trigger)
+        elif self._changed_paths:
+            paths, self._changed_paths = self._changed_paths, set()
+            try:
+                await self._sync_files(trigger=trigger, paths=paths)
+            except BaseException:
+                self._changed_paths.update(paths)
+                raise
+
+    async def forget(
+        self,
+        *,
+        app_id: str | None = None,
+        project_id: str | None = None,
+        owner_id: str | None = None,
+        session_id: str | None = None,
+        memory_ids: frozenset[str] = frozenset(),
+        match_partition: bool = True,
+    ) -> None:
+        """Remove debug graphs covered by a delete or purge, including search copies."""
+        if self._queue is not None and asyncio.current_task() is not self._worker:
+            self.revision += 1
+            completed = asyncio.get_running_loop().create_future()
+
+            async def remove() -> None:
+                try:
+                    await self.forget(
+                        app_id=app_id,
+                        project_id=project_id,
+                        owner_id=owner_id,
+                        session_id=session_id,
+                        memory_ids=memory_ids,
+                        match_partition=match_partition,
+                    )
+                except Exception as exc:
+                    if not completed.done():
+                        completed.set_exception(exc)
+                else:
+                    if not completed.done():
+                        completed.set_result(None)
+
+            await self._queue.put(remove)
+            await completed
+            return
+        if self._queue is None:
+            self.revision += 1
+        if not self._out_dir.is_dir() and not self._graphs:
+            return
+
+        def in_scope(key: GraphKey) -> bool:
+            return (app_id is None or key[0] == app_id) and (
+                project_id is None or key[1] == project_id
+            )
+
+        def matches(key: GraphKey) -> bool:
+            return (owner_id is None or key[2] == owner_id) and (
+                session_id is None or key[3] == session_id
+            )
+
+        async with self._sync_lock:
+            graphs, unreadable = await asyncio.to_thread(
+                self._exported_references,
+                in_scope,
+                _export_name_pattern(app_id, project_id),
+            )
+            for key in list(self._dirty_keys):
+                if in_scope(key):
+                    async with self._locks[key]:
+                        if graph := self._graphs.get(key):
+                            data = await asyncio.to_thread(graph.export_graph)
+                            self._collect_references(
+                                data, key, graphs.setdefault(key, _ExportedReferences())
+                            )
+            direct = {
+                key
+                for key in self._graphs.keys() | graphs.keys()
+                if match_partition and in_scope(key) and matches(key)
+            }
+            removed_ids = set(memory_ids)
+            for key in direct:
+                if key in graphs:
+                    removed_ids.update(graphs[key].entries)
+            # A retry may already have removed the atomic facts from markdown.
+            for refs in graphs.values():
+                for parent_id in refs.facts.keys() & removed_ids:
+                    removed_ids.update(refs.facts[parent_id])
+            copies = {
+                key
+                for key, refs in graphs.items()
+                if removed_ids.intersection(refs.entries | refs.hits)
+                or (
+                    match_partition
+                    and (
+                        (
+                            (owner_id is None or owner_id == key[2])
+                            and session_id in refs.source_sessions
+                        )
+                        or any(
+                            (owner_id is None or owner_id == sender)
+                            and (session_id is None or session_id == session)
+                            for sender, session in refs.senders
+                        )
+                    )
+                )
+            }
+            discarded = direct | copies
+            for entries, paths in (
+                (self._entries, self._entry_file),
+                (self._artifacts, self._artifact_file),
+            ):
+                for identity, snapshot in list(entries.items()):
+                    key = (
+                        identity[0],
+                        identity[1],
+                        str(snapshot.get("owner_id") or "unknown"),
+                        str(snapshot.get("session_id") or "global"),
+                    )
+                    if key in discarded:
+                        entries.pop(identity)
+                        self._entry_observations.pop(identity, None)
+                        path = paths.pop(identity, None)
+                        if path is not None:
+                            self._file_state.pop(path, None)
+            for key, ids in list(self._session_messages.items()):
+                if not in_scope((key[0], key[1], "", key[2])):
+                    continue
+                if session_id is not None and key[2] != session_id:
+                    continue
+                if not match_partition:
+                    continue
+                kept = []
+                for message in ids:
+                    identity = (*key[:2], message)
+                    if (
+                        owner_id is None
+                        or self._messages.get(identity, {}).get("name") == owner_id
+                    ):
+                        self._messages.pop(identity, None)
+                        self._bound_messages.discard(identity)
+                    else:
+                        kept.append(message)
+                if kept:
+                    self._session_messages[key] = kept
+                else:
+                    self._session_messages.pop(key)
+
+            # Keep the source graphs available to identify copies on retry.
+            for path in sorted(unreadable):
+                await asyncio.to_thread(self._unlink_export, path, unreadable_only=True)
+            for key in [*sorted(copies - direct), *sorted(direct)]:
+                async with self._locks.setdefault(key, asyncio.Lock()):
+                    await asyncio.to_thread(self._unlink_export, self._graph_path(key))
+                    self._graphs.pop(key, None)
+                    self._buffers.pop(key, None)
+                    self._query_seq.pop(key, None)
+                    self._dirty_keys.discard(key)
+
+    def _exported_references(
+        self, in_scope: Callable[[GraphKey], bool], export_names: re.Pattern[str]
+    ) -> tuple[dict[GraphKey, _ExportedReferences], set[Path]]:
+        """Read the provenance of raw text in the selected exports."""
+        result: dict[GraphKey, _ExportedReferences] = {}
+        unreadable: set[Path] = set()
+        for path in sorted(self._out_dir.glob("*.json*")):
+            if not path.name.endswith((".json", ".json.tmp")):
+                continue
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (FileNotFoundError, IsADirectoryError):
+                continue
+            except ValueError:
+                export = path.with_suffix("") if path.suffix == ".tmp" else path
+                if export_names.fullmatch(export.name):
+                    unreadable.add(path)
+                continue
+            if not isinstance(data, dict):
+                continue
+            meta = data.get("metadata", {})
+            if meta.get("strategy") != "file_tracking":
+                continue
+            key = (
+                meta["app_id"],
+                meta["project_id"],
+                data["user_id"],
+                meta["session_bucket"],
+            )
+            if not in_scope(key) or path not in (
+                self._graph_path(key),
+                self._graph_path(key).with_suffix(".json.tmp"),
+            ):
+                continue
+            self._collect_references(
+                data, key, result.setdefault(key, _ExportedReferences())
+            )
+        return result, unreadable
+
+    @staticmethod
+    def _collect_references(
+        data: dict[str, Any], key: GraphKey, refs: _ExportedReferences
+    ) -> None:
+        for node in data.get("data", {}).get("nodes", []):
+            category = node.get("category")
+            if category == "memory_entry" and node.get("name"):
+                refs.entries.add(node["name"])
+            if category not in {
+                "retrieval_result",
+                "memory_context",
+                "message",
+                "memory_entry",
+            }:
+                continue
+            try:
+                value = json.loads(node.get("value") or "null")
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(value, dict):
+                continue
+            if (
+                value.get("parent_type") == "episode"
+                and isinstance(parent := value.get("parent_id"), str)
+                and isinstance(entry := value.get("id"), str)
+            ):
+                refs.facts.setdefault(_hit_identity(key[2], parent), set()).add(entry)
+            if isinstance(identity := value.get("memory_identity"), str):
+                refs.hits.add(identity)
+                if isinstance(source := value.get("source_session_id"), str):
+                    refs.source_sessions.add(source)
+            if category == "message":
+                messages = [value]
+            elif value.get("kind") == "unprocessed":
+                messages = value.get("items") or []
+            else:
+                messages = value.get("unprocessed_messages") or []
+            for message in messages:
+                sender = message.get("sender_id") or message.get("name")
+                if isinstance(sender, str):
+                    refs.senders.add((sender, message.get("session_id") or key[3]))
+
+    def _unlink_export(self, path: Path, *, unreadable_only: bool = False) -> None:
+        if not path.parent.is_dir():
+            return
+        export = path.with_suffix("") if path.suffix == ".tmp" else path
+        with (
+            self._export_io_lock,
+            self._directory_lock() if self._writer_lock is None else nullcontext(),
+            portalocker.Lock(
+                str(export.with_suffix(".json.lock")), mode="w", timeout=30
+            ),
+        ):
+            if not unreadable_only:
+                export.with_suffix(".json.tmp").unlink(missing_ok=True)
+            path.unlink(missing_ok=True)
 
     def _op_metadata(self, extra: Mapping[str, Any] | None = None) -> dict[str, Any]:
         """Build operation metadata with the shared ordering fields.
@@ -573,6 +911,18 @@ class MemTraceTracker:
         """
         if not self.enabled:
             return
+        if self._submit(
+            partial(
+                self.on_memorize,
+                payload,
+                is_final=is_final,
+                defer_extraction=defer_extraction,
+                result=result,
+                request_id=request_id,
+                construction_events=construction_events,
+            )
+        ):
+            return
         try:
             session_id = str(payload.get("session_id", ""))
             app_id = str(payload.get("app_id") or "default")
@@ -605,14 +955,10 @@ class MemTraceTracker:
                     request_id=request_id,
                     buffer_loaded=buffer_loaded,
                 )
-            # Diff the markdown tree; also catches background (OME) writes
-            # that landed since the previous request. A flush writes its
-            # episode markdown synchronously inside ``_memorize_locked``, so
-            # one diff after it observes everything.
             await self._record_construction_events(construction_events, request_id)
             if buffer_persisted is not None and not is_final:
                 await self._record_buffer_state(buffer_persisted, request_id=request_id)
-            await self._sync_files(trigger="flush" if is_final else "add")
+            await self._sync_changed_paths(trigger="flush" if is_final else "add")
             if is_final:
                 # A flush is its own request-level event: record it even
                 # when the diff found nothing, so an empty flush stays
@@ -653,6 +999,18 @@ class MemTraceTracker:
         """
         if not self.enabled:
             return
+        if self._submit(
+            partial(
+                self.on_memorize_error,
+                payload,
+                is_final=is_final,
+                defer_extraction=defer_extraction,
+                error=error,
+                request_id=request_id,
+                construction_events=construction_events,
+            )
+        ):
+            return
         try:
             session_id = str(payload.get("session_id", ""))
             app_id = str(payload.get("app_id") or "default")
@@ -661,7 +1019,7 @@ class MemTraceTracker:
             for event in construction_events or []:
                 if event["phase"] == "buffer_persisted":
                     await self._record_buffer_state(event, request_id=request_id)
-            await self._sync_files(trigger="flush" if is_final else "add")
+            await self._sync_changed_paths(trigger="flush" if is_final else "add")
             error_metadata: dict[str, Any] = {
                 "session_id": session_id,
                 "is_final": is_final,
@@ -761,8 +1119,33 @@ class MemTraceTracker:
         """
         if not self.enabled:
             return
+        if self._submit(
+            partial(
+                self.on_search,
+                req,
+                resp,
+                stages=stages,
+                request_id=request_id,
+            )
+        ):
+            return
         try:
-            await self._sync_files(trigger="search")
+            await self._sync_changed_paths(trigger="search")
+            # Cascade may still need to remove rows after an index erase fails.
+            if self._episode_store is not None and resp.data.episodes:
+                owner = req.owner_id
+                scope = Scope(
+                    app_id=req.app_id,
+                    project_id=req.project_id,
+                    owner_id=owner,
+                    owner_type="user",
+                )
+                entry_ids = {
+                    episode.id.removeprefix(f"{owner}_")
+                    for episode in resp.data.episodes
+                }
+                if await self._episode_store.exists(scope, entry_ids) != entry_ids:
+                    return
             await self._record_search(req, resp, stages=stages, request_id=request_id)
         except Exception as exc:
             logger.warning("memtrace_on_search_failed", error=str(exc))
@@ -784,8 +1167,18 @@ class MemTraceTracker:
         """
         if not self.enabled:
             return
+        if self._submit(
+            partial(
+                self.on_search_error,
+                req,
+                stages=stages,
+                error=error,
+                request_id=request_id,
+            )
+        ):
+            return
         try:
-            await self._sync_files(trigger="search")
+            await self._sync_changed_paths(trigger="search")
             await self._record_search_error(
                 req, stages=stages, error=error, request_id=request_id
             )
@@ -799,13 +1192,21 @@ class MemTraceTracker:
         request and exports every graph dirtied since the previous flush.
         Fail-safe like every other hook.
         """
-        if not self.enabled:
+        if not self.enabled and self._worker is None:
             return
         try:
+            if self._queue is not None and self._worker is not None:
+                await self._queue.put(None)
+                await self._worker
+                self._queue = self._worker = None
             await self._sync_files(trigger="shutdown")
             await self._flush_dirty_graphs()
         except Exception as exc:
             logger.warning("memtrace_sync_now_failed", error=str(exc))
+        finally:
+            if self._writer_lock is not None:
+                self._writer_lock.release()
+                self._writer_lock = None
 
     # ── QA recording (answer / evaluation) ─────────────────────────────
 
@@ -842,6 +1243,21 @@ class MemTraceTracker:
                 unless it ran with a ``session_id`` filter).
         """
         if not self.enabled:
+            return
+        if self._submit(
+            partial(
+                self.on_answer,
+                app_id=app_id,
+                project_id=project_id,
+                owner=owner,
+                request_id=request_id,
+                answer=answer,
+                prompt=prompt,
+                answer_context=answer_context,
+                bucket=bucket,
+                query_full_node_id=query_full_node_id,
+            )
+        ):
             return
         try:
             key = (app_id, project_id, owner, bucket)
@@ -959,6 +1375,21 @@ class MemTraceTracker:
         """
         if not self.enabled:
             return
+        if self._submit(
+            partial(
+                self.on_evaluation,
+                app_id=app_id,
+                project_id=project_id,
+                owner=owner,
+                request_id=request_id,
+                golden_answers=golden_answers,
+                judge_response=judge_response,
+                judge_score=judge_score,
+                bucket=bucket,
+                query_full_node_id=query_full_node_id,
+            )
+        ):
+            return
         try:
             key = (app_id, project_id, owner, bucket)
             await self._update_graph(
@@ -1063,6 +1494,8 @@ class MemTraceTracker:
         file observations. Background evolution still requires independent events.
         """
         for event in events or []:
+            if md_path := event.get("md_path"):
+                self.note_md_change(str(md_path))
             phase = event["phase"]
             if phase == "extraction_attempt":
                 continue
@@ -1947,8 +2380,8 @@ class MemTraceTracker:
             query_handle = self._record_query_node(
                 req, owner=owner, query_id=query_id, request_id=request_id
             )
-            # (kind, identity, score, text) per hit.
-            hits: list[tuple[str, str, float, str]] = []
+            # Carry the source session even when the canonical node is absent.
+            hits: list[tuple[str, str, float, str, str | None]] = []
             for episode in resp.data.episodes:
                 hits.append(
                     (
@@ -1956,6 +2389,7 @@ class MemTraceTracker:
                         _hit_identity(owner, episode.id),
                         episode.score,
                         episode.episode,
+                        episode.session_id,
                     )
                 )
                 for fact in episode.atomic_facts:
@@ -1965,6 +2399,7 @@ class MemTraceTracker:
                             _hit_identity(owner, fact.id),
                             fact.score,
                             fact.content,
+                            episode.session_id,
                         )
                     )
             for case in resp.data.agent_cases:
@@ -1974,6 +2409,7 @@ class MemTraceTracker:
                         _hit_identity(owner, case.id),
                         case.score,
                         case.approach,
+                        case.session_id,
                     )
                 )
             for skill in resp.data.agent_skills:
@@ -1983,6 +2419,7 @@ class MemTraceTracker:
                         _hit_identity(owner, skill.id),
                         skill.score,
                         skill.content,
+                        None,
                     )
                 )
 
@@ -2014,7 +2451,7 @@ class MemTraceTracker:
                 }
                 linked_hits: set[tuple[str, str]] = set()
 
-                for kind, identity, score, text in hits:
+                for kind, identity, score, text, source_session in hits:
                     source_memory = self._memory_source(key, identity, text=text)
                     hit_handle = comment_variable(
                         {
@@ -2024,6 +2461,7 @@ class MemTraceTracker:
                             "owner_id": owner,
                             "content": text,
                             "source": "search_response",
+                            "source_session_id": source_session,
                             "source_revision": source_memory.full_node_id
                             if source_memory
                             else None,
@@ -2143,7 +2581,7 @@ class MemTraceTracker:
                 "query": req.query,
                 "passages": [
                     {"id": identity, "score": score, "text": text}
-                    for _kind, identity, score, text in hits
+                    for _kind, identity, score, text, _source_session in hits
                 ]
                 + [
                     {
@@ -2441,7 +2879,9 @@ class MemTraceTracker:
 
     # ── file tracking ────────────────────────────────────────────────────
 
-    async def _sync_files(self, *, trigger: str = "manual") -> None:
+    async def _sync_files(
+        self, *, trigger: str = "manual", paths: set[str] | None = None
+    ) -> None:
         """Diff the memory-root markdown tree and record every change.
 
         ``_file_state`` and the entry/artifact mirrors are process-global,
@@ -2457,9 +2897,20 @@ class MemTraceTracker:
         """
         async with self._sync_lock:
             self._trigger = trigger
-            committed_state = dict(self._file_state)
+            committed_state = (
+                self._file_state.copy()
+                if paths is None
+                else {
+                    path: self._file_state[path]
+                    for path in paths
+                    if path in self._file_state
+                }
+            )
             try:
-                changed, deleted = await asyncio.to_thread(self._scan)
+                if paths is None:
+                    changed, deleted = await asyncio.to_thread(self._scan)
+                else:
+                    changed, deleted = await asyncio.to_thread(self._scan, paths)
                 present: set[ScopedIdentity] = set()
                 present_by_file: dict[str, set[ScopedIdentity]] = {}
                 for path in deleted:
@@ -2473,16 +2924,24 @@ class MemTraceTracker:
                 for scoped_identity, path in list(self._entry_file.items()):
                     if path in touched and scoped_identity not in present:
                         await self._apply_deletion(scoped_identity)
-                if not self._first_scan_done:
+                if not self._first_scan_done and paths is None:
                     await self._reconcile_after_restart(present, present_by_file)
                 await self._flush_dirty_graphs()
-                self._first_scan_done = True
+                if paths is None:
+                    self._first_scan_done = True
             except BaseException:
                 # Apply/export failures must retry even when files are unchanged.
-                self._file_state = committed_state
+                if paths is None:
+                    self._file_state = committed_state
+                else:
+                    for path in paths:
+                        self._file_state.pop(path, None)
+                    self._file_state.update(committed_state)
                 raise
 
-    def _scan(self) -> tuple[list[MemoryFileSnapshot], list[str]]:
+    def _scan(
+        self, paths: set[str] | None = None
+    ) -> tuple[list[MemoryFileSnapshot], list[str]]:
         """Scan the memory root (runs in a worker thread).
 
         Returns:
@@ -2492,15 +2951,23 @@ class MemTraceTracker:
         """
         changed: list[MemoryFileSnapshot] = []
         seen: set[str] = set()
-        for path in self._root.rglob("*.md"):
+        candidates = (
+            self._root.rglob("*.md")
+            if paths is None
+            else (self._root / path for path in paths)
+        )
+        for path in candidates:
             parts = set(path.relative_to(self._root).parts)
             if parts & _SKIP_DIR_NAMES:
                 continue
             if path.is_relative_to(self._out_dir):
                 continue
             rel = str(path.relative_to(self._root))
+            try:
+                stat = path.stat()
+            except FileNotFoundError:
+                continue
             seen.add(rel)
-            stat = path.stat()
             state = (stat.st_mtime_ns, stat.st_size)
             if self._file_state.get(rel) == state:
                 continue
@@ -2513,7 +2980,12 @@ class MemTraceTracker:
                 continue
             self._file_state[rel] = state
             changed.append(snapshot)
-        deleted = [rel for rel in self._file_state if rel not in seen]
+        tracked = (
+            self._file_state.keys()
+            if paths is None
+            else self._file_state.keys() & paths
+        )
+        deleted = [rel for rel in tracked if rel not in seen]
         for rel in deleted:
             del self._file_state[rel]
         return changed, deleted
@@ -2624,7 +3096,7 @@ class MemTraceTracker:
                         ),
                     )
                 observation = self._entry_observations.get(scoped_identity)
-                if observation:
+                if observation and observation["source_node"] in self._graphs[key]:
                     extracted = self._graphs[key].get_variable(
                         observation["source_node"]
                     )
@@ -3473,6 +3945,17 @@ class MemTraceTracker:
         its own in-memory instance — so multi-writer deployments should
         still prefer a single writer or per-worker export dirs.
         """
+        if graph.session_count > _MAX_GRAPH_SESSIONS:
+            sessions = sorted(
+                (
+                    session
+                    for session in graph.get_all_sessions()
+                    if session.category != "sentinel"
+                ),
+                key=lambda session: session.created_at,
+            )
+            for session in sessions[:-_MAX_GRAPH_SESSIONS]:
+                graph.remove_session(session.session_id)
         data = graph.export_graph()
         describe_sentinels(data)
         payload = data.get("data", {})
@@ -3484,7 +3967,11 @@ class MemTraceTracker:
         path = self._graph_path(key)
         self._out_dir.mkdir(parents=True, exist_ok=True)
         lock_path = path.with_suffix(".json.lock")
-        with portalocker.Lock(str(lock_path), mode="w", timeout=30):
+        with (
+            self._export_io_lock,
+            self._directory_lock() if self._writer_lock is None else nullcontext(),
+            portalocker.Lock(str(lock_path), mode="w", timeout=30),
+        ):
             annotations: list[Any] = []
             if path.exists():
                 try:
@@ -3494,7 +3981,10 @@ class MemTraceTracker:
                     annotations = []
             data.setdefault("data", {})["annotations"] = annotations
             tmp_path = path.with_suffix(".json.tmp")
-            tmp_path.write_text(
-                json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
-            )
-            tmp_path.replace(path)
+            try:
+                tmp_path.write_text(
+                    json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+                )
+                tmp_path.replace(path)
+            finally:
+                tmp_path.unlink(missing_ok=True)

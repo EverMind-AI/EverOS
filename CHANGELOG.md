@@ -14,13 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   returned the page through search, so a caller could make the server read
   loopback services, the local network or cloud metadata
   (`169.254.169.254`). EverOS now fetches the uri itself: a host that
-  resolves to a loopback, private, link-local or reserved address is
-  refused with `415` (an IPv6 address that embeds an IPv4 one, such as
-  NAT64 `64:ff9b::/96` or 6to4, is judged by the IPv4 address), on each of at
-  most 5 redirects, and the request goes to the address that was checked,
-  so DNS rebinding cannot swap it. Bodies are capped by `[multimodal]
-  uri_max_bytes` (default 50 MiB), an empty body is refused and a fetch is
-  given up after 120 s. Reported by Teycir.
+  resolves to a loopback, private, link-local, site-local or reserved
+  address is refused with `415` (an IPv6 address that embeds an IPv4 one,
+  such as NAT64 `64:ff9b::/96` or 6to4, is judged by the IPv4 address), on
+  each of at most 5 redirects, and the request goes to the address that was
+  checked, so DNS rebinding cannot swap it. Bodies are capped by
+  `[multimodal] uri_max_bytes` (default 50 MiB), an empty body is refused
+  and a fetch is given up after 120 s. Reported by Teycir.
 - **Knowledge documents and topics stay inside their app and project.**
   `GET`, `PUT`, `PATCH` and `DELETE /knowledge/documents/{doc_id}` and
   `GET /knowledge/topics/{topic_id}` acted on the id whatever `app_id` /

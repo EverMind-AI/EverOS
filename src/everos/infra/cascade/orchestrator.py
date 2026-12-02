@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+from collections.abc import Callable
 
 from everos.component.embedding import EmbeddingProvider
 from everos.component.tokenizer import Tokenizer
@@ -233,9 +234,11 @@ class CascadeOrchestrator:
         config: CascadeConfig | None = None,
         watcher_enabled: bool = True,
         fence: DeleteFence | None = None,
+        on_md_change: Callable[[str], None] | None = None,
     ) -> None:
         self._memory_root = memory_root
         self._watcher_enabled = watcher_enabled
+        self._on_md_change = on_md_change
         self._index = index
         self._ledger = sqlite.md_change_state
         self._config = config or CascadeConfig.from_settings()
@@ -301,7 +304,9 @@ class CascadeOrchestrator:
         await self._snapshot_index_rows()
         if self._watcher_enabled:
             loop = asyncio.get_running_loop()
-            self._watcher = CascadeWatcher(self._memory_root, loop, self._ledger)
+            self._watcher = CascadeWatcher(
+                self._memory_root, loop, self._ledger, self._on_md_change
+            )
             self._watcher.start()
         else:
             logger.info("cascade_watcher_disabled")
