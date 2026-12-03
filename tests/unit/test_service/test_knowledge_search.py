@@ -388,18 +388,11 @@ class TestSearchKnowledgeTookMs:
         assert result.took_ms >= 0
 
     async def test_took_ms_is_the_elapsed_time_in_milliseconds(self) -> None:
-        # The timer is perf_counter, so a fast search on a coarse clock
-        # (Windows before Python 3.13) still reports its real duration.
-        with (
-            patch(_FACADE, _driver()),
-            patch(
-                "everos.service.knowledge._search.perf_counter",
-                side_effect=[10.0, 10.0025],
-            ),
-        ):
-            result = await _service(_patch_stack()).search_knowledge(
-                query="test", method="keyword"
-            )
+        readings = iter([10.0, 10.0025])
+        with patch(_FACADE, _driver()):
+            result = await _service(
+                _patch_stack(), search_clock=lambda: next(readings)
+            ).search_knowledge(query="test", method="keyword")
 
         assert result.took_ms == pytest.approx(2.5)
 

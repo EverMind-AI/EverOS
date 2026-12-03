@@ -12,7 +12,7 @@ from __future__ import annotations
 
 __all__ = ["KnowledgeSearcher"]
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from time import perf_counter
 from typing import TYPE_CHECKING
 
@@ -51,6 +51,9 @@ class KnowledgeSearcher:
         reranker: Reranker; ``None`` when not configured.
         recaller: Recall over the knowledge-topic index.
         config: The ``[knowledge.search]`` section.
+        clock: Seconds for ``took_ms``. ``perf_counter``, not ``monotonic``:
+            on Windows before Python 3.13 ``monotonic`` ticks every ~15 ms,
+            so a fast search would read 0.
     """
 
     def __init__(
@@ -61,12 +64,14 @@ class KnowledgeSearcher:
         reranker: RerankProvider | None,
         recaller: KnowledgeTopicRecaller,
         config: KnowledgeSearchSettings,
+        clock: Callable[[], float] = perf_counter,
     ) -> None:
         self._catalog = catalog
         self._embedding = embedding
         self._reranker = reranker
         self._recaller = recaller
         self._config = config
+        self._clock = clock
 
     def require_providers(self) -> tuple[EmbeddingProvider, RerankProvider]:
         """The embedding + rerank providers, which search cannot run without.
@@ -97,9 +102,7 @@ class KnowledgeSearcher:
         project_id: str,
     ) -> SearchKnowledgeResult:
         """Rank the project's topics for ``query``."""
-        # perf_counter, not monotonic: on Windows before Python 3.13,
-        # monotonic ticks every ~15 ms and a fast search would read 0.
-        t0 = perf_counter()
+        t0 = self._clock()
         where = compile_knowledge_where(app_id, project_id)
         embedder, reranker = self.require_providers()
         vector = await embedder.embed(query)
@@ -144,7 +147,7 @@ class KnowledgeSearcher:
             for c in ranked
         ]
 
-        took_ms = (perf_counter() - t0) * 1000
+        took_ms = (self._clock() - t0) * 1000
         logger.info(
             "knowledge_search_complete",
             method=method,
