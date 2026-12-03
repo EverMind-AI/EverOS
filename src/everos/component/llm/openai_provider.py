@@ -30,7 +30,6 @@ from __future__ import annotations
 
 __all__ = ["OpenAIProvider", "ResponseFormatMode"]
 
-import os
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Final, Literal
 
@@ -38,6 +37,7 @@ import openai
 from everalgo.llm import to_openai_response_format
 from pydantic import BaseModel, ValidationError
 
+from everos.component.connection import isolated_openai_headers
 from everos.core.observability.logging import get_logger
 from everos.core.utils.redact import (
     collect_secrets,
@@ -194,21 +194,9 @@ class OpenAIProvider:
             "timeout": timeout,
         }
         if headers is not None:
-            # The SDK merges OPENAI_CUSTOM_HEADERS into default_headers. Omit
-            # each ambient spelling before adding the selected provider's own
-            # headers; credentials stay out of per-request options/debug logs.
-            ambient_headers = {
-                line.partition(":")[0].strip(): Omit()
-                for line in os.environ.get("OPENAI_CUSTOM_HEADERS", "").splitlines()
-                if ":" in line
-            }
-            client_kwargs["default_headers"] = {
-                **ambient_headers,
-                "OpenAI-Organization": Omit(),
-                "OpenAI-Project": Omit(),
-                **headers,
-                "Authorization": (f"Bearer {api_key}" if auth == "bearer" else Omit()),
-            }
+            client_kwargs["default_headers"] = isolated_openai_headers(
+                headers, api_key=api_key, auth=auth
+            )
         if max_retries is not None:
             client_kwargs["max_retries"] = max_retries
         if http_client is not None:

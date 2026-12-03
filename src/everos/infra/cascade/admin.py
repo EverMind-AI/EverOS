@@ -155,8 +155,8 @@ class CascadeAdmin:
                 )
         return total
 
-    async def attest_embedding_model(self, model: str) -> None:
-        await self._index.write_embedding_model(model)
+    async def attest_rebuilt_embedding(self) -> None:
+        await self._provenance.attest_rebuild(self._index)
 
     def embedding_probed(self) -> bool:
         """Whether the embedding service answered the startup dimension probe."""

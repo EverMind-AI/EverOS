@@ -42,6 +42,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, SecretStr
 
+from everos.component.connection import resolve_provider_connection
 from everos.config import (
     LLM_TASK_DEFAULTS,
     DeciderSettings,
@@ -197,30 +198,16 @@ def _resolve_connection(
     if provider is None:
         raise LLMNotConfiguredError(f"[{path}]: unknown provider {ref!r}")
     origin = f"providers.{ref}"
-    matches = [n for n, ep in provider.endpoints.items() if ep.api_type == "openai"]
-    implicit_endpoint = matches[0] if len(matches) == 1 else None
-    selected = selected or implicit_endpoint
-    if selected is None:
-        if provider.base_url is None:
-            raise LLMNotConfiguredError(
-                f"[{path}] needs one openai endpoint on [{origin}], "
-                f"found {len(matches)} ({', '.join(matches) or 'none'}). "
-                "Select a compatible endpoint by name."
-            )
-        url, url_source = provider.base_url, origin
-        auth: EndpointAuth = "bearer"
-    else:
-        endpoint = provider.endpoints.get(selected)
-        if endpoint is None:
-            raise LLMNotConfiguredError(
-                f"[{path}]: unknown endpoint {selected!r} on [{origin}]"
-            )
-        url_source = f"{origin}.endpoints.{selected}"
-        if endpoint.api_type != "openai":
-            raise LLMNotConfiguredError(
-                f"[{path}] requires openai, but [{url_source}] uses {endpoint.api_type}"
-            )
-        url, auth = endpoint.base_url, endpoint.auth
+    connection = resolve_provider_connection(
+        provider,
+        origin=origin,
+        path=path,
+        selected=selected,
+        error_type=LLMNotConfiguredError,
+    )
+    selected = connection.endpoint
+    implicit_endpoint = connection.implicit_endpoint
+    url, url_source, auth = connection.base_url, connection.source, connection.auth
 
     same_endpoint = same_provider and selected == (base.endpoint or implicit_endpoint)
     for name, inherit, fallback in (

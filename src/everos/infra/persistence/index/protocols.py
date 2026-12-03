@@ -261,6 +261,16 @@ class IndexBackend(Protocol):
         """
         ...
 
+    async def read_embedding_endpoint(self) -> str | None:
+        """Read the stored endpoint digest, or None for a legacy index."""
+        ...
+
+    async def write_embedding_attestation(
+        self, model: str, endpoint: str | None
+    ) -> None:
+        """Replace the model and endpoint together after verification or rebuild."""
+        ...
+
 
 __all__ = [
     "AgentSkillIndexRepository",

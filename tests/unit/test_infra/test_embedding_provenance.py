@@ -33,6 +33,8 @@ class _Store:
         self._recorded = recorded
         self._read_raises = read_raises
         self.writes: list[str] = []
+        self.endpoint: str | None = None
+        self.attestations: list[tuple[str, str | None]] = []
 
     async def read_embedding_model(self) -> str | None:
         if self._read_raises:
@@ -42,6 +44,18 @@ class _Store:
     async def write_embedding_model(self, model: str) -> None:
         self.writes.append(model)
         self._recorded = model
+
+    async def read_embedding_endpoint(self) -> str | None:
+        if self._read_raises:
+            raise OSError("backend unreachable")
+        return self.endpoint
+
+    async def write_embedding_attestation(
+        self, model: str, endpoint: str | None
+    ) -> None:
+        await self.write_embedding_model(model)
+        self.endpoint = endpoint
+        self.attestations.append((model, endpoint))
 
 
 class _Probe:
@@ -151,6 +165,7 @@ async def test_matching_model_writes_nothing(
     _set_dim(monkeypatch, 768)
     probe.returns = 768
     store = _Store(recorded="fake-768")
+    store.endpoint = _provenance.embedding_endpoint_fingerprint("http://127.0.0.1:1/v1")
     assert await _provenance_for(probe).verify(store) == []
     assert store.writes == []
 
@@ -338,3 +353,104 @@ def test_the_probe_does_not_inherit_the_write_budget(
     asyncio.run(provenance.probe_dimension())
     assert captured["retries"] == 0
     assert captured["timeout"] < 30.0
+
+
+async def test_endpoint_move_persists_warning_without_overwriting(probe) -> None:
+    probe.returns = 1024
+    store = _Store(recorded="fake-768")
+    store.endpoint = "old-digest"
+    provenance = _provenance_for(probe)
+    findings = await provenance.verify(store)
+    assert any("Embedding endpoint changed" in finding for finding in findings)
+    assert store.endpoint == "old-digest"
+    assert store.attestations == []
+    assert probe.calls == 1
+
+
+@pytest.mark.parametrize(
+    "may_attest, width, expected", [(True, 1024, 1), (False, 1024, 0), (True, None, 0)]
+)
+async def test_legacy_endpoint_baseline_requires_probe_and_lock(
+    probe, may_attest, width, expected
+) -> None:
+    probe.returns = width
+    store = _Store(recorded="fake-768")
+    await _provenance_for(probe).verify(store, may_attest=may_attest)
+    assert len(store.attestations) == expected
+    if expected:
+        assert store.endpoint is not None
+
+
+async def test_unavailable_probe_does_not_attest_model_or_endpoint(probe) -> None:
+    store = _Store()
+    await _provenance_for(probe).verify(store)
+    assert store.writes == []
+    assert store.attestations == []
+
+
+async def test_rebuild_records_both_from_current_configuration(probe) -> None:
+    from everos.infra.persistence.index import embedding_endpoint_fingerprint
+
+    provenance = _provenance_for(probe)
+    store = _Store(recorded="previous-model")
+    store.endpoint = "previous-endpoint"
+    await provenance.attest_rebuild(store)
+    assert store.attestations == [
+        ("fake-768", embedding_endpoint_fingerprint("http://127.0.0.1:1/v1"))
+    ]
+    assert probe.calls == 0
+
+
+def test_endpoint_digest_normalizes_and_excludes_secrets() -> None:
+    from everos.infra.persistence.index import embedding_endpoint_fingerprint
+
+    baseline = embedding_endpoint_fingerprint("https://example.com/v1")
+    assert baseline == embedding_endpoint_fingerprint(
+        "HTTPS://user:password@EXAMPLE.com:443/v1/?token=secret#fragment"
+    )
+    assert len(baseline) == 64
+    assert baseline != embedding_endpoint_fingerprint("https://example.com/v2")
+    assert baseline != embedding_endpoint_fingerprint("http://example.com/v1")
+
+
+@pytest.mark.parametrize(
+    "recorded, width", [("different-model", 1024), ("fake-768", 512)]
+)
+async def test_endpoint_move_does_not_hide_model_or_width_refusal(
+    probe, recorded, width
+) -> None:
+    store = _Store(recorded=recorded)
+    store.endpoint = "previous-endpoint"
+    probe.returns = width
+    with pytest.raises(EmbeddingProvenanceError):
+        await _provenance_for(probe).verify(store)
+    assert store.endpoint == "previous-endpoint"
+    assert store.attestations == []
+
+
+async def test_endpoint_read_failure_does_not_hide_known_model_mismatch(probe) -> None:
+    class EndpointUnavailable(_Store):
+        async def read_embedding_endpoint(self):
+            raise OSError("endpoint metadata unavailable")
+
+    probe.returns = 1024
+    store = EndpointUnavailable(recorded="different-model")
+    with pytest.raises(EmbeddingProvenanceError, match="different-model"):
+        await _provenance_for(probe).verify(store)
+    assert store.attestations == []
+
+
+async def test_missing_model_does_not_replace_moved_endpoint_history(probe) -> None:
+    probe.returns = 1024
+    store = _Store()
+    store.endpoint = "previous-endpoint"
+    findings = await _provenance_for(probe).verify(store)
+    assert any("Embedding endpoint changed" in finding for finding in findings)
+    assert store.attestations == []
+    assert store.endpoint == "previous-endpoint"
+
+
+def test_invalid_legacy_url_cannot_break_endpoint_inspection() -> None:
+    from everos.infra.persistence.index import embedding_endpoint_fingerprint
+
+    assert embedding_endpoint_fingerprint("https://secret.example:bad/private") is None

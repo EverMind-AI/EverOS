@@ -90,6 +90,115 @@ def test_the_llm_section_does_not_dump_the_task_sections(tmp_path: Path) -> None
     assert "boundary" not in llm
 
 
+def test_named_embedding_displays_effective_connection_without_secrets(
+    tmp_path: Path,
+) -> None:
+    output = _show(
+        tmp_path,
+        '[providers.embed]\napi_key = "embedding-provider-secret"\n'
+        'headers = { X-Tenant = "embedding-header-secret" }\n'
+        '[providers.embed.endpoints.vectors]\napi_type = "openai"\n'
+        'base_url = "https://user:password@vectors.test/private-path?token=secret-query"\n'
+        '[embedding]\nprovider_ref = "embed"\nmodel = "embedding-model"\ndim = 256\n',
+    )
+    embedding = output[output.index("[embedding]") : output.index("[rerank]")]
+    assert "base_url = vectors.test" in embedding
+    assert "model = embedding-model" in embedding
+    assert "dim = 256" in embedding
+    assert "providers.embed.endpoints.vectors" in output
+    assert "api_type = openai" in output
+    assert "auth = bearer" in output
+    assert "headers = (configured)" in output
+    for sensitive in (
+        "embedding-provider-secret",
+        "embedding-header-secret",
+        "private-path",
+        "secret-query",
+        "password",
+        "https://user",
+    ):
+        assert sensitive not in output
+
+
+def test_inline_embedding_hides_endpoint_path_and_credentials(tmp_path: Path) -> None:
+    output = _show(
+        tmp_path,
+        '[embedding]\napi_key = "embedding-inline-secret"\n'
+        'base_url = "https://user:password@inline.test/private-path?token=secret-query"\n',
+    )
+    assert "base_url = inline.test" in output
+    for sensitive in (
+        "private-path",
+        "secret-query",
+        "password",
+        "embedding-inline-secret",
+    ):
+        assert sensitive not in output
+
+
+def test_embedding_missing_history_is_reported_without_creating_index(
+    tmp_path: Path,
+) -> None:
+    output = _show(tmp_path, '[embedding]\napi_key = "configured-secret"\n')
+    assert "endpoint history unavailable" in output.lower()
+    assert sorted(path.name for path in (tmp_path / "root").iterdir()) == [
+        "everos.toml"
+    ]
+
+
+def test_embedding_endpoint_warning_persists_across_read_only_config_shows(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+
+    from tests.fakes.storage import make_storage
+
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "everos.toml").write_text(
+        '[embedding]\nmodel = "embedding-model"\napi_key = "configured-secret"\n'
+        'base_url = "https://new.test/private-path"\n',
+        encoding="utf-8",
+    )
+
+    async def seed_attestation() -> None:
+        storage = make_storage(root)
+        try:
+            await storage.backend.write_embedding_attestation(
+                "embedding-model", "a" * 64
+            )
+        finally:
+            await storage.aclose()
+
+    asyncio.run(seed_attestation())
+    before = {
+        path.relative_to(root): path.read_bytes()
+        for path in root.rglob("*")
+        if path.is_file()
+    }
+    for _ in range(2):
+        result = CliRunner().invoke(app, ["config", "show", "--root", str(root)])
+        assert result.exit_code == 0, result.exception
+        assert "Embedding endpoint changed since index attestation" in result.output
+        assert "Verify that it serves the same model" in result.output
+        assert "private-path" not in result.output
+    after = {
+        path.relative_to(root): path.read_bytes()
+        for path in root.rglob("*")
+        if path.is_file()
+    }
+    assert after == before
+
+
+def test_malformed_inline_embedding_url_keeps_diagnostics_readable(
+    tmp_path: Path,
+) -> None:
+    output = _show(tmp_path, '[embedding]\nbase_url = "https://[broken/private-path"\n')
+    assert "base_url = (invalid URL)" in output
+    assert "private-path" not in output
+    assert "[llm tasks]" in output
+
+
 def test_inline_url_on_named_route_only_displays_host(tmp_path: Path) -> None:
     output = _show(
         tmp_path,

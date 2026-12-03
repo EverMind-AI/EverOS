@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from everos.config import EmbeddingSettings, missing_config_error
 
 from .openai_provider import OpenAIEmbeddingProvider
 from .protocol import EmbeddingProvider
+from .resolver import ResolvedEmbeddingSettings
 
 
 def build_embedding_provider(
@@ -36,13 +39,25 @@ def build_embedding_provider(
     """
     if not settings.model:
         raise ValueError(missing_config_error("Embedding model", "embedding"))
-    if not settings.api_key or not settings.api_key.get_secret_value():
+    named = (
+        isinstance(settings, ResolvedEmbeddingSettings) and settings.headers is not None
+    )
+    anonymous = named and settings.auth == "none"
+    if not anonymous and (
+        not settings.api_key or not settings.api_key.get_secret_value()
+    ):
         raise ValueError(missing_config_error("Embedding api_key", "embedding"))
     if not settings.base_url:
         raise ValueError(missing_config_error("Embedding base_url", "embedding"))
+    connection: dict[str, Any] = {}
+    if named:
+        connection = {
+            "headers": {k: v.get_secret_value() for k, v in settings.headers.items()},
+            "auth": settings.auth,
+        }
     return OpenAIEmbeddingProvider(
         model=settings.model,
-        api_key=settings.api_key.get_secret_value(),
+        api_key=settings.api_key.get_secret_value() if settings.api_key else "",
         base_url=settings.base_url,
         dim=settings.dim if dim is None else dim,
         dimensions=settings.dimensions,
@@ -51,4 +66,5 @@ def build_embedding_provider(
         batch_size=settings.batch_size,
         max_concurrent=settings.max_concurrent,
         query_max_concurrent=settings.query_max_concurrent,
+        **connection,
     )

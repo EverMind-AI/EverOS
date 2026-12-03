@@ -49,8 +49,10 @@ from .bootstrap import build_application as build_application
 from .bootstrap import build_providers as build_providers
 from .bootstrap import configure_process as configure_process
 from .bootstrap import describe_llm_tasks as describe_llm_tasks
+from .bootstrap import embedding_endpoint_warning as embedding_endpoint_warning
 from .bootstrap import export_memory_root as export_memory_root
 from .bootstrap import import_memory_archive as import_memory_archive
+from .bootstrap import resolve_embedding_settings as resolve_embedding_settings
 from .bootstrap import verify_memory_archive as verify_memory_archive
 from .knowledge import CategoryOverview as CategoryOverview
 from .knowledge import CreateDocumentResult as CreateDocumentResult
@@ -171,9 +173,11 @@ __all__ = [
     "compute_disabled_features",
     "configure_process",
     "describe_llm_tasks",
+    "embedding_endpoint_warning",
     "export_memory_root",
     "format_tokens",
     "import_memory_archive",
+    "resolve_embedding_settings",
     "speaker_owner_id",
     "verify_memory_archive",
 ]

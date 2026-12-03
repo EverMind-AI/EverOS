@@ -30,6 +30,7 @@ from .factory import build_embedding_provider as build_embedding_provider
 from .openai_provider import OpenAIEmbeddingProvider as OpenAIEmbeddingProvider
 from .protocol import EmbeddingError as EmbeddingError
 from .protocol import EmbeddingProvider as EmbeddingProvider
+from .resolver import resolve_embedding_settings as resolve_embedding_settings
 
 __all__ = [
     "EmbeddingError",
@@ -38,4 +39,5 @@ __all__ = [
     "EmbeddingServiceError",
     "OpenAIEmbeddingProvider",
     "build_embedding_provider",
+    "resolve_embedding_settings",
 ]

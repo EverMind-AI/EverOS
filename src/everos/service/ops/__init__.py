@@ -71,7 +71,6 @@ if TYPE_CHECKING:
     from contextlib import AbstractAsyncContextManager
     from pathlib import Path
 
-    from everos.config import Settings
     from everos.infra.cascade import CascadeAdmin, CascadeOrchestrator
     from everos.infra.ome import OfflineEngine, OmeLock
     from everos.infra.persistence import MemoryRoot
@@ -84,8 +83,6 @@ class OpsService:
     """Cascade, OME, health and task operations over injected collaborators.
 
     Args:
-        settings: Application settings (``[embedding]`` for the rebuild's
-            attestation).
         root: The memory root.
         admin: System DB, index and cascade-ledger operations.
         cascade: The cascade orchestrator (built whether or not it runs).
@@ -102,7 +99,6 @@ class OpsService:
     def __init__(
         self,
         *,
-        settings: Settings,
         root: MemoryRoot,
         admin: CascadeAdmin,
         cascade: CascadeOrchestrator,
@@ -114,7 +110,6 @@ class OpsService:
         capabilities: Capabilities,
         queue_health: QueueHealthProbe = no_queue,
     ) -> None:
-        self._settings = settings
         self._root = root
         self._admin = admin
         self._cascade = cascade
@@ -270,7 +265,6 @@ class OpsService:
             self._cascade,
             root=self._root,
             embedding=self._capabilities.embedding,
-            embedding_model=self._settings.embedding.model or "",
         )
 
     # ── backfill ───────────────────────────────────────────────────────────

@@ -10,7 +10,12 @@ ports, so callers do not branch on physical storage: the application builds one
 
 from __future__ import annotations
 
+from ._provenance import ENDPOINT_HISTORY_UNAVAILABLE as ENDPOINT_HISTORY_UNAVAILABLE
 from ._provenance import EmbeddingProvenance as EmbeddingProvenance
+from ._provenance import (
+    embedding_endpoint_fingerprint as embedding_endpoint_fingerprint,
+)
+from ._provenance import embedding_endpoint_warnings as embedding_endpoint_warnings
 from .derived_index import DerivedIndex as DerivedIndex
 from .derived_index import check_primary_keys as check_primary_keys
 from .maintenance import IndexMaintenance as IndexMaintenance
@@ -56,6 +61,7 @@ from .vector_projection import VectorProjection as VectorProjection
 
 __all__ = [
     "BUSINESS_SCHEMAS",
+    "ENDPOINT_HISTORY_UNAVAILABLE",
     "VECTOR_PROJECTIONS",
     "AgentSkillIndexRepository",
     "All",
@@ -88,6 +94,8 @@ __all__ = [
     "check_primary_keys",
     "compare",
     "contains",
+    "embedding_endpoint_fingerprint",
+    "embedding_endpoint_warnings",
     "eq",
     "gt",
     "gte",

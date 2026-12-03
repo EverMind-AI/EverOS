@@ -24,7 +24,10 @@ from __future__ import annotations
 
 __all__ = ["PROBE_TEXT", "EmbeddingProvenance", "ProvenanceStore"]
 
+import hashlib
+import json
 from typing import Protocol
+from urllib.parse import urlsplit
 
 from everos.component.embedding import build_embedding_provider
 from everos.config import EmbeddingSettings
@@ -67,12 +70,51 @@ writing would bury it and every later model swap would go unnoticed.
 """
 
 
+ENDPOINT_CHANGED_WARNING = (
+    "Embedding endpoint changed since index attestation. "
+    "Verify that it serves the same model."
+)
+ENDPOINT_HISTORY_UNAVAILABLE = "Embedding endpoint history unavailable."
+
+
+def embedding_endpoint_fingerprint(base_url: str | None) -> str | None:
+    """Digest the effective URL identity without exposing paths or credentials."""
+    if not base_url:
+        return None
+    try:
+        parsed = urlsplit(base_url)
+        scheme = parsed.scheme.lower()
+        port = parsed.port
+        host = parsed.hostname
+    except ValueError:
+        return None
+    if not scheme or not host:
+        return None
+    if (scheme, port) in {("http", 80), ("https", 443)}:
+        port = None
+    identity = [scheme, host.lower(), port, parsed.path.rstrip("/")]
+    return hashlib.sha256(
+        json.dumps(identity, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def embedding_endpoint_warnings(recorded: str | None, current: str | None) -> list[str]:
+    """Compare stored digests; missing history is distinct from a moved endpoint."""
+    if not recorded:
+        return [ENDPOINT_HISTORY_UNAVAILABLE]
+    return [ENDPOINT_CHANGED_WARNING] if current and recorded != current else []
+
+
 class ProvenanceStore(Protocol):
-    """The two backend methods this module needs."""
+    """Producer metadata stored with the index."""
 
     async def read_embedding_model(self) -> str | None: ...
 
-    async def write_embedding_model(self, model: str) -> None: ...
+    async def read_embedding_endpoint(self) -> str | None: ...
+
+    async def write_embedding_attestation(
+        self, model: str, endpoint: str | None
+    ) -> None: ...
 
 
 class EmbeddingProvenance:
@@ -100,6 +142,14 @@ class EmbeddingProvenance:
         call behind an endpoint meant for high-frequency polling.
         """
         return self._last_probe
+
+    async def attest_rebuild(self, store: ProvenanceStore) -> None:
+        """Record the resolved producer after a successful, locked rebuild."""
+        if self._configured:
+            await store.write_embedding_attestation(
+                self._settings.model or "",
+                embedding_endpoint_fingerprint(self._settings.base_url),
+            )
 
     async def probe_dimension(self) -> int | None:
         """Measure the model's real output width, or ``None`` if it cannot be asked.
@@ -210,6 +260,12 @@ class EmbeddingProvenance:
             )
             recorded = _READ_FAILED
 
+        try:
+            endpoint: object = await store.read_embedding_endpoint()
+        except Exception:
+            warnings.append(ENDPOINT_HISTORY_UNAVAILABLE)
+            endpoint = _READ_FAILED
+
         if (
             recorded is not _READ_FAILED
             and recorded is not None
@@ -220,6 +276,17 @@ class EmbeddingProvenance:
                 f"{settings.model!r}\n"
                 f"    stored vectors are not comparable across models\n"
                 f"    Recover with: everos cascade rebuild   (stop the server first)"
+            )
+
+        if isinstance(endpoint, str) and endpoint:
+            warnings.extend(
+                embedding_endpoint_warnings(
+                    endpoint, embedding_endpoint_fingerprint(settings.base_url)
+                )
+            )
+        if length is None:
+            warnings.append(
+                "Embedding probe unavailable; endpoint attestation deferred."
             )
 
         for detail in warnings:
@@ -235,11 +302,19 @@ class EmbeddingProvenance:
                 + "\n".join(f"  - {error}" for error in errors)
             )
 
-        if recorded is None:
-            if not may_attest:
+        current_endpoint = embedding_endpoint_fingerprint(settings.base_url)
+        if recorded is None or endpoint is None:
+            if (
+                not may_attest
+                or length is None
+                or recorded is _READ_FAILED
+                or endpoint is _READ_FAILED
+                or (endpoint is not None and endpoint != current_endpoint)
+            ):
                 finding = (
-                    "this index has no recorded embedding model; it will be "
-                    "recorded by the next command that holds the index lock."
+                    "this index has no recorded embedding model or endpoint; "
+                    "it will be recorded after a successful verification under the "
+                    "index lock, without replacing known endpoint history."
                 )
                 # Logged as well as returned: every caller today discards the
                 # return value, so returning it alone made this finding
@@ -248,7 +323,7 @@ class EmbeddingProvenance:
                 logger.info("embedding_provenance_unrecorded", hint=finding)
                 return [*warnings, finding]
             try:
-                await store.write_embedding_model(settings.model or "")
+                await self.attest_rebuild(store)
             except Exception as exc:  # ponytail: see probe_dimension
                 # A read-only mount, or a Milvus role with describe but not
                 # alter. Not being able to write down which model built an index

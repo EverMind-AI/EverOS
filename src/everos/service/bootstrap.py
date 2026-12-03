@@ -40,8 +40,10 @@ __all__ = [
     "build_replay_engine",
     "configure_process",
     "describe_llm_tasks",
+    "embedding_endpoint_warning",
     "export_memory_root",
     "import_memory_archive",
+    "resolve_embedding_settings",
     "verify_memory_archive",
 ]
 
@@ -61,7 +63,11 @@ from everalgo.boundary import BoundaryDetector
 from everalgo.llm import LLMClient
 from pydantic import ValidationError
 
-from everos.component.embedding import EmbeddingProvider, build_embedding_provider
+from everos.component.embedding import (
+    EmbeddingProvider,
+    build_embedding_provider,
+    resolve_embedding_settings,
+)
 from everos.component.llm import (
     LLMCaseJudge,
     LLMClientConfig,
@@ -79,6 +85,7 @@ from everos.component.rerank import RerankProvider, build_rerank_provider
 from everos.component.tokenizer import Tokenizer, build_tokenizer
 from everos.config import (
     RETIRED_LLM_TASKS,
+    EmbeddingSettings,
     OmeSettings,
     Settings,
     load_settings,
@@ -139,6 +146,7 @@ from everos.infra.persistence.factories import (
     build_derived_index,
     build_indexes,
     build_stores,
+    read_embedding_endpoint_warning,
 )
 from everos.infra.persistence.index import (
     EmbeddingProvenance,
@@ -379,12 +387,16 @@ def build_providers(settings: Settings) -> Providers:
             ``base_url`` (with only ``[llm]`` configured: ``[llm]`` does); the
             message names the toml section to edit.
     """
+    return _build_providers(settings, resolve_embedding_settings(settings))
+
+
+def _build_providers(settings: Settings, embedding: EmbeddingSettings) -> Providers:
     return Providers(
         llms=_build_llm_clients(settings),
         multimodal_llm=_llm_or_none(
             settings, "multimodal_llm", resolve_multimodal_config
         ),
-        embedding=_embedding_or_none(settings),
+        embedding=_embedding_or_none(embedding),
         rerank=_rerank_or_none(settings),
     )
 
@@ -396,6 +408,13 @@ def describe_llm_tasks(settings: Settings) -> list[LLMTaskResolution]:
     them or checking credentials -- for ``everos config show``.
     """
     return list(resolve_llm_tasks(settings).values())
+
+
+async def embedding_endpoint_warning(
+    settings: Settings, root: Path, embedding: EmbeddingSettings
+) -> str | None:
+    """Compare the current embedding endpoint with the existing index metadata."""
+    return await read_embedding_endpoint_warning(settings, MemoryRoot(root), embedding)
 
 
 # ── portable memory archive ────────────────────────────────────────────────
@@ -468,11 +487,13 @@ async def _rebuild_restored_index(
     *,
     settings: Settings,
     embedding: EmbeddingProvider | None,
+    expected_counts: dict[str, int],
 ) -> tuple[int, dict[str, int]]:
     """Rebuild SQLite + derived index from restored Markdown without an LLM."""
     tokenizer = build_tokenizer(settings.tokenizer)
+    embedding_settings = resolve_embedding_settings(settings)
     effective_embedding = (
-        embedding if embedding is not None else _embedding_or_none(settings)
+        embedding if embedding is not None else _embedding_or_none(embedding_settings)
     )
     database = SqliteDatabase(memory_root, settings.sqlite)
     sqlite = SqliteRepos.over(database)
@@ -482,7 +503,7 @@ async def _rebuild_restored_index(
         ledger=sqlite.md_change_state,
         index=index,
         provenance=EmbeddingProvenance(
-            settings.embedding, configured=effective_embedding is not None
+            embedding_settings, configured=effective_embedding is not None
         ),
     )
     fence = DeleteFence(warn_entries=settings.cascade.delete_fence_warn_entries)
@@ -505,22 +526,32 @@ async def _rebuild_restored_index(
             await admin.ensure_index()
             memory_root.ensure()
             processed = await cascade.drain_fully()
-            if effective_embedding is not None:
-                await admin.attest_embedding_model(settings.embedding.model or "")
             summary = await admin.queue_summary()
             index_rows = await admin.count_index_rows()
             index_rows["knowledge_document"] = await sqlite.knowledge_document.count()
+            if summary.pending or summary.failed_permanent or summary.failed_retryable:
+                raise ArchiveIntegrityError(
+                    "index rebuild after import did not complete cleanly "
+                    f"(pending={summary.pending}, "
+                    f"failed_retryable={summary.failed_retryable}, "
+                    f"failed_permanent={summary.failed_permanent})"
+                )
+            mismatches = {
+                kind: (expected_count, index_rows.get(kind))
+                for kind, expected_count in expected_counts.items()
+                if index_rows.get(kind) != expected_count
+            }
+            if mismatches:
+                raise ArchiveIntegrityError(
+                    f"rebuilt index row counts do not match archive manifest: "
+                    f"{mismatches}"
+                )
+            if effective_embedding is not None:
+                await admin.attest_rebuilt_embedding()
         finally:
             await admin.close_index()
             await admin.dispose()
 
-    if summary.pending or summary.failed_permanent or summary.failed_retryable:
-        raise ArchiveIntegrityError(
-            "index rebuild after import did not complete cleanly "
-            f"(pending={summary.pending}, "
-            f"failed_retryable={summary.failed_retryable}, "
-            f"failed_permanent={summary.failed_permanent})"
-        )
     return processed, index_rows
 
 
@@ -612,17 +643,8 @@ async def import_memory_archive(
                 memory_root,
                 settings=effective_settings,
                 embedding=embedding,
+                expected_counts=verified.entry_counts,
             )
-            mismatches = {
-                kind: (expected_count, index_rows.get(kind))
-                for kind, expected_count in verified.entry_counts.items()
-                if index_rows.get(kind) != expected_count
-            }
-            if mismatches:
-                raise ArchiveIntegrityError(
-                    f"rebuilt index row counts do not match archive manifest: "
-                    f"{mismatches}"
-                )
         except MemoryRootLockedError:
             raise
         except (ArchiveIntegrityError, ValidationError, ValueError, OSError) as exc:
@@ -670,7 +692,8 @@ def build_application(
             configures no extraction LLM.
     """
     configure_process(settings)
-    providers = providers or build_providers(settings)
+    embedding_settings = resolve_embedding_settings(settings)
+    providers = providers or _build_providers(settings, embedding_settings)
     tokenizer = build_tokenizer(settings.tokenizer)
     root = MemoryRoot(resolve_root())
     database = SqliteDatabase(root, settings.sqlite)
@@ -698,7 +721,7 @@ def build_application(
         ledger=sqlite.md_change_state,
         index=index,
         provenance=EmbeddingProvenance(
-            settings.embedding, configured=providers.embedding is not None
+            embedding_settings, configured=providers.embedding is not None
         ),
     )
     fence = DeleteFence(warn_entries=settings.cascade.delete_fence_warn_entries)
@@ -755,7 +778,6 @@ def build_application(
             settings, root, providers, indexes, sqlite, tokenizer, capabilities
         ),
         ops=OpsService(
-            settings=settings,
             root=root,
             admin=admin,
             cascade=cascade,
@@ -856,11 +878,13 @@ def _llm_or_none(
     return build_llm_provider(config, observer=observer_for(settings))
 
 
-def _embedding_or_none(settings: Settings) -> EmbeddingProvider | None:
+def _embedding_or_none(settings: EmbeddingSettings) -> EmbeddingProvider | None:
     try:
-        return build_embedding_provider(settings.embedding)
+        return build_embedding_provider(settings)
     except ValueError as exc:
-        # Unconfigured and misconfigured both surface as the same 422 later;
+        if settings.provider_ref:
+            raise
+        # Inline configurations historically surface as a 422 later;
         # this line is the only place an operator can tell them apart.
         logger.warning("embedding_capability_build_failed", reason=str(exc))
         return None

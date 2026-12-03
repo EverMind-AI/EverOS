@@ -7,6 +7,7 @@ same view the server logs at startup.
 
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
@@ -18,7 +19,11 @@ from everos.config import LLMTask
 from everos.config.settings import resolve_root
 from everos.core.utils.redact import redact_value
 from everos.entrypoints.cli._process import configure_interactive
-from everos.service import describe_llm_tasks
+from everos.service import (
+    describe_llm_tasks,
+    embedding_endpoint_warning,
+    resolve_embedding_settings,
+)
 
 if TYPE_CHECKING:
     from pydantic import BaseModel
@@ -94,15 +99,32 @@ def show(
 
     load_settings.cache_clear()
     settings = load_settings()
+    embedding = resolve_embedding_settings(settings)
 
     for section_name in _SECTION_NAMES:
-        section = getattr(settings, section_name, None)
+        section = (
+            embedding
+            if section_name == "embedding"
+            else getattr(settings, section_name, None)
+        )
         if section is None:
             continue
         typer.secho(f"[{section_name}]", bold=True)
         for field_name, value in _shown_fields(section_name, section).items():
             typer.echo(f"  {field_name} = {_display(field_name, value)}")
         typer.echo()
+
+    typer.secho("[embedding resolution]", bold=True)
+    typer.echo("  api_type = openai")
+    if embedding.provider_ref:
+        typer.echo(f"  auth = {embedding.auth}")
+        typer.echo(f"  headers = {'(configured)' if embedding.headers else '(none)'}")
+    for field_name, source in embedding.sources.items():
+        typer.echo(f"  {field_name}: {source}")
+    warning = asyncio.run(embedding_endpoint_warning(settings, resolved, embedding))
+    if warning:
+        typer.echo(f"  # {warning}")
+    typer.echo()
 
     _echo_llm_tasks(describe_llm_tasks(settings))
 
@@ -114,10 +136,20 @@ def _display(field_name: str, value: object) -> str:
 
 def _shown_fields(section_name: str, section: BaseModel) -> dict[str, Any]:
     """A section's fields as printed; ``[llm]``'s task sections print resolved."""
-    exclude = {task.value for task in LLMTask} if section_name == "llm" else None
+    exclude = {task.value for task in LLMTask} if section_name == "llm" else set()
+    if section_name == "embedding":
+        exclude.update({"sources", "headers", "auth"})
     fields = section.model_dump(exclude=exclude)
-    if section_name == "llm" and fields.get("provider_ref") and fields.get("base_url"):
-        fields["base_url"] = urlsplit(fields["base_url"]).hostname
+    if fields.get("base_url") and (
+        section_name == "embedding"
+        or (section_name == "llm" and fields.get("provider_ref"))
+    ):
+        try:
+            fields["base_url"] = (
+                urlsplit(fields["base_url"]).hostname or "(invalid URL)"
+            )
+        except ValueError:
+            fields["base_url"] = "(invalid URL)"
     return fields
 
 

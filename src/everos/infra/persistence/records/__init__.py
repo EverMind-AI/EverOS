@@ -23,6 +23,7 @@ External usage::
 """
 
 from ._parent_type import ParentType as ParentType
+from ._provenance_key import EMBEDDING_ENDPOINT_KEY as EMBEDDING_ENDPOINT_KEY
 from ._provenance_key import EMBEDDING_MODEL_KEY as EMBEDDING_MODEL_KEY
 from .agent_case import AgentCase as AgentCase
 from .agent_skill import AgentSkill as AgentSkill
@@ -37,6 +38,7 @@ from .vector import VectorColumn as VectorColumn
 from .vector import is_vector_field as is_vector_field
 
 __all__ = [
+    "EMBEDDING_ENDPOINT_KEY",
     "EMBEDDING_MODEL_KEY",
     "AgentCase",
     "AgentSkill",
