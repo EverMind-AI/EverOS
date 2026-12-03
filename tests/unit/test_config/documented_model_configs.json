@@ -1,0 +1,882 @@
+{
+  "baseline_revision": "34ab32b",
+  "defaults": {
+    "budgets/boundary_detection/hard_msg_limit": 500,
+    "budgets/boundary_detection/hard_token_limit": 65536,
+    "budgets/boundary_detection/strategy": "batch",
+    "budgets/decider/api_key": null,
+    "budgets/decider/base_url": null,
+    "budgets/decider/core_overflow": false,
+    "budgets/decider/extra": null,
+    "budgets/decider/fallback_core": 3,
+    "budgets/decider/full_text": false,
+    "budgets/decider/invalid_reply_retries": null,
+    "budgets/decider/max_rounds": 3,
+    "budgets/decider/max_subqueries": 3,
+    "budgets/decider/max_tokens": null,
+    "budgets/decider/model": null,
+    "budgets/decider/no_new_core_patience": 1,
+    "budgets/decider/per_subquery_guarantee": 1,
+    "budgets/decider/response_format_mode": null,
+    "budgets/decider/retries": 3,
+    "budgets/decider/retry_backoff_seconds": 0.5,
+    "budgets/decider/rrf_k": 60,
+    "budgets/decider/sdk_max_retries": null,
+    "budgets/decider/seed_topk": 50,
+    "budgets/decider/subq_topk": 20,
+    "budgets/decider/timeout_seconds": null,
+    "budgets/profile/max_episodes_per_call": 10,
+    "embedding/available": false,
+    "embedding/effective/api_key": "",
+    "embedding/effective/base_url": "https://api.deepinfra.com/v1/openai",
+    "embedding/effective/batch_size": 10,
+    "embedding/effective/dim": 1024,
+    "embedding/effective/dimensions": null,
+    "embedding/effective/max_concurrent": 10,
+    "embedding/effective/max_retries": 3,
+    "embedding/effective/model": "Qwen/Qwen3-Embedding-4B",
+    "embedding/effective/query_max_concurrent": 16,
+    "embedding/effective/timeout_seconds": 30.0,
+    "llm.common/available": false,
+    "llm.common/effective/api_key": "",
+    "llm.common/effective/base_url": "https://openrouter.ai/api/v1",
+    "llm.common/effective/extra": {},
+    "llm.common/effective/invalid_reply_retries": 1,
+    "llm.common/effective/max_tokens": null,
+    "llm.common/effective/model": "openai/gpt-4.1-mini",
+    "llm.common/effective/response_format_mode": "json_schema",
+    "llm.common/effective/sdk_max_retries": null,
+    "llm.common/effective/temperature": null,
+    "llm.common/effective/timeout_seconds": 60.0,
+    "llm.common/effective/truncated_reply_retries": 1,
+    "llm.tasks/agent_case": {},
+    "llm.tasks/agent_skill": {},
+    "llm.tasks/atomic_fact": {},
+    "llm.tasks/boundary": {},
+    "llm.tasks/decider/set/effective/sdk_max_retries": 0,
+    "llm.tasks/episode": {},
+    "llm.tasks/knowledge": {},
+    "llm.tasks/language/set/effective/invalid_reply_retries": 0,
+    "llm.tasks/language/set/effective/max_tokens": 64,
+    "llm.tasks/language/set/effective/sdk_max_retries": 0,
+    "llm.tasks/language/set/effective/temperature": 0.0,
+    "llm.tasks/language/set/effective/timeout_seconds": 3.0,
+    "llm.tasks/profile": {},
+    "llm.tasks/reflection": {},
+    "llm.tasks/search": {},
+    "llm.tasks/summary": {},
+    "multimodal/available": false,
+    "multimodal/effective/api_key": "",
+    "multimodal/effective/base_url": "https://openrouter.ai/api/v1",
+    "multimodal/effective/file_uri_allow_dirs": [],
+    "multimodal/effective/file_uri_max_bytes": 52428800,
+    "multimodal/effective/invalid_reply_retries": 1,
+    "multimodal/effective/max_concurrency": 4,
+    "multimodal/effective/model": "google/gemini-3.8-flash",
+    "multimodal/effective/response_format_mode": "json_schema",
+    "multimodal/effective/truncated_reply_retries": 1,
+    "multimodal/effective/uri_allow_hosts": [],
+    "multimodal/effective/uri_max_bytes": 52428800,
+    "multimodal/effective/uri_proxy": null,
+    "rerank/available": false,
+    "rerank/effective/api_key": "",
+    "rerank/effective/base_url": "https://api.deepinfra.com/v1/inference",
+    "rerank/effective/batch_size": 10,
+    "rerank/effective/max_concurrent": 5,
+    "rerank/effective/max_retries": 3,
+    "rerank/effective/model": "Qwen/Qwen3-Reranker-4B",
+    "rerank/effective/provider": "deepinfra",
+    "rerank/effective/timeout_seconds": 30.0
+  },
+  "examples": {
+    ".env.example": {
+      "same_as": "defaults",
+      "source_sha256": "b0d9593ffbe227e7c73ed15ab0bce04aab8c234496eda8aff0f908e27e06e921"
+    },
+    ".env.example:commented-EVEROS_API__HOST": {
+      "same_as": "defaults",
+      "source_sha256": "b5006b289f22c2f07fd70b090a0b79fb98a95bf6b32a5a1ea51764e9a75ef7a2"
+    },
+    ".env.example:commented-EVEROS_API__PORT": {
+      "same_as": "defaults",
+      "source_sha256": "c715c7e905c733069ec1c6d37b2a876ea7b0ebc4d15b1ed8dbdf584ace1a7f20"
+    },
+    ".env.example:commented-EVEROS_EMBEDDING__BATCH_SIZE": {
+      "same_as": "defaults",
+      "source_sha256": "6b46d63cec00c935ef1c5dabe2c1e6c01e917c9b38a8872dc313ab7d834333f0"
+    },
+    ".env.example:commented-EVEROS_EMBEDDING__MAX_CONCURRENT": {
+      "as-written": {
+        "set": {
+          "embedding/effective/max_concurrent": 5
+        }
+      },
+      "source_sha256": "b7eabf511371e43ec6579c9245b3c6560073c50a8333c31c69f1bf8c7bd6f6b1",
+      "with-role-keys": {
+        "set": {
+          "embedding/effective/max_concurrent": 5
+        }
+      }
+    },
+    ".env.example:commented-EVEROS_EMBEDDING__MAX_RETRIES": {
+      "same_as": "defaults",
+      "source_sha256": "6d1d19a54c55c83e8ac95111b912b56527fefcf037d9d9f2cbe6a2941ed40507"
+    },
+    ".env.example:commented-EVEROS_EMBEDDING__TIMEOUT_SECONDS": {
+      "same_as": "defaults",
+      "source_sha256": "7bcf292c04e9cc9a4579c4298afe7aa5b592628dc4a262d93b80d57d71c5142f"
+    },
+    ".env.example:commented-EVEROS_MULTIMODAL__FILE_URI_ALLOW_DIRS": {
+      "as-written": {
+        "set": {
+          "multimodal/effective/file_uri_allow_dirs": [
+            "/srv/uploads"
+          ]
+        }
+      },
+      "source_sha256": "26584bda1e97ed7eb33aa6994e4168a5db130bcb09439bf62e880a7c26ba5007",
+      "with-role-keys": {
+        "set": {
+          "multimodal/effective/file_uri_allow_dirs": [
+            "/srv/uploads"
+          ]
+        }
+      }
+    },
+    ".env.example:commented-EVEROS_MULTIMODAL__FILE_URI_MAX_BYTES": {
+      "same_as": "defaults",
+      "source_sha256": "eb06a9b975cb08d998937373317f7bd0ff939087f50d108d09af94eda8dfbb41"
+    },
+    ".env.example:commented-EVEROS_MULTIMODAL__MAX_CONCURRENCY": {
+      "same_as": "defaults",
+      "source_sha256": "cdf1b3816daa1a8cd93aad0e9fa65272fedf1101b1353d954886b7b1d2f7ece4"
+    },
+    ".env.example:commented-EVEROS_OTEL_ENDPOINT": {
+      "same_as": "defaults",
+      "source_sha256": "b36b650bf053f1bb2522d249111c7388f5821a42e1fc6964b0ead70a10b67e38"
+    },
+    ".env.example:commented-EVEROS_RERANK__BATCH_SIZE": {
+      "same_as": "defaults",
+      "source_sha256": "fb7822a29191511abc7f42d37a7435009b07acdac23634db17857b38d4809507"
+    },
+    ".env.example:commented-EVEROS_RERANK__MAX_CONCURRENT": {
+      "same_as": "defaults",
+      "source_sha256": "824ea649203598efaf77699d27b64ab3d5140bf52060de279972d6a6ceaf0fbd"
+    },
+    ".env.example:commented-EVEROS_RERANK__MAX_RETRIES": {
+      "same_as": "defaults",
+      "source_sha256": "b76340ac1bdfc60d525c7523f097adb072f180423f2eae0c995c3150aae6a344"
+    },
+    ".env.example:commented-EVEROS_RERANK__TIMEOUT_SECONDS": {
+      "same_as": "defaults",
+      "source_sha256": "196398c0e2dd7071b2d0440f4b6d34a51c03b6bb156b1da963619a0716e9b0d0"
+    },
+    "QUICKSTART.md:toml-7": {
+      "as-written": {
+        "set": {
+          "llm.common/available": true,
+          "llm.common/effective/api_key": "example-llm-api-key"
+        }
+      },
+      "source_sha256": "9cffa0b6273b896e18361e0c2f44ac3ae10daae77a840a6b940108c41f9ba68a",
+      "with-role-keys": {}
+    },
+    "README.md:toml-4": {
+      "same_as": "QUICKSTART.md:toml-7",
+      "source_sha256": "9cffa0b6273b896e18361e0c2f44ac3ae10daae77a840a6b940108c41f9ba68a"
+    },
+    "README.zh-CN.md:toml-4": {
+      "as-written": {
+        "set": {
+          "embedding/available": true,
+          "embedding/effective/api_key": "example-embedding-api-key",
+          "embedding/effective/base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+          "embedding/effective/dimensions": 1024,
+          "embedding/effective/model": "text-embedding-v4",
+          "llm.common/available": true,
+          "llm.common/effective/api_key": "example-llm-api-key",
+          "llm.common/effective/base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+          "llm.common/effective/model": "qwen-plus",
+          "rerank/available": true,
+          "rerank/effective/api_key": "example-rerank-api-key",
+          "rerank/effective/base_url": "https://dashscope.aliyuncs.com",
+          "rerank/effective/model": "gte-rerank-v2",
+          "rerank/effective/provider": "dashscope"
+        }
+      },
+      "source_sha256": "74e3794c67d8683e27936c6ddee40a923b03f10a1f09ca8ab30447f31b17e6e8",
+      "with-role-keys": {
+        "set": {
+          "embedding/effective/base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+          "embedding/effective/dimensions": 1024,
+          "embedding/effective/model": "text-embedding-v4",
+          "llm.common/effective/base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+          "llm.common/effective/model": "qwen-plus",
+          "rerank/effective/base_url": "https://dashscope.aliyuncs.com",
+          "rerank/effective/model": "gte-rerank-v2",
+          "rerank/effective/provider": "dashscope"
+        }
+      }
+    },
+    "benchmarks/.env.example": {
+      "as-written": {
+        "set": {
+          "llm.common/effective/timeout_seconds": 300.0,
+          "llm.tasks/decider/set/effective/timeout_seconds": 60.0
+        }
+      },
+      "source_sha256": "7f0b8479f13d5914b6431e26954a59be964d8532489d3923ba5b0273fcf4dc05",
+      "with-role-keys": {
+        "set": {
+          "llm.common/effective/timeout_seconds": 300.0,
+          "llm.tasks/decider/set/effective/timeout_seconds": 60.0
+        }
+      }
+    },
+    "benchmarks/README.md:inline-env-1": {
+      "same_as": "defaults",
+      "source_sha256": "33d7a9481344aedd1a96156b25ab650e2bff6085e606dd02dce2215a60d16f34"
+    },
+    "benchmarks/README.zh.md:inline-env-1": {
+      "same_as": "defaults",
+      "source_sha256": "33d7a9481344aedd1a96156b25ab650e2bff6085e606dd02dce2215a60d16f34"
+    },
+    "benchmarks/configs/evermembench.toml:retrieval_env": {
+      "as-written": {
+        "set": {
+          "llm.tasks/decider/set/effective/timeout_seconds": 600.0
+        }
+      },
+      "source_sha256": "13baeb8400ccaf6cd020c072564ec01a9a6e79a8a5ae44359cf9c606004a0fef",
+      "with-role-keys": {
+        "set": {
+          "llm.tasks/decider/set/effective/timeout_seconds": 600.0
+        }
+      }
+    },
+    "benchmarks/configs/locomo-step.toml:retrieval_env": {
+      "as-written": {
+        "set": {
+          "budgets/boundary_detection/strategy": "step",
+          "embedding/effective/dimensions": 1024,
+          "llm.common/effective/max_tokens": 16384,
+          "llm.common/effective/response_format_mode": "prompt_only",
+          "llm.common/effective/temperature": 0.3,
+          "llm.tasks/decider/remove": [
+            "effective/extra"
+          ],
+          "llm.tasks/decider/set/effective/extra/extra_body/reasoning/enabled": false
+        }
+      },
+      "source_sha256": "c584e388ed477eea3dd2009cb9bace0a69ab61a021d09a4343fec273cf115443",
+      "with-role-keys": {
+        "set": {
+          "budgets/boundary_detection/strategy": "step",
+          "embedding/effective/dimensions": 1024,
+          "llm.common/effective/max_tokens": 16384,
+          "llm.common/effective/response_format_mode": "prompt_only",
+          "llm.common/effective/temperature": 0.3,
+          "llm.tasks/decider/remove": [
+            "effective/extra"
+          ],
+          "llm.tasks/decider/set/effective/extra/extra_body/reasoning/enabled": false
+        }
+      }
+    },
+    "benchmarks/configs/locomo.toml:retrieval_env": {
+      "as-written": {
+        "set": {
+          "embedding/effective/dimensions": 1024,
+          "llm.common/effective/max_tokens": 16384,
+          "llm.common/effective/temperature": 0.3,
+          "llm.tasks/decider/remove": [
+            "effective/extra"
+          ],
+          "llm.tasks/decider/set/effective/extra/extra_body/reasoning/enabled": false
+        }
+      },
+      "source_sha256": "9021b8300072d9067cfe56c523a77e20e99482b45508bbf9158777aec2957a86",
+      "with-role-keys": {
+        "set": {
+          "embedding/effective/dimensions": 1024,
+          "llm.common/effective/max_tokens": 16384,
+          "llm.common/effective/temperature": 0.3,
+          "llm.tasks/decider/remove": [
+            "effective/extra"
+          ],
+          "llm.tasks/decider/set/effective/extra/extra_body/reasoning/enabled": false
+        }
+      }
+    },
+    "benchmarks/configs/longmemeval.toml:retrieval_env": {
+      "same_as": "defaults",
+      "source_sha256": "d5606f53a5d11d4d103c0c06b5e1d2283381270fb6c8aaa93e55e76b65831530"
+    },
+    "benchmarks/configs/subtlememory.toml:retrieval_env": {
+      "same_as": "defaults",
+      "source_sha256": "d5606f53a5d11d4d103c0c06b5e1d2283381270fb6c8aaa93e55e76b65831530"
+    },
+    "config.example.toml": {
+      "as-written": {
+        "set": {
+          "embedding/available": true,
+          "embedding/effective/api_key": "example-embedding-api-key",
+          "llm.common/available": true,
+          "llm.common/effective/api_key": "example-llm-api-key",
+          "llm.common/effective/base_url": "https://api.openai.com/v1",
+          "llm.common/effective/model": "gpt-4.1-mini",
+          "rerank/available": true,
+          "rerank/effective/api_key": "example-rerank-api-key"
+        }
+      },
+      "source_sha256": "8728a221f6b8b40696f9dc3b857b6904b0c1084948732d684c7936fe4a08bc22",
+      "with-role-keys": {
+        "set": {
+          "llm.common/effective/base_url": "https://api.openai.com/v1",
+          "llm.common/effective/model": "gpt-4.1-mini"
+        }
+      }
+    },
+    "config.example.toml:commented-index": {
+      "same_as": "defaults",
+      "source_sha256": "1bb0e7b8c8c630de0532d9f7ed63af07a5512a4eacd2075203b1d2057a0fbd4f"
+    },
+    "config.example.toml:commented-lancedb": {
+      "same_as": "defaults",
+      "source_sha256": "e0107fac66e8775d489d71d68089deeb346401d8269fd28cfdcc4f146e42b04c"
+    },
+    "config.example.toml:commented-memory": {
+      "same_as": "defaults",
+      "source_sha256": "5e89373ec0f02d02360378049115417305f62dbff0fb46a2ffb5dbb7a4aeefc6"
+    },
+    "config.example.toml:commented-milvus": {
+      "same_as": "defaults",
+      "source_sha256": "3701209e37e2544772a29734f73e4f1d112c705c88fb5368bbdfd4d8c2bd8c75"
+    },
+    "config.example.toml:commented-sqlite": {
+      "same_as": "defaults",
+      "source_sha256": "1af003749fb474df50dfef570a29487fb49746bbc4a97a7c53e5e7b4def3b232"
+    },
+    "defaults": {
+      "as-written": {},
+      "source_sha256": "ca8ee45c32298f41458252c057b660b413c0ac60e47b863cb6f26afb66cdc710",
+      "with-role-keys": {}
+    },
+    "deploy/netlify_relay/README.md:inline-env-3": {
+      "same_as": "defaults",
+      "source_sha256": "5591a3c6335747fed04a13a0689f6a368338bfb039f1b0ba41120ca408d4ad70"
+    },
+    "docs/api.md:inline-env-4": {
+      "same_as": "defaults",
+      "source_sha256": "bd84696c14940fadfb9c3bc3c2b66aa1234e0b331fc2a55f1188e7baf6e5d48e"
+    },
+    "docs/api.md:inline-env-5": {
+      "same_as": "defaults",
+      "source_sha256": "2d361eca7734c3dc96bfebcb8608ade3acdd64904ad49f570ceadda985d80706"
+    },
+    "docs/architecture.md:toml-2": {
+      "same_as": "defaults",
+      "source_sha256": "eb673743540edfc8a0a43f7ba4dcff27fe6c806a6645c7134915387d95d7db98"
+    },
+    "docs/cascade_runbook.md:inline-env-1": {
+      "same_as": "defaults",
+      "source_sha256": "26428d59c4b6085cdd02dbaa2e3de8715aa87ec7fc71dd1761f56706d82654a5"
+    },
+    "docs/cli.md:toml-1": {
+      "same_as": "defaults",
+      "source_sha256": "2b9e9c1e482a6ac591c6fd7e3c888434990ae9c14f1770fff10db2212652a0e7"
+    },
+    "docs/configuration.md:env-12": {
+      "as-written": {
+        "set": {
+          "embedding/available": true,
+          "embedding/effective/api_key": "example-everos_embedding__api_key",
+          "embedding/effective/base_url": "https://api.openai.com/v1",
+          "embedding/effective/model": "text-embedding-3-large",
+          "llm.common/available": true,
+          "llm.common/effective/api_key": "example-everos_llm__api_key",
+          "llm.common/effective/model": "gpt-4o"
+        }
+      },
+      "source_sha256": "ce7a31eee7d22577b748733dba7289072d7fbd48b66d96d8f3805f636af81c81",
+      "with-role-keys": {
+        "set": {
+          "embedding/effective/base_url": "https://api.openai.com/v1",
+          "embedding/effective/model": "text-embedding-3-large",
+          "llm.common/effective/model": "gpt-4o"
+        }
+      }
+    },
+    "docs/configuration.md:env-5": {
+      "as-written": {
+        "set": {
+          "llm.common/available": true,
+          "llm.common/effective/api_key": "example-everos_llm__api_key",
+          "llm.common/effective/base_url": "https://integrate.api.nvidia.com/v1",
+          "llm.common/effective/model": "nvidia/nemotron-3.5-super-vl-120b-a12b"
+        }
+      },
+      "source_sha256": "dfe15905b57c098da0eeae0c2fffc6e7b6b0207c16d704534f3d5d3e54181e05",
+      "with-role-keys": {
+        "set": {
+          "llm.common/effective/base_url": "https://integrate.api.nvidia.com/v1",
+          "llm.common/effective/model": "nvidia/nemotron-3.5-super-vl-120b-a12b"
+        }
+      }
+    },
+    "docs/configuration.md:inline-env-10": {
+      "as-written": {
+        "remove": [
+          "llm.tasks/boundary"
+        ],
+        "set": {
+          "llm.tasks/boundary/set/effective/model": "openai/gpt-4.1-nano"
+        }
+      },
+      "source_sha256": "aeff2dc631abfb014c371ef53e86453f70c824a8706ba924e4a286dbfe152864",
+      "with-role-keys": {
+        "remove": [
+          "llm.tasks/boundary"
+        ],
+        "set": {
+          "llm.tasks/boundary/set/effective/model": "openai/gpt-4.1-nano"
+        }
+      }
+    },
+    "docs/configuration.md:inline-env-11": {
+      "same_as": "defaults",
+      "source_sha256": "45247805ebcc34d858e4ccedc385a3e2e53c5ba899e353b7e6f4b4cb0de2fd8d"
+    },
+    "docs/configuration.md:inline-env-12": {
+      "same_as": "defaults",
+      "source_sha256": "53f532d989b279f0269ce4930def7e4cb7aef79a05cdc6e7e18f9c641cac90c7"
+    },
+    "docs/configuration.md:inline-env-9": {
+      "as-written": {
+        "set": {
+          "llm.common/available": true,
+          "llm.common/effective/api_key": "example-everos_llm__api_key"
+        }
+      },
+      "source_sha256": "ee84d445f746a7a24cc17f843f35e83d36ef002c3f2ff065767c6bb4dead9db9",
+      "with-role-keys": {}
+    },
+    "docs/configuration.md:toml-10": {
+      "as-written": {
+        "remove": [
+          "llm.common/effective/extra",
+          "llm.tasks/search"
+        ],
+        "set": {
+          "llm.common/effective/extra/extra_body/chat_template_kwargs/enable_thinking": false,
+          "llm.tasks/search/remove": [
+            "effective/extra/extra_body/chat_template_kwargs/enable_thinking"
+          ],
+          "llm.tasks/search/set/available": true,
+          "llm.tasks/search/set/effective/api_key": "example-llm.search-api-key",
+          "llm.tasks/search/set/effective/base_url": "https://api.openai.com/v1",
+          "llm.tasks/search/set/effective/extra": {},
+          "llm.tasks/search/set/effective/model": "gpt-4.1-mini"
+        }
+      },
+      "source_sha256": "8df2c50c2fea78d2a7e370b6fcd7c8b6d2430d174bad900fc2e22a3b0cd2d935",
+      "with-role-keys": {
+        "remove": [
+          "llm.common/effective/extra",
+          "llm.tasks/search"
+        ],
+        "set": {
+          "llm.common/effective/extra/extra_body/chat_template_kwargs/enable_thinking": false,
+          "llm.tasks/search/remove": [
+            "effective/extra/extra_body/chat_template_kwargs/enable_thinking"
+          ],
+          "llm.tasks/search/set/effective/api_key": "example-llm.search-api-key",
+          "llm.tasks/search/set/effective/base_url": "https://api.openai.com/v1",
+          "llm.tasks/search/set/effective/extra": {},
+          "llm.tasks/search/set/effective/model": "gpt-4.1-mini"
+        }
+      }
+    },
+    "docs/configuration.md:toml-4": {
+      "as-written": {
+        "set": {
+          "llm.common/available": true,
+          "llm.common/effective/api_key": "example-llm-api-key",
+          "llm.common/effective/base_url": "https://integrate.api.nvidia.com/v1",
+          "llm.common/effective/model": "nvidia/nemotron-3.5-super-vl-120b-a12b"
+        }
+      },
+      "source_sha256": "350e4407a8ffe72779492959fb868bb8176a970638082c62d25df1ff323def21",
+      "with-role-keys": {
+        "set": {
+          "llm.common/effective/base_url": "https://integrate.api.nvidia.com/v1",
+          "llm.common/effective/model": "nvidia/nemotron-3.5-super-vl-120b-a12b"
+        }
+      }
+    },
+    "docs/configuration.md:toml-6": {
+      "same_as": "QUICKSTART.md:toml-7",
+      "source_sha256": "c37a4fce7574b3a9c798ad3e05e010674485badcc41ac0e10a9b4c683ae3d3f7"
+    },
+    "docs/configuration.md:toml-7": {
+      "as-written": {
+        "remove": [
+          "llm.tasks/boundary"
+        ],
+        "set": {
+          "llm.common/available": true,
+          "llm.common/effective/api_key": "example-llm-api-key",
+          "llm.tasks/boundary/set/effective/model": "openai/gpt-4.1-nano"
+        }
+      },
+      "source_sha256": "a58f8d2e521bbe1efbe923c7bfab94c95cdbefa10846f5a0d4896464e129d3e9",
+      "with-role-keys": {
+        "remove": [
+          "llm.tasks/boundary"
+        ],
+        "set": {
+          "llm.tasks/boundary/set/effective/model": "openai/gpt-4.1-nano"
+        }
+      }
+    },
+    "docs/configuration.md:toml-8": {
+      "as-written": {
+        "remove": [
+          "llm.tasks/profile"
+        ],
+        "set": {
+          "llm.tasks/profile/set/effective/model": "<a reasoning model>",
+          "llm.tasks/profile/set/effective/timeout_seconds": 240.0
+        }
+      },
+      "source_sha256": "82c353ba8ae219a8618248bdc13cb1e0114809da94a211e93d6549a1f5078390",
+      "with-role-keys": {
+        "remove": [
+          "llm.tasks/profile"
+        ],
+        "set": {
+          "llm.tasks/profile/set/effective/model": "<a reasoning model>",
+          "llm.tasks/profile/set/effective/timeout_seconds": 240.0
+        }
+      }
+    },
+    "docs/configuration.md:toml-9": {
+      "as-written": {
+        "remove": [
+          "llm.tasks/atomic_fact",
+          "llm.tasks/profile"
+        ],
+        "set": {
+          "llm.tasks/atomic_fact/set/available": true,
+          "llm.tasks/atomic_fact/set/effective/api_key": "example-llm.atomic_fact-api-key",
+          "llm.tasks/atomic_fact/set/effective/base_url": "http://localhost:8000/v1",
+          "llm.tasks/atomic_fact/set/effective/model": "qwen3-32b",
+          "llm.tasks/profile/set/available": true,
+          "llm.tasks/profile/set/effective/api_key": "example-llm.profile-api-key",
+          "llm.tasks/profile/set/effective/base_url": "http://localhost:8000/v1",
+          "llm.tasks/profile/set/effective/model": "qwen3-32b"
+        }
+      },
+      "source_sha256": "0752980b0246640af738227f7bde2669ddae1a32206135ef891cd504659e6ad7",
+      "with-role-keys": {
+        "remove": [
+          "llm.tasks/atomic_fact",
+          "llm.tasks/profile"
+        ],
+        "set": {
+          "llm.tasks/atomic_fact/set/effective/api_key": "example-llm.atomic_fact-api-key",
+          "llm.tasks/atomic_fact/set/effective/base_url": "http://localhost:8000/v1",
+          "llm.tasks/atomic_fact/set/effective/model": "qwen3-32b",
+          "llm.tasks/profile/set/effective/api_key": "example-llm.profile-api-key",
+          "llm.tasks/profile/set/effective/base_url": "http://localhost:8000/v1",
+          "llm.tasks/profile/set/effective/model": "qwen3-32b"
+        }
+      }
+    },
+    "docs/datetime.md:inline-env-3": {
+      "same_as": "defaults",
+      "source_sha256": "2d361eca7734c3dc96bfebcb8608ade3acdd64904ad49f570ceadda985d80706"
+    },
+    "docs/everos-demo.md:env-2": {
+      "same_as": "defaults",
+      "source_sha256": "8f33a2eb479bacd5ce6b5d9c3c5cb9f9741f36176bd17d028fb0768c03a02118"
+    },
+    "docs/how-memory-works.md:toml-3": {
+      "same_as": "defaults",
+      "source_sha256": "dd2c2c89a302c7dcc2c51c5ed84a071a3ef8803b4e511779e52bbe67292fe99b"
+    },
+    "docs/how-memory-works.md:toml-4": {
+      "same_as": "defaults",
+      "source_sha256": "bca809559b117b412121f59d1a1ae7139479ecd0d6205284cd3a15402b5334aa"
+    },
+    "docs/knowledge.md:env-29": {
+      "same_as": "defaults",
+      "source_sha256": "93527275cc422eefa11942069e7ad454e25c48150766abf77feb9ae192aa1126"
+    },
+    "docs/knowledge.md:toml-28": {
+      "same_as": "defaults",
+      "source_sha256": "cbafe9b2d3189ae3708c9db76fbadcdf329ee451ac3b8eb0957d9a6c0b410737"
+    },
+    "docs/mcp.md:env-1": {
+      "same_as": "defaults",
+      "source_sha256": "579374c7308b101c2497807527157b45e61b4c894c96c484c55743e8267fdd74"
+    },
+    "docs/memtrace-graphs.md:env-1": {
+      "same_as": "defaults",
+      "source_sha256": "d8cf5db9dcc0a07f51e40b64e22382358f09362ba4191530c5e79a64eedb90d4"
+    },
+    "docs/memtrace-instrumentation.md:env-2": {
+      "same_as": "defaults",
+      "source_sha256": "0a2c1f93d7ab075f2ead2d61d1f6864d8e97fa0afe1d56391888ea078b39f3ec"
+    },
+    "docs/memtrace-instrumentation.zh-CN.md:env-3": {
+      "same_as": "defaults",
+      "source_sha256": "1255516fe7dac1c3be5db9554c05cb43d7f60ff5e3c3fa9bfa1e94d1d681e1e6"
+    },
+    "docs/memtrace-instrumentation.zh-CN.md:env-4": {
+      "same_as": "defaults",
+      "source_sha256": "0a2c1f93d7ab075f2ead2d61d1f6864d8e97fa0afe1d56391888ea078b39f3ec"
+    },
+    "docs/multimodal.md:toml-4": {
+      "as-written": {
+        "set": {
+          "multimodal/available": true,
+          "multimodal/effective/api_key": "example-multimodal-api-key"
+        }
+      },
+      "source_sha256": "6d363c89c6bf5cc8e6132965d29e4f1af6295702f9a3ff78e14ed677322fda92",
+      "with-role-keys": {}
+    },
+    "docs/reflection.md:toml-1": {
+      "same_as": "defaults",
+      "source_sha256": "bca809559b117b412121f59d1a1ae7139479ecd0d6205284cd3a15402b5334aa"
+    },
+    "docs/reflection.md:toml-2": {
+      "same_as": "defaults",
+      "source_sha256": "e6b8df378eed21f6a6d01cbdeb3d1356a499f7bb54e72dcaf822523678a76072"
+    },
+    "examples/langfuse/README.md:inline-env-1": {
+      "same_as": "defaults",
+      "source_sha256": "7c360419ec57718e27eb1183f82bbca61477ad003344ed18f5e44eb730ca75de"
+    },
+    "examples/langfuse/README.md:inline-env-2": {
+      "same_as": "defaults",
+      "source_sha256": "1e5bd2aa04c26f5bce67c57b47a0333242f164d9a91ea0f835036c4c36b1e989"
+    },
+    "examples/langfuse/README.md:toml-3": {
+      "same_as": "defaults",
+      "source_sha256": "34de7c000fd32c7649ba46ba78366fb01fcd9df617ca60e9e4956e03b2fe596d"
+    },
+    "examples/memtrace/README.md:inline-env-1": {
+      "same_as": "defaults",
+      "source_sha256": "1255516fe7dac1c3be5db9554c05cb43d7f60ff5e3c3fa9bfa1e94d1d681e1e6"
+    },
+    "scripts/e2e_memorize/README.md:env-1": {
+      "same_as": "defaults",
+      "source_sha256": "58e9c592d6665a6044b1b390e7e4245b6a268f170085f4a90f704e0f881f9dee"
+    },
+    "scripts/e2e_memorize/README.md:env-1-line-2": {
+      "same_as": "defaults",
+      "source_sha256": "4d9303646f4c6c5ab7f0720cfc7e5a80c0c5eed5268a275a1eb7de8e618647b4"
+    },
+    "scripts/e2e_memorize/README.md:env-1-line-8": {
+      "same_as": "defaults",
+      "source_sha256": "58e9c592d6665a6044b1b390e7e4245b6a268f170085f4a90f704e0f881f9dee"
+    },
+    "scripts/e2e_memorize/README.md:inline-env-1": {
+      "same_as": "docs/configuration.md:inline-env-9",
+      "source_sha256": "ee84d445f746a7a24cc17f843f35e83d36ef002c3f2ff065767c6bb4dead9db9"
+    },
+    "scripts/e2e_memorize/README.md:inline-env-2": {
+      "as-written": {
+        "set": {
+          "llm.common/effective/base_url": "..."
+        }
+      },
+      "source_sha256": "a2242395c86cd9c9953617b05cb0a96ff68cac9bd0f93664bc87ffe29ed0c4d2",
+      "with-role-keys": {
+        "set": {
+          "llm.common/effective/base_url": "..."
+        }
+      }
+    },
+    "scripts/e2e_memorize/README.md:inline-env-3": {
+      "as-written": {
+        "set": {
+          "llm.common/effective/model": "..."
+        }
+      },
+      "source_sha256": "f34b0a4772d396c7caa5289e85f2f4673500e8581d2d174965740c44ea62913c",
+      "with-role-keys": {
+        "set": {
+          "llm.common/effective/model": "..."
+        }
+      }
+    },
+    "src/everos/config/default.toml": {
+      "same_as": "defaults",
+      "source_sha256": "6466e604248344b2d10bb4845e59646831851eb6d2550f5593bf2a73553ae5f1"
+    },
+    "src/everos/config/default.toml:commented-api": {
+      "same_as": "defaults",
+      "source_sha256": "960fd6b71e9eacaa73b372e62863b4242b08f5c71eba28c1df3c65bfebf5514a"
+    },
+    "src/everos/config/default.toml:commented-lancedb": {
+      "same_as": "defaults",
+      "source_sha256": "7e40a8444b66e8978008df3d364bcb487462c563506f7ed31ea66d4d44de34e6"
+    },
+    "src/everos/config/default.toml:commented-llm": {
+      "as-written": {
+        "set": {
+          "llm.common/effective/max_tokens": 16384,
+          "llm.common/effective/sdk_max_retries": 2,
+          "llm.common/effective/temperature": 0.3
+        }
+      },
+      "source_sha256": "8eb3c559535b6a334841b1013b62cc9ed224b7954ba1d4349a34fec2eb1210f3",
+      "with-role-keys": {
+        "set": {
+          "llm.common/effective/max_tokens": 16384,
+          "llm.common/effective/sdk_max_retries": 2,
+          "llm.common/effective/temperature": 0.3
+        }
+      }
+    },
+    "src/everos/config/default.toml:commented-llm.boundary": {
+      "same_as": "docs/configuration.md:inline-env-10",
+      "source_sha256": "bfa2dc26da2e974661c542284c928f18dc67d475cf440664e6eb4ee7b6b95e7c"
+    },
+    "src/everos/config/default.toml:commented-llm.decider": {
+      "same_as": "defaults",
+      "source_sha256": "15f8f82559f8a9580a304e3c01c27677ad58bb439b8239951f32002ea0c6f109"
+    },
+    "src/everos/config/default.toml:commented-llm.language": {
+      "as-written": {
+        "set": {
+          "llm.tasks/language/set/effective/model": "<a fast model, thinking off>"
+        }
+      },
+      "source_sha256": "05d2cb4002aba2d838bf93f07c298544f0bbc78be9434ec5b146d8dd39135495",
+      "with-role-keys": {
+        "set": {
+          "llm.tasks/language/set/effective/model": "<a fast model, thinking off>"
+        }
+      }
+    },
+    "src/everos/config/default.toml:commented-llm.profile": {
+      "same_as": "docs/configuration.md:toml-8",
+      "source_sha256": "b290bce5b60018db2637cb23a7cfbad38360c117811c51cec7d7d8697c45e3a6"
+    },
+    "src/everos/config/default.toml:commented-multimodal": {
+      "as-written": {
+        "set": {
+          "multimodal/effective/file_uri_allow_dirs": [
+            "/srv/uploads"
+          ],
+          "multimodal/effective/uri_allow_hosts": [
+            "docs.corp",
+            "10.0.0.0/8"
+          ],
+          "multimodal/effective/uri_proxy": "http://proxy.corp:3128"
+        }
+      },
+      "source_sha256": "117e8b38227a5ab42d8064d1c2acd3bfa2cb55f6d4d49b174048dbff28b3d76b",
+      "with-role-keys": {
+        "set": {
+          "multimodal/effective/file_uri_allow_dirs": [
+            "/srv/uploads"
+          ],
+          "multimodal/effective/uri_allow_hosts": [
+            "docs.corp",
+            "10.0.0.0/8"
+          ],
+          "multimodal/effective/uri_proxy": "http://proxy.corp:3128"
+        }
+      }
+    },
+    "src/everos/templates/env.template": {
+      "same_as": "defaults",
+      "source_sha256": "b0d9593ffbe227e7c73ed15ab0bce04aab8c234496eda8aff0f908e27e06e921"
+    },
+    "src/everos/templates/env.template:commented-EVEROS_API__HOST": {
+      "same_as": "defaults",
+      "source_sha256": "b5006b289f22c2f07fd70b090a0b79fb98a95bf6b32a5a1ea51764e9a75ef7a2"
+    },
+    "src/everos/templates/env.template:commented-EVEROS_API__PORT": {
+      "same_as": "defaults",
+      "source_sha256": "c715c7e905c733069ec1c6d37b2a876ea7b0ebc4d15b1ed8dbdf584ace1a7f20"
+    },
+    "src/everos/templates/env.template:commented-EVEROS_EMBEDDING__BATCH_SIZE": {
+      "same_as": "defaults",
+      "source_sha256": "6b46d63cec00c935ef1c5dabe2c1e6c01e917c9b38a8872dc313ab7d834333f0"
+    },
+    "src/everos/templates/env.template:commented-EVEROS_EMBEDDING__MAX_CONCURRENT": {
+      "same_as": ".env.example:commented-EVEROS_EMBEDDING__MAX_CONCURRENT",
+      "source_sha256": "b7eabf511371e43ec6579c9245b3c6560073c50a8333c31c69f1bf8c7bd6f6b1"
+    },
+    "src/everos/templates/env.template:commented-EVEROS_EMBEDDING__MAX_RETRIES": {
+      "same_as": "defaults",
+      "source_sha256": "6d1d19a54c55c83e8ac95111b912b56527fefcf037d9d9f2cbe6a2941ed40507"
+    },
+    "src/everos/templates/env.template:commented-EVEROS_EMBEDDING__TIMEOUT_SECONDS": {
+      "same_as": "defaults",
+      "source_sha256": "7bcf292c04e9cc9a4579c4298afe7aa5b592628dc4a262d93b80d57d71c5142f"
+    },
+    "src/everos/templates/env.template:commented-EVEROS_MULTIMODAL__FILE_URI_ALLOW_DIRS": {
+      "same_as": ".env.example:commented-EVEROS_MULTIMODAL__FILE_URI_ALLOW_DIRS",
+      "source_sha256": "26584bda1e97ed7eb33aa6994e4168a5db130bcb09439bf62e880a7c26ba5007"
+    },
+    "src/everos/templates/env.template:commented-EVEROS_MULTIMODAL__FILE_URI_MAX_BYTES": {
+      "same_as": "defaults",
+      "source_sha256": "eb06a9b975cb08d998937373317f7bd0ff939087f50d108d09af94eda8dfbb41"
+    },
+    "src/everos/templates/env.template:commented-EVEROS_MULTIMODAL__MAX_CONCURRENCY": {
+      "same_as": "defaults",
+      "source_sha256": "cdf1b3816daa1a8cd93aad0e9fa65272fedf1101b1353d954886b7b1d2f7ece4"
+    },
+    "src/everos/templates/env.template:commented-EVEROS_OTEL_ENDPOINT": {
+      "same_as": "defaults",
+      "source_sha256": "b36b650bf053f1bb2522d249111c7388f5821a42e1fc6964b0ead70a10b67e38"
+    },
+    "src/everos/templates/env.template:commented-EVEROS_RERANK__BATCH_SIZE": {
+      "same_as": "defaults",
+      "source_sha256": "fb7822a29191511abc7f42d37a7435009b07acdac23634db17857b38d4809507"
+    },
+    "src/everos/templates/env.template:commented-EVEROS_RERANK__MAX_CONCURRENT": {
+      "same_as": "defaults",
+      "source_sha256": "824ea649203598efaf77699d27b64ab3d5140bf52060de279972d6a6ceaf0fbd"
+    },
+    "src/everos/templates/env.template:commented-EVEROS_RERANK__MAX_RETRIES": {
+      "same_as": "defaults",
+      "source_sha256": "b76340ac1bdfc60d525c7523f097adb072f180423f2eae0c995c3150aae6a344"
+    },
+    "src/everos/templates/env.template:commented-EVEROS_RERANK__TIMEOUT_SECONDS": {
+      "same_as": "defaults",
+      "source_sha256": "196398c0e2dd7071b2d0440f4b6d34a51c03b6bb156b1da963619a0716e9b0d0"
+    },
+    "use-cases/game-of-throne-demo/backend/.env.example": {
+      "same_as": "defaults",
+      "source_sha256": "ca8ee45c32298f41458252c057b660b413c0ac60e47b863cb6f26afb66cdc710"
+    },
+    "use-cases/game-of-throne-demo/frontend/.env.example": {
+      "same_as": "defaults",
+      "source_sha256": "ca8ee45c32298f41458252c057b660b413c0ac60e47b863cb6f26afb66cdc710"
+    },
+    "use-cases/openher/.env.example": {
+      "same_as": "defaults",
+      "source_sha256": "ca8ee45c32298f41458252c057b660b413c0ac60e47b863cb6f26afb66cdc710"
+    }
+  },
+  "with_role_keys": {
+    "set": {
+      "embedding/available": true,
+      "embedding/effective/api_key": "credential-embedding",
+      "llm.common/available": true,
+      "llm.common/effective/api_key": "credential-llm",
+      "multimodal/available": true,
+      "multimodal/effective/api_key": "credential-multimodal",
+      "rerank/available": true,
+      "rerank/effective/api_key": "credential-rerank"
+    }
+  }
+}

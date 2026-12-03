@@ -134,11 +134,14 @@ def test_blank_strings_in_a_task_section_mean_unset() -> None:
 
 def test_a_task_section_takes_exactly_llms_fields() -> None:
     """The same field set, so anything ``[llm]`` can say a task can override."""
-    assert list(LLMTaskSettings.model_fields) == list(LLMClientSettings.model_fields)
+    assert set(LLMTaskSettings.model_fields) == set(LLMClientSettings.model_fields) | {
+        "provider_ref",
+        "endpoint",
+    }
 
 
 def test_llm_has_one_section_per_task() -> None:
-    task_fields = set(LLMSettings.model_fields) - set(LLMClientSettings.model_fields)
+    task_fields = set(LLMSettings.model_fields) - set(LLMTaskSettings.model_fields)
     assert task_fields == {task.value for task in LLMTask}
     for name in task_fields:
         assert LLMSettings.model_fields[name].annotation is LLMTaskSettings

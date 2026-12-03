@@ -46,10 +46,13 @@ from pydantic import (
 )
 from pydantic_settings import (
     BaseSettings,
+    InitSettingsSource,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
     TomlConfigSettingsSource,
 )
+
+from .providers import ProviderName, ProviderReference, ProviderSettings
 
 _DEFAULT_TOML_PATH = Path(__file__).parent / "default.toml"
 _DEFAULT_ROOT = Path("~/.everos")
@@ -446,7 +449,7 @@ class LLMClientSettings(BaseModel):
     and any retry an operator layers on top."""
 
 
-class LLMTaskSettings(BaseModel):
+class LLMTaskSettings(ProviderReference):
     """One task's ``[llm.<task>]``: any of ``[llm]``'s fields, for that task only.
 
     Every field defaults to ``None``, meaning "inherit from ``[llm]``", and
@@ -493,7 +496,7 @@ warning (``llm.task.retired``) instead of failing the load like an unknown one.
 """
 
 
-class LLMSettings(LLMClientSettings):
+class LLMSettings(LLMClientSettings, ProviderReference):
     """``[llm]``: the LLM every task uses, and an optional section per task.
 
     Configuring ``[llm]`` alone runs everything. A task section
@@ -557,7 +560,7 @@ class LLMSettings(LLMClientSettings):
         _reject_unknown_keys(
             data,
             "llm",
-            {"fields": LLMClientSettings.model_fields, "tasks": list(LLMTask)},
+            {"fields": LLMTaskSettings.model_fields, "tasks": list(LLMTask)},
         )
         settings = handler(data)
         settings._retired_tasks = retired
@@ -1402,6 +1405,36 @@ class PurgeSettings(BaseModel):
     """Per-store limit on counting a purge summary; a slow store reads null."""
 
 
+class _NamedChatDefaults(TomlConfigSettingsSource):
+    """A named route supplies the connection in place of the packaged fallback."""
+
+    def __call__(self) -> dict[str, Any]:
+        defaults = super().__call__()
+        llm = defaults.get("llm", {})
+        for name in ("api_key", "base_url"):
+            llm.pop(name, None)
+        return defaults
+
+
+def _normalize_provider_headers(data: dict[str, Any]) -> dict[str, Any]:
+    """Normalize HTTP field names before settings sources merge their dictionaries."""
+    if not isinstance(registry := data.get("providers"), Mapping):
+        return data
+    providers = dict(registry)
+    for name, provider in registry.items():
+        if isinstance(provider, Mapping) and isinstance(
+            headers := provider.get("headers"), Mapping
+        ):
+            providers[name] = {
+                **provider,
+                "headers": {
+                    k.lower() if isinstance(k, str) else k: v
+                    for k, v in headers.items()
+                },
+            }
+    return {**data, "providers": providers}
+
+
 class Settings(BaseSettings):
     """Top-level application settings."""
 
@@ -1413,6 +1446,7 @@ class Settings(BaseSettings):
     tokenizer: TokenizerSettings = TokenizerSettings()
     milvus: MilvusSettings = MilvusSettings()
     llm: LLMSettings = LLMSettings()
+    providers: dict[ProviderName, ProviderSettings] = Field(default_factory=dict)
     decider: DeciderSettings = DeciderSettings()
     profile: ProfileSettings = ProfileSettings()
     embedding: EmbeddingSettings = EmbeddingSettings()
@@ -1486,8 +1520,23 @@ class Settings(BaseSettings):
             sources.append(
                 TomlConfigSettingsSource(settings_cls, toml_file=everos_toml)
             )
-        sources.append(TomlConfigSettingsSource(settings_cls))  # default.toml
-        return tuple(sources)
+        layers = [_normalize_provider_headers(source()) for source in sources]
+        # Only the operator sources decide whether the base chat selects a provider.
+        # Their own inline fields still win, even when equal to a packaged default.
+        provider_ref = next(
+            (
+                llm["provider_ref"]
+                for layer in layers
+                if isinstance(llm := layer.get("llm"), Mapping)
+                and "provider_ref" in llm
+            ),
+            None,
+        )
+        defaults = _NamedChatDefaults if provider_ref else TomlConfigSettingsSource
+        return (
+            *(InitSettingsSource(settings_cls, layer) for layer in layers),
+            defaults(settings_cls),
+        )
 
 
 @cache

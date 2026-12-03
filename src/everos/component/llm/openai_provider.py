@@ -30,6 +30,7 @@ from __future__ import annotations
 
 __all__ = ["OpenAIProvider", "ResponseFormatMode"]
 
+import os
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Final, Literal
 
@@ -41,6 +42,11 @@ from everos.core.observability.logging import get_logger
 
 from .errors import LLMCallError
 from .observer import LLMCallObserver, NullObserver, TokenUsage
+
+try:
+    from openai import Omit
+except ImportError:  # Early OpenAI 1.x used the sentinel before exporting it.
+    from openai._types import Omit
 
 if TYPE_CHECKING:
     import httpx
@@ -97,6 +103,12 @@ class OpenAIProvider:
         model: Model id every request names, unless a call's ``**extra``
             overrides ``model``.
         api_key: Bearer credential, already unwrapped from ``SecretStr``.
+        headers: Named provider's HTTP headers, isolated from SDK environment
+            headers. An empty mapping also selects this isolation; ``None``
+            retains legacy SDK environment behavior. Authorization is reserved
+            for ``auth``.
+        auth: ``bearer`` uses ``api_key``; ``none`` omits Authorization even
+            when the environment or request extras provide a credential.
         base_url: OpenAI-compatible endpoint; ``None`` means the SDK default.
         timeout: Per-request timeout in seconds.
         temperature: Sent when a call passes ``temperature=None``; ``None``
@@ -130,6 +142,8 @@ class OpenAIProvider:
         *,
         model: str,
         api_key: str,
+        headers: Mapping[str, str] | None = None,
+        auth: Literal["bearer", "none"] = "bearer",
         base_url: str | None = None,
         timeout: float = 60.0,
         temperature: float | None = None,
@@ -148,6 +162,22 @@ class OpenAIProvider:
         ):
             if retries < 0:
                 raise ValueError(f"{name} must be >= 0, got {retries}")
+        if headers and any(name.lower() == "authorization" for name in headers):
+            raise ValueError("Authorization is reserved; configure auth and api_key")
+        self._auth = auth
+        self._named_header_names = (
+            {name.lower() for name in headers}
+            | {"authorization", "openai-organization", "openai-project"}
+            if headers is not None
+            else None
+        )
+        self._credentials = tuple(
+            sorted(
+                {value for value in (api_key, *(headers or {}).values()) if value},
+                key=len,
+                reverse=True,
+            )
+        )
         self._model = model
         self._temperature = temperature
         self._max_tokens = max_tokens
@@ -157,10 +187,29 @@ class OpenAIProvider:
         self._truncated_reply_retries = truncated_reply_retries
         self._observer: LLMCallObserver = observer or NullObserver()
         client_kwargs: dict[str, Any] = {
-            "api_key": api_key,
+            # The SDK requires a nonempty credential even for anonymous servers.
+            # This internal placeholder never reaches the wire: _send explicitly
+            # omits Authorization for every anonymous request.
+            "api_key": api_key if auth == "bearer" else "unused",
             "base_url": base_url,
             "timeout": timeout,
         }
+        if headers is not None:
+            # The SDK merges OPENAI_CUSTOM_HEADERS into default_headers. Omit
+            # each ambient spelling before adding the selected provider's own
+            # headers; credentials stay out of per-request options/debug logs.
+            ambient_headers = {
+                line.partition(":")[0].strip(): Omit()
+                for line in os.environ.get("OPENAI_CUSTOM_HEADERS", "").splitlines()
+                if ":" in line
+            }
+            client_kwargs["default_headers"] = {
+                **ambient_headers,
+                "OpenAI-Organization": Omit(),
+                "OpenAI-Project": Omit(),
+                **headers,
+                "Authorization": (f"Bearer {api_key}" if auth == "bearer" else Omit()),
+            }
         if max_retries is not None:
             client_kwargs["max_retries"] = max_retries
         if http_client is not None:
@@ -281,10 +330,32 @@ class OpenAIProvider:
         Raises:
             LLMCallError: ``reason="transport"`` when the SDK gives up.
         """
+        if self._named_header_names is not None or self._auth == "none":
+            reserved = self._named_header_names or {"authorization"}
+            headers = {
+                name: value
+                for name, value in (request.get("extra_headers") or {}).items()
+                if name.lower() not in reserved
+            }
+            if self._auth == "none":
+                # The SDK validates anonymous auth via a per-request omission.
+                # Its dict may also carry another casing from the environment.
+                for name in self._client.default_headers:
+                    if name.lower() == "authorization":
+                        headers[name] = Omit()
+                headers["Authorization"] = Omit()
+            request = {**request, "extra_headers": headers}
         try:
             return await self._client.chat.completions.create(**request)
         except openai.OpenAIError as exc:
-            raise LLMCallError(str(exc), reason="transport") from exc
+            detail = str(exc)
+            for credential in self._credentials:
+                detail = detail.replace(credential, "***")
+            if detail != str(exc):
+                # The SDK exception retains the unsanitized upstream body.
+                # Suppress its printed chain when an endpoint echoes a secret.
+                raise LLMCallError(detail, reason="transport") from None
+            raise LLMCallError(detail, reason="transport") from exc
 
     def _observe(self, completion: ChatCompletion, attempt: int) -> None:
         usage = completion.usage
@@ -333,7 +404,7 @@ def _check_upstream(completion: ChatCompletion) -> str:
         )
     choice = completion.choices[0]
     # Before the content: a refusal may be phrased as JSON the operator accepts.
-    if choice.message.refusal:
+    if getattr(choice.message, "refusal", None):
         raise LLMCallError(
             f"upstream refused (model={completion.model!r})", reason="refusal"
         )

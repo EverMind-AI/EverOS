@@ -163,8 +163,10 @@ Zilliz Cloud endpoint; a Milvus Lite filesystem path is rejected.
 | Field | Type | Default | Required | Description |
 |---|---|---|---|---|
 | `model` | string | `"gpt-4.1-mini"` | No | LLM model identifier. |
-| `api_key` | string | — | **Yes** | API key for the LLM provider. |
+| `api_key` | string | — | For bearer auth | API key for the LLM provider. A named provider can supply it. |
 | `base_url` | string | — | No | Custom endpoint URL (OpenAI-compatible). |
+| `provider_ref` | string | — | No | Name of a [shared chat provider](#named-chat-providers). |
+| `endpoint` | string | — | No | Named endpoint to select when the provider has several OpenAI-compatible endpoints. |
 | `timeout_seconds` | float | `60.0` | No | Deadline of one request. One add or flush may spend up to `(invalid_reply_retries + truncated_reply_retries + 1) × timeout_seconds` per extraction call plus the client's own retries, so size reverse-proxy and client timeouts accordingly; raise it for slow self-hosted endpoints. |
 | `invalid_reply_retries` | int | `1` | No | Extra attempts of the identical request after a reply that fails validation. |
 | `truncated_reply_retries` | int | `1` | No | Extra attempts of the identical request after a reply that reached the output cap (`finish_reason` `length`), counted apart from `invalid_reply_retries`. A runaway generation usually finishes when sent again; a reply long by nature reaches the cap again and needs a larger `max_tokens`, which no retry raises. A reply blocked by `content_filter` is never resent. |
@@ -700,3 +702,44 @@ per-request snapshot. Application assembly passes the readers explicitly;
 standalone search and decider calls retain their existing environment-backed
 behavior when the optional reader arguments are omitted. This internal change
 does not change configuration defaults or retry behavior.
+
+## Named chat providers
+
+Set up a connection once and select it with `provider_ref` in `[llm]` or any
+`[llm.<task>]`. For example, put the following in `everos.toml` and supply the
+key through `EVEROS_PROVIDERS__ACME__API_KEY`. The search task uses its own
+model with the same connection.
+
+```toml
+[providers.acme]
+headers = { "X-Tenant" = "example" }
+
+[providers.acme.endpoints.primary]
+api_type = "openai"
+base_url = "https://gateway.example/v1"
+
+[llm]
+provider_ref = "acme"
+model = "chat-default"
+
+[llm.search]
+model = "chat-search"
+```
+
+Each nonblank `api_key` or `base_url` set in the section overrides that one
+field. When editing a file created by `everos init`, remove the inline URL
+to inherit the provider URL. A task that chooses a different provider takes
+its key, headers and endpoint from that provider, then applies its own inline
+overrides. Use lowercase names such as `acme` or `local_chat` for providers
+and endpoints so the same paths work in environment variables.
+
+Put custom connection headers in the provider's `headers` table. When a task
+switches from an inline connection to a named provider, inherited request
+options such as `top_p` still apply. Headers in the former connection's
+`extra.extra_headers` stay with that connection.
+
+Chat selects the provider's single `openai` endpoint. If several match,
+set `endpoint = "primary"` in the chat section. An unknown name, ambiguous
+selection or incompatible API type fails startup. For a local service that
+expects no bearer credential, set `auth = "none"` on its endpoint. EverOS
+omits the Authorization header on its requests.
