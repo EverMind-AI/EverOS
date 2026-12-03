@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A purge's running time now counts the whole attempt.** `run_seconds` added
+  up only the step bodies, so the counts before step 1, each step's progress
+  write and the time between steps were missed; a purge that retried could
+  run past `[purge].run_budget_seconds`. The time is now measured from the
+  attempt's start and saved with each retry.
 - Archive commands print each portability warning once. Windows imports list
   all file paths with incompatible names before staging file contents.
 - **Knowledge search reports its real duration on Windows.** `took_ms` was
