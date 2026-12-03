@@ -1,5 +1,7 @@
 """Named chat connections resolve through the same factory the server uses."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 import pytest
@@ -15,13 +17,21 @@ from everos.component.llm import (
 from everos.config import LLMTask, Settings
 
 
-def test_named_provider_replaces_shipped_url(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("endpoint_section", "url_source"),
+    [
+        ("", "providers.lab"),
+        ("[providers.lab.endpoints.chat]", "providers.lab.endpoints.chat"),
+    ],
+)
+def test_named_provider_replaces_shipped_url(
+    tmp_path: Path, endpoint_section: str, url_source: str
+) -> None:
     (tmp_path / "everos.toml").write_text(
-        """
+        f"""
 [providers.lab]
 api_key = "test-lab-key"
-[providers.lab.endpoints.chat]
-api_type = "openai"
+{endpoint_section}
 base_url = "https://lab.test/v1"
 [llm]
 provider_ref = "lab"
@@ -31,7 +41,7 @@ provider_ref = "lab"
     resolved = resolve_llm_task(settings, LLMTask.EPISODE)
     config = llm_client_config(resolved)
     assert (config.base_url, config.api_key) == ("https://lab.test/v1", "test-lab-key")
-    assert resolved.sources["base_url"] == "providers.lab.endpoints.chat"
+    assert resolved.sources["base_url"] == url_source
     assert resolved.sources["api_key"] == "providers.lab"
 
 
@@ -115,7 +125,9 @@ def test_task_picks_another_endpoint_and_inherits_same_provider_key() -> None:
             "provider_ref": "lab",
             "endpoint": "chat",
             "api_key": "test-inline-key",
+            "base_url": "https://parent.test/v1",
             "profile": {"endpoint": "other"},
+            "search": {"endpoint": "chat"},
         },
     )
     task = resolve_llm_task(settings, LLMTask.PROFILE)
@@ -125,8 +137,72 @@ def test_task_picks_another_endpoint_and_inherits_same_provider_key() -> None:
     )
     assert (
         resolve_llm_task(settings, LLMTask.SEARCH).settings.base_url
-        == "https://lab.test/v1"
+        == "https://parent.test/v1"
     )
+
+
+@pytest.mark.parametrize("parent_endpoint", [None, "chat"])
+def test_restating_endpoint_keeps_parent_url(parent_endpoint: str | None) -> None:
+    settings = Settings(
+        providers={"lab": _LAB},
+        llm={
+            "provider_ref": "lab",
+            "endpoint": parent_endpoint,
+            "base_url": "https://parent.test/v1",
+            "search": {"endpoint": "chat"},
+        },
+    )
+    task = resolve_llm_task(settings, LLMTask.SEARCH)
+    assert (task.settings.base_url, task.sources["base_url"]) == (
+        "https://parent.test/v1",
+        "llm",
+    )
+
+
+@pytest.mark.parametrize(
+    ("parent", "expected", "sources"),
+    [
+        (
+            {"api_key": "test-parent", "base_url": "\t"},
+            ("test-parent", "https://lab.test/v1"),
+            ("llm", "providers.lab.endpoints.chat"),
+        ),
+        (
+            {"api_key": "  ", "base_url": "https://parent.test/v1"},
+            ("test-lab-key", "https://parent.test/v1"),
+            ("providers.lab", "llm"),
+        ),
+    ],
+)
+def test_blank_named_overrides_inherit_per_field(
+    parent: dict[str, str], expected: tuple[str, str], sources: tuple[str, str]
+) -> None:
+    settings = Settings(
+        providers={"lab": _LAB},
+        llm={
+            **parent,
+            "provider_ref": "lab",
+            "search": {"api_key": " \t", "base_url": "  "},
+        },
+    )
+    task = resolve_llm_task(settings, LLMTask.SEARCH)
+    config = llm_client_config(task)
+    assert (config.api_key, config.base_url) == expected
+    assert (task.sources["api_key"], task.sources["base_url"]) == sources
+
+
+def test_provider_url_and_named_endpoints_are_mutually_exclusive() -> None:
+    with pytest.raises(ValidationError, match="either base_url or named endpoints"):
+        Settings(providers={"lab": {**_LAB, "base_url": "https://other.test/v1"}})
+
+
+def test_single_url_has_no_named_endpoint() -> None:
+    settings = Settings(
+        providers={"lab": {"base_url": "https://lab.test/v1"}},
+        llm={"provider_ref": "lab", "endpoint": "missing"},
+    )
+    with pytest.raises(LLMNotConfiguredError, match="unknown endpoint 'missing'"):
+        resolve_llm_task(settings, LLMTask.SEARCH)
 
 
 @pytest.mark.parametrize(
@@ -165,9 +241,12 @@ def test_implicit_endpoint_requires_one_compatible_match(matching: int) -> None:
         assert all(name in str(exc.value) for name in ("chat0", "chat1"))
 
 
-def test_missing_key_on_referenced_provider_does_not_borrow_parent_key() -> None:
+@pytest.mark.parametrize("blank_key", ["", " \t"])
+def test_missing_key_on_referenced_provider_does_not_borrow_parent_key(
+    blank_key: str,
+) -> None:
     settings = Settings(
-        providers={"lab": {**_LAB, "api_key": ""}},
+        providers={"lab": {**_LAB, "api_key": blank_key}},
         llm={
             "api_key": "test-parent-key",
             "search": {"provider_ref": "lab"},

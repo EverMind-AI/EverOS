@@ -712,11 +712,8 @@ model with the same connection.
 
 ```toml
 [providers.acme]
-headers = { "X-Tenant" = "example" }
-
-[providers.acme.endpoints.primary]
-api_type = "openai"
 base_url = "https://gateway.example/v1"
+headers = { "X-Tenant" = "example" }
 
 [llm]
 provider_ref = "acme"
@@ -726,12 +723,20 @@ model = "chat-default"
 model = "chat-search"
 ```
 
-Each nonblank `api_key` or `base_url` set in the section overrides that one
-field. When editing a file created by `everos init`, remove the inline URL
-to inherit the provider URL. A task that chooses a different provider takes
-its key, headers and endpoint from that provider, then applies its own inline
-overrides. Use lowercase names such as `acme` or `local_chat` for providers
-and endpoints so the same paths work in environment variables.
+Set `base_url` directly for one OpenAI-compatible URL. For named endpoints,
+put each URL under `[providers.<name>.endpoints.<endpoint>]` and omit the
+provider-level URL. An endpoint's `api_type` defaults to `"openai"`.
+Provider and endpoint names start with a lowercase ASCII letter and can
+contain lowercase letters and digits separated by single underscores, as
+in `acme2` or `local_chat`. Hyphens and dots are invalid.
+
+Each nonblank inline `api_key` or `base_url` overrides that field alone.
+An empty or whitespace-only value inherits. When editing a file created by
+`everos init`, remove the inline URL to inherit the provider URL. A task
+that names its parent's selected endpoint keeps the parent's inline URL.
+Selecting a different endpoint on the same provider uses that endpoint's URL
+and keeps the inherited key. Selecting a different provider takes its key,
+headers and endpoint before applying the task's own inline overrides.
 
 Put custom connection headers in the provider's `headers` table. When a task
 switches from an inline connection to a named provider, inherited request

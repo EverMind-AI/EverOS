@@ -163,7 +163,7 @@ def resolve_llm_task(settings: Settings, task: LLMTask) -> LLMTaskResolution:
         sources[name], values[name] = next(
             (source, layer[name]) for source, layer in layers if name in layer
         )
-    headers, auth = _resolve_connection(settings, task, values, sources)
+    headers, auth = _resolve_connection(settings, task, layers, values, sources)
     return LLMTaskResolution(
         task=task,
         settings=LLMClientSettings(**values),
@@ -174,7 +174,11 @@ def resolve_llm_task(settings: Settings, task: LLMTask) -> LLMTaskResolution:
 
 
 def _resolve_connection(
-    settings: Settings, task: LLMTask, values: dict[str, Any], sources: dict[str, str]
+    settings: Settings,
+    task: LLMTask,
+    layers: list[tuple[str, Mapping[str, Any]]],
+    values: dict[str, Any],
+    sources: dict[str, str],
 ) -> tuple[Mapping[str, SecretStr] | None, EndpointAuth]:
     """Apply a named connection to the two inline fields and retain their sources."""
     base = settings.llm
@@ -193,36 +197,39 @@ def _resolve_connection(
     if provider is None:
         raise LLMNotConfiguredError(f"[{path}]: unknown provider {ref!r}")
     origin = f"providers.{ref}"
+    matches = [n for n, ep in provider.endpoints.items() if ep.api_type == "openai"]
+    implicit_endpoint = matches[0] if len(matches) == 1 else None
+    selected = selected or implicit_endpoint
     if selected is None:
-        matches = [n for n, ep in provider.endpoints.items() if ep.api_type == "openai"]
-        if len(matches) != 1:
+        if provider.base_url is None:
             raise LLMNotConfiguredError(
                 f"[{path}] needs one openai endpoint on [{origin}], "
                 f"found {len(matches)} ({', '.join(matches) or 'none'}). "
                 "Select a compatible endpoint by name."
             )
-        selected = matches[0]
-    endpoint = provider.endpoints.get(selected)
-    if endpoint is None:
-        raise LLMNotConfiguredError(
-            f"[{path}]: unknown endpoint {selected!r} on [{origin}]"
-        )
-    if endpoint.api_type != "openai":
-        raise LLMNotConfiguredError(
-            f"[{path}] requires openai, but [{origin}.endpoints.{selected}] "
-            f"uses {endpoint.api_type}"
-        )
+        url, url_source = provider.base_url, origin
+        auth: EndpointAuth = "bearer"
+    else:
+        endpoint = provider.endpoints.get(selected)
+        if endpoint is None:
+            raise LLMNotConfiguredError(
+                f"[{path}]: unknown endpoint {selected!r} on [{origin}]"
+            )
+        url_source = f"{origin}.endpoints.{selected}"
+        if endpoint.api_type != "openai":
+            raise LLMNotConfiguredError(
+                f"[{path}] requires openai, but [{url_source}] uses {endpoint.api_type}"
+            )
+        url, auth = endpoint.base_url, endpoint.auth
 
-    # An inline field wins at its own level. A new provider drops the parent
-    # connection; another endpoint on the same provider changes only the URL.
-    for name, value, source in (
-        ("api_key", provider.api_key, origin),
-        ("base_url", endpoint.base_url, f"{origin}.endpoints.{selected}"),
+    same_endpoint = same_provider and selected == (base.endpoint or implicit_endpoint)
+    for name, inherit, fallback in (
+        ("api_key", same_provider, (origin, provider.api_key)),
+        ("base_url", same_endpoint, (url_source, url)),
     ):
-        inherited = same_provider and not (name == "base_url" and section.endpoint)
-        if values[name] and (sources[name] == task_path or inherited):
-            continue
-        sources[name], values[name] = source, value
+        sources[name], values[name] = _connection_field(
+            name, layers, task_path, inherit, fallback
+        )
 
     extra = values["extra"]
     if extra.get("extra_headers"):
@@ -235,7 +242,25 @@ def _resolve_connection(
             )
         # Other request options can cross a provider boundary.
         values["extra"] = {k: v for k, v in extra.items() if k != "extra_headers"}
-    return provider.headers, endpoint.auth
+    return provider.headers, auth
+
+
+def _connection_field(
+    name: str,
+    layers: list[tuple[str, Mapping[str, Any]]],
+    task_path: str,
+    inherit: bool,
+    fallback: tuple[str, Any],
+) -> tuple[str, Any]:
+    """Use the nearest nonblank inline value that belongs to this connection."""
+    for source, layer in layers:
+        if source == _DEFAULT_SOURCE or (not inherit and source != task_path):
+            continue
+        value = layer.get(name)
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else value
+        if raw and raw.strip():
+            return source, value
+    return fallback
 
 
 def resolve_llm_tasks(settings: Settings) -> dict[LLMTask, LLMTaskResolution]:
