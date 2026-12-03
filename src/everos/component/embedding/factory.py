@@ -19,8 +19,9 @@ def build_embedding_provider(
     """Build an OpenAI-compatible embedding provider from settings.
 
     Args:
-        settings: The :class:`EmbeddingSettings` slice from
-            :func:`everos.config.load_settings`.
+        settings: Effective embedding settings from
+            :func:`~.resolver.resolve_embedding_settings`. An inline
+            :class:`EmbeddingSettings` can also be passed directly.
         dim: Target vector dimension. ``None`` (the default) follows
             ``settings.dim``, which is what the index columns are built
             from. Pass a deliberately large value to defeat the
@@ -35,7 +36,7 @@ def build_embedding_provider(
         ``embed_batch``.
 
     Raises:
-        ValueError: If ``model``, ``api_key`` or ``base_url`` is unset.
+        ValueError: If the model, base URL or required credentials are missing.
     """
     if not settings.model:
         raise ValueError(missing_config_error("Embedding model", "embedding"))

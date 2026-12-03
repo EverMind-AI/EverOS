@@ -369,7 +369,7 @@ Do not add process-wide accessors for business services or providers.
 | Package | Protocol | Implementations | Factory |
 |---|---|---|---|
 | `llm` | `everalgo.llm.LLMClient` | `OpenAIProvider` | per task: `build_llm_task_providers({t: llm_client_config(r) for t, r in resolve_llm_tasks(settings).items()}, observer=...)`; multimodal: `build_llm_provider(resolve_multimodal_config(settings), observer=...)` |
-| `embedding` | `EmbeddingProvider` | `OpenAIEmbeddingProvider` | `build_embedding_provider(settings.embedding)` |
+| `embedding` | `EmbeddingProvider` | `OpenAIEmbeddingProvider` | `build_embedding_provider(resolve_embedding_settings(settings))` |
 | `rerank` | `RerankProvider` | DeepInfra / vLLM / DashScope providers | `build_rerank_provider(settings.rerank)` |
 | `parser` | everalgo parser entry | — | `aparse_file(raw, llm=...)` takes the multimodal LLM from its caller |
 
