@@ -34,8 +34,11 @@ class Reply(BaseModel):
 
 
 @pytest.mark.parametrize("failure", ["validation", "refusal", "no_content", "http"])
-async def test_llm_extra_credentials_cannot_escape_reply_errors(failure: str) -> None:
-    secret = "synthetic-extra-credential"
+# A configured credential is masked however short it is.
+@pytest.mark.parametrize("secret", ["synthetic-extra-credential", "abcde"])
+async def test_llm_extra_credentials_cannot_escape_reply_errors(
+    failure: str, secret: str
+) -> None:
     requests = []
 
     def respond(request: httpx.Request) -> httpx.Response:

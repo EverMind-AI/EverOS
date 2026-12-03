@@ -137,14 +137,19 @@ def test_nested_containers_and_secretstr_produce_an_independent_display_copy() -
     assert value == original
 
 
-def test_mask_secrets_replaces_longest_first_and_ignores_short_values() -> None:
+def test_mask_secrets_replaces_longest_first_and_masks_short_whole_tokens() -> None:
     assert (
         mask_secrets(
             "abcdefghi abcdef abcde abcdefghi",
             ["", "abcde", "abcdef", "abcdefghi", "abcdef"],
         )
-        == "*** *** abcde ***"
+        == "*** *** *** ***"
     )
+
+
+def test_short_secrets_are_masked_only_as_whole_tokens() -> None:
+    text = "X-Custom: 'abcde', xabcdey, abcde1, (abcde)"
+    assert mask_secrets(text, ["abcde"]) == "X-Custom: '***', xabcdey, abcde1, (***)"
 
 
 def test_collect_secrets_covers_headers_and_encoded_url_credentials() -> None:

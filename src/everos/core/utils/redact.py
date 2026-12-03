@@ -114,13 +114,27 @@ def _redact_value(value: Any, key: object, *, headers: bool) -> Any:
     return deepcopy(value)
 
 
+_SHORT_SECRET = 6
+"""Below this length a credential is masked only as a whole token."""
+
+
 def mask_secrets(text: str, secrets: Iterable[str]) -> str:
-    """Mask raw and encoded credentials, longest first; ignore short values."""
-    values = {s for s in secrets if len(s) >= 6}
+    """Mask raw and encoded credentials, longest first.
+
+    Every collected value is a credential by where it was configured, so none
+    is skipped for being short. A short one is masked only where it stands as
+    a whole token, so masking ``abc1`` does not rewrite ``xabc12``.
+    """
+    values = {s for s in secrets if s}
     values |= {base64.b64encode(s.encode()).decode() for s in values}
     values |= {quote(s, safe="") for s in values}
     for secret in sorted(values, key=len, reverse=True):
-        text = text.replace(secret, "***")
+        if len(secret) >= _SHORT_SECRET:
+            text = text.replace(secret, "***")
+        else:
+            text = re.sub(
+                rf"(?<![A-Za-z0-9]){re.escape(secret)}(?![A-Za-z0-9])", "***", text
+            )
     return text
 
 

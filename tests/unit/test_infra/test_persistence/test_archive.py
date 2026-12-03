@@ -77,7 +77,8 @@ langfuse_secret_key = "synthetic-langfuse"
     with tarfile.open(archive) as contents:
         stored = contents.extractfile("data/everos.toml")
         assert stored is not None
-        assert stored.read().decode() == config
+        # Byte for byte as on disk: on Windows the file was written with CRLF.
+        assert stored.read() == (root.root / "everos.toml").read_bytes()
 
 
 @pytest.mark.parametrize(
