@@ -27,10 +27,16 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Sequence
 
+import httpx
 import openai
 
 from everos.core.errors import EmbeddingInputError
 from everos.core.observability.tracing import memory_span, set_generation_usage
+from everos.core.utils.redact import (
+    collect_secrets,
+    masked_exception_message,
+    safe_exception_cause,
+)
 
 from .protocol import EmbeddingServiceError
 
@@ -41,8 +47,8 @@ from .protocol import EmbeddingServiceError
 _PERMANENT_STATUSES = frozenset({400, 401, 403, 404, 413, 414, 422})
 
 
-def _classify(exc: openai.OpenAIError) -> Exception:
-    """Map a provider error to the retryable or the permanent branch.
+def _classify(exc: openai.OpenAIError, message: str) -> Exception:
+    """Map a provider error and its safe message to the retryable/permanent branch.
 
     Everything used to become :class:`EmbeddingServiceError`, i.e. retryable. That is
     right for a timeout, a 429 or a 5xx, and wrong for the failure actually seen in
@@ -50,8 +56,8 @@ def _classify(exc: openai.OpenAIError) -> Exception:
     """
     status = getattr(exc, "status_code", None)
     if status in _PERMANENT_STATUSES:
-        return EmbeddingInputError(f"embedding input rejected ({status}): {exc}")
-    return EmbeddingServiceError(str(exc))
+        return EmbeddingInputError(f"embedding input rejected ({status}): {message}")
+    return EmbeddingServiceError(message)
 
 
 class OpenAIEmbeddingProvider:
@@ -72,6 +78,7 @@ class OpenAIEmbeddingProvider:
         max_retries: Retry budget exposed via the openai SDK.
         batch_size: How many inputs per ``/embeddings`` call.
         max_concurrent: Cap on in-flight chunked requests from write paths.
+        http_client: Optional SDK HTTP client; its lifecycle belongs to the caller.
         query_max_concurrent: Separate cap for interactive query embeds, so
             a search is not queued behind the cascade (issue #473).
     """
@@ -89,7 +96,16 @@ class OpenAIEmbeddingProvider:
         batch_size: int = 10,
         max_concurrent: int = 5,
         query_max_concurrent: int = 16,
+        http_client: httpx.AsyncClient | None = None,
     ) -> None:
+        self._secrets = collect_secrets(
+            {
+                "api_key": api_key,
+                "authorization": f"Bearer {api_key}",
+                "base_url": base_url,
+                "headers": dict(http_client.headers) if http_client is not None else {},
+            }
+        )
         self.dim = dim
         self._dimensions = dimensions
         self._model = model
@@ -101,6 +117,7 @@ class OpenAIEmbeddingProvider:
             base_url=base_url,
             timeout=timeout,
             max_retries=max_retries,
+            http_client=http_client,
         )
 
     async def embed(self, text: str) -> list[float]:
@@ -154,7 +171,9 @@ class OpenAIEmbeddingProvider:
                         else openai.NOT_GIVEN,
                     )
                 except openai.OpenAIError as exc:
-                    raise _classify(exc) from exc
+                    raise _classify(
+                        exc, masked_exception_message(exc, self._secrets)
+                    ) from safe_exception_cause(exc, self._secrets)
             # Callers slice the batch back per input, so a short (or empty)
             # list would silently shift every later vector onto the wrong text.
             if len(response.data) != len(chunk):

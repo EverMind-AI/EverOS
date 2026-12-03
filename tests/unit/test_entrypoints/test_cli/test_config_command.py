@@ -54,6 +54,9 @@ def test_each_task_shows_its_model_and_where_each_field_came_from(
 def test_the_key_is_masked_everywhere(tmp_path: Path) -> None:
     output = _show(tmp_path, '[llm]\napi_key = "sk-test-0123456789"\n')
     assert "sk-test-0123456789" not in output
+    assert "api_key = ***\n" in output
+    assert "api_key=***" in output
+    assert "****" not in output
 
 
 def test_named_connection_shows_each_field_source_without_credentials(
@@ -106,3 +109,26 @@ def test_the_deprecated_decider_keys_are_pointed_out(tmp_path: Path) -> None:
 
 def test_no_deprecation_note_without_them(tmp_path: Path) -> None:
     assert "[llm.decider]" not in _show(tmp_path, "[decider]\nmax_rounds = 4\n")
+
+
+def test_nested_credentials_are_hidden_in_sections_and_resolved_tasks(
+    tmp_path: Path,
+) -> None:
+    output = _show(
+        tmp_path,
+        """
+[llm]
+base_url = "https://user:secret-url-password@example.invalid/v1?token=secret-query"
+[llm.extra.extra_headers]
+X-Custom = "secret-header-value"
+[llm.episode.extra.extra_body]
+items = [{ password = "secret-task-password", label = "visible-task-label" }]
+[decider.extra]
+credentials = { token = "secret-decider-token" }
+""",
+    )
+    assert "[llm tasks]" in output
+    assert "visible-task-label" in output
+    assert "example.invalid/v1" in output
+    assert "secret-" not in output
+    assert "user:" not in output

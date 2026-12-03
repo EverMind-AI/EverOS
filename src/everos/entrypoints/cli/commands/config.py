@@ -16,6 +16,7 @@ import typer
 
 from everos.config import LLMTask
 from everos.config.settings import resolve_root
+from everos.core.utils.redact import redact_value
 from everos.entrypoints.cli._process import configure_interactive
 from everos.service import describe_llm_tasks
 
@@ -44,8 +45,6 @@ def _config_callback(
     configure_interactive(verbose=verbose)
 
 
-_SECRET_FIELDS = {"api_key"}
-
 _SECTION_NAMES = (
     "memory",
     "api",
@@ -62,13 +61,6 @@ _SECTION_NAMES = (
     "knowledge",
     "logging",
 )
-
-
-def _mask(value: str) -> str:
-    """Mask a secret value, keeping first/last 4 chars if long enough."""
-    if len(value) <= 8:
-        return "****"
-    return value[:4] + "****" + value[-4:]
 
 
 @app.command("show")
@@ -117,9 +109,7 @@ def show(
 
 def _display(field_name: str, value: object) -> str:
     """A field's value as printed, secrets masked."""
-    if field_name in _SECRET_FIELDS and value:
-        return _mask(str(value))
-    return str(value)
+    return str(redact_value(value, field_name))
 
 
 def _shown_fields(section_name: str, section: BaseModel) -> dict[str, Any]:
@@ -137,8 +127,9 @@ def _echo_llm_tasks(resolutions: Sequence[LLMTaskResolution]) -> None:
     typer.echo("  # fields are grouped by the section that supplies them")
     for resolution in resolutions:
         typer.echo(
-            f"  {resolution.task}: model = {resolution.settings.model}, "
-            f"host = {resolution.host or '(none)'}"
+            f"  {resolution.task}: "
+            f"model = {_display('model', resolution.settings.model)}, "
+            f"host = {_display('host', resolution.host or '(none)')}"
         )
         by_source: dict[str, list[str]] = {}
         for field_name, source in resolution.sources.items():

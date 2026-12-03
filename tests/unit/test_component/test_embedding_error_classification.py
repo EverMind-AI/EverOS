@@ -34,7 +34,7 @@ class _StatusError(openai.OpenAIError):
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 413, 414, 422])
 def test_input_rejections_are_permanent(status: int) -> None:
     """The provider is telling us about the payload; sending it again says the same."""
-    err = _classify(_StatusError(status))
+    err = _classify(_StatusError(status), message=f"status {status}")
     assert isinstance(err, EmbeddingInputError)
     assert not isinstance(err, ExternalServiceError)
 
@@ -46,7 +46,7 @@ def test_service_failures_stay_retryable(status: int | None) -> None:
     ``None`` covers transport errors (connection reset, DNS), which carry no status and
     are the most retryable case of all.
     """
-    err = _classify(_StatusError(status))
+    err = _classify(_StatusError(status), message=f"status {status}")
     assert isinstance(err, EmbeddingServiceError)
     assert isinstance(err, ExternalServiceError)
 
@@ -64,4 +64,4 @@ def test_permanent_branch_is_not_under_external_service_error() -> None:
 
 def test_status_is_named_in_the_message() -> None:
     """`cascade fix` shows this string; without the code it cannot be triaged."""
-    assert "413" in str(_classify(_StatusError(413)))
+    assert "413" in str(_classify(_StatusError(413), message="input rejected"))

@@ -8,12 +8,14 @@ Building it opens nothing -- the client connects on first use.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
 from pymilvus import MilvusClient
 
 from everos.config import MilvusSettings
 from everos.core.errors import ConfigurationError, IndexSchemaMismatchError
 from everos.core.observability.logging import get_logger
+from everos.core.utils.redact import redact_url
 
 logger = get_logger(__name__)
 
@@ -41,9 +43,16 @@ class MilvusConnection:
 
     Args:
         settings: The ``[milvus]`` section.
+        client_factory: Optional connection constructor for an injected client.
     """
 
-    def __init__(self, settings: MilvusSettings) -> None:
+    def __init__(
+        self,
+        settings: MilvusSettings,
+        *,
+        client_factory: Callable[..., MilvusClient] | None = None,
+    ) -> None:
+        self._client_factory = client_factory or MilvusClient
         self._settings = settings
         self._client: MilvusClient | None = None
 
@@ -57,12 +66,12 @@ class MilvusConnection:
         if self._client is None:
             uri = _resolve_uri(self._settings)
             db_name = self._settings.db_name or ""
-            self._client = MilvusClient(
+            self._client = self._client_factory(
                 uri=uri, token=_secret(self._settings.token), db_name=db_name
             )
             logger.info(
                 "milvus_connection_opened",
-                uri=uri,
+                uri=redact_url(uri),
                 db_name=db_name or None,
                 consistency_level=self._settings.consistency_level,
             )

@@ -18,6 +18,20 @@ def test_get_logger_returns_structlog_instance() -> None:
     assert hasattr(logger, "error")
 
 
+def test_debug_logging_suppresses_openai_request_options(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import logging
+
+    configure_logging(level="DEBUG")
+    logger = logging.getLogger("openai._base_client")
+    logger.debug("Request options: synthetic-credential-123456")
+    logger.warning("upstream warning remains visible")
+    output = capsys.readouterr().out
+    assert "synthetic-credential-123456" not in output
+    assert "upstream warning remains visible" in output
+
+
 def _strip_ansi(text: str) -> str:
     """Remove ANSI escape sequences so assertions are stable."""
     import re
@@ -185,3 +199,21 @@ def test_reconfiguring_reaches_a_logger_that_already_logged(
     out = capsys.readouterr().out
     assert "before_reconfigure" not in out
     assert "after_reconfigure" in out
+
+
+@pytest.mark.parametrize(
+    "level,visible",
+    [("DEBUG", True), ("INFO", True), ("WARNING", False), ("ERROR", False)],
+)
+def test_openai_retry_info_respects_configured_verbosity(
+    level: str, visible: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import logging
+
+    configure_logging(level)
+    sdk = logging.getLogger("openai._base_client")
+    sdk.debug("Request options: synthetic-secret")
+    sdk.info("Retrying request to /chat/completions")
+    output = capsys.readouterr().out
+    assert "synthetic-secret" not in output
+    assert ("Retrying request" in output) is visible

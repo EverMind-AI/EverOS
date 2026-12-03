@@ -44,6 +44,76 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+def test_archive_warns_with_nested_credential_paths_and_preserves_config(
+    tmp_path: Path,
+) -> None:
+    root = MemoryRoot(tmp_path / "root")
+    config = """
+[llm.extra]
+items = [{ password = "synthetic-password" }]
+extra_headers = { X-Custom = "synthetic-header" }
+[milvus]
+token = "synthetic-token"
+uri = "https://user:synthetic-url-pass@example.invalid/db?%74oken=synthetic-query"
+[observability]
+langfuse_secret_key = "synthetic-langfuse"
+"""
+    _write(root.root / "everos.toml", config)
+    archive = tmp_path / "archive.tar.gz"
+    exported = export_archive(root, archive, everos_version="1.8.0")
+    verified = verify_archive(archive)
+    for warnings in (exported.warnings, verified.warnings):
+        text = "\n".join(warnings)
+        assert "synthetic-" not in text
+        for path in (
+            "llm.extra.items.0.password",
+            "llm.extra.extra_headers.X-Custom",
+            "milvus.token",
+            "milvus.uri",
+            "observability.langfuse_secret_key",
+        ):
+            assert path in text
+        assert "keep the archive private" in text
+    with tarfile.open(archive) as contents:
+        stored = contents.extractfile("data/everos.toml")
+        assert stored is not None
+        # Byte for byte as on disk: on Windows the file was written with CRLF.
+        assert stored.read() == (root.root / "everos.toml").read_bytes()
+
+
+@pytest.mark.parametrize(
+    "config,warning",
+    [
+        # The `everos init` template's blank key holds nothing to protect.
+        ('[llm]\napi_key = ""\n', None),
+        ('[milvus]\ntoken = "   "\n', None),
+        # Numbers that merely share a word with credentials are not credentials.
+        (
+            "[boundary_detection]\nhard_token_limit = 65536\n"
+            "[memorize]\nsession_lock_timeout_seconds = 30\n",
+            None,
+        ),
+        ('[llm]\napi_key = "synthetic-secret"\n', "llm.api_key"),
+        ('[memory]\ntimezone = "UTC"\n', None),
+        ('[llm\napi_key = "synthetic-secret"\n', "may contain credentials"),
+    ],
+)
+def test_archive_credential_warning_for_empty_safe_and_invalid_config(
+    tmp_path: Path,
+    config: str,
+    warning: str | None,
+) -> None:
+    root = MemoryRoot(tmp_path / "root")
+    _write(root.root / "everos.toml", config)
+    result = export_archive(root, tmp_path / "archive.tar.gz", everos_version="1.8.0")
+    text = "\n".join(result.warnings)
+    assert "synthetic-secret" not in text
+    if warning is None:
+        assert not result.warnings
+    else:
+        assert warning in text
+
+
 def _seed_root(root_dir: Path) -> MemoryRoot:
     """Seed a root with all 7 kinds, configs, .index, and .input_log."""
     root = MemoryRoot(root_dir)
@@ -1056,3 +1126,22 @@ def test_post_staging_count_pass_skips_non_markdown_and_never_calls_read_bytes(
     assert count_root_entries(MemoryRoot(restored)) == verified.entry_counts
     assert "notes.md" not in opened_for_read
     assert "2026-06-01.jsonl" not in opened_for_read
+
+
+@pytest.mark.parametrize("content", [b'[llm]\napi_key = "unterminated-secret', b"\xff"])
+def test_unparseable_config_exports_with_generic_credential_warning(
+    tmp_path: Path, content: bytes
+) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "everos.toml").write_bytes(content)
+    output = tmp_path / "archive.tar.gz"
+    result = export_archive(MemoryRoot(root), output, everos_version="test")
+    assert any(
+        "everos.toml may contain credentials" in warning for warning in result.warnings
+    )
+    assert "unterminated-secret" not in repr(result.warnings)
+    with tarfile.open(output) as archive:
+        config = archive.extractfile("data/everos.toml")
+        assert config is not None
+        assert config.read() == content

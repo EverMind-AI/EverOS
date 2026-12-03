@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import random
+from collections.abc import Iterable
 
 import httpx
 
 from everos.core.observability.logging import get_logger
+from everos.core.utils.redact import mask_secrets
 
 from .protocol import RerankServiceError
 
@@ -34,7 +36,9 @@ async def backoff_sleep(attempt: int) -> None:
     await asyncio.sleep(random.uniform(0, delay))
 
 
-def upstream_http_error(provider: str, response: httpx.Response) -> RerankServiceError:
+def upstream_http_error(
+    provider: str, response: httpx.Response, secrets: Iterable[str]
+) -> RerankServiceError:
     """Log the upstream response body and return a client-safe error.
 
     The body can carry provider-internal detail, so it is logged rather than
@@ -51,16 +55,20 @@ def upstream_http_error(provider: str, response: httpx.Response) -> RerankServic
         "rerank_http_error",
         provider=provider,
         status=response.status_code,
-        body=response.text[:200],
+        body=mask_secrets(response.text, secrets)[:200],
     )
     return RerankServiceError(
         f"{provider} rerank upstream error (HTTP {response.status_code})."
     )
 
 
-def transport_error(provider: str, exc: Exception) -> RerankServiceError:
+def transport_error(
+    provider: str, exc: Exception, secrets: Iterable[str]
+) -> RerankServiceError:
     """Build the error for a transport-level failure (connect / timeout)."""
-    return RerankServiceError(f"{provider} rerank transport failure: {exc}")
+    return RerankServiceError(
+        f"{provider} rerank transport failure: {mask_secrets(str(exc), secrets)}"
+    )
 
 
 def retries_exhausted_error(provider: str, max_retries: int) -> RerankServiceError:
