@@ -44,6 +44,7 @@ from everos.memory.models import KnowledgeCategory, KnowledgeDocument, Knowledge
 from everos.memory.ports import WrittenDocument
 
 from ._base import MarkdownReader, dump_frontmatter, parse_frontmatter, sanitize_dirname
+from ._base.permissions import secure_dir, secure_file
 from ._readers import ensure_taxonomy, parse_taxonomy
 from ._writers import KnowledgeWriter
 
@@ -312,6 +313,7 @@ async def _rewrite_frontmatter(
     if any(fm.get(k) != v for k, v in updates.items()):
         fm.update(updates)
         await apath.write_text(dump_frontmatter(fm) + body, encoding="utf-8")
+        secure_file(path)
     return previous
 
 
@@ -333,7 +335,10 @@ async def _move_to_category(
     if _escapes(target, knowledge_dir):
         raise PathTraversalError(f"category move target escapes knowledge/: {target}")
     await anyio.Path(target.parent).mkdir(parents=True, exist_ok=True)
+    secure_dir(target.parent)
     await anyio.to_thread.run_sync(shutil.move, str(doc_dir), str(target))
+    secure_dir(target)
+    secure_file(target / _INDEX_FILE)
     return target / _INDEX_FILE
 
 
@@ -407,7 +412,9 @@ async def _write_original(doc_dir: Path, safe_name: str, content: bytes) -> Path
             f"original file target escapes {_ORIGINAL_DIR_NAME}/: {target}"
         )
     await anyio.Path(original_dir).mkdir(parents=True, exist_ok=True)
+    secure_dir(original_dir)
     await anyio.Path(target).write_bytes(content)
+    secure_file(target)
     return target
 
 
