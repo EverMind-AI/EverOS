@@ -40,11 +40,12 @@ from types import MappingProxyType
 from typing import Any, Final
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 from everos.config import (
     LLM_TASK_DEFAULTS,
     DeciderSettings,
+    EndpointAuth,
     LLMClientSettings,
     LLMTask,
     Settings,
@@ -92,10 +93,13 @@ class LLMClientConfig:
             output cap.
         temperature: Sent when a call names none; ``None`` leaves it out.
         max_tokens: Sent when a call names none; ``None`` leaves it out.
+        headers: Custom headers for a named provider. ``None`` keeps the
+            legacy client's SDK headers.
+        auth: Whether the endpoint accepts a bearer credential.
     """
 
     model: str
-    api_key: str
+    api_key: str = field(repr=False)
     base_url: str
     timeout: float = 60.0
     max_retries: int | None = None
@@ -105,6 +109,8 @@ class LLMClientConfig:
     truncated_reply_retries: int = 1
     temperature: float | None = None
     max_tokens: int | None = None
+    headers: dict[str, str] | None = field(default=None, repr=False)
+    auth: EndpointAuth = "bearer"
 
 
 @dataclass(frozen=True)
@@ -116,12 +122,16 @@ class LLMTaskResolution:
         settings: Every field's effective value.
         sources: Field name -> the section that supplied it: ``"llm.<task>"``,
             ``"decider"`` (deprecated section, decider only), ``"llm"`` or
-            ``"default"``.
+            ``"default"``, or the named provider and endpoint paths.
+        headers: The named provider's secret headers, or ``None`` for inline settings.
+        auth: The selected endpoint's authentication mode.
     """
 
     task: LLMTask
     settings: LLMClientSettings
     sources: Mapping[str, str]
+    headers: Mapping[str, SecretStr] | None = field(default=None, repr=False)
+    auth: EndpointAuth = "bearer"
 
     @property
     def host(self) -> str | None:
@@ -153,11 +163,104 @@ def resolve_llm_task(settings: Settings, task: LLMTask) -> LLMTaskResolution:
         sources[name], values[name] = next(
             (source, layer[name]) for source, layer in layers if name in layer
         )
+    headers, auth = _resolve_connection(settings, task, layers, values, sources)
     return LLMTaskResolution(
         task=task,
         settings=LLMClientSettings(**values),
         sources=MappingProxyType(sources),
+        headers=headers,
+        auth=auth,
     )
+
+
+def _resolve_connection(
+    settings: Settings,
+    task: LLMTask,
+    layers: list[tuple[str, Mapping[str, Any]]],
+    values: dict[str, Any],
+    sources: dict[str, str],
+) -> tuple[Mapping[str, SecretStr] | None, EndpointAuth]:
+    """Apply a named connection to the two inline fields and retain their sources."""
+    base = settings.llm
+    section = getattr(base, task.value)
+    task_path = f"llm.{task}"
+    ref = section.provider_ref or base.provider_ref
+    same_provider = ref == base.provider_ref
+    selected = section.endpoint or (base.endpoint if same_provider else None)
+    path = task_path if section.provider_ref or section.endpoint else "llm"
+    if not ref:
+        if selected:
+            raise LLMNotConfiguredError(f"[{path}].endpoint needs a provider_ref")
+        return None, "bearer"
+
+    provider = settings.providers.get(ref)
+    if provider is None:
+        raise LLMNotConfiguredError(f"[{path}]: unknown provider {ref!r}")
+    origin = f"providers.{ref}"
+    matches = [n for n, ep in provider.endpoints.items() if ep.api_type == "openai"]
+    implicit_endpoint = matches[0] if len(matches) == 1 else None
+    selected = selected or implicit_endpoint
+    if selected is None:
+        if provider.base_url is None:
+            raise LLMNotConfiguredError(
+                f"[{path}] needs one openai endpoint on [{origin}], "
+                f"found {len(matches)} ({', '.join(matches) or 'none'}). "
+                "Select a compatible endpoint by name."
+            )
+        url, url_source = provider.base_url, origin
+        auth: EndpointAuth = "bearer"
+    else:
+        endpoint = provider.endpoints.get(selected)
+        if endpoint is None:
+            raise LLMNotConfiguredError(
+                f"[{path}]: unknown endpoint {selected!r} on [{origin}]"
+            )
+        url_source = f"{origin}.endpoints.{selected}"
+        if endpoint.api_type != "openai":
+            raise LLMNotConfiguredError(
+                f"[{path}] requires openai, but [{url_source}] uses {endpoint.api_type}"
+            )
+        url, auth = endpoint.base_url, endpoint.auth
+
+    same_endpoint = same_provider and selected == (base.endpoint or implicit_endpoint)
+    for name, inherit, fallback in (
+        ("api_key", same_provider, (origin, provider.api_key)),
+        ("base_url", same_endpoint, (url_source, url)),
+    ):
+        sources[name], values[name] = _connection_field(
+            name, layers, task_path, inherit, fallback
+        )
+
+    extra = values["extra"]
+    if extra.get("extra_headers"):
+        if sources["extra"] == task_path or (
+            same_provider and sources["extra"] == "llm"
+        ):
+            raise LLMNotConfiguredError(
+                f"Set connection headers in [{origin}].headers instead of "
+                f"[{sources['extra']}].extra.extra_headers"
+            )
+        # Other request options can cross a provider boundary.
+        values["extra"] = {k: v for k, v in extra.items() if k != "extra_headers"}
+    return provider.headers, auth
+
+
+def _connection_field(
+    name: str,
+    layers: list[tuple[str, Mapping[str, Any]]],
+    task_path: str,
+    inherit: bool,
+    fallback: tuple[str, Any],
+) -> tuple[str, Any]:
+    """Use the nearest nonblank inline value that belongs to this connection."""
+    for source, layer in layers:
+        if source == _DEFAULT_SOURCE or (not inherit and source != task_path):
+            continue
+        value = layer.get(name)
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else value
+        if raw and raw.strip():
+            return source, value
+    return fallback
 
 
 def resolve_llm_tasks(settings: Settings) -> dict[LLMTask, LLMTaskResolution]:
@@ -203,10 +306,12 @@ def llm_client_config(resolution: LLMTaskResolution) -> LLMClientConfig:
     """
     cfg = resolution.settings
     api_key = cfg.api_key.get_secret_value() if cfg.api_key is not None else ""
-    if not api_key or not cfg.base_url:
+    if (not api_key and resolution.auth == "bearer") or not cfg.base_url:
+        source = resolution.sources.get("api_key", "llm")
         raise LLMNotConfiguredError(
             missing_config_error(
-                f"LLM api_key and base_url (task {resolution.task})", "llm"
+                f"LLM api_key and base_url (task {resolution.task})",
+                source if source.startswith("providers.") else "llm",
             )
         )
     return LLMClientConfig(
@@ -221,6 +326,15 @@ def llm_client_config(resolution: LLMTaskResolution) -> LLMClientConfig:
         truncated_reply_retries=cfg.truncated_reply_retries,
         temperature=cfg.temperature,
         max_tokens=cfg.max_tokens,
+        headers=(
+            {
+                name: value.get_secret_value()
+                for name, value in resolution.headers.items()
+            }
+            if resolution.headers is not None
+            else None
+        ),
+        auth=resolution.auth,
     )
 
 
@@ -239,6 +353,8 @@ def build_llm_provider(
     return OpenAIProvider(
         model=config.model,
         api_key=config.api_key,
+        headers=config.headers,
+        auth=config.auth,
         base_url=config.base_url,
         timeout=config.timeout,
         temperature=config.temperature,

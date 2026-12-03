@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Chat tasks can share a named provider** (#666). Set its key and URL once
+  under `[providers.<name>]` and select it with `provider_ref` in `[llm]`
+  or a specific `[llm.<task>]`. Providers with several URLs can name their
+  endpoints. Existing inline chat settings keep their meaning.
+
 - **Portable memory archive CLI (`everos export`, `everos verify`, `everos import`).**
   `everos export <out>` packages a memory root's source-of-truth Markdown,
   root config (`everos.toml`, `ome.toml`), and a `manifest.json` with per-file

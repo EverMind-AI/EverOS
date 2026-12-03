@@ -56,10 +56,46 @@ def test_the_key_is_masked_everywhere(tmp_path: Path) -> None:
     assert "sk-test-0123456789" not in output
 
 
+def test_named_connection_shows_each_field_source_without_credentials(
+    tmp_path: Path,
+) -> None:
+    output = _show(
+        tmp_path,
+        '[providers.lab]\napi_key = "test-provider-secret"\n'
+        'headers = { X-Tenant = "test-header-secret" }\n'
+        '[providers.lab.endpoints.chat]\napi_type = "openai"\n'
+        'base_url = "https://lab.test/private-route?token=private-query"\n'
+        '[llm]\nprovider_ref = "lab"\n'
+        '[llm.search]\napi_key = "test-task-secret"\n',
+    )
+    assert "host = lab.test" in output
+    assert "providers.lab.endpoints.chat: base_url=" in output
+    assert "providers.lab: api_key=" in output and "llm.search: api_key=" in output
+    for sensitive in (
+        "test-provider-secret",
+        "test-task-secret",
+        "test-header-secret",
+        "private-route",
+        "private-query",
+    ):
+        assert sensitive not in output
+
+
 def test_the_llm_section_does_not_dump_the_task_sections(tmp_path: Path) -> None:
     output = _show(tmp_path, '[llm.boundary]\nmodel = "nano"\n')
     llm = output[output.index("[llm]") : output.index("[multimodal]")]
     assert "boundary" not in llm
+
+
+def test_inline_url_on_named_route_only_displays_host(tmp_path: Path) -> None:
+    output = _show(
+        tmp_path,
+        '[providers.lab.endpoints.chat]\napi_type = "openai"\nbase_url = "https://lab.test"\n'
+        '[llm]\nprovider_ref = "lab"\nbase_url = "https://parent.test/private-parent"\n'
+        '[llm.profile]\nbase_url = "https://task.test/private-task"\n',
+    )
+    assert "parent.test" in output and "task.test" in output
+    assert "private-parent" not in output and "private-task" not in output
 
 
 def test_the_deprecated_decider_keys_are_pointed_out(tmp_path: Path) -> None:

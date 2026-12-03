@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 import typer
 
@@ -124,13 +125,16 @@ def _display(field_name: str, value: object) -> str:
 def _shown_fields(section_name: str, section: BaseModel) -> dict[str, Any]:
     """A section's fields as printed; ``[llm]``'s task sections print resolved."""
     exclude = {task.value for task in LLMTask} if section_name == "llm" else None
-    return section.model_dump(exclude=exclude)
+    fields = section.model_dump(exclude=exclude)
+    if section_name == "llm" and fields.get("provider_ref") and fields.get("base_url"):
+        fields["base_url"] = urlsplit(fields["base_url"]).hostname
+    return fields
 
 
 def _echo_llm_tasks(resolutions: Sequence[LLMTaskResolution]) -> None:
     """Print each task's model and host, and its fields grouped by source."""
     typer.secho("[llm tasks]", bold=True)
-    typer.echo("  # each field comes from llm.<task>, llm, decider or default")
+    typer.echo("  # fields are grouped by the section that supplies them")
     for resolution in resolutions:
         typer.echo(
             f"  {resolution.task}: model = {resolution.settings.model}, "
@@ -139,6 +143,9 @@ def _echo_llm_tasks(resolutions: Sequence[LLMTaskResolution]) -> None:
         by_source: dict[str, list[str]] = {}
         for field_name, source in resolution.sources.items():
             value = getattr(resolution.settings, field_name)
+            if field_name == "base_url" and resolution.headers is not None:
+                # A gateway URL can contain tenant tokens in its path or query.
+                value = resolution.host
             shown = f"{field_name}={_display(field_name, value)}"
             by_source.setdefault(source, []).append(shown)
         for source, fields in by_source.items():

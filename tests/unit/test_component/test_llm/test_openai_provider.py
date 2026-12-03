@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import traceback
 from collections.abc import Callable
 from typing import Any
 
 import httpx
+import openai
 import pytest
 from everalgo.llm import LLMMessage, StrictOutputModel
 from pydantic import ValidationError
@@ -33,9 +35,11 @@ class _Upstream:
     def __init__(self, *responses: httpx.Response | Callable[[], Any]) -> None:
         self._responses = list(responses)
         self.bodies: list[dict[str, Any]] = []
+        self.headers: list[httpx.Headers] = []
 
     async def handle(self, request: httpx.Request) -> httpx.Response:
         self.bodies.append(json.loads(request.content))
+        self.headers.append(request.headers)
         response = self._responses.pop(0)
         if callable(response):
             return await response()
@@ -430,3 +434,219 @@ async def test_cancellation_propagates() -> None:
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+
+
+async def test_no_auth_omits_authorization_despite_ambient_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "ambient-secret")
+    upstream = _Upstream(_completion())
+    await _provider(upstream, api_key="", auth="none").achat(
+        _prompt(), response_format=_Reply
+    )
+    assert "authorization" not in upstream.headers[0]
+
+
+async def test_legacy_auth_uses_configured_key_and_preserves_request_headers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "ambient-secret")
+    upstream = _Upstream(_completion())
+    await _provider(
+        upstream,
+        api_key="configured-secret",
+        extra={"extra_headers": {"X-Legacy": "legacy"}},
+    ).achat(_prompt(), response_format=_Reply)
+    assert upstream.headers[0]["authorization"] == "Bearer configured-secret"
+    assert upstream.headers[0]["x-legacy"] == "legacy"
+
+
+@pytest.mark.parametrize("auth", ["bearer", "none"])
+async def test_provider_headers_are_sent(auth: str) -> None:
+    upstream = _Upstream(_completion())
+    await _provider(
+        upstream, auth=auth, headers={"X-Provider": "provider-secret"}
+    ).achat(_prompt(), response_format=_Reply)
+    assert upstream.headers[0]["x-provider"] == "provider-secret"
+    if auth == "bearer":
+        assert upstream.headers[0]["authorization"] == "Bearer k"
+    else:
+        assert "authorization" not in upstream.headers[0]
+
+
+async def test_no_auth_cannot_be_overridden_by_request_headers() -> None:
+    upstream = _Upstream(_completion(), _completion())
+    provider = _provider(
+        upstream,
+        auth="none",
+        extra={"extra_headers": {"authorization": "configured-secret"}},
+    )
+    await provider.achat(_prompt(), response_format=_Reply)
+    await provider.achat(
+        _prompt(),
+        response_format=_Reply,
+        extra_headers={"AUTHORIZATION": "call-secret", "X-Request": "kept"},
+    )
+    assert all("authorization" not in headers for headers in upstream.headers)
+    assert upstream.headers[1]["x-request"] == "kept"
+
+
+@pytest.mark.parametrize("header", ["Authorization", "authorization", "AUTHORIZATION"])
+def test_provider_headers_reject_reserved_authorization(header: str) -> None:
+    with pytest.raises(ValueError, match="Authorization") as info:
+        OpenAIProvider(model="m", api_key="k", headers={header: "secret-value"})
+    assert "secret-value" not in str(info.value)
+
+
+async def test_no_auth_omits_ambient_custom_authorization(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "OPENAI_CUSTOM_HEADERS", "authorization: ambient-secret\nX-Ambient: kept"
+    )
+    upstream = _Upstream(_completion())
+    await _provider(upstream, auth="none").achat(_prompt(), response_format=_Reply)
+    assert "authorization" not in upstream.headers[0]
+
+
+@pytest.mark.parametrize("include_chain", [False, True], ids=["message", "traceback"])
+async def test_echoed_credentials_are_redacted(include_chain: bool) -> None:
+    upstream = _Upstream(
+        httpx.Response(
+            400, json={"error": {"message": "invalid configured-secret header-secret"}}
+        )
+    )
+    with pytest.raises(LLMCallError) as info:
+        await _provider(
+            upstream,
+            api_key="configured-secret",
+            headers={"X-Provider": "header-secret"},
+        ).achat(_prompt(), response_format=_Reply)
+    text = (
+        "".join(traceback.format_exception(info.value))
+        if include_chain
+        else str(info.value)
+    )
+    assert "configured-secret" not in text
+    assert "header-secret" not in text
+    assert "invalid" in text
+    assert "400" in text
+    assert info.value.reason == "transport"
+
+
+async def test_ordinary_transport_error_keeps_diagnostic_detail_and_cause() -> None:
+    upstream = _Upstream(
+        httpx.Response(400, json={"error": {"message": "unsupported model"}})
+    )
+    with pytest.raises(LLMCallError) as info:
+        await _provider(upstream, api_key="configured-secret").achat(
+            _prompt(), response_format=_Reply
+        )
+    assert "unsupported model" in str(info.value)
+    assert "400" in str(info.value)
+    assert info.value.reason == "transport"
+    assert info.value.__cause__ is not None
+
+
+@pytest.mark.parametrize("auth", ["bearer", "none"])
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {
+            "X-Provider": "chosen",
+            "OpenAI-Organization": "chosen-org",
+            "OpenAI-Project": "chosen-project",
+        },
+    ],
+)
+async def test_named_provider_isolates_ambient_headers(
+    monkeypatch: pytest.MonkeyPatch, auth: str, headers: dict[str, str]
+) -> None:
+    monkeypatch.setenv(
+        "OPENAI_CUSTOM_HEADERS",
+        "authorization: Bearer ambient\nX-Ambient: ambient\nx-provider: ambient",
+    )
+    monkeypatch.setenv("OPENAI_ORG_ID", "ambient-org")
+    monkeypatch.setenv("OPENAI_PROJECT_ID", "ambient-project")
+    upstream = _Upstream(_completion())
+    await _provider(upstream, api_key="chosen-key", auth=auth, headers=headers).achat(
+        _prompt(),
+        response_format=_Reply,
+        extra_headers={
+            "AUTHORIZATION": "Bearer request",
+            "X-PROVIDER": "request",
+            "OPENAI-ORGANIZATION": "request-org",
+            "OPENAI-PROJECT": "request-project",
+        }
+        if headers
+        else {"AUTHORIZATION": "Bearer request"},
+    )
+    sent = upstream.headers[0]
+    assert sent.get_list("authorization") == (
+        ["Bearer chosen-key"] if auth == "bearer" else []
+    )
+    assert "x-ambient" not in sent
+    if headers:
+        assert sent.get_list("x-provider") == ["chosen"]
+        assert sent.get_list("openai-organization") == ["chosen-org"]
+        assert sent.get_list("openai-project") == ["chosen-project"]
+    else:
+        assert "x-provider" not in sent
+        assert "openai-organization" not in sent
+        assert "openai-project" not in sent
+
+
+async def test_inline_provider_retains_ambient_sdk_headers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "OPENAI_CUSTOM_HEADERS", "Authorization: Bearer ambient\nX-Ambient: kept"
+    )
+    monkeypatch.setenv("OPENAI_ORG_ID", "ambient-org")
+    monkeypatch.setenv("OPENAI_PROJECT_ID", "ambient-project")
+    upstream = _Upstream(_completion(), _completion())
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(upstream.handle)
+    ) as http_client:
+        sdk = openai.AsyncOpenAI(
+            api_key="k", base_url="http://test.local/v1", http_client=http_client
+        )
+        await sdk.chat.completions.create(
+            model="configured-model", messages=[{"role": "user", "content": "hi"}]
+        )
+        await _provider(upstream, http_client=http_client).achat(
+            _prompt(), response_format=_Reply
+        )
+    native, inline = upstream.headers
+    for name in ("authorization", "x-ambient", "openai-organization", "openai-project"):
+        assert inline.get_list(name) == native.get_list(name)
+
+
+async def test_named_providers_do_not_share_custom_headers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENAI_CUSTOM_HEADERS", "X-Ambient: ambient")
+    upstream = _Upstream(_completion(), _completion())
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(upstream.handle)
+    ) as client:
+        first = _provider(
+            upstream,
+            api_key="first-key",
+            headers={"X-Provider": "first"},
+            http_client=client,
+        )
+        second = _provider(
+            upstream,
+            api_key="second-key",
+            headers={},
+            http_client=client,
+        )
+        await first.achat(_prompt(), response_format=_Reply)
+        await second.achat(_prompt(), response_format=_Reply)
+    assert upstream.headers[0].get_list("authorization") == ["Bearer first-key"]
+    assert upstream.headers[0]["x-provider"] == "first"
+    assert upstream.headers[1].get_list("authorization") == ["Bearer second-key"]
+    assert "x-provider" not in upstream.headers[1]
+    assert all("x-ambient" not in headers for headers in upstream.headers)
