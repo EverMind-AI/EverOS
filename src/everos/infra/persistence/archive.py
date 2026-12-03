@@ -25,8 +25,8 @@ implements the portable archive contract (issue #642):
   - Cross-platform portability hazards (Windows-reserved names, trailing dots
     or spaces, case/Unicode-folding collisions) emit warnings on ``export`` and
     ``verify`` so valid POSIX roots can always be backed up, while actual
-    target-filesystem collisions or unrepresentable names are rejected during
-    import staging before any live root entry is replaced.
+    Windows import reports all unrepresentable file paths before materializing
+    payloads. Staging rejects target-filesystem collisions before replacement.
   - Root replacement tracks moved entries individually and rolls back only
     staged/moved items if a move fails mid-swap.
 """
@@ -56,7 +56,6 @@ from everos.core.errors import (
     InvalidInputError,
     NotFoundError,
 )
-from everos.core.observability.logging import get_logger
 from everos.core.utils.datetime import get_utc_now, to_iso_format
 from everos.infra.persistence.markdown import (
     AgentCaseDailyFrontmatter,
@@ -71,8 +70,6 @@ from everos.infra.persistence.markdown import (
     split_entries,
 )
 from everos.infra.persistence.memory_root import MemoryRoot
-
-logger = get_logger(__name__)
 
 __all__ = [
     "ARCHIVE_MANIFEST_VERSION",
@@ -405,6 +402,26 @@ def _windows_segment_issue(part: str) -> str | None:
     return None
 
 
+def _windows_path_issue(parts: tuple[str, ...]) -> str | None:
+    for part in parts:
+        issue = _windows_segment_issue(part)
+        if issue is not None:
+            return issue
+    return None
+
+
+def _validate_windows_archive_paths(rel_paths: Iterable[str]) -> None:
+    issues: list[str] = []
+    for rel_posix in sorted(rel_paths):
+        issue = _windows_path_issue(PurePosixPath(rel_posix).parts)
+        if issue is not None:
+            issues.append(f"  {rel_posix!r}: {issue}")
+    if issues:
+        raise ArchiveIntegrityError(
+            "archive paths cannot be materialized on Windows:\n" + "\n".join(issues)
+        )
+
+
 def _collect_portability_warnings(
     rel_paths: Iterable[str], *, everos_toml_bytes: bytes | None = None
 ) -> tuple[str, ...]:
@@ -425,11 +442,9 @@ def _collect_portability_warnings(
 
     for rel_posix in sorted(rel_paths):
         parts = PurePosixPath(rel_posix).parts
-        for part in parts:
-            issue = _windows_segment_issue(part)
-            if issue is not None:
-                warnings.append(f"non-Windows-portable path {rel_posix!r}: {issue}")
-                break
+        issue = _windows_path_issue(parts)
+        if issue is not None:
+            warnings.append(f"non-Windows-portable path {rel_posix!r}: {issue}")
 
         folded = _portable_fold(rel_posix)
         if folded in seen_files:
@@ -734,8 +749,6 @@ def export_archive(
     warnings = _collect_portability_warnings(
         rel_paths, everos_toml_bytes=everos_toml_bytes
     )
-    for warning in warnings:
-        logger.warning("archive_export_warning", warning=warning)
 
     manifest = ArchiveManifest(
         manifest_version=ARCHIVE_MANIFEST_VERSION,
@@ -816,15 +829,6 @@ def _open_staged_file(
 ) -> IO[bytes]:
     """Create parent directories and open ``rel_posix`` exclusively under staging."""
     parts = PurePosixPath(rel_posix).parts
-    if _WINDOWS:
-        for part in parts:
-            issue = _windows_segment_issue(part)
-            if issue is not None:
-                raise ArchiveIntegrityError(
-                    f"archive path {rel_posix!r} cannot be materialized on Windows: "
-                    f"{issue}"
-                )
-
     for idx in range(1, len(parts)):
         dir_posix = "/".join(parts[:idx])
         if dir_posix in created_dirs:
@@ -1055,6 +1059,8 @@ def _stream_archive(
                     manifest, manifest_map, total_declared = (
                         _parse_and_validate_manifest_bytes(raw_manifest)
                     )
+                    if staging_resolved is not None and _WINDOWS:
+                        _validate_windows_archive_paths(manifest_map)
                     continue
 
                 if name == MANIFEST_FILENAME:
@@ -1177,8 +1183,6 @@ def _stream_archive(
     warnings = _collect_portability_warnings(
         manifest_map.keys(), everos_toml_bytes=everos_toml_bytes
     )
-    for warning in warnings:
-        logger.warning("archive_verify_warning", warning=warning)
 
     return ArchiveVerifyResult(
         archive_path=resolved,
