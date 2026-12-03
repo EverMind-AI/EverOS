@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -21,6 +23,8 @@ from everos.service import (
     ArchiveManifest,
     ArchiveVerifyResult,
 )
+
+from .conftest import hermetic_env
 
 
 def _sample_manifest(*, includes_input_log: bool = False) -> ArchiveManifest:
@@ -78,6 +82,32 @@ def test_export_cli_invokes_service_and_prints_summary(
     assert "exported:" in result.stdout
     assert "input log included: yes" in result.stdout
     assert "episode:" in result.stdout
+
+
+def test_archive_cli_prints_each_warning_once(tmp_path: Path) -> None:
+    root = tmp_path / "memory"
+    root.mkdir()
+    (root / "everos.toml").write_text(
+        '[embedding]\napi_key = "test-key"\n', encoding="utf-8"
+    )
+    archive = tmp_path / "backup.tar.gz"
+    warning = "everos.toml contains a credential setting at embedding.api_key"
+
+    for args in (
+        ["export", str(archive), "--root", str(root)],
+        ["verify", str(archive)],
+    ):
+        result = subprocess.run(
+            [sys.executable, "-m", "everos.entrypoints.cli.main", *args],
+            env=hermetic_env(plain_output=True),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        output = result.stdout + result.stderr
+        assert result.returncode == 0, output
+        assert output.count(warning) == 1, output
+        assert f"warning: {warning}" in result.stderr
 
 
 def test_verify_cli_reports_integrity_failure_with_exit_1(

@@ -26,9 +26,13 @@ updates:
     # suite, so every everalgo update is skipped. lancedb is 0.x, where a
     # minor release is the breaking one, so its minor bumps are skipped as
     # well; its patch releases and openai's minor ones still come through.
+    # watchdog 7 regresses the cascade watcher on Linux and Windows (#671),
+    # so its major bumps are skipped until that issue is resolved.
     ignore:
       - dependency-name: "everalgo-*"
       - dependency-name: "lancedb"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "openai"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "watchdog"
         update-types: ["version-update:semver-major"]

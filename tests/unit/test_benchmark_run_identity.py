@@ -398,3 +398,26 @@ def test_a_missing_dataset_is_reported_as_unavailable(tmp_path: Path) -> None:
     cfg = BenchmarkConfig(data_path=str(tmp_path / "nope"), adapter="locomo")  # type: ignore[arg-type]
     d = ingest_identity(cfg, "locomo", _serving())["data_digest"]
     assert d.startswith("unavailable:")
+
+
+def test_config_snapshot_excludes_keys_and_redacts_urls_without_mutation(
+    tmp_path: Path,
+) -> None:
+    cfg = _config(
+        tmp_path,
+        backbone_api_key="synthetic-backbone-secret",
+        decider_api_key="synthetic-decider-secret",
+        backbone_base_url="https://user:synthetic-url-secret@example.invalid/v1?token=synthetic-query-secret",
+        decider_base_url="https://user:synthetic-url-secret@example.invalid/v1",
+    )
+    before = cfg.model_dump()
+    run_mod._write_run_spec(tmp_path, "redaction", cfg, [0], ["add"])
+    text = (tmp_path / "run_spec.json").read_text(encoding="utf-8")
+    snapshot = json.loads(text)["config"]
+    assert "backbone_api_key" not in snapshot
+    assert "decider_api_key" not in snapshot
+    assert "synthetic-" not in text
+    assert snapshot["backbone_base_url"] == "https://example.invalid/v1?token=***"
+    assert snapshot["decider_base_url"] == "https://example.invalid/v1"
+    assert snapshot["top_k"] == cfg.top_k
+    assert cfg.model_dump() == before

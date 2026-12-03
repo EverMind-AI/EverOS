@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 class CounterOverride(BaseModel):
     """TOML override for a strategy's Counter gate (per-key None means keep)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     threshold: Annotated[int, Field(gt=0)] | None = None
     cooldown_seconds: Annotated[int, Field(ge=0)] | None = None
@@ -26,7 +26,7 @@ class CounterOverride(BaseModel):
 class StrategyOverride(BaseModel):
     """TOML override for one strategy's decorator parameters."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     enabled: bool | None = None
     max_retries: Annotated[int, Field(ge=0)] | None = None
@@ -39,7 +39,11 @@ class StrategyOverride(BaseModel):
     @classmethod
     def _validate_crontab(cls, v: str | None) -> str | None:
         if v is not None:
-            CronTrigger.from_crontab(v)
+            try:
+                CronTrigger.from_crontab(v)
+            except ValueError:
+                # APScheduler includes the rejected field in its error message.
+                raise ValueError("invalid cron expression") from None
         return v
 
     @model_validator(mode="after")
@@ -62,7 +66,7 @@ class StrategyOverride(BaseModel):
 class TomlRoot(BaseModel):
     """Top-level TOML schema for ome.toml."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     strategies: dict[str, StrategyOverride] = Field(default_factory=dict)
 
@@ -70,7 +74,7 @@ class TomlRoot(BaseModel):
 class OMEConfig(BaseModel):
     """Engine-level configuration consumed by OfflineEngine."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     jobstore_path: Path = Field(
         description="SQLite DB path holding OME's own state (run records, "

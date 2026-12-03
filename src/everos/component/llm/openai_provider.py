@@ -30,7 +30,8 @@ from __future__ import annotations
 
 __all__ = ["OpenAIProvider", "ResponseFormatMode"]
 
-from collections.abc import Mapping
+import os
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Final, Literal
 
 import openai
@@ -38,9 +39,20 @@ from everalgo.llm import to_openai_response_format
 from pydantic import BaseModel, ValidationError
 
 from everos.core.observability.logging import get_logger
+from everos.core.utils.redact import (
+    collect_secrets,
+    mask_secrets,
+    masked_exception_message,
+    safe_exception_cause,
+)
 
 from .errors import LLMCallError
 from .observer import LLMCallObserver, NullObserver, TokenUsage
+
+try:
+    from openai import Omit
+except ImportError:  # Early OpenAI 1.x used the sentinel before exporting it.
+    from openai._types import Omit
 
 if TYPE_CHECKING:
     import httpx
@@ -97,6 +109,12 @@ class OpenAIProvider:
         model: Model id every request names, unless a call's ``**extra``
             overrides ``model``.
         api_key: Bearer credential, already unwrapped from ``SecretStr``.
+        headers: Named provider's HTTP headers, isolated from SDK environment
+            headers. An empty mapping also selects this isolation; ``None``
+            retains legacy SDK environment behavior. Authorization is reserved
+            for ``auth``.
+        auth: ``bearer`` uses ``api_key``; ``none`` omits Authorization even
+            when the environment or request extras provide a credential.
         base_url: OpenAI-compatible endpoint; ``None`` means the SDK default.
         timeout: Per-request timeout in seconds.
         temperature: Sent when a call passes ``temperature=None``; ``None``
@@ -130,6 +148,8 @@ class OpenAIProvider:
         *,
         model: str,
         api_key: str,
+        headers: Mapping[str, str] | None = None,
+        auth: Literal["bearer", "none"] = "bearer",
         base_url: str | None = None,
         timeout: float = 60.0,
         temperature: float | None = None,
@@ -148,6 +168,15 @@ class OpenAIProvider:
         ):
             if retries < 0:
                 raise ValueError(f"{name} must be >= 0, got {retries}")
+        if headers and any(name.lower() == "authorization" for name in headers):
+            raise ValueError("Authorization is reserved; configure auth and api_key")
+        self._auth = auth
+        self._named_header_names = (
+            {name.lower() for name in headers}
+            | {"authorization", "openai-organization", "openai-project"}
+            if headers is not None
+            else None
+        )
         self._model = model
         self._temperature = temperature
         self._max_tokens = max_tokens
@@ -157,15 +186,46 @@ class OpenAIProvider:
         self._truncated_reply_retries = truncated_reply_retries
         self._observer: LLMCallObserver = observer or NullObserver()
         client_kwargs: dict[str, Any] = {
-            "api_key": api_key,
+            # The SDK requires a nonempty credential even for anonymous servers.
+            # This internal placeholder never reaches the wire: _send explicitly
+            # omits Authorization for every anonymous request.
+            "api_key": api_key if auth == "bearer" else "unused",
             "base_url": base_url,
             "timeout": timeout,
         }
+        if headers is not None:
+            # The SDK merges OPENAI_CUSTOM_HEADERS into default_headers. Omit
+            # each ambient spelling before adding the selected provider's own
+            # headers; credentials stay out of per-request options/debug logs.
+            ambient_headers = {
+                line.partition(":")[0].strip(): Omit()
+                for line in os.environ.get("OPENAI_CUSTOM_HEADERS", "").splitlines()
+                if ":" in line
+            }
+            client_kwargs["default_headers"] = {
+                **ambient_headers,
+                "OpenAI-Organization": Omit(),
+                "OpenAI-Project": Omit(),
+                **headers,
+                "Authorization": (f"Bearer {api_key}" if auth == "bearer" else Omit()),
+            }
         if max_retries is not None:
             client_kwargs["max_retries"] = max_retries
         if http_client is not None:
             client_kwargs["http_client"] = http_client
         self._client = openai.AsyncOpenAI(**client_kwargs)
+        self._secrets = collect_secrets(
+            {
+                "api_key": api_key,
+                "authorization": f"Bearer {api_key}",
+                "base_url": base_url,
+                "extra": self._extra,
+                "headers": {
+                    **(dict(http_client.headers) if http_client is not None else {}),
+                    **(headers or {}),
+                },
+            }
+        )
 
     async def achat(
         self,
@@ -239,6 +299,9 @@ class OpenAIProvider:
         Raises:
             LLMCallError: As in :meth:`achat`.
         """
+        # Call-specific extras may override defaults; keep their credentials local
+        # so concurrent requests never change one another's masking set.
+        secrets = (*self._secrets, *collect_secrets(request))
         retries_left = {
             "cut_short": self._truncated_reply_retries,
             "other": self._invalid_reply_retries,
@@ -247,22 +310,35 @@ class OpenAIProvider:
         while True:
             attempt += 1
             try:
-                return await self._attempt(request, response_format, attempt)
+                return await self._attempt(request, response_format, attempt, secrets)
             except _AttemptFailedError as failure:
                 budget = "cut_short" if failure.reason == "cut_short" else "other"
-                self._log_failed_attempt(failure, attempt, retries_left[budget])
+                self._log_failed_attempt(
+                    failure, attempt, retries_left[budget], secrets
+                )
                 if not retries_left[budget]:
                     # Chained to the ValidationError, if that is what failed.
                     raise LLMCallError(
-                        f"no usable reply in {attempt} attempts "
-                        f"(model={self._model!r}, response_format_mode="
-                        f"{self._response_format_mode!r}): {failure}",
+                        mask_secrets(
+                            f"no usable reply in {attempt} attempts "
+                            f"(model={self._model!r}, response_format_mode="
+                            f"{self._response_format_mode!r}): {failure}",
+                            secrets,
+                        ),
                         reason=failure.reason,
-                    ) from failure.__cause__
+                    ) from (
+                        safe_exception_cause(failure.__cause__, secrets)
+                        if isinstance(failure.__cause__, Exception)
+                        else None
+                    )
                 retries_left[budget] -= 1
 
     async def _attempt(
-        self, request: dict[str, Any], response_format: type[BaseModel], attempt: int
+        self,
+        request: dict[str, Any],
+        response_format: type[BaseModel],
+        attempt: int,
+        secrets: Sequence[str],
     ) -> str:
         """Run one attempt: send, report the completion, check it, validate it.
 
@@ -270,21 +346,46 @@ class OpenAIProvider:
             _AttemptFailedError: This attempt's reply is unusable but resendable.
             LLMCallError: The failure is final for the whole call.
         """
-        completion = await self._send(request)
+        completion = await self._send(request, secrets)
         self._observe(completion, attempt)
-        text = _check_upstream(completion)
+        try:
+            text = _check_upstream(completion)
+        except LLMCallError as exc:
+            message = mask_secrets(str(exc), secrets)
+            if message != str(exc):
+                raise LLMCallError(message, reason=exc.reason) from None
+            raise
         return _validate(text, response_format)
 
-    async def _send(self, request: dict[str, Any]) -> ChatCompletion:
+    async def _send(
+        self, request: dict[str, Any], secrets: Sequence[str]
+    ) -> ChatCompletion:
         """Issue one SDK call; the SDK applies its own transport retries.
 
         Raises:
             LLMCallError: ``reason="transport"`` when the SDK gives up.
         """
+        if self._named_header_names is not None or self._auth == "none":
+            reserved = self._named_header_names or {"authorization"}
+            headers = {
+                name: value
+                for name, value in (request.get("extra_headers") or {}).items()
+                if name.lower() not in reserved
+            }
+            if self._auth == "none":
+                # The SDK validates anonymous auth via a per-request omission.
+                # Its dict may also carry another casing from the environment.
+                for name in self._client.default_headers:
+                    if name.lower() == "authorization":
+                        headers[name] = Omit()
+                headers["Authorization"] = Omit()
+            request = {**request, "extra_headers": headers}
         try:
             return await self._client.chat.completions.create(**request)
         except openai.OpenAIError as exc:
-            raise LLMCallError(str(exc), reason="transport") from exc
+            raise LLMCallError(
+                masked_exception_message(exc, secrets), reason="transport"
+            ) from safe_exception_cause(exc, secrets)
 
     def _observe(self, completion: ChatCompletion, attempt: int) -> None:
         usage = completion.usage
@@ -302,17 +403,21 @@ class OpenAIProvider:
         )
 
     def _log_failed_attempt(
-        self, failure: _AttemptFailedError, attempt: int, retries_left: int
+        self,
+        failure: _AttemptFailedError,
+        attempt: int,
+        retries_left: int,
+        secrets: Sequence[str],
     ) -> None:
         """Log a failed attempt; ``retries_left`` is its budget's, 0 = giving up."""
         logger.warning(
             "llm_attempt_failed",
             reason=failure.reason,
-            detail=str(failure),
+            detail=mask_secrets(str(failure), secrets),
             error_count=failure.error_count,
             attempt=attempt,
             retries_left=retries_left,
-            model=self._model,
+            model=mask_secrets(self._model, secrets),
             response_format_mode=self._response_format_mode,
         )
 
@@ -333,7 +438,7 @@ def _check_upstream(completion: ChatCompletion) -> str:
         )
     choice = completion.choices[0]
     # Before the content: a refusal may be phrased as JSON the operator accepts.
-    if choice.message.refusal:
+    if getattr(choice.message, "refusal", None):
         raise LLMCallError(
             f"upstream refused (model={completion.model!r})", reason="refusal"
         )

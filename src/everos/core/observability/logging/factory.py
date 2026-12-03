@@ -154,3 +154,5 @@ def configure_logging(level: str = "INFO") -> None:
     # and let real errors still come through.
     for noisy in ("httpx", "httpcore", "urllib3"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    # DEBUG dumps request credentials; INFO reports rate-limit retries.
+    logging.getLogger("openai").setLevel(max(logging.INFO, log_level))

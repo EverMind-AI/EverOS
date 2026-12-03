@@ -31,9 +31,12 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
+from contextlib import AsyncExitStack
 from typing import Any
 
 import httpx
+
+from everos.core.utils.redact import collect_secrets, mask_secrets, safe_exception_cause
 
 from ._errors import (
     backoff_sleep,
@@ -84,6 +87,7 @@ class DeepInfraRerankProvider:
         batch_size: Cap on documents per request (large doc lists are
             split, scores merged in input order).
         max_concurrent: Cap on in-flight requests across all batches.
+        http_client: Optional borrowed HTTP client, left open after each request.
     """
 
     def __init__(
@@ -96,11 +100,21 @@ class DeepInfraRerankProvider:
         max_retries: int = 3,
         batch_size: int = 10,
         max_concurrent: int = 5,
+        http_client: httpx.AsyncClient | None = None,
     ) -> None:
+        self._secrets = collect_secrets(
+            {
+                "api_key": api_key,
+                "authorization": f"Bearer {api_key}",
+                "base_url": base_url,
+                "headers": dict(http_client.headers) if http_client is not None else {},
+            }
+        )
         self._model = model
         self._api_key = api_key
         self._url = f"{base_url.rstrip('/')}/{model}"
         self._timeout = timeout
+        self._http_client = http_client
         self._max_retries = max_retries
         self._batch_size = batch_size
         self._semaphore = asyncio.Semaphore(max_concurrent)
@@ -149,30 +163,39 @@ class DeepInfraRerankProvider:
         async with self._semaphore:
             for attempt in range(self._max_retries + 1):
                 try:
-                    async with httpx.AsyncClient(timeout=self._timeout) as client:
+                    async with AsyncExitStack() as stack:
+                        client = self._http_client or await stack.enter_async_context(
+                            httpx.AsyncClient(timeout=self._timeout)
+                        )
                         response = await client.post(
                             self._url, json=payload, headers=headers
                         )
                 except httpx.HTTPError as exc:
                     if attempt == self._max_retries:
-                        raise transport_error("DeepInfra", exc) from exc
+                        raise transport_error(
+                            "DeepInfra", exc, self._secrets
+                        ) from safe_exception_cause(exc, self._secrets)
                     continue
 
                 if response.status_code == 200:
-                    return _extract_scores(response.json(), len(documents))
+                    return _extract_scores(
+                        response.json(), len(documents), self._secrets
+                    )
 
                 # Retry on 5xx / 429 only; surface 4xx immediately.
                 if response.status_code >= 500 or response.status_code == 429:
                     if attempt == self._max_retries:
-                        raise upstream_http_error("DeepInfra", response)
+                        raise upstream_http_error("DeepInfra", response, self._secrets)
                     await backoff_sleep(attempt)
                     continue
-                raise upstream_http_error("DeepInfra", response)
+                raise upstream_http_error("DeepInfra", response, self._secrets)
 
             raise retries_exhausted_error("DeepInfra", self._max_retries)
 
 
-def _extract_scores(body: dict[str, Any], expected_len: int) -> list[float]:
+def _extract_scores(
+    body: dict[str, Any], expected_len: int, secrets: Sequence[str] = ()
+) -> list[float]:
     """Unwrap ``scores`` from the DeepInfra response body.
 
     Inference API returns ``scores`` as either:
@@ -184,10 +207,19 @@ def _extract_scores(body: dict[str, Any], expected_len: int) -> list[float]:
     """
     raw = body.get("scores")
     if not isinstance(raw, list):
-        raise RerankServiceError(f"DeepInfra rerank response missing scores: {body!r}")
+        raise RerankServiceError(
+            "DeepInfra rerank response missing scores: "
+            f"{mask_secrets(repr(body), secrets)}"
+        )
     row = raw[0] if raw and isinstance(raw[0], list) else raw
     if len(row) != expected_len:
         raise RerankServiceError(
             f"DeepInfra rerank returned {len(row)} scores, expected {expected_len}"
         )
-    return [float(s) for s in row]
+    try:
+        return [float(s) for s in row]
+    except (TypeError, ValueError) as exc:
+        message = mask_secrets(str(exc), secrets)
+        if message != str(exc):
+            raise type(exc)(message) from None
+        raise

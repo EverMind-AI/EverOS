@@ -43,9 +43,12 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
+from contextlib import AsyncExitStack
 from typing import Any
 
 import httpx
+
+from everos.core.utils.redact import collect_secrets, mask_secrets, safe_exception_cause
 
 from ._errors import backoff_sleep
 from .protocol import RerankError, RerankResult
@@ -66,6 +69,7 @@ class DashScopeRerankProvider:
         max_retries: Soft retry count on transport errors / 5xx.
         batch_size: Cap on documents per request.
         max_concurrent: Cap on in-flight requests across all batches.
+        http_client: Optional borrowed HTTP client, left open after each request.
     """
 
     _SERVICE_PATH = "/api/v1/services/rerank/text-rerank/text-rerank"
@@ -81,15 +85,25 @@ class DashScopeRerankProvider:
         max_retries: int = 3,
         batch_size: int = 10,
         max_concurrent: int = 5,
+        http_client: httpx.AsyncClient | None = None,
     ) -> None:
         if model not in self._SUPPORTED_MODELS:
             raise ValueError(
                 f"DashScope rerank currently supports gte-rerank-v2 only; got {model!r}"
             )
+        self._secrets = collect_secrets(
+            {
+                "api_key": api_key,
+                "authorization": f"Bearer {api_key}",
+                "base_url": base_url,
+                "headers": dict(http_client.headers) if http_client is not None else {},
+            }
+        )
         self._model = model
         self._api_key = api_key
         self._url = f"{base_url.rstrip('/')}{self._SERVICE_PATH}"
         self._timeout = timeout
+        self._http_client = http_client
         self._max_retries = max_retries
         self._batch_size = batch_size
         self._semaphore = asyncio.Semaphore(max_concurrent)
@@ -141,31 +155,35 @@ class DashScopeRerankProvider:
         async with self._semaphore:
             for attempt in range(self._max_retries + 1):
                 try:
-                    async with httpx.AsyncClient(timeout=self._timeout) as client:
+                    async with AsyncExitStack() as stack:
+                        client = self._http_client or await stack.enter_async_context(
+                            httpx.AsyncClient(timeout=self._timeout)
+                        )
                         response = await client.post(
                             self._url, json=payload, headers=headers
                         )
                 except httpx.HTTPError as exc:
                     if attempt == self._max_retries:
                         raise RerankError(
-                            f"DashScope rerank transport failure: {exc}"
-                        ) from exc
+                            "DashScope rerank transport failure: "
+                            f"{mask_secrets(str(exc), self._secrets)}"
+                        ) from safe_exception_cause(exc, self._secrets)
                     continue
 
                 if response.status_code == 200:
-                    return _parse_dashscope_results(response.json())
+                    return _parse_dashscope_results(response.json(), self._secrets)
 
                 if response.status_code >= 500 or response.status_code == 429:
                     if attempt == self._max_retries:
                         raise RerankError(
                             f"DashScope rerank HTTP {response.status_code}: "
-                            f"{response.text[:200]}"
+                            f"{mask_secrets(response.text, self._secrets)[:200]}"
                         )
                     await backoff_sleep(attempt)
                     continue
                 raise RerankError(
                     f"DashScope rerank HTTP {response.status_code}: "
-                    f"{response.text[:200]}"
+                    f"{mask_secrets(response.text, self._secrets)[:200]}"
                 )
 
             raise RerankError(
@@ -173,11 +191,16 @@ class DashScopeRerankProvider:
             )
 
 
-def _parse_dashscope_results(body: dict[str, Any]) -> list[RerankResult]:
+def _parse_dashscope_results(
+    body: dict[str, Any], secrets: Sequence[str] = ()
+) -> list[RerankResult]:
     output = body.get("output")
     items = output.get("results") if isinstance(output, dict) else None
     if not isinstance(items, list):
-        raise RerankError(f"DashScope rerank response missing results: {body!r}")
+        raise RerankError(
+            "DashScope rerank response missing results: "
+            f"{mask_secrets(repr(body), secrets)}"
+        )
     parsed: list[RerankResult] = []
     for item in items:
         try:
@@ -188,5 +211,7 @@ def _parse_dashscope_results(body: dict[str, Any]) -> list[RerankResult]:
                 )
             )
         except (KeyError, TypeError, ValueError) as exc:
-            raise RerankError(f"malformed rerank result entry: {item!r}") from exc
+            raise RerankError(
+                f"malformed rerank result entry: {mask_secrets(repr(item), secrets)}"
+            ) from safe_exception_cause(exc, secrets, text=repr(item))
     return parsed

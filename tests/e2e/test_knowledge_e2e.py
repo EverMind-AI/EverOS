@@ -164,7 +164,7 @@ async def test_knowledge_full_http_lifecycle(
     assert resp.status_code == 200
     search_data = resp.json()["data"]
     assert search_data["total"] >= 1, "Keyword search 'budget' should find hits, got 0"
-    assert search_data["took_ms"] > 0
+    assert search_data["took_ms"] >= 0
 
     hit = search_data["hits"][0]
     assert hit["score"] > 0

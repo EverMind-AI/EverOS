@@ -29,8 +29,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from everos.core.observability.logging import get_logger
+from everos.core.utils.redact import redact_url
 
 if TYPE_CHECKING:
+    import httpx
+
     from everos.config.settings import ObservabilitySettings
 
 logger = get_logger(__name__)
@@ -85,8 +88,10 @@ class RecallScoreSink:
         sender: Sender,
         closer: Callable[[], Awaitable[None]] | None = None,
         max_queue: int = 1000,
+        endpoint: str = "",
     ) -> None:
         self._sender = sender
+        self._endpoint = endpoint
         self._closer = closer
         self._queue: asyncio.Queue[ScoreRecord] = asyncio.Queue(maxsize=max_queue)
         self._task: asyncio.Task[None] | None = None
@@ -108,8 +113,14 @@ class RecallScoreSink:
             record = await self._queue.get()
             try:
                 await self._sender(_to_payload(record))
-            except Exception:  # telemetry must never break; log + continue
-                logger.warning("recall_score_send_failed", exc_info=True)
+            except Exception as exc:  # telemetry must never break; log + continue
+                response = getattr(exc, "response", None)
+                logger.warning(
+                    "recall_score_send_failed",
+                    status=getattr(response, "status_code", None),
+                    endpoint=redact_url(self._endpoint),
+                    error=type(exc).__name__,
+                )
             finally:
                 self._queue.task_done()
 
@@ -147,7 +158,10 @@ _sink: RecallScoreSink | _DisabledSink = _DISABLED
 
 
 async def init_score_sink(
-    settings: ObservabilitySettings, *, sender: Sender | None = None
+    settings: ObservabilitySettings,
+    *,
+    sender: Sender | None = None,
+    http_client: httpx.AsyncClient | None = None,
 ) -> bool:
     """Build + start the sink when Langfuse creds + emit_recall_scores are set.
 
@@ -161,6 +175,7 @@ async def init_score_sink(
         settings: The ``[observability]`` section.
         sender: Where each score payload goes; ``None`` posts it to the
             Langfuse scores API ``settings`` points at.
+        http_client: Optional borrowed HTTP client when no sender is supplied.
     """
     global _sink
     if not settings.enabled or not settings.emit_recall_scores:
@@ -173,21 +188,27 @@ async def init_score_sink(
 
     await shutdown_score_sink()
     if sender is None:
-        _sink = _langfuse_sink(host, pk, sk.get_secret_value())
+        _sink = _langfuse_sink(host, pk, sk.get_secret_value(), http_client=http_client)
     else:
-        _sink = RecallScoreSink(sender=sender)
+        _sink = RecallScoreSink(sender=sender, endpoint=host)
     _sink.start()
     return True
 
 
-def _langfuse_sink(host: str, public_key: str, secret_key: str) -> RecallScoreSink:
+def _langfuse_sink(
+    host: str,
+    public_key: str,
+    secret_key: str,
+    *,
+    http_client: httpx.AsyncClient | None = None,
+) -> RecallScoreSink:
     """A sink that POSTs each score to the Langfuse scores API at ``host``."""
     import httpx  # Deferred: only a deployment that pushes scores needs it.
 
     endpoint = host.rstrip("/") + "/api/public/scores"
     token = base64.b64encode(f"{public_key}:{secret_key}".encode()).decode()
     auth = f"Basic {token}"
-    client = httpx.AsyncClient(timeout=5.0)
+    client = http_client if http_client is not None else httpx.AsyncClient(timeout=5.0)
 
     async def sender(payload: dict) -> None:
         resp = await client.post(
@@ -195,8 +216,12 @@ def _langfuse_sink(host: str, public_key: str, secret_key: str) -> RecallScoreSi
         )
         resp.raise_for_status()
 
-    logger.info("recall_score_sink_started", endpoint=endpoint)
-    return RecallScoreSink(sender=sender, closer=client.aclose)
+    logger.info("recall_score_sink_started", endpoint=redact_url(endpoint))
+    return RecallScoreSink(
+        sender=sender,
+        closer=client.aclose if http_client is None else None,
+        endpoint=endpoint,
+    )
 
 
 def emit_recall_scores(

@@ -477,6 +477,7 @@ def make_knowledge_service(
     topics: Any = None,
     parser_available: bool = False,
     max_upload_bytes: int | None = None,
+    search_clock: Callable[[], float] | None = None,
 ) -> KnowledgeService:
     """A real :class:`KnowledgeService`; unset providers read as unconfigured.
 
@@ -506,6 +507,7 @@ def make_knowledge_service(
         parse_file=parse_file or functools.partial(aparse_file, llm=None),
         parser_available=parser_available,
         max_upload_bytes=max_upload_bytes or load_settings().knowledge.max_upload_bytes,
+        **({"search_clock": search_clock} if search_clock else {}),
     )
 
 

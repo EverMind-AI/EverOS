@@ -403,3 +403,45 @@ async def test_start_after_stop_is_allowed(tmp_path: Path) -> None:
     # Must not raise.
     reloader.start()
     await reloader.stop()
+
+
+@pytest.mark.parametrize("field", ["max_retries", "gate.threshold", "cron"])
+async def test_hot_reload_validation_warning_hides_rejected_input(
+    tmp_path: Path,
+    fake_engine: MagicMock,
+    caplog: pytest.LogCaptureFixture,
+    field: str,
+) -> None:
+    import asyncio
+    import logging
+
+    from everos.core.observability.logging import configure_logging
+
+    secret = "synthetic-ome-credential"
+    value = secret + " * * * *" if field == "cron" else secret
+    config = tmp_path / "ome.toml"
+    config.write_text(f'[strategies.s]\n{field} = "{value}"\n', encoding="utf-8")
+    configure_logging("DEBUG")
+    caplog.set_level(logging.DEBUG)
+    failed = asyncio.Event()
+
+    class FailureHandler(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            if "config_reload_failed" in record.getMessage():
+                failed.set()
+
+    handler = FailureHandler()
+    logging.getLogger().addHandler(handler)
+    reloader = ConfigReloader(
+        config_path=config, registry=StrategyRegistry(), engine=fake_engine
+    )
+    reloader.start()
+    try:
+        async with asyncio.timeout(5):
+            await failed.wait()
+    finally:
+        await reloader.stop()
+        logging.getLogger().removeHandler(handler)
+    assert "ValidationError" in caplog.text
+    assert field.split(".")[-1] in caplog.text
+    assert secret not in caplog.text

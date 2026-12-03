@@ -46,10 +46,15 @@ from pydantic import (
 )
 from pydantic_settings import (
     BaseSettings,
+    InitSettingsSource,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
     TomlConfigSettingsSource,
 )
+
+from everos.core.utils.redact import redact_url
+
+from .providers import ProviderName, ProviderReference, ProviderSettings
 
 _DEFAULT_TOML_PATH = Path(__file__).parent / "default.toml"
 _DEFAULT_ROOT = Path("~/.everos")
@@ -99,7 +104,7 @@ class MemorySettings(BaseModel):
         try:
             ZoneInfo(v)
         except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError(f"invalid timezone: {v!r}") from exc
+            raise ValueError(f"invalid timezone: {redact_url(v)!r}") from exc
         return v
 
 
@@ -169,7 +174,8 @@ class ApiSettings(BaseModel):
                 or parts.hostname != host.strip("[]")
             ):
                 raise ValueError(
-                    f"allowed_hosts entry {raw!r} is not a host name; list the "
+                    f"allowed_hosts entry {redact_url(raw)!r} is not a host name; "
+                    "list the "
                     "bare name without scheme, path or port, e.g. memory.example.com"
                 )
             out.append(parts.hostname)
@@ -203,7 +209,7 @@ class ApiSettings(BaseModel):
                 or "#" in origin
             ):
                 raise ValueError(
-                    f"cors_origins entry {raw!r} is not an origin; use "
+                    f"cors_origins entry {redact_url(raw)!r} is not an origin; use "
                     "scheme://host[:port], e.g. http://localhost:3000"
                 )
             if (parts.scheme, port) in (("http", 80), ("https", 443)):
@@ -369,7 +375,7 @@ class LLMClientSettings(BaseModel):
 
     model: str = "gpt-4.1-mini"
     api_key: SecretStr | None = None
-    base_url: str | None = None
+    base_url: str | None = Field(default=None, repr=False)
     timeout_seconds: float = Field(default=60.0, gt=0)
     """Per-request deadline handed to the algo client.
 
@@ -381,7 +387,7 @@ class LLMClientSettings(BaseModel):
     a slow endpoint could only fail -- three attempts, three timeouts, one
     dead-lettered memory.
     """
-    extra: dict[str, Any] = Field(default_factory=dict)
+    extra: dict[str, Any] = Field(default_factory=dict, repr=False)
     """Provider-specific request fields merged into every chat call.
 
     An escape hatch for what the OpenAI protocol does not cover, kept generic
@@ -446,7 +452,7 @@ class LLMClientSettings(BaseModel):
     and any retry an operator layers on top."""
 
 
-class LLMTaskSettings(BaseModel):
+class LLMTaskSettings(ProviderReference):
     """One task's ``[llm.<task>]``: any of ``[llm]``'s fields, for that task only.
 
     Every field defaults to ``None``, meaning "inherit from ``[llm]``", and
@@ -461,9 +467,9 @@ class LLMTaskSettings(BaseModel):
 
     model: str | None = None
     api_key: SecretStr | None = None
-    base_url: str | None = None
+    base_url: str | None = Field(default=None, repr=False)
     timeout_seconds: float | None = Field(default=None, gt=0)
-    extra: dict[str, Any] | None = None
+    extra: dict[str, Any] | None = Field(default=None, repr=False)
     response_format_mode: ResponseFormatMode | None = None
     invalid_reply_retries: int | None = Field(default=None, ge=0)
     truncated_reply_retries: int | None = Field(default=None, ge=0)
@@ -493,7 +499,7 @@ warning (``llm.task.retired``) instead of failing the load like an unknown one.
 """
 
 
-class LLMSettings(LLMClientSettings):
+class LLMSettings(LLMClientSettings, ProviderReference):
     """``[llm]``: the LLM every task uses, and an optional section per task.
 
     Configuring ``[llm]`` alone runs everything. A task section
@@ -557,7 +563,7 @@ class LLMSettings(LLMClientSettings):
         _reject_unknown_keys(
             data,
             "llm",
-            {"fields": LLMClientSettings.model_fields, "tasks": list(LLMTask)},
+            {"fields": LLMTaskSettings.model_fields, "tasks": list(LLMTask)},
         )
         settings = handler(data)
         settings._retired_tasks = retired
@@ -592,9 +598,9 @@ class DeciderSettings(BaseModel):
     # ── deprecated: the decider's LLM, now [llm.decider] ─────────────────
     model: str | None = None
     api_key: SecretStr | None = None
-    base_url: str | None = None
+    base_url: str | None = Field(default=None, repr=False)
     timeout_seconds: float | None = Field(default=None, gt=0)
-    extra: dict[str, Any] | None = None
+    extra: dict[str, Any] | None = Field(default=None, repr=False)
     max_tokens: int | None = Field(default=None, ge=1)
     sdk_max_retries: int | None = Field(default=None, ge=0)
     response_format_mode: ResponseFormatMode | None = None
@@ -693,7 +699,7 @@ class MultimodalSettings(BaseModel):
 
     model: str = "google/gemini-3.8-flash"
     api_key: SecretStr | None = None
-    base_url: str | None = None
+    base_url: str | None = Field(default=None, repr=False)
     max_concurrency: int = 4
     response_format_mode: ResponseFormatMode = "json_schema"
     """How the reply format is requested. See
@@ -746,7 +752,8 @@ class MultimodalSettings(BaseModel):
                 pass
             if not entry or any(c in entry for c in "/:@?#[] "):
                 raise ValueError(
-                    f"uri_allow_hosts entry {raw!r} is neither a host name nor a "
+                    f"uri_allow_hosts entry {redact_url(raw)!r} is neither a host name "
+                    "nor a "
                     "CIDR network; use e.g. docs.corp or 10.0.0.0/8"
                 )
             out.append(entry)
@@ -804,7 +811,7 @@ class EmbeddingSettings(BaseModel):
 
     model: str | None = None
     api_key: SecretStr | None = None
-    base_url: str | None = None
+    base_url: str | None = Field(default=None, repr=False)
     dimensions: int | None = None
     """API-level ``dimensions`` parameter for MRL-capable models.
     When set, passed to the embedding API so the server truncates
@@ -866,7 +873,7 @@ class RerankSettings(BaseModel):
     provider: Literal["deepinfra", "vllm", "dashscope"] = "deepinfra"
     model: str | None = None
     api_key: SecretStr | None = None
-    base_url: str | None = None
+    base_url: str | None = Field(default=None, repr=False)
     timeout_seconds: float = Field(default=30.0, gt=0)
     max_retries: int = Field(default=3, ge=0)
     batch_size: int = Field(default=10, ge=1)
@@ -1285,7 +1292,7 @@ class TokenizerSettings(BaseModel):
 class MilvusSettings(BaseModel):
     """Remote Milvus Server or Zilliz Cloud connection settings."""
 
-    uri: str = ""
+    uri: str = Field(default="", repr=False)
     token: SecretStr = SecretStr("")
     db_name: str = ""
     consistency_level: Literal["Strong", "Bounded", "Session", "Eventually"] = "Session"
@@ -1362,8 +1369,8 @@ class ObservabilitySettings(BaseModel):
 
     enabled: bool = False
     exporter: Literal["otlp_http", "none"] = "otlp_http"
-    endpoint: str = ""
-    headers: dict[str, str] = Field(default_factory=dict)
+    endpoint: str = Field(default="", repr=False)
+    headers: dict[str, str] = Field(default_factory=dict, repr=False)
     service_name: str = "everos"
     sample_rate: float = Field(default=1.0, ge=0.0, le=1.0)
     # Privacy: when False (default) spans carry metadata only — no query text,
@@ -1372,9 +1379,9 @@ class ObservabilitySettings(BaseModel):
     capture_content: bool = False
 
     # Langfuse scores (recall-quality feedback) — optional, Langfuse-specific.
-    langfuse_public_key: str | None = None
+    langfuse_public_key: str | None = Field(default=None, repr=False)
     langfuse_secret_key: SecretStr | None = None
-    langfuse_host: str | None = None
+    langfuse_host: str | None = Field(default=None, repr=False)
     emit_recall_scores: bool = True
     # ``hit`` threshold: only meaningful for calibrated-score methods
     # (HYBRID LR / rerank / agentic). Not bounded to [0, 1] because raw
@@ -1402,6 +1409,36 @@ class PurgeSettings(BaseModel):
     """Per-store limit on counting a purge summary; a slow store reads null."""
 
 
+class _NamedChatDefaults(TomlConfigSettingsSource):
+    """A named route supplies the connection in place of the packaged fallback."""
+
+    def __call__(self) -> dict[str, Any]:
+        defaults = super().__call__()
+        llm = defaults.get("llm", {})
+        for name in ("api_key", "base_url"):
+            llm.pop(name, None)
+        return defaults
+
+
+def _normalize_provider_headers(data: dict[str, Any]) -> dict[str, Any]:
+    """Normalize HTTP field names before settings sources merge their dictionaries."""
+    if not isinstance(registry := data.get("providers"), Mapping):
+        return data
+    providers = dict(registry)
+    for name, provider in registry.items():
+        if isinstance(provider, Mapping) and isinstance(
+            headers := provider.get("headers"), Mapping
+        ):
+            providers[name] = {
+                **provider,
+                "headers": {
+                    k.lower() if isinstance(k, str) else k: v
+                    for k, v in headers.items()
+                },
+            }
+    return {**data, "providers": providers}
+
+
 class Settings(BaseSettings):
     """Top-level application settings."""
 
@@ -1413,6 +1450,7 @@ class Settings(BaseSettings):
     tokenizer: TokenizerSettings = TokenizerSettings()
     milvus: MilvusSettings = MilvusSettings()
     llm: LLMSettings = LLMSettings()
+    providers: dict[ProviderName, ProviderSettings] = Field(default_factory=dict)
     decider: DeciderSettings = DeciderSettings()
     profile: ProfileSettings = ProfileSettings()
     embedding: EmbeddingSettings = EmbeddingSettings()
@@ -1486,8 +1524,23 @@ class Settings(BaseSettings):
             sources.append(
                 TomlConfigSettingsSource(settings_cls, toml_file=everos_toml)
             )
-        sources.append(TomlConfigSettingsSource(settings_cls))  # default.toml
-        return tuple(sources)
+        layers = [_normalize_provider_headers(source()) for source in sources]
+        # Only the operator sources decide whether the base chat selects a provider.
+        # Their own inline fields still win, even when equal to a packaged default.
+        provider_ref = next(
+            (
+                llm["provider_ref"]
+                for layer in layers
+                if isinstance(llm := layer.get("llm"), Mapping)
+                and "provider_ref" in llm
+            ),
+            None,
+        )
+        defaults = _NamedChatDefaults if provider_ref else TomlConfigSettingsSource
+        return (
+            *(InitSettingsSource(settings_cls, layer) for layer in layers),
+            defaults(settings_cls),
+        )
 
 
 @cache

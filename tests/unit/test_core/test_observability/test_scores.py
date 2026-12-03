@@ -9,9 +9,13 @@ touches the search request path: ``enqueue`` is O(1) and never blocks / raises
 from __future__ import annotations
 
 import asyncio
+import base64
 from collections.abc import Awaitable, Callable
 
+import httpx
+import pytest
 from pydantic import SecretStr
+from structlog.testing import capture_logs
 
 from everos.config.settings import ObservabilitySettings
 from everos.core.observability.tracing.scores import (
@@ -32,6 +36,59 @@ _ENABLED = ObservabilitySettings(
     langfuse_secret_key=SecretStr("sk"),
     langfuse_host="https://us.cloud.langfuse.com",
 )
+
+
+@pytest.mark.parametrize("userinfo", [True, False])
+async def test_score_http_failure_logs_status_and_redacted_endpoint(
+    userinfo: bool,
+) -> None:
+    authority = "username:synthetic-password@" if userinfo else ""
+    host = f"https://{authority}example.invalid?token=synthetic-query"
+    settings = ObservabilitySettings(
+        enabled=True,
+        langfuse_host=host,
+        langfuse_public_key="public-key",
+        langfuse_secret_key=SecretStr("synthetic-secret-key"),
+    )
+    requests = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        assert request.url.password == ("synthetic-password" if userinfo else "")
+        assert "synthetic-query" in str(request.url)
+        # HTTPX uses URL userinfo for Basic auth when present, as before.
+        credentials = (
+            b"username:synthetic-password"
+            if userinfo
+            else b"public-key:synthetic-secret-key"
+        )
+        auth = base64.b64encode(credentials).decode()
+        assert request.headers["Authorization"] == f"Basic {auth}"
+        return httpx.Response(401, text="synthetic-secret-key")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        with capture_logs() as logs:
+            try:
+                assert await init_score_sink(settings, http_client=client)
+                emit_recall_scores(
+                    trace_id="tid",
+                    observation_id="oid",
+                    top_score=1.0,
+                    hit=None,
+                    method="test",
+                )
+            finally:
+                await shutdown_score_sink()
+        assert not client.is_closed
+    assert len(requests) == 1
+    assert "synthetic-" not in repr(logs)
+    started = next(log for log in logs if log["event"] == "recall_score_sink_started")
+    failed = next(log for log in logs if log["event"] == "recall_score_send_failed")
+    assert failed["status"] == 401
+    assert failed["error"] == "HTTPStatusError"
+    assert "example.invalid" in failed["endpoint"]
+    assert "example.invalid" in started["endpoint"]
+    assert not failed.get("exc_info")
 
 
 def _capture(into: list[dict]) -> Callable[[dict], Awaitable[None]]:

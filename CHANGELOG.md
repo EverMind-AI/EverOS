@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Chat tasks can share a named provider** (#666). Set its key and URL once
+  under `[providers.<name>]` and select it with `provider_ref` in `[llm]`
+  or a specific `[llm.<task>]`. Providers with several URLs can name their
+  endpoints. Existing inline chat settings keep their meaning.
+
 - **Portable memory archive CLI (`everos export`, `everos verify`, `everos import`).**
   `everos export <out>` packages a memory root's source-of-truth Markdown,
   root config (`everos.toml`, `ome.toml`), and a `manifest.json` with per-file
@@ -42,8 +47,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tokens — run `everos cascade rebuild` to index existing Japanese text. The rebuild
   re-reads every memory from its markdown source and re-embeds every row,
   so expect it to take a while on a large store.
+- **A purge's running time now counts the whole attempt.** `run_seconds` added
+  up only the step bodies, so the counts before step 1, each step's progress
+  write and the time between steps were missed; a purge that retried could
+  run past `[purge].run_budget_seconds`. The time is now measured from the
+  attempt's start and saved with each retry.
+- Archive commands print each portability warning once. Windows imports list
+  all file paths with incompatible names before staging file contents.
+- **Knowledge search reports its real duration on Windows.** `took_ms` was
+  measured with `time.monotonic()`, which on Windows before Python 3.13
+  advances in ticks of about 15 ms, so a fast search reported `0.0`. It now
+  uses `time.perf_counter()`.
+- **An owner-only deletion now removes the owner's raw input-log lines.**
+  `/memory/delete` with `user_id` or `agent_id` previously left those lines
+  behind, including assistant replies that can quote the deleted user. A line
+  containing the owner is removed whole; a pure session deletion keeps its
+  existing whole-line behavior. The rewrite streams each daily file and locks
+  per scope, so it does not read the file into memory or block `/add` in
+  another project. The owner's messages remain in memcells and the boundary
+  buffer; a session deletion is what removes the conversation's raw text
+  everywhere.
+- **`/memory/device/add` is now part of the input log.** The route previously
+  wrote raw input only for `/add`, so a device batch was missing from the
+  audit trail and from owner/session deletion. The normalized device messages
+  (one sender per person) are logged before the write path.
 
 ### Security
+
+- **Configured credentials no longer reach output in plain text.**
+  `everos config show` printed values under `extra` (such as
+  `extra.extra_headers`) and credentials inside URLs as written; every printed
+  value is now masked by its key and every header value hidden, while numbers
+  such as `max_tokens` still print. When an upstream LLM, embedding or rerank
+  error echoes the provider's key, header values or URL credentials, they are
+  masked (raw, URL-encoded and base64 forms) before the error reaches logs,
+  API responses, traces, stored task errors or MemTrace files; the error type,
+  HTTP status and request ID are kept. The OpenAI SDK's DEBUG request dumps,
+  which included custom headers and request bodies, no longer appear (its INFO
+  retry messages still do). Milvus and Langfuse logs drop URL credentials, OME
+  reload errors no longer echo the rejected input, and an archive export now
+  names every credential setting in `everos.toml` rather than only `api_key`.
+  Benchmark `run_spec.json` files no longer contain the API keys.
 
 - **`http(s)` content items no longer reach private addresses.** The
   parser fetched any `uri` a caller sent, followed redirects anywhere, and
@@ -172,10 +216,6 @@ tokenizer should be rebuilt. See Upgrade below.
 
 ### Fixed
 
-- **`/memory/device/add` is now part of the input log.** The route previously
-  wrote raw input only for `/add`, so a device batch was missing from the
-  audit trail and from owner/session deletion. The normalized device messages
-  (one sender per person) are logged before the write path.
 - **Two intermittently red tests now fail only on a real regression.** The
   real-SIGINT backfill test sent its Ctrl-C from a fixed 0.3s timer; on a
   loaded host the timer fired after the 5s mocked phase had finished, the
@@ -190,15 +230,6 @@ tokenizer should be rebuilt. See Upgrade below.
   repeats the query term. Vector search is unaffected and LanceDB 0.36 fixes
   it; raising the `<0.35` pin is a separate, validated upgrade. The test now
   waits up to one optimize interval for the hit.
-- **An owner-only deletion now removes the owner's raw input-log lines.**
-  `/memory/delete` with `user_id` or `agent_id` previously left those lines
-  behind, including assistant replies that can quote the deleted user. A line
-  containing the owner is removed whole; a pure session deletion keeps its
-  existing whole-line behavior. The rewrite streams each daily file and locks
-  per scope, so it does not read the file into memory or block `/add` in
-  another project. The owner's messages remain in memcells and the boundary
-  buffer; a session deletion is what removes the conversation's raw text
-  everywhere.
 - **An LLM reply cut off at the output cap is sent once more instead of
   failing its call.** A generation that runs away until `max_tokens`
   (`finish_reason` `length`) usually finishes when the identical request is
