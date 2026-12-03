@@ -638,7 +638,9 @@ This prints:
 - The resolved root directory
 - Which config files were found
 - All settings sections with their effective values
-- API keys are masked in output
+- Credentials are masked as `***`: API keys and other secret-named string
+  values at any depth (including `extra`), every header value, and the user
+  name, password and secret-named query parameters of URLs
 
 ### First start downloads the token-counting encoding
 

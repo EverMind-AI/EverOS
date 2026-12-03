@@ -45,6 +45,7 @@ from adapters.base import question_key
 from dotenv import load_dotenv
 
 from everos.config import LLMTask
+from everos.core.utils.redact import redact_value
 
 # Both this file's own directory and the repo root go on sys.path. The repo root is
 # for `python -m benchmarks.run`; the file's own directory is what makes a standalone
@@ -3880,7 +3881,9 @@ def _write_run_spec(
 
     spec = RunSpec(
         run_name=run_name,
-        config=config.model_dump(),
+        config=redact_value(
+            config.model_dump(exclude={"backbone_api_key", "decider_api_key"})
+        ),
         conversations=conversations,
         stages=stages,
         git_hash=git_hash,

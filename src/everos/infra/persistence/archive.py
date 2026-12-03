@@ -42,6 +42,7 @@ import re
 import shutil
 import tarfile
 import tempfile
+import tomllib
 import unicodedata
 from collections.abc import Iterable, Mapping
 from pathlib import Path, PurePosixPath
@@ -57,6 +58,7 @@ from everos.core.errors import (
     NotFoundError,
 )
 from everos.core.utils.datetime import get_utc_now, to_iso_format
+from everos.core.utils.redact import is_header_key, is_secret_key, redact_url
 from everos.infra.persistence.markdown import (
     AgentCaseDailyFrontmatter,
     AgentSkillFrontmatter,
@@ -144,7 +146,6 @@ _WINDOWS = os.name == "nt"
 
 _ROOT_CONFIG_FILES = frozenset({"everos.toml", "ome.toml"})
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-_API_KEY_LINE_RE = re.compile(r"""(?m)^\s*api_key\s*=\s*(?:["'][^"'\s]+["']|\S+)""")
 _WINDOWS_FORBIDDEN_CHARS = frozenset('<>:"|?*')
 _WINDOWS_RESERVED_NAMES = frozenset(
     {
@@ -422,6 +423,33 @@ def _validate_windows_archive_paths(rel_paths: Iterable[str]) -> None:
         )
 
 
+def _secret_paths(value: object, path: str = "") -> Iterable[str]:
+    """Find credential paths in parsed TOML without ever returning their values.
+
+    Only a non-blank string counts: ``api_key = ""`` from the ``everos init``
+    template holds nothing, and numbers such as ``hard_token_limit`` or
+    ``session_lock_timeout_seconds`` merely share a word with credentials.
+    """
+    if isinstance(value, Mapping):
+        for key, item in value.items():
+            child = f"{path}.{key}" if path else str(key)
+            if is_secret_key(key) and _filled(item):
+                yield child
+            if isinstance(item, Mapping) and is_header_key(key):
+                # Header names need not look secret; every value is private.
+                yield from (f"{child}.{name}" for name, v in item.items() if _filled(v))
+            yield from _secret_paths(item, child)
+    elif isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            yield from _secret_paths(item, f"{path}.{index}")
+    elif isinstance(value, str) and redact_url(value) != value:
+        yield path
+
+
+def _filled(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
 def _collect_portability_warnings(
     rel_paths: Iterable[str], *, everos_toml_bytes: bytes | None = None
 ) -> tuple[str, ...]:
@@ -429,12 +457,20 @@ def _collect_portability_warnings(
     warnings: list[str] = []
 
     if everos_toml_bytes is not None:
-        text = everos_toml_bytes.decode("utf-8", errors="ignore")
-        if _API_KEY_LINE_RE.search(text):
+        try:
+            config = tomllib.loads(everos_toml_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, tomllib.TOMLDecodeError):
             warnings.append(
-                "everos.toml contains an api_key setting; keep the archive "
+                "everos.toml may contain credentials; keep the archive "
                 "private or move credentials to environment variables"
             )
+        else:
+            for path in dict.fromkeys(_secret_paths(config)):
+                warnings.append(
+                    f"everos.toml contains a credential setting at {path}; "
+                    "keep the archive private or move credentials "
+                    "to environment variables"
+                )
 
     seen_files: dict[str, str] = {}
     seen_dirs: dict[str, str] = {}

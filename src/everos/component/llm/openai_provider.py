@@ -31,7 +31,7 @@ from __future__ import annotations
 __all__ = ["OpenAIProvider", "ResponseFormatMode"]
 
 import os
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Final, Literal
 
 import openai
@@ -39,6 +39,12 @@ from everalgo.llm import to_openai_response_format
 from pydantic import BaseModel, ValidationError
 
 from everos.core.observability.logging import get_logger
+from everos.core.utils.redact import (
+    collect_secrets,
+    mask_secrets,
+    masked_exception_message,
+    safe_exception_cause,
+)
 
 from .errors import LLMCallError
 from .observer import LLMCallObserver, NullObserver, TokenUsage
@@ -171,13 +177,6 @@ class OpenAIProvider:
             if headers is not None
             else None
         )
-        self._credentials = tuple(
-            sorted(
-                {value for value in (api_key, *(headers or {}).values()) if value},
-                key=len,
-                reverse=True,
-            )
-        )
         self._model = model
         self._temperature = temperature
         self._max_tokens = max_tokens
@@ -215,6 +214,18 @@ class OpenAIProvider:
         if http_client is not None:
             client_kwargs["http_client"] = http_client
         self._client = openai.AsyncOpenAI(**client_kwargs)
+        self._secrets = collect_secrets(
+            {
+                "api_key": api_key,
+                "authorization": f"Bearer {api_key}",
+                "base_url": base_url,
+                "extra": self._extra,
+                "headers": {
+                    **(dict(http_client.headers) if http_client is not None else {}),
+                    **(headers or {}),
+                },
+            }
+        )
 
     async def achat(
         self,
@@ -288,6 +299,9 @@ class OpenAIProvider:
         Raises:
             LLMCallError: As in :meth:`achat`.
         """
+        # Call-specific extras may override defaults; keep their credentials local
+        # so concurrent requests never change one another's masking set.
+        secrets = (*self._secrets, *collect_secrets(request))
         retries_left = {
             "cut_short": self._truncated_reply_retries,
             "other": self._invalid_reply_retries,
@@ -296,22 +310,35 @@ class OpenAIProvider:
         while True:
             attempt += 1
             try:
-                return await self._attempt(request, response_format, attempt)
+                return await self._attempt(request, response_format, attempt, secrets)
             except _AttemptFailedError as failure:
                 budget = "cut_short" if failure.reason == "cut_short" else "other"
-                self._log_failed_attempt(failure, attempt, retries_left[budget])
+                self._log_failed_attempt(
+                    failure, attempt, retries_left[budget], secrets
+                )
                 if not retries_left[budget]:
                     # Chained to the ValidationError, if that is what failed.
                     raise LLMCallError(
-                        f"no usable reply in {attempt} attempts "
-                        f"(model={self._model!r}, response_format_mode="
-                        f"{self._response_format_mode!r}): {failure}",
+                        mask_secrets(
+                            f"no usable reply in {attempt} attempts "
+                            f"(model={self._model!r}, response_format_mode="
+                            f"{self._response_format_mode!r}): {failure}",
+                            secrets,
+                        ),
                         reason=failure.reason,
-                    ) from failure.__cause__
+                    ) from (
+                        safe_exception_cause(failure.__cause__, secrets)
+                        if isinstance(failure.__cause__, Exception)
+                        else None
+                    )
                 retries_left[budget] -= 1
 
     async def _attempt(
-        self, request: dict[str, Any], response_format: type[BaseModel], attempt: int
+        self,
+        request: dict[str, Any],
+        response_format: type[BaseModel],
+        attempt: int,
+        secrets: Sequence[str],
     ) -> str:
         """Run one attempt: send, report the completion, check it, validate it.
 
@@ -319,12 +346,20 @@ class OpenAIProvider:
             _AttemptFailedError: This attempt's reply is unusable but resendable.
             LLMCallError: The failure is final for the whole call.
         """
-        completion = await self._send(request)
+        completion = await self._send(request, secrets)
         self._observe(completion, attempt)
-        text = _check_upstream(completion)
+        try:
+            text = _check_upstream(completion)
+        except LLMCallError as exc:
+            message = mask_secrets(str(exc), secrets)
+            if message != str(exc):
+                raise LLMCallError(message, reason=exc.reason) from None
+            raise
         return _validate(text, response_format)
 
-    async def _send(self, request: dict[str, Any]) -> ChatCompletion:
+    async def _send(
+        self, request: dict[str, Any], secrets: Sequence[str]
+    ) -> ChatCompletion:
         """Issue one SDK call; the SDK applies its own transport retries.
 
         Raises:
@@ -348,14 +383,9 @@ class OpenAIProvider:
         try:
             return await self._client.chat.completions.create(**request)
         except openai.OpenAIError as exc:
-            detail = str(exc)
-            for credential in self._credentials:
-                detail = detail.replace(credential, "***")
-            if detail != str(exc):
-                # The SDK exception retains the unsanitized upstream body.
-                # Suppress its printed chain when an endpoint echoes a secret.
-                raise LLMCallError(detail, reason="transport") from None
-            raise LLMCallError(detail, reason="transport") from exc
+            raise LLMCallError(
+                masked_exception_message(exc, secrets), reason="transport"
+            ) from safe_exception_cause(exc, secrets)
 
     def _observe(self, completion: ChatCompletion, attempt: int) -> None:
         usage = completion.usage
@@ -373,17 +403,21 @@ class OpenAIProvider:
         )
 
     def _log_failed_attempt(
-        self, failure: _AttemptFailedError, attempt: int, retries_left: int
+        self,
+        failure: _AttemptFailedError,
+        attempt: int,
+        retries_left: int,
+        secrets: Sequence[str],
     ) -> None:
         """Log a failed attempt; ``retries_left`` is its budget's, 0 = giving up."""
         logger.warning(
             "llm_attempt_failed",
             reason=failure.reason,
-            detail=str(failure),
+            detail=mask_secrets(str(failure), secrets),
             error_count=failure.error_count,
             attempt=attempt,
             retries_left=retries_left,
-            model=self._model,
+            model=mask_secrets(self._model, secrets),
             response_format_mode=self._response_format_mode,
         )
 

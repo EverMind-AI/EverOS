@@ -100,10 +100,10 @@ class LLMClientConfig:
 
     model: str
     api_key: str = field(repr=False)
-    base_url: str
+    base_url: str = field(repr=False)
     timeout: float = 60.0
     max_retries: int | None = None
-    extra: dict[str, Any] = field(default_factory=dict)
+    extra: dict[str, Any] = field(default_factory=dict, repr=False)
     response_format_mode: ResponseFormatMode = "json_schema"
     invalid_reply_retries: int = 1
     truncated_reply_retries: int = 1

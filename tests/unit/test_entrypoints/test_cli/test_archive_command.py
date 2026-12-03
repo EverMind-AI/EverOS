@@ -91,7 +91,7 @@ def test_archive_cli_prints_each_warning_once(tmp_path: Path) -> None:
         '[embedding]\napi_key = "test-key"\n', encoding="utf-8"
     )
     archive = tmp_path / "backup.tar.gz"
-    warning = "everos.toml contains an api_key setting"
+    warning = "everos.toml contains a credential setting at embedding.api_key"
 
     for args in (
         ["export", str(archive), "--root", str(root)],

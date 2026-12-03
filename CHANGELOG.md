@@ -55,6 +55,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Configured credentials no longer reach output in plain text.**
+  `everos config show` printed values under `extra` (such as
+  `extra.extra_headers`) and credentials inside URLs as written; every printed
+  value is now masked by its key and every header value hidden, while numbers
+  such as `max_tokens` still print. When an upstream LLM, embedding or rerank
+  error echoes the provider's key, header values or URL credentials, they are
+  masked (raw, URL-encoded and base64 forms) before the error reaches logs,
+  API responses, traces, stored task errors or MemTrace files; the error type,
+  HTTP status and request ID are kept. The OpenAI SDK's DEBUG request dumps,
+  which included custom headers and request bodies, no longer appear (its INFO
+  retry messages still do). Milvus and Langfuse logs drop URL credentials, OME
+  reload errors no longer echo the rejected input, and an archive export now
+  names every credential setting in `everos.toml` rather than only `api_key`.
+  Benchmark `run_spec.json` files no longer contain the API keys.
+
 - **`http(s)` content items no longer reach private addresses.** The
   parser fetched any `uri` a caller sent, followed redirects anywhere, and
   returned the page through search, so a caller could make the server read
