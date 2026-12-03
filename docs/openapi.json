@@ -4477,6 +4477,16 @@
           "path": {
             "type": "string",
             "title": "Path"
+          },
+          "upstream": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UpstreamErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -7168,6 +7178,42 @@
         ],
         "title": "UnprocessedMessageDTO",
         "description": "A raw message still in the boundary-detection buffer.\n\nNo extracted memcell yet, no owner inference yet (attribution\nhappens at boundary detection). Returned by ``/search`` **only when**\n``filters.session_id`` is present as a top-level eq predicate —\nunprocessed messages have no ``user_id`` / ``agent_id`` to filter\non, so session is the only meaningful query dimension."
+      },
+      "UpstreamErrorDetail": {
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "llm",
+              "embedding",
+              "rerank"
+            ],
+            "title": "Service"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "service",
+          "status",
+          "message"
+        ],
+        "title": "UpstreamErrorDetail",
+        "description": "Diagnostic detail, masked by the provider before construction.\n\nHTTP translation may use the status without changing exception classes or\ninternal retry policy. Mask the complete message before this class caps it."
       },
       "ValidationError": {
         "properties": {

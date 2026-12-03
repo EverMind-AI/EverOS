@@ -48,9 +48,10 @@ from typing import Any
 
 import httpx
 
+from everos.core.errors import UpstreamErrorDetail
 from everos.core.utils.redact import collect_secrets, mask_secrets, safe_exception_cause
 
-from ._errors import backoff_sleep
+from ._errors import backoff_sleep, transport_error
 from .protocol import RerankError, RerankResult
 
 
@@ -153,6 +154,7 @@ class DashScopeRerankProvider:
         }
 
         async with self._semaphore:
+            response: httpx.Response | None = None
             for attempt in range(self._max_retries + 1):
                 try:
                     async with AsyncExitStack() as stack:
@@ -164,30 +166,39 @@ class DashScopeRerankProvider:
                         )
                 except httpx.HTTPError as exc:
                     if attempt == self._max_retries:
-                        raise RerankError(
-                            "DashScope rerank transport failure: "
-                            f"{mask_secrets(str(exc), self._secrets)}"
+                        raise transport_error(
+                            "DashScope", exc, self._secrets
                         ) from safe_exception_cause(exc, self._secrets)
                     continue
 
                 if response.status_code == 200:
                     return _parse_dashscope_results(response.json(), self._secrets)
 
+                body = mask_secrets(response.text, self._secrets)
+                upstream = UpstreamErrorDetail("rerank", response.status_code, body)
                 if response.status_code >= 500 or response.status_code == 429:
                     if attempt == self._max_retries:
                         raise RerankError(
                             f"DashScope rerank HTTP {response.status_code}: "
-                            f"{mask_secrets(response.text, self._secrets)[:200]}"
+                            f"{body[:200]}",
+                            upstream=upstream,
                         )
                     await backoff_sleep(attempt)
                     continue
                 raise RerankError(
-                    f"DashScope rerank HTTP {response.status_code}: "
-                    f"{mask_secrets(response.text, self._secrets)[:200]}"
+                    f"DashScope rerank HTTP {response.status_code}: {body[:200]}",
+                    upstream=upstream,
                 )
 
             raise RerankError(
-                f"DashScope rerank exhausted retries ({self._max_retries})"
+                f"DashScope rerank exhausted retries ({self._max_retries})",
+                upstream=UpstreamErrorDetail(
+                    "rerank",
+                    response.status_code if response is not None else None,
+                    mask_secrets(response.text, self._secrets)
+                    if response is not None
+                    else "",
+                ),
             )
 
 

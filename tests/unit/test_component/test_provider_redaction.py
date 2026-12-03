@@ -220,7 +220,11 @@ async def test_provider_errors_and_logs_hide_configured_credentials(
         assert request.headers["Authorization"] == f"Basic {basic_token}"
     else:
         assert request.headers["Authorization"] == f"Bearer {KEY}"
-    displayed = "".join(traceback.format_exception(caught.value)) + repr(logs)
+    displayed = (
+        "".join(traceback.format_exception(caught.value))
+        + repr(logs)
+        + repr(caught.value.upstream)
+    )
     current = caught.value
     while current is not None:
         displayed += str(current)
@@ -275,6 +279,7 @@ async def test_rerank_masks_complete_body_before_truncating(
         repr(logs)
         + str(caught.value)
         + repr(caught.value)
+        + repr(caught.value.upstream)
         + "".join(traceback.format_exception(caught.value))
     )
     assert "synthetic-" not in displayed
@@ -343,4 +348,6 @@ async def test_call_extra_credentials_are_local_to_concurrent_requests() -> None
         assert json.loads(request.content)["nested"] == extra["extra_body"]["nested"]
     for error in errors:
         assert "synthetic-call-" not in "".join(traceback.format_exception(error))
+        assert error.upstream is not None
+        assert "synthetic-call-" not in error.upstream.message
         assert error.__cause__ is None

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-from everos.core.errors import ErrorCode
+from everos.core.errors import ErrorCode, UpstreamErrorDetail
 
 
 class SuccessEnvelope[T](BaseModel):
@@ -26,6 +26,7 @@ class ErrorDetail(BaseModel):
     message: str
     timestamp: str
     path: str
+    upstream: UpstreamErrorDetail | None = None
 
 
 class ErrorResponse(BaseModel):
