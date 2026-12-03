@@ -28,6 +28,7 @@ __all__ = [
 ]
 
 from collections.abc import Awaitable, Callable
+from time import perf_counter
 from typing import TYPE_CHECKING
 
 from everalgo.types import ParsedContent, RawFile
@@ -75,6 +76,7 @@ class KnowledgeService:
         parse_file: Parses an uploaded non-text file with the multimodal LLM.
         parser_available: Whether the parser is installed (else UTF-8 only).
         max_upload_bytes: The largest upload accepted.
+        search_clock: Seconds for a search's ``took_ms``; tests script it.
     """
 
     def __init__(
@@ -90,6 +92,7 @@ class KnowledgeService:
         parse_file: Callable[[RawFile], Awaitable[ParsedContent]],
         parser_available: bool = False,
         max_upload_bytes: int = 52_428_800,
+        search_clock: Callable[[], float] = perf_counter,
     ) -> None:
         self._documents = DocumentManager(
             store=store,
@@ -106,6 +109,7 @@ class KnowledgeService:
             reranker=reranker,
             recaller=recaller,
             config=search_config,
+            clock=search_clock,
         )
 
     def require_search_providers(self) -> None:
