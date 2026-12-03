@@ -12,8 +12,8 @@ from __future__ import annotations
 
 __all__ = ["KnowledgeSearcher"]
 
-import time
 from collections.abc import Sequence
+from time import perf_counter
 from typing import TYPE_CHECKING
 
 from everalgo.rank import acategory_retrieve
@@ -97,7 +97,9 @@ class KnowledgeSearcher:
         project_id: str,
     ) -> SearchKnowledgeResult:
         """Rank the project's topics for ``query``."""
-        t0 = time.monotonic()
+        # perf_counter, not monotonic: on Windows before Python 3.13,
+        # monotonic ticks every ~15 ms and a fast search would read 0.
+        t0 = perf_counter()
         where = compile_knowledge_where(app_id, project_id)
         embedder, reranker = self.require_providers()
         vector = await embedder.embed(query)
@@ -142,7 +144,7 @@ class KnowledgeSearcher:
             for c in ranked
         ]
 
-        took_ms = (time.monotonic() - t0) * 1000
+        took_ms = (perf_counter() - t0) * 1000
         logger.info(
             "knowledge_search_complete",
             method=method,

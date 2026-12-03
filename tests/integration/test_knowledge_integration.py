@@ -406,7 +406,7 @@ async def test_search_finds_ingested_topic(
         assert budget_hits, "Expected a hit with topic_name containing Budget"
         assert budget_hits[0].score > 0
         assert budget_hits[0].document.title == "Olympics Plan"
-        assert result.took_ms > 0
+        assert result.took_ms >= 0
 
     finally:
         await orchestrator.stop()

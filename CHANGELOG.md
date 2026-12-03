@@ -25,6 +25,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Archive commands print each portability warning once. Windows imports list
   all file paths with incompatible names before staging file contents.
+- **Knowledge search reports its real duration on Windows.** `took_ms` was
+  measured with `time.monotonic()`, which on Windows before Python 3.13
+  advances in ticks of about 15 ms, so a fast search reported `0.0`. It now
+  uses `time.perf_counter()`.
+- **An owner-only deletion now removes the owner's raw input-log lines.**
+  `/memory/delete` with `user_id` or `agent_id` previously left those lines
+  behind, including assistant replies that can quote the deleted user. A line
+  containing the owner is removed whole; a pure session deletion keeps its
+  existing whole-line behavior. The rewrite streams each daily file and locks
+  per scope, so it does not read the file into memory or block `/add` in
+  another project. The owner's messages remain in memcells and the boundary
+  buffer; a session deletion is what removes the conversation's raw text
+  everywhere.
+- **`/memory/device/add` is now part of the input log.** The route previously
+  wrote raw input only for `/add`, so a device batch was missing from the
+  audit trail and from owner/session deletion. The normalized device messages
+  (one sender per person) are logged before the write path.
 
 ### Security
 
@@ -155,10 +172,6 @@ tokenizer should be rebuilt. See Upgrade below.
 
 ### Fixed
 
-- **`/memory/device/add` is now part of the input log.** The route previously
-  wrote raw input only for `/add`, so a device batch was missing from the
-  audit trail and from owner/session deletion. The normalized device messages
-  (one sender per person) are logged before the write path.
 - **Two intermittently red tests now fail only on a real regression.** The
   real-SIGINT backfill test sent its Ctrl-C from a fixed 0.3s timer; on a
   loaded host the timer fired after the 5s mocked phase had finished, the
@@ -173,15 +186,6 @@ tokenizer should be rebuilt. See Upgrade below.
   repeats the query term. Vector search is unaffected and LanceDB 0.36 fixes
   it; raising the `<0.35` pin is a separate, validated upgrade. The test now
   waits up to one optimize interval for the hit.
-- **An owner-only deletion now removes the owner's raw input-log lines.**
-  `/memory/delete` with `user_id` or `agent_id` previously left those lines
-  behind, including assistant replies that can quote the deleted user. A line
-  containing the owner is removed whole; a pure session deletion keeps its
-  existing whole-line behavior. The rewrite streams each daily file and locks
-  per scope, so it does not read the file into memory or block `/add` in
-  another project. The owner's messages remain in memcells and the boundary
-  buffer; a session deletion is what removes the conversation's raw text
-  everywhere.
 - **An LLM reply cut off at the output cap is sent once more instead of
   failing its call.** A generation that runs away until `max_tokens`
   (`finish_reason` `length`) usually finishes when the identical request is
