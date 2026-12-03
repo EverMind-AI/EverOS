@@ -904,8 +904,11 @@ stored when:
 | Process has too many unfinished batches | `429` | `QUEUE_SATURATED` | 200 |
 
 The caps are checked before the insert without a lock, so a burst of
-concurrent requests can overshoot them by a few rows. A rejected batch was
-**not** accepted: retry later or keep it client-side.
+concurrent requests can overshoot them by a few rows. A batch rejected with `429 QUEUE_SATURATED` was **not admitted**: retry later
+or keep it client-side. It may still have a raw input-log line, because the
+log records **validated** requests (validation and purge refusal passed),
+before queue admission; see
+[configuration.md](configuration.md#memorizeinput_log).
 `pending` in every `202` body lets a client slow down before hitting `429`.
 Limits are configured under `[memorize.async_queue]`, see
 [configuration.md](configuration.md#memorizeasync_queue).
