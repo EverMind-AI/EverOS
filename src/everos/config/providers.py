@@ -52,7 +52,7 @@ class ProviderEndpoint(BaseModel):
     api_type: Literal[
         "openai", "deepinfra_rerank", "vllm_rerank", "dashscope_rerank"
     ] = "openai"
-    base_url: ProviderBaseUrl
+    base_url: ProviderBaseUrl = Field(repr=False)
     auth: EndpointAuth = "bearer"
 
 
@@ -63,7 +63,7 @@ class ProviderSettings(BaseModel):
 
     api_key: SecretStr | None = None
     headers: dict[str, SecretStr] = Field(default_factory=dict)
-    base_url: ProviderBaseUrl | None = None
+    base_url: ProviderBaseUrl | None = Field(default=None, repr=False)
     endpoints: dict[ProviderName, ProviderEndpoint] = Field(default_factory=dict)
 
     @model_validator(mode="after")

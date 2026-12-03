@@ -16,7 +16,7 @@ from collections.abc import Iterator, Mapping
 from copy import deepcopy
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any, get_args, get_origin
 from urllib.parse import quote, unquote, urlsplit
 
 import httpx
@@ -50,6 +50,8 @@ from everos.entrypoints.api.exception_handlers import register_handlers
 from everos.entrypoints.cli.main import app as cli_app
 
 PREFIX = "CRED_SWEEP__"
+# Stand-in key for dict-keyed sections such as [providers.<name>].
+NAMED = "sweep"
 LLM_SECTIONS = ("llm", *(f"llm.{t.value}" for t in LLMTask), "decider")
 
 
@@ -110,6 +112,10 @@ REGISTRY = tuple(
         Location("observability.langfuse_public_key", "secret"),
         Location("observability.langfuse_secret_key", "secret"),
         Location("observability.langfuse_host", "url"),
+        Location(f"providers.{NAMED}.api_key", "secret"),
+        Location(f"providers.{NAMED}.headers", "headers"),
+        Location(f"providers.{NAMED}.base_url", "url"),
+        Location(f"providers.{NAMED}_ep.endpoints.{NAMED}.base_url", "url"),
     ]
 )
 
@@ -140,9 +146,10 @@ def required_locations(model: type[BaseModel], prefix: str = "") -> set[str]:
     for name, field in model.model_fields.items():
         path = f"{prefix}.{name}" if prefix else name
         types = annotation_types(field.annotation)
+        child = f"{path}.{NAMED}" if get_origin(field.annotation) is dict else path
         for subtype in types:
             if isinstance(subtype, type) and issubclass(subtype, BaseModel):
-                found |= required_locations(subtype, path)
+                found |= required_locations(subtype, child)
         segments = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name).lower().split("_")
         looks_secret = bool(
             set(segments)
@@ -254,6 +261,7 @@ PROVIDERS = (
     ("rerank", DeepInfraRerankProvider),
     ("rerank", VllmRerankProvider),
     ("rerank", DashScopeRerankProvider),
+    (f"providers.{NAMED}", OpenAIProvider),
 )
 
 
@@ -262,10 +270,16 @@ def provider_options(section: str, url_auth: bool) -> dict:
     for location in REGISTRY:
         if location.path.rsplit(".", 1)[0] == section:
             put(data, location.path, location.value())
-    put(data, section + ".model", "gte-rerank-v2")
+    named = section.startswith("providers.")
+    if named:
+        data["llm"] = {"provider_ref": NAMED, "model": "gte-rerank-v2"}
+    else:
+        put(data, section + ".model", "gte-rerank-v2")
     if not url_auth:
         put(data, section + ".base_url", "https://upstream.invalid/v1")
     settings = Settings(**data)
+    if named:
+        return asdict(llm_client_config(resolve_llm_task(settings, LLMTask.EPISODE)))
     if section == "multimodal":
         return asdict(resolve_multimodal_config(settings))
     if section in LLM_SECTIONS:
