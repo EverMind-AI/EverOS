@@ -159,6 +159,9 @@ class InMemoryAgentCaseIndex(_Unsearchable):
     ) -> PageResult[Stored[AgentCase]]:
         raise NotImplementedError
 
+    async def entry_ids_where(self, where: Filter, *, limit: int) -> PageResult[str]:
+        raise NotImplementedError
+
 
 class InMemoryAgentSkillIndex(_Unsearchable):
     """Seeded skills; seed order is the relevance ranking ``top_k`` returns."""

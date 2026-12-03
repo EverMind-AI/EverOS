@@ -9,6 +9,7 @@ to the adapters and are pinned in ``tests/unit/test_infra`` instead.
 from __future__ import annotations
 
 import datetime as dt
+from typing import Any
 
 import pytest
 
@@ -24,11 +25,19 @@ from everos.infra.persistence.index import (
     is_null,
     one_of,
 )
+from everos.infra.persistence.lancedb import AgentCase as LanceAgentCase
+from everos.infra.persistence.lancedb import AgentSkill as LanceAgentSkill
+from everos.infra.persistence.lancedb import AtomicFact as LanceAtomicFact
+from everos.infra.persistence.lancedb import Episode as LanceEpisode
 from everos.memory.search import (
+    ALLOWED_FIELDS,
+    FILTERABLE_FIELDS,
     FilterError,
     FilterNode,
     compile_filters,
+    require_filterable,
 )
+from everos.memory.search.filters import filter_fields
 
 _BASE_USER = (
     eq("owner_id", "alice"),
@@ -307,3 +316,60 @@ def test_compile_filters_excludes_deprecated_by_for_user() -> None:
 def test_compile_filters_omits_deprecated_by_for_agent() -> None:
     where = compile_filters(None, owner_id="agent_1", owner_type="agent")
     assert is_null("deprecated_by") not in _clauses(where)
+
+
+# ── Per-table filterable fields ─────────────────────────────────────────
+
+
+def test_filter_fields_collects_every_field_at_any_depth() -> None:
+    node = FilterNode.model_validate(
+        {
+            "session_id": "s1",
+            "OR": [{"AND": [{"timestamp": {"gte": 1}}]}, {"parent_id": "p"}],
+        }
+    )
+    assert filter_fields(node) == {"session_id", "timestamp", "parent_id"}
+
+
+def test_filter_fields_of_no_filter_is_empty() -> None:
+    assert filter_fields(None) == frozenset()
+    assert filter_fields(FilterNode.model_validate({"AND": []})) == frozenset()
+
+
+def test_agent_case_accepts_every_field_but_sender_id() -> None:
+    for field in ("session_id", "parent_type", "parent_id", "timestamp"):
+        require_filterable(FilterNode.model_validate({field: "x"}), table="agent_case")
+    nested = FilterNode.model_validate({"OR": [{"sender_id": "u1"}]})
+    with pytest.raises(FilterError, match="'sender_id' is not supported"):
+        require_filterable(nested, table="agent_case")
+
+
+def test_agent_skill_accepts_no_field() -> None:
+    require_filterable(None, table="agent_skill")
+    with pytest.raises(FilterError, match="agent_skill"):
+        require_filterable(
+            FilterNode.model_validate({"session_id": "s1"}), table="agent_skill"
+        )
+
+
+@pytest.mark.parametrize(
+    ("table", "record"),
+    [
+        ("episode", LanceEpisode),
+        ("atomic_fact", LanceAtomicFact),
+        ("agent_case", LanceAgentCase),
+        ("agent_skill", LanceAgentSkill),
+    ],
+)
+def test_filterable_fields_match_the_table_columns(
+    table: str, record: type[Any]
+) -> None:
+    """A public field is filterable on a table exactly when its column exists.
+
+    An entry that claims a missing column lets the filter reach the store as
+    an unknown column; an entry that omits an existing one rejects a filter
+    the table could serve.
+    """
+    columns = set(record.model_fields)
+    expected = {f for f, spec in ALLOWED_FIELDS.items() if spec.column in columns}
+    assert FILTERABLE_FIELDS[table] == expected

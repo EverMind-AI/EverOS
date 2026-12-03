@@ -58,6 +58,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tokens — run `everos cascade rebuild` to index existing Japanese text. The rebuild
   re-reads every memory from its markdown source and re-embeds every row,
   so expect it to take a while on a large store.
+- **Agent filters no longer fail with a server error.** `agent_skill` has
+  none of the filter columns and `agent_case` has no `sender_ids`, but
+  `/search` and `/get` sent every filter to both tables, so an agent request
+  filtered by `session_id`, `parent_type`, `parent_id`, `timestamp` or
+  `sender_id` failed with `500`. Agent-skill filters now match the skills
+  learned from a matching agent case, and `sender_id` on an agent request
+  returns `422`. A skill filter may match at most 300 agent cases.
 - **A purge's running time now counts the whole attempt.** `run_seconds` added
   up only the step bodies, so the counts before step 1, each step's progress
   write and the time between steps were missed; a purge that retried could

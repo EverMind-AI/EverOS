@@ -32,6 +32,7 @@ from everos.config import load_settings
 from everos.core.errors import ProviderNotConfiguredError
 from everos.memory.models import CanonicalMessage, Cluster
 from everos.memory.ports import Scope, SearchHit, SessionKey
+from everos.memory.search import FilterError, FilterNode
 from everos.memory.search.dto import SearchMethod, SearchProfileItem, SearchRequest
 from everos.memory.search.manager import SearchManager
 from everos.memory.search.recall import (
@@ -157,6 +158,7 @@ def _build_manager(
     episode_dense: list[SearchHit[Any]] | None = None,
     case_sparse: list[SearchHit[Any]] | None = None,
     case_dense: list[SearchHit[Any]] | None = None,
+    case_entry_ids: list[str] | None = None,
     skill_sparse: list[SearchHit[Any]] | None = None,
     skill_dense: list[SearchHit[Any]] | None = None,
     skill_by_case: list[SearchHit[Any]] | None = None,
@@ -197,7 +199,11 @@ def _build_manager(
         ),
         agent_case_recaller=AgentCaseRecaller(
             deps,
-            ScriptedIndex(sparse=case_sparse or [], dense=case_dense or []),  # type: ignore[arg-type]
+            ScriptedIndex(  # type: ignore[arg-type]
+                sparse=case_sparse or [],
+                dense=case_dense or [],
+                entry_ids=case_entry_ids or [],
+            ),
         ),
         agent_skill_recaller=AgentSkillRecaller(
             deps,
@@ -1539,3 +1545,117 @@ async def test_agentic_records_final_stage_only(
     ]
     stage = next(s for s in stages if s.kind == "episode")
     assert [c.id for c in stage.candidates] == ["ep_1"]
+
+
+@pytest.mark.parametrize(
+    ("matching_cases", "kept"),
+    [(["ac_20261009_0001"], True), (["ac_other_session"], False)],
+)
+async def test_agent_hybrid_rerank_bridge_applies_the_lineage_filter(
+    monkeypatch: pytest.MonkeyPatch, matching_cases: list[str], kept: bool
+) -> None:
+    """Under a filter, a bridged skill is kept exactly when it was learned
+    from a case the filter matches, whatever the reranked cases are."""
+    from everalgo.types import RankOutput, ScoredItem
+
+    case = stored_case("ac_20261009_0001", owner_id="agent_a")
+    bridged = _skill_row("s_bridged", source_case_ids=["ac_20261009_0001"])
+    seen: dict[str, list[Any]] = {}
+
+    async def _fake_arank(rank_input: Any, **_: Any) -> RankOutput:
+        if rank_input.memory_type == "case":
+            item = ScoredItem(id=case.ref.id, score=0.85, item_type="case")
+            return RankOutput(items=[item], metadata={})
+        seen["dense"] = list(rank_input.dense_candidates)
+        return RankOutput(items=[], metadata={})
+
+    monkeypatch.setattr("everos.memory.search.manager.arank", _fake_arank)
+    mgr = _build_manager(
+        embedding=_StubEmbedding(),
+        llm_client=_StubLLM(),
+        case_dense=[hit(case, 0.7)],
+        case_entry_ids=matching_cases,
+        skill_by_case=[bridged],
+    )
+    await mgr.search(
+        _agent_req(
+            method=SearchMethod.HYBRID,
+            enable_llm_rerank=True,
+            filters=FilterNode.model_validate({"session_id": "s_other"}),
+        )
+    )
+    assert ("s_bridged" in {c.id for c in seen["dense"]}) is kept
+
+
+# ── Agent filters: per table, skills through case lineage ──────────────
+
+
+def _agent_manager(cases: ScriptedIndex, skills: ScriptedIndex) -> SearchManager:
+    """A manager whose only live indexes are the agent case and skill ones."""
+    deps = RecallerDeps(tokenizer=_tokenizer())
+    return SearchManager(
+        episode_recaller=MagicMock(),
+        atomic_fact_recaller=MagicMock(),
+        agent_case_recaller=AgentCaseRecaller(deps, cases),  # type: ignore[arg-type]
+        agent_skill_recaller=AgentSkillRecaller(deps, skills),  # type: ignore[arg-type]
+        profile_recaller=_StubProfileRecaller(),  # type: ignore[arg-type]
+        session_buffer=_NO_SESSION_BUFFER,
+        cluster_store=_NO_CLUSTERS,
+        embedding=None,
+        reranker=None,
+        llm_client=unscripted_llm(),
+        decider_client=unscripted_llm(),
+        tuning_source=static_tuning(),
+        trace_path_source=static_trace_path(),
+    )
+
+
+def _rendered(index: ScriptedIndex) -> list[str]:
+    from everos.infra.persistence.lancedb import render_predicate
+
+    return [render_predicate(where) for _, _, where, _ in index.calls]
+
+
+async def test_agent_session_filter_reaches_skills_through_case_lineage() -> None:
+    """Skills are filtered by the cases they came from, never by a column
+    ``agent_skill`` does not have."""
+    cases = ScriptedIndex(sparse=[_case_row("ac_1")], entry_ids=["ac_1"])
+    skills = ScriptedIndex(sparse=[_skill_row("sk_1", ["ac_1"])])
+    resp = await _agent_manager(cases, skills).search(
+        _agent_req(filters=FilterNode.model_validate({"session_id": "s1"}))
+    )
+    assert len(resp.data.agent_skills) == 1
+    assert all("session_id = 's1'" in where for where in _rendered(cases))
+    skill_wheres = _rendered(skills)
+    assert skill_wheres
+    for where in skill_wheres:
+        assert "session_id" not in where
+        assert "array_has(source_case_ids, 'ac_1')" in where
+
+
+async def test_agent_filter_without_a_matching_case_skips_skills() -> None:
+    cases = ScriptedIndex(sparse=[_case_row("ac_1")], entry_ids=[])
+    skills = ScriptedIndex(sparse=[_skill_row("sk_1", ["ac_1"])])
+    resp = await _agent_manager(cases, skills).search(
+        _agent_req(filters=FilterNode.model_validate({"session_id": "s9"}))
+    )
+    assert resp.data.agent_skills == []
+    assert skills.calls == []
+
+
+async def test_agent_unfiltered_search_does_no_case_lookup() -> None:
+    cases = ScriptedIndex(sparse=[_case_row("ac_1")])
+    skills = ScriptedIndex(sparse=[_skill_row("sk_1", ["ac_1"])])
+    await _agent_manager(cases, skills).search(_agent_req())
+    assert [kind for kind, *_ in cases.calls] == ["sparse"]
+    assert all("source_case_ids" not in where for where in _rendered(skills))
+
+
+async def test_agent_sender_filter_is_rejected_before_any_recall() -> None:
+    cases, skills = ScriptedIndex(), ScriptedIndex()
+    with pytest.raises(FilterError, match="sender_id"):
+        await _agent_manager(cases, skills).search(
+            _agent_req(filters=FilterNode.model_validate({"sender_id": "u1"}))
+        )
+    assert cases.calls == []
+    assert skills.calls == []

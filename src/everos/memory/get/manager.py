@@ -13,6 +13,10 @@ Reads only — never writes. Filters are compiled through
 :func:`compile_filters_for_get` so the column allow-list stays
 shared with :mod:`memory.search`. Pagination + sort run in the index
 behind the injected ports.
+
+Agent filters apply per table, as in ``/search``: ``agent_case`` rejects
+``sender_id`` as invalid input, and ``agent_skill`` (no filter column) is
+filtered through the cases each skill was learned from.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ from everos.memory.ports import (
     Scope,
     Stored,
 )
+from everos.memory.search import require_filterable, skill_lineage_filter
 
 from .dto import (
     GetAgentCaseItem,
@@ -82,6 +87,8 @@ class GetManager:
             app_id=req.app_id,
             project_id=req.project_id,
         )
+        if req.owner_type == "agent":
+            require_filterable(req.filters, table="agent_case")
         page = Page(
             sort_by=req.sort_by,
             number=req.page,
@@ -114,25 +121,40 @@ class GetManager:
                     count=len(items),
                 )
             case GetMemoryType.AGENT_SKILL:
-                # AgentSkill has no ``timestamp`` column. Silently
-                # downgrade ``sort_by`` to ``updated_at`` (the index's
-                # row-maintenance column) so the caller cannot
-                # accidentally trigger a schema error.
-                skills = await self._skill.paginate(
-                    where,
-                    Page(
-                        sort_by="updated_at",
-                        number=req.page,
-                        size=req.page_size,
-                        descending=descending,
+                skill_where = await skill_lineage_filter(
+                    self._case,
+                    req.filters,
+                    case_where=where,
+                    scope_where=compile_filters_for_get(
+                        None,
+                        owner_id=req.owner_id,
+                        owner_type=req.owner_type,
+                        app_id=req.app_id,
+                        project_id=req.project_id,
                     ),
                 )
-                items = [self._shape_agent_skill(s) for s in skills.items]
-                data = GetData(
-                    agent_skills=items,
-                    total_count=skills.total,
-                    count=len(items),
-                )
+                if skill_where is None:
+                    data = GetData(agent_skills=[], total_count=0, count=0)
+                else:
+                    # AgentSkill has no ``timestamp`` column. Silently
+                    # downgrade ``sort_by`` to ``updated_at`` (the index's
+                    # row-maintenance column) so the caller cannot
+                    # accidentally trigger a schema error.
+                    skills = await self._skill.paginate(
+                        skill_where,
+                        Page(
+                            sort_by="updated_at",
+                            number=req.page,
+                            size=req.page_size,
+                            descending=descending,
+                        ),
+                    )
+                    items = [self._shape_agent_skill(s) for s in skills.items]
+                    data = GetData(
+                        agent_skills=items,
+                        total_count=skills.total,
+                        count=len(items),
+                    )
 
         return GetResponse(request_id=request_id, data=data)
 

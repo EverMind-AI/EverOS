@@ -49,7 +49,10 @@ External usage::
 
 The Filters DSL primitives (``ALLOWED_FIELDS`` / ``RESERVED_FIELDS`` /
 ``compile_predicate``) are re-exported so :mod:`memory.get` can build
-its flat-DSL variant without forking the field allow-list.
+its flat-DSL variant without forking the field allow-list. So are the
+per-table guards (``FILTERABLE_FIELDS`` / ``require_filterable``) and the
+agent-skill lineage resolver (``skill_lineage_filter``), which ``/get``
+applies the same way ``/search`` does.
 """
 
 from .dto import FilterNode as FilterNode
@@ -63,13 +66,17 @@ from .dto import SearchProfileItem as SearchProfileItem
 from .dto import SearchRequest as SearchRequest
 from .dto import SearchResponse as SearchResponse
 from .filters import ALLOWED_FIELDS as ALLOWED_FIELDS
+from .filters import FILTERABLE_FIELDS as FILTERABLE_FIELDS
 from .filters import RESERVED_FIELDS as RESERVED_FIELDS
 from .filters import FilterError as FilterError
 from .filters import compile_filters as compile_filters
 from .filters import compile_predicate as compile_predicate
+from .filters import require_filterable as require_filterable
+from .lineage import skill_lineage_filter as skill_lineage_filter
 
 __all__ = [
     "ALLOWED_FIELDS",
+    "FILTERABLE_FIELDS",
     "RESERVED_FIELDS",
     "FilterError",
     "FilterNode",
@@ -84,4 +91,6 @@ __all__ = [
     "SearchResponse",
     "compile_filters",
     "compile_predicate",
+    "require_filterable",
+    "skill_lineage_filter",
 ]

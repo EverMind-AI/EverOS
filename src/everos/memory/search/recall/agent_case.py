@@ -37,6 +37,11 @@ class AgentCaseRecaller:
         self._deps = deps
         self._index = index
 
+    @property
+    def index(self) -> AgentCaseIndex:
+        """The index this recaller reads; agent-skill filters resolve through it."""
+        return self._index
+
     async def sparse_recall(
         self, query: str, where: Filter, *, limit: int
     ) -> RecallResult[AgentCase]:

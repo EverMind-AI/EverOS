@@ -18,6 +18,11 @@ has **no LLM rerank**: ``enable_llm_rerank`` is **ignored** there and only
 applies to agent fusion. ``AGENTIC`` keeps its own internal cross-encoder
 rerank loop; the flag is ignored there.
 
+Request ``filters`` apply per table. ``agent_case`` takes every public field
+but ``sender_id``, which an agent search rejects as invalid input.
+``agent_skill`` has no filter column at all, so agent skills are filtered
+through the cases they were learned from (:mod:`memory.search.lineage`).
+
 ``SearchEpisodeItem.atomic_facts`` is populated **only** when the HYBRID
 pipeline runs over episodes. The other methods leave it empty: there is
 no query-relevance score we can assign to a fact pulled by parent_id
@@ -66,8 +71,9 @@ from .dto import (
     SearchResponse,
     UnprocessedMessageDTO,
 )
-from .filters import compile_filters
+from .filters import compile_filters, require_filterable
 from .hierarchy import build_ep_to_fact_parents, fuse_lanes, score_episodes
+from .lineage import skill_lineage_filter
 from .llm_multiround import RoundDecider, search_episodes_llm_multiround
 from .recall import (
     KindRecaller,
@@ -242,6 +248,8 @@ class SearchManager:
                 app_id=req.app_id,
                 project_id=req.project_id,
             )
+            if req.owner_type == "agent":
+                require_filterable(req.filters, table="agent_case")
             self._validate_components(req)
 
             if req.owner_type == "user":
@@ -652,7 +660,25 @@ class SearchManager:
         score) is supplied only on HYBRID + LLM-rerank to feed the case→skill
         bridge; ``None`` everywhere else. Entry ids, not index row ids: a
         skill's ``source_case_ids`` holds the md-side entry ids.
+
+        ``where`` is the agent-case filter; it reaches skills through the
+        cases they were learned from, and no matching case means no skill.
         """
+        lineage_where = await skill_lineage_filter(
+            self._case.index,
+            req.filters,
+            case_where=where,
+            scope_where=compile_filters(
+                None,
+                owner_id=req.owner_id,
+                owner_type=req.owner_type,
+                app_id=req.app_id,
+                project_id=req.project_id,
+            ),
+        )
+        if lineage_where is None:
+            return []
+        where = lineage_where
         if req.method == SearchMethod.AGENTIC:
             results = await search_agent_skills_agentic(
                 req.query,

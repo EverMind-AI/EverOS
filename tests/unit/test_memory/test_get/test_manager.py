@@ -40,7 +40,7 @@ from everos.memory.get import (
 )
 from everos.memory.models import Profile
 from everos.memory.ports import MemoryRef, Scope, Stored
-from everos.memory.search import FilterNode
+from everos.memory.search import FilterError, FilterNode
 from tests.fakes import InMemoryProfileIndex
 
 # ── Stub repos ──────────────────────────────────────────────────────────
@@ -81,6 +81,16 @@ class _StubRepo:
             page_size=page_size,
         )
         return list(self.rows), self.total
+
+    async def count_where(self, where: Any = None) -> int:
+        self.last = _CallRecord(where=where)
+        return self.total
+
+    async def find_where(
+        self, where: Any, *, limit: int = 100, skip_vectors: bool = False
+    ) -> list[Any]:
+        self.last = _CallRecord(where=where, page_size=limit)
+        return list(self.rows)[:limit]
 
 
 @dataclass
@@ -477,3 +487,67 @@ async def test_merged_episode_serialises_null_session_id(
 
     assert [item.session_id for item in resp.data.episodes] == [None, "sess_a"]
     assert '"session_id":null' in resp.model_dump_json()
+
+
+# ── Agent filters: per table, skills through case lineage ──────────────
+
+
+async def test_agent_skill_filter_resolves_through_source_cases(
+    manager: tuple[GetManager, _StubRepo, _StubRepo, _StubRepo],
+) -> None:
+    """``agent_skill`` has no ``session_id``: the filter runs on cases and
+    reaches skills as ``source_case_ids`` membership."""
+    mgr, _, ac, sk = manager
+    ac.rows = [_agent_case_row("ac_1"), _agent_case_row("ac_2")]
+    ac.total = 2
+    sk.rows = [_agent_skill_row("planner")]
+    sk.total = 1
+    resp = await mgr.get(
+        GetRequest(
+            agent_id="a1",
+            memory_type=GetMemoryType.AGENT_SKILL,
+            filters=FilterNode.model_validate({"session_id": "sess_x"}),
+        )
+    )
+    from everos.infra.persistence.lancedb import render_predicate
+
+    assert "session_id = 'sess_x'" in render_predicate(ac.last.where)
+    skill_where = render_predicate(sk.last.where)
+    assert "session_id" not in skill_where
+    assert "array_has(source_case_ids, 'ac_1')" in skill_where
+    assert "array_has(source_case_ids, 'ac_2')" in skill_where
+    assert sk.last.sort_by == "updated_at"
+    assert [s.name for s in resp.data.agent_skills] == ["planner"]
+
+
+async def test_agent_skill_filter_without_a_matching_case_is_empty(
+    manager: tuple[GetManager, _StubRepo, _StubRepo, _StubRepo],
+) -> None:
+    mgr, _, _, sk = manager
+    sk.rows = [_agent_skill_row("planner")]
+    sk.total = 1
+    resp = await mgr.get(
+        GetRequest(
+            agent_id="a1",
+            memory_type=GetMemoryType.AGENT_SKILL,
+            filters=FilterNode.model_validate({"session_id": "sess_none"}),
+        )
+    )
+    assert sk.last.where == ""
+    assert resp.data.agent_skills == []
+    assert resp.data.total_count == 0
+
+
+async def test_agent_case_sender_filter_is_invalid_input(
+    manager: tuple[GetManager, _StubRepo, _StubRepo, _StubRepo],
+) -> None:
+    mgr, _, ac, _ = manager
+    with pytest.raises(FilterError, match="sender_id"):
+        await mgr.get(
+            GetRequest(
+                agent_id="a1",
+                memory_type=GetMemoryType.AGENT_CASE,
+                filters=FilterNode.model_validate({"sender_id": "u1"}),
+            )
+        )
+    assert ac.last.where == ""
