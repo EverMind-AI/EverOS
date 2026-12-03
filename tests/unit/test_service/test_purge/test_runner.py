@@ -81,6 +81,11 @@ def _record(monkeypatch: pytest.MonkeyPatch, p: Purge) -> list[str]:
     return log
 
 
+# asyncio may fire a deadline up to one clock tick early; on Windows before
+# Python 3.13 time.monotonic ticks every ~15.6 ms.
+_CLOCK_SLACK_S = 0.05
+
+
 async def _row(p: Purge, job_id: str):  # type: ignore[no-untyped-def]
     row = await p.service.jobs.get(job_id)
     assert row is not None
@@ -223,7 +228,9 @@ async def test_non_retryable_fails_and_lifts(
 async def test_budget_timeout_fails_hung_step(
     storage: Storage, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    p, job_id = await _confirmed(storage, run_budget_seconds=0.5)
+    # The budget must outlast steps 1-2 on a slow runner (pass one has taken
+    # ~1 s on Windows CI); only step 3, which never returns, may exhaust it.
+    p, job_id = await _confirmed(storage, run_budget_seconds=3)
     arm(monkeypatch, tmp_path, "purge.before_step3=pause")  # never released
     assert await p.run_to_end(job_id) == "failed"
     assert "budget" in ((await _row(p, job_id)).last_error or "")
@@ -423,6 +430,8 @@ async def test_drain_time_counts_toward_the_budget(
     The budget is wall time from the start, so it must outlast pass one with
     room to spare: a pass one slower than the budget (seen at ~1 s on the
     Windows runner) ends the job before the wait and blames a pass-one step.
+    The recorded time covers the whole attempt, so it reaches the budget
+    however long pass one took (less one tick of a coarse Windows clock).
     """
     monkeypatch.setattr(_runner, "_DRAIN_SAVE_S", 0.05)
     p, job_id = await _confirmed(storage, run_budget_seconds=3)
@@ -431,7 +440,7 @@ async def test_drain_time_counts_toward_the_budget(
     assert await p.run_to_end(job_id) == "failed"
     row = await _row(p, job_id)
     assert "budget" in (row.last_error or "")
-    assert row.run_seconds >= 0.8
+    assert row.run_seconds >= 3 - _CLOCK_SLACK_S
     steps = {s.store: s for s in (await p.service.get(job_id)).steps}
     assert (steps["inbox"].state, "budget" in (steps["inbox"].error or "")) == (
         "failed",
@@ -444,7 +453,8 @@ async def test_the_budget_counts_the_wait_including_its_writes(
 ) -> None:
     """The wait's time is wall time: a slow job-row write (the Windows CI
     disk, where this run once recorded 0.77 s of a 1 s budget) is not lost,
-    nor the tail the budget's cancel cuts off."""
+    nor pass one's own progress writes, nor the tail the budget's cancel cuts
+    off: the whole budget is recorded."""
     from everos.infra.persistence.sqlite._repos.purge_job import PurgeJobRepo
 
     real = PurgeJobRepo.update_progress
@@ -459,7 +469,7 @@ async def test_the_budget_counts_the_wait_including_its_writes(
     forever = p.marks.track(_old())  # never ends
     forever.__enter__()
     assert await p.run_to_end(job_id) == "failed"
-    assert (await _row(p, job_id)).run_seconds >= 0.75
+    assert (await _row(p, job_id)).run_seconds >= 1 - _CLOCK_SLACK_S
 
 
 async def test_a_job_started_too_often_ends_failed(storage: Storage) -> None:

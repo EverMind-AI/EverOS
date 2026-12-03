@@ -139,6 +139,8 @@ class _Run:
     at_store: str | None = None
     """The store whose step runs or comes next (blamed when the budget ends)."""
     marker: str = field(init=False)
+    clock_origin: float = field(init=False)
+    """Attempt start minus previously recorded time; set when its budget starts."""
 
     def __post_init__(self) -> None:
         self.marker = json.dumps({"purged_by": self.job_id}, separators=(",", ":"))
@@ -279,13 +281,17 @@ class PurgeRunner:
                 error=error,
             )
             await self._jobs.update_progress(
-                run.job_id, retries=run.retries, last_error=error
+                run.job_id,
+                run_seconds=run.run_seconds,
+                retries=run.retries,
+                last_error=error,
             )
             await asyncio.sleep(self._backoff(run.retries))
             return
         await self._end(run, outcome, error)
 
     async def _try_steps(self, run: _Run, budget: float) -> tuple[str, str | None]:
+        run.clock_origin = time.monotonic() - run.run_seconds
         deadline = asyncio.timeout(budget)
         try:
             async with deadline:
@@ -304,6 +310,8 @@ class PurgeRunner:
             return "retry", repr(exc)[:500]
         except Exception as exc:
             return ("retry" if _retryable(exc) else "failed"), repr(exc)[:500]
+        finally:
+            run.run_seconds = time.monotonic() - run.clock_origin
         return "succeeded", None
 
     async def _steps(self, run: _Run) -> None:
@@ -345,17 +353,16 @@ class PurgeRunner:
         *,
         at_least: int = 0,
     ) -> None:
-        started = time.monotonic()
         done = run.steps[store]
         try:
             deleted = max(await self._busy_retry(run, step), at_least)
         except BaseException as exc:
             run.steps[store] = PurgeStep(store, "failed", done.deleted, repr(exc)[:500])
             with contextlib.suppress(Exception):
-                await self._save(run, started)
+                await self._persist(run)
             raise
         run.steps[store] = PurgeStep(store, "done", done.deleted + deleted)
-        await self._save(run, started)
+        await self._persist(run)
 
     async def _busy_retry(
         self, run: _Run, step: Callable[[_Run], Awaitable[int]]
@@ -371,11 +378,8 @@ class PurgeRunner:
                 logger.info("purge_step_busy_retry", job_id=run.job_id, retry=n)
                 await asyncio.sleep(self._backoff(n))
 
-    async def _save(self, run: _Run, started: float) -> None:
-        run.run_seconds += time.monotonic() - started
-        await self._persist(run)
-
     async def _persist(self, run: _Run) -> None:
+        run.run_seconds = time.monotonic() - run.clock_origin
         await self._jobs.update_progress(
             run.job_id,
             run_seconds=run.run_seconds,
@@ -460,19 +464,12 @@ class PurgeRunner:
         does not reset it.
         """
         run.at_store = next(iter(run.steps))  # the second pass starts there
-        base, start = run.run_seconds, time.monotonic()
-        saved = start
-        try:
-            while not await self._drained(run):
-                await asyncio.sleep(_DRAIN_POLL_S)
-                if time.monotonic() - saved >= _DRAIN_SAVE_S:
-                    saved = time.monotonic()
-                    run.run_seconds = base + (saved - start)
-                    await self._persist(run)
-        finally:
-            # Wall time since the wait began, so the writes themselves and the
-            # tail a budget cancel cuts off count too (``_end`` persists it).
-            run.run_seconds = base + (time.monotonic() - start)
+        saved = time.monotonic()
+        while not await self._drained(run):
+            await asyncio.sleep(_DRAIN_POLL_S)
+            if time.monotonic() - saved >= _DRAIN_SAVE_S:
+                saved = time.monotonic()
+                await self._persist(run)
         await self._persist(run)
 
     async def _drained(self, run: _Run) -> bool:
