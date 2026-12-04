@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import FrozenInstanceError
+
+import pytest
+
 from everos.core.errors import (
     AppError,
     CapabilityError,
@@ -10,6 +14,7 @@ from everos.core.errors import (
     DocumentNotFoundError,
     DomainError,
     DuplicateDocumentError,
+    EmbeddingInputError,
     EmbeddingServiceError,
     ExternalServiceError,
     ExtractionEmptyError,
@@ -24,6 +29,8 @@ from everos.core.errors import (
     StorageError,
     TopicNotFoundError,
     UnsupportedModalityError,
+    UpstreamErrorDetail,
+    VectorStoreBusyError,
     VectorStoreError,
 )
 
@@ -108,3 +115,35 @@ class TestMRODispatch:
         assert str(exc) == "d_abc123"
         exc2 = LLMServiceError("timeout after 30s")
         assert str(exc2) == "timeout after 30s"
+
+
+@pytest.mark.parametrize(
+    "error_type",
+    [
+        ExternalServiceError,
+        LLMServiceError,
+        EmbeddingServiceError,
+        RerankServiceError,
+        VectorStoreBusyError,
+        EmbeddingInputError,
+    ],
+)
+@pytest.mark.parametrize("args", [(), ("message",), ("message", 123)])
+def test_upstream_constructor_preserves_exception_arguments(
+    error_type: type[ExternalServiceError | EmbeddingInputError], args: tuple
+) -> None:
+    original = error_type(*args)
+    detail = UpstreamErrorDetail("llm", 401, "denied")
+    enriched = error_type(*args, upstream=detail)
+    assert original.upstream is None
+    assert enriched.upstream is detail
+    assert original.args == enriched.args == args
+    assert str(enriched) == str(original)
+
+
+@pytest.mark.parametrize("length", [499, 500, 501])
+def test_upstream_detail_is_frozen_and_bounded(length: int) -> None:
+    detail = UpstreamErrorDetail("rerank", None, "x" * length)
+    assert detail.message == "x" * min(length, 500)
+    with pytest.raises(FrozenInstanceError):
+        detail.message = "changed"

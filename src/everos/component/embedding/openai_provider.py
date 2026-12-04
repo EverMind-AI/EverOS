@@ -32,10 +32,11 @@ import httpx
 import openai
 
 from everos.component.connection import isolated_openai_headers
-from everos.core.errors import EmbeddingInputError
+from everos.core.errors import EmbeddingInputError, UpstreamErrorDetail
 from everos.core.observability.tracing import memory_span, set_generation_usage
 from everos.core.utils.redact import (
     collect_secrets,
+    mask_secrets,
     masked_exception_message,
     safe_exception_cause,
 )
@@ -49,7 +50,9 @@ from .protocol import EmbeddingServiceError
 _PERMANENT_STATUSES = frozenset({400, 401, 403, 404, 413, 414, 422})
 
 
-def _classify(exc: openai.OpenAIError, message: str) -> Exception:
+def _classify(
+    exc: openai.OpenAIError, message: str, *, upstream_message: str | None = None
+) -> Exception:
     """Map a provider error and its safe message to the retryable/permanent branch.
 
     Everything used to become :class:`EmbeddingServiceError`, i.e. retryable. That is
@@ -57,9 +60,16 @@ def _classify(exc: openai.OpenAIError, message: str) -> Exception:
     production: episodes longer than the model's context come back 400 forever.
     """
     status = getattr(exc, "status_code", None)
+    upstream = UpstreamErrorDetail(
+        service="embedding",
+        status=status,
+        message=message if upstream_message is None else upstream_message,
+    )
     if status in _PERMANENT_STATUSES:
-        return EmbeddingInputError(f"embedding input rejected ({status}): {message}")
-    return EmbeddingServiceError(message)
+        return EmbeddingInputError(
+            f"embedding request rejected ({status}): {message}", upstream=upstream
+        )
+    return EmbeddingServiceError(message, upstream=upstream)
 
 
 class OpenAIEmbeddingProvider:
@@ -192,7 +202,14 @@ class OpenAIEmbeddingProvider:
                     )
                 except openai.OpenAIError as exc:
                     raise _classify(
-                        exc, masked_exception_message(exc, self._secrets)
+                        exc,
+                        masked_exception_message(exc, self._secrets),
+                        upstream_message=mask_secrets(
+                            exc.response.text
+                            if isinstance(exc, openai.APIStatusError)
+                            else str(exc),
+                            self._secrets,
+                        ),
                     ) from safe_exception_cause(exc, self._secrets)
             # Callers slice the batch back per input, so a short (or empty)
             # list would silently shift every later vector onto the wrong text.

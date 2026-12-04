@@ -38,6 +38,7 @@ from everalgo.llm import to_openai_response_format
 from pydantic import BaseModel, ValidationError
 
 from everos.component.connection import isolated_openai_headers
+from everos.core.errors import UpstreamErrorDetail
 from everos.core.observability.logging import get_logger
 from everos.core.utils.redact import (
     collect_secrets,
@@ -372,7 +373,18 @@ class OpenAIProvider:
             return await self._client.chat.completions.create(**request)
         except openai.OpenAIError as exc:
             raise LLMCallError(
-                masked_exception_message(exc, secrets), reason="transport"
+                masked_exception_message(exc, secrets),
+                reason="transport",
+                upstream=UpstreamErrorDetail(
+                    service="llm",
+                    status=getattr(exc, "status_code", None),
+                    message=mask_secrets(
+                        exc.response.text
+                        if isinstance(exc, openai.APIStatusError)
+                        else str(exc),
+                        secrets,
+                    ),
+                ),
             ) from safe_exception_cause(exc, secrets)
 
     def _observe(self, completion: ChatCompletion, attempt: int) -> None:

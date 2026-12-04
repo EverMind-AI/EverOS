@@ -9,13 +9,18 @@ White-box surfaces: none — assertions are purely on HTTP response shape.
 from __future__ import annotations
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from httpx import ASGITransport, AsyncClient
+from structlog.testing import capture_logs
 
 from everos.core.errors import (
+    AppError,
     DocumentNotFoundError,
     DuplicateDocumentError,
+    EmbeddingInputError,
     EmbeddingServiceError,
+    ErrorCode,
+    ExternalServiceError,
     ExtractionEmptyError,
     FilterError,
     LLMNotConfiguredError,
@@ -25,10 +30,12 @@ from everos.core.errors import (
     PayloadTooLargeError,
     PurgeNonceInvalidError,
     QueueSaturatedError,
+    RerankServiceError,
     StorageError,
     UnsupportedModalityError,
+    UpstreamErrorDetail,
 )
-from everos.entrypoints.api.exception_handlers import register_handlers
+from everos.entrypoints.api.exception_handlers import error_response, register_handlers
 
 # ---------------------------------------------------------------------------
 # Fixture: minimal app with one route per exception type
@@ -345,3 +352,133 @@ async def test_envelope_path_matches_request(client: AsyncClient) -> None:
     resp = await client.get("/raise/conflict")
     data = resp.json()
     assert data["error"]["path"] == "/raise/conflict"
+
+
+async def _response_for(exc: AppError) -> tuple[int, dict]:
+    app = FastAPI()
+    register_handlers(app)
+
+    @app.get("/failure")
+    async def fail() -> None:
+        raise exc
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app, raise_app_exceptions=False),
+        base_url="http://test",
+    ) as client:
+        response = await client.get("/failure")
+    return response.status_code, response.json()
+
+
+@pytest.mark.parametrize("status", [401, 403, 404])
+@pytest.mark.parametrize("error_type", [ExternalServiceError, EmbeddingInputError])
+async def test_upstream_configuration_failures_override_class_mapping(
+    status: int, error_type: type[ExternalServiceError | EmbeddingInputError]
+) -> None:
+    upstream = UpstreamErrorDetail("embedding", status, "credential *** rejected")
+    error = error_type("original message", upstream=upstream)
+    with capture_logs() as logs:
+        http_status, body = await _response_for(error)
+    assert http_status == 500
+    assert body["error"]["code"] == "CONFIGURATION_ERROR"
+    assert body["error"]["message"] == "original message"
+    assert body["error"]["upstream"] == {
+        "service": "embedding",
+        "status": status,
+        "message": "credential *** rejected",
+    }
+    assert logs == [
+        {
+            "event": "upstream_configuration_error",
+            "log_level": "error",
+            "path": "/failure",
+            "exception_type": error_type.__name__,
+            "service": "embedding",
+            "status": status,
+            "message": "credential *** rejected",
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    "error_type,service,status,http_status,code",
+    [
+        (EmbeddingInputError, "embedding", status, 422, "INVALID_INPUT")
+        for status in (400, 413, 414, 422)
+    ]
+    + [
+        (error_type, service, status, 503, "EXTERNAL_SERVICE_UNAVAILABLE")
+        for error_type, service, statuses in (
+            (LLMServiceError, "llm", (400, 429, 503, None)),
+            (RerankServiceError, "rerank", (400, 429, 503, None)),
+            (EmbeddingServiceError, "embedding", (429, 503, None)),
+        )
+        for status in statuses
+    ],
+)
+async def test_other_upstream_failures_keep_the_class_mapping(
+    error_type: type[ExternalServiceError | EmbeddingInputError],
+    service: str,
+    status: int | None,
+    http_status: int,
+    code: str,
+) -> None:
+    exc = error_type(
+        "original message",
+        upstream=UpstreamErrorDetail(service, status, "safe upstream detail"),
+    )
+    actual_status, body = await _response_for(exc)
+    assert actual_status == http_status
+    assert body["error"]["code"] == code
+    assert body["error"]["message"] == "original message"
+    assert body["error"]["upstream"] == {
+        "service": service,
+        "status": status,
+        "message": "safe upstream detail",
+    }
+
+
+@pytest.mark.parametrize(
+    "exc", [AppError("unexpected"), DocumentNotFoundError("missing"), LLMServiceError()]
+)
+async def test_errors_without_upstream_keep_the_original_envelope(
+    exc: AppError,
+) -> None:
+    _, body = await _response_for(exc)
+    assert set(body) == {"request_id", "error"}
+    assert set(body["error"]) == {"code", "message", "timestamp", "path"}
+
+
+def test_error_serialization_preserves_legacy_bytes() -> None:
+    import json
+
+    request = Request({"type": "http", "path": "/failure", "headers": []})
+    request.state.request_id = "request"
+    response = error_response(request, 404, ErrorCode.NOT_FOUND, "missing")
+    timestamp = json.loads(response.body)["error"]["timestamp"]
+    assert (
+        response.body
+        == (
+            '{"request_id":"request","error":{"code":"NOT_FOUND","message":"missing",'
+            f'"timestamp":"{timestamp}","path":"/failure"}}}}'
+        ).encode()
+    )
+
+
+def test_error_schema_documents_optional_upstream_and_nullable_status() -> None:
+    from everos.entrypoints.api.app import create_app
+
+    schemas = create_app().openapi()["components"]["schemas"]
+    detail = schemas["ErrorDetail"]
+    assert set(detail["required"]) == {"code", "message", "timestamp", "path"}
+    assert detail["properties"]["upstream"]["anyOf"] == [
+        {"$ref": "#/components/schemas/UpstreamErrorDetail"},
+        {"type": "null"},
+    ]
+    upstream = schemas["UpstreamErrorDetail"]
+    assert set(upstream["required"]) == {"service", "status", "message"}
+    assert upstream["properties"]["service"]["enum"] == ["llm", "embedding", "rerank"]
+    assert upstream["properties"]["status"]["anyOf"] == [
+        {"type": "integer"},
+        {"type": "null"},
+    ]

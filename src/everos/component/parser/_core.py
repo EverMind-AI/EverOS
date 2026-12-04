@@ -95,7 +95,7 @@ async def aparse_file(raw_file: RawFile, *, llm: LLMClient | None) -> ParsedCont
     except NotImplementedError as exc:
         raise UnsupportedModalityError(f"modality not supported: {exc}") from exc
     except LLMCallError as exc:
-        raise LLMServiceError(str(exc)) from exc
+        raise LLMServiceError(str(exc), upstream=exc.upstream) from exc
     except ValueError as exc:
         raise UnsupportedModalityError(str(exc)) from exc
     except RuntimeError as exc:

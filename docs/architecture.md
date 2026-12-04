@@ -573,6 +573,7 @@ AppError
 │   │   └── DuplicateDocumentError
 │   ├── InvalidInputError          → 422 INVALID_INPUT
 │   │   ├── ExtractionEmptyError   → 422 EXTRACTION_EMPTY
+│   │   ├── EmbeddingInputError
 │   │   └── FilterError
 │   ├── PathTraversalError         → 400 BAD_REQUEST
 │   ├── UnsupportedModalityError   → 415 UNSUPPORTED_FORMAT
@@ -606,12 +607,20 @@ served by one generic handler and resolved through Starlette's MRO dispatch
 response is the canonical error envelope (`schemas.ErrorResponse`); an
 unmapped exception becomes a 500 `INTERNAL_ERROR` without its message.
 
+`ExternalServiceError` and `EmbeddingInputError` can carry a frozen
+`UpstreamErrorDetail` (service, HTTP status, masked message capped at 500
+characters). At the HTTP boundary only, upstream 401/403/404 overrides the
+class mapping with `500 CONFIGURATION_ERROR`; every other status retains
+the mapping above. Exception inheritance and internal retry behavior stay
+unchanged. The envelope includes `error.upstream` only when detail exists;
+its `status` is null when there was no HTTP response.
+
 ### Boundary translation
 
 Translate provider-specific failures at their integration boundary. Shared
 EverAlgo contract errors may remain visible to callers that own their policy:
 
-- `LLMCallError` → `LLMServiceError` at `component/parser/_core.py`
+- `LLMCallError` → `LLMServiceError` at `component/parser/_core.py`, preserving upstream detail
 - Embedding / rerank provider errors → `EmbeddingServiceError` / `RerankServiceError` at their respective protocol modules
 
 An exception family or HTTP status alone does not decide whether repeating a

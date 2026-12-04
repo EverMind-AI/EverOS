@@ -12,7 +12,7 @@ __all__ = ["LLMCallError", "LLMCallFailureReason"]
 
 from typing import Literal
 
-from everos.core.errors import LLMServiceError
+from everos.core.errors import LLMServiceError, UpstreamErrorDetail
 
 LLMCallFailureReason = Literal[
     "refusal", "cut_short", "no_content", "invalid_reply", "transport"
@@ -41,6 +41,12 @@ class LLMCallError(LLMServiceError):
         reason: Failure category the host branches on.
     """
 
-    def __init__(self, message: str, *, reason: LLMCallFailureReason) -> None:
-        super().__init__(message)
+    def __init__(
+        self,
+        message: str,
+        *,
+        reason: LLMCallFailureReason,
+        upstream: UpstreamErrorDetail | None = None,
+    ) -> None:
+        super().__init__(message, upstream=upstream)
         self.reason: LLMCallFailureReason = reason

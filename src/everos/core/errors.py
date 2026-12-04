@@ -15,9 +15,27 @@ them and maps them to aligned HTTP responses.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import StrEnum
+from typing import Literal
 
 from everos.config import missing_config_error
+
+
+@dataclass(frozen=True, slots=True)
+class UpstreamErrorDetail:
+    """Diagnostic detail, masked by the provider before construction.
+
+    HTTP translation may use the status without changing exception classes or
+    internal retry policy. Mask the complete message before this class caps it.
+    """
+
+    service: Literal["llm", "embedding", "rerank"]
+    status: int | None
+    message: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "message", self.message[:500])
 
 
 class ErrorCode(StrEnum):
@@ -138,6 +156,12 @@ class EmbeddingInputError(InvalidInputError):
     before the embedding can ever succeed.
     """
 
+    def __init__(
+        self, *args: object, upstream: UpstreamErrorDetail | None = None
+    ) -> None:
+        super().__init__(*args)
+        self.upstream = upstream
+
 
 class PathTraversalError(DomainError):
     """A write target resolved outside the configured memory root.
@@ -226,6 +250,12 @@ class VectorStoreError(InfrastructureError):
 
 class ExternalServiceError(InfrastructureError):
     """An external service (LLM, embedding, rerank) returned an error or timed out."""
+
+    def __init__(
+        self, *args: object, upstream: UpstreamErrorDetail | None = None
+    ) -> None:
+        super().__init__(*args)
+        self.upstream = upstream
 
 
 class VectorStoreBusyError(ExternalServiceError):

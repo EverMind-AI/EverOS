@@ -161,6 +161,7 @@ class DeepInfraRerankProvider:
             "Content-Type": "application/json",
         }
         async with self._semaphore:
+            response: httpx.Response | None = None
             for attempt in range(self._max_retries + 1):
                 try:
                     async with AsyncExitStack() as stack:
@@ -190,7 +191,9 @@ class DeepInfraRerankProvider:
                     continue
                 raise upstream_http_error("DeepInfra", response, self._secrets)
 
-            raise retries_exhausted_error("DeepInfra", self._max_retries)
+            raise retries_exhausted_error(
+                "DeepInfra", self._max_retries, response=response, secrets=self._secrets
+            )
 
 
 def _extract_scores(
