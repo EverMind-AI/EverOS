@@ -14,6 +14,13 @@ After segmentation we drop:
   fragments mostly hurt BM25 precision),
 * tokens in a small bilingual stopword set (Chinese function words +
   English articles / prepositions / aux verbs).
+
+Hangul is outside jieba's dictionary: ``cut_for_search`` yields one syllable
+per token, and the length floor then drops every syllable. After jieba's own
+tokens are collected, each maximal run of Hangul syllables (U+AC00..U+D7A3)
+is appended as overlapping character bigrams. A one-syllable run is a whole
+word and is kept even when it is shorter than ``min_token_length``. English
+and Chinese streams stay byte-identical because this pass only appends.
 """
 
 from __future__ import annotations
@@ -111,6 +118,62 @@ _DEFAULT_STOPWORDS: Final[frozenset[str]] = frozenset(
 
 _DEFAULT_MIN_TOKEN_LENGTH: Final[int] = 2
 
+# Precomposed Hangul syllables (U+AC00..U+D7A3). Jamo is not special-cased.
+_HANGUL_SYLLABLE_FIRST: Final[int] = 0xAC00
+_HANGUL_SYLLABLE_LAST: Final[int] = 0xD7A3
+
+
+def _is_hangul_syllable(char: str) -> bool:
+    code = ord(char)
+    return _HANGUL_SYLLABLE_FIRST <= code <= _HANGUL_SYLLABLE_LAST
+
+
+def _tokens_for_hangul_run(run: str) -> list[str]:
+    """Overlapping character bigrams, or the syllable itself when it is alone."""
+    if len(run) == 1:
+        return [run]
+    return [run[index : index + 2] for index in range(len(run) - 1)]
+
+
+def _hangul_run_tokens(text: str) -> list[str]:
+    """Bigram tokens for each maximal Hangul syllable run in ``text``."""
+    tokens: list[str] = []
+    start: int | None = None
+    for index, char in enumerate(text):
+        if _is_hangul_syllable(char):
+            if start is None:
+                start = index
+            continue
+        if start is not None:
+            tokens.extend(_tokens_for_hangul_run(text[start:index]))
+            start = None
+    if start is not None:
+        tokens.extend(_tokens_for_hangul_run(text[start:]))
+    return tokens
+
+
+def _hangul_tokens_to_append(
+    text: str,
+    *,
+    min_len: int,
+    stopwords: frozenset[str],
+    already: set[str],
+) -> list[str]:
+    """Hangul tokens not already emitted by jieba.
+
+    One-syllable words skip the length floor. Bigrams still honor it. Tokens
+    jieba already kept are not repeated.
+    """
+    appended: list[str] = []
+    for raw in _hangul_run_tokens(text):
+        tok = raw.lower()
+        if tok in already or tok in stopwords:
+            continue
+        if len(tok) < min_len and len(tok) != 1:
+            continue
+        appended.append(tok)
+    return appended
+
 
 class JiebaTokenizer:
     """Tokenizer that calls into ``jieba.cut_for_search`` and filters."""
@@ -144,6 +207,16 @@ class JiebaTokenizer:
             if tok in self._stopwords:
                 continue
             out.append(tok)
+        # Append only. Jieba's own tokens stay in front, unchanged, so
+        # English and Chinese streams stay byte-identical.
+        out.extend(
+            _hangul_tokens_to_append(
+                text,
+                min_len=self._min_len,
+                stopwords=self._stopwords,
+                already=set(out),
+            )
+        )
         return out
 
     def tokenize_batch(self, texts: Sequence[str]) -> list[list[str]]:
