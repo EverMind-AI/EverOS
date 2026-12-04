@@ -130,6 +130,7 @@ class MemoryService:
         extractions: ExtractionSupervisor | None = None,
     ) -> None:
         self._memtrace_tracker = memtrace_tracker
+        self._delete_wait = settings.memorize.delete_wait_seconds
         self._search_manager = search_manager
         self._get_manager = get_manager
         self._input_log = input_log
@@ -227,7 +228,17 @@ class MemoryService:
 
         Runs to completion even if the caller goes away: a deletion cut in
         half would leave the scope half deleted.
+
+        An extraction that already holds a memcell would otherwise finish
+        after the deletion and recreate the deleted owner. Wait for the
+        in-flight extractions before deleting; if one outlives the deletion
+        budget, refuse without deleting anything.
         """
+        left = await self._extractions.drain(self._delete_wait)
+        if left:
+            raise SessionBusyError(
+                "an extraction is still running; nothing was deleted, retry later"
+            )
 
         task = self._extractions.supervise(
             self._deleter.delete(
