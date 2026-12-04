@@ -653,3 +653,11 @@ async def test_replace_summary_holds_the_owner_lock(root: MemoryRoot) -> None:
         await asyncio.sleep(0.05)
         assert not blocked.done()
     assert await blocked is True
+
+
+async def test_has_parent_finds_the_written_episode(root: MemoryRoot) -> None:
+    store = MarkdownEpisodeStore(root)
+    await store.append(_user(), _episode(parent_id="mc_1"), only_if=NO_SOURCE_CHECK)
+
+    assert await store.has_parent(_user(), "mc_1") is True
+    assert await store.has_parent(_user(), "mc_other") is False

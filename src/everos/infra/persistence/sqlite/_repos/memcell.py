@@ -10,6 +10,7 @@ identifiers.
 from __future__ import annotations
 
 import datetime as dt
+import json
 
 from sqlalchemy import select, update
 
@@ -62,6 +63,97 @@ class MemcellRepo(RepoBase[Memcell]):
                 rows = (await s.execute(stmt)).scalars().all()
                 by_id.update((r.memcell_id, r) for r in rows)
         return [by_id[mid] for mid in memcell_ids if mid in by_id]
+
+    async def remove_owner(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        owner_id: str,
+        session_id: str | None = None,
+    ) -> None:
+        """Drop one owner from every unfinished memcell payload.
+
+        A pending memcell is a retry unit: resume replays its payload after a
+        crash. If the owner is deleted first, replaying it would recreate
+        that owner's episode. Remove the owner's items (and their message
+        ids) from the payload; remove the row when no item is left.
+        """
+        stmt = select(Memcell).where(
+            Memcell.app_id == app_id,
+            Memcell.project_id == project_id,
+            Memcell.delivery_state != "done",
+        )
+        if session_id is not None:
+            stmt = stmt.where(Memcell.session_id == session_id)
+        async with session_scope(self._factory) as s:
+            rows = (await s.execute(stmt)).scalars().all()
+            for row in rows:
+                cell = json.loads(row.payload_json)
+                items = cell.get("items", [])
+                kept = [i for i in items if i.get("sender_id") != owner_id]
+                if len(kept) == len(items):
+                    continue
+                if not kept:
+                    await s.delete(row)
+                    continue
+                kept_ids = {i.get("id") for i in kept}
+                cell["items"] = kept
+                row.payload_json = json.dumps(cell)
+                row.sender_ids_json = json.dumps(
+                    [x for x in json.loads(row.sender_ids_json) if x != owner_id]
+                )
+                row.message_ids_json = json.dumps(
+                    [x for x in json.loads(row.message_ids_json) if x in kept_ids]
+                )
+                s.add(row)
+            await s.commit()
+
+    async def mark_delivery_state(self, memcell_id: str, state: str) -> None:
+        """Move one memcell's delivery state; an unknown id updates nothing."""
+        stmt = (
+            update(Memcell)
+            .where(Memcell.memcell_id == memcell_id)
+            .values(delivery_state=state)
+        )
+        async with session_scope(self._factory) as s:
+            await s.execute(stmt)
+            await s.commit()
+
+    async def find_pending(
+        self, session_id: str, *, app_id: str, project_id: str
+    ) -> list[Memcell]:
+        """Rows of one session and space whose extraction is not ``done``."""
+        stmt = select(Memcell).where(
+            Memcell.session_id == session_id,
+            Memcell.app_id == app_id,
+            Memcell.project_id == project_id,
+            Memcell.delivery_state != "done",
+        )
+        async with session_scope(self._factory) as s:
+            rows = (await s.execute(stmt)).scalars().all()
+        return list(rows)
+
+    async def delivery_states(self, memcell_ids: list[str]) -> dict[str, str]:
+        if not memcell_ids:
+            return {}
+        stmt = select(Memcell.memcell_id, Memcell.delivery_state).where(
+            Memcell.memcell_id.in_(memcell_ids)
+        )
+        async with session_scope(self._factory) as s:
+            rows = (await s.execute(stmt)).all()
+        return {row[0]: row[1] for row in rows}
+
+    async def pending_sessions(self) -> list[tuple[str, str, str]]:
+        """Distinct ``(app_id, project_id, session_id)`` with unfinished rows."""
+        stmt = (
+            select(Memcell.app_id, Memcell.project_id, Memcell.session_id)
+            .where(Memcell.delivery_state != "done")
+            .distinct()
+        )
+        async with session_scope(self._factory) as s:
+            rows = (await s.execute(stmt)).all()
+        return [(row[0], row[1], row[2]) for row in rows]
 
     async def mark_case_extracted(
         self,
