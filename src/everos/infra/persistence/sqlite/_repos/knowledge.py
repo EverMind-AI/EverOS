@@ -101,6 +101,32 @@ class KnowledgeDocumentRepo(RepoBase[KnowledgeDocumentRow]):
             await s.commit()
             return int(result.rowcount or 0)
 
+    async def forget_document(
+        self, *, app_id: str, project_id: str, doc_id: str
+    ) -> None:
+        """Delete one document and its topics in one transaction.
+
+        Scoped by app/project: when the cascade already removed the document
+        row, a retry must still remove this scope's topic rows without
+        touching another scope's document with the same id.
+        """
+        async with session_scope(self._factory) as s:
+            await s.execute(
+                delete(KnowledgeTopicRow).where(
+                    KnowledgeTopicRow.doc_id == doc_id,
+                    KnowledgeTopicRow.app_id == app_id,
+                    KnowledgeTopicRow.project_id == project_id,
+                )
+            )
+            await s.execute(
+                delete(KnowledgeDocumentRow).where(
+                    KnowledgeDocumentRow.doc_id == doc_id,
+                    KnowledgeDocumentRow.app_id == app_id,
+                    KnowledgeDocumentRow.project_id == project_id,
+                )
+            )
+            await s.commit()
+
     async def delete_by_doc_id(self, doc_id: str) -> int:
         """Delete the document row for ``doc_id``; return the deleted count."""
         async with session_scope(self._factory) as s:

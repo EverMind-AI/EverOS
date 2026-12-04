@@ -744,8 +744,10 @@ class KnowledgeCatalog(Protocol):
 
     async def topics_of(self, doc_id: str) -> list[KnowledgeTopic]: ...
 
-    async def forget_document(self, doc_id: str) -> None:
-        """Remove the document and its topic rows from the catalog now."""
+    async def forget_document(
+        self, *, app_id: str, project_id: str, doc_id: str
+    ) -> None:
+        """Remove the scoped document and its topic rows from the catalog now."""
         ...
 
     async def count_topics(self, doc_id: str) -> int: ...

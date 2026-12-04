@@ -131,7 +131,40 @@ async def test_forget_document_removes_document_and_topics(storage: Storage) -> 
         )
     )
 
-    await catalog.forget_document("d_1")
+    await catalog.forget_document(app_id="app", project_id="proj", doc_id="d_1")
 
     assert await catalog.document_exists("d_1") is False
+    assert await catalog.topics_of("d_1") == []
+
+
+async def test_forget_document_still_clears_topics_when_the_row_is_gone(
+    storage: Storage,
+) -> None:
+    catalog = _catalog(storage)
+    await catalog.record_document(_document("d_1"), md_path=_md_path("d_1"))
+    await storage.sqlite.knowledge_topic.upsert_from_handler(
+        TopicUpsertPayload(
+            node_id="d_1_1",
+            doc_id="d_1",
+            app_id="app",
+            project_id="proj",
+            category_id="Tech",
+            topic_index=1,
+            topic_name="Intro",
+            topic_path="Doc > Intro",
+            depth=1,
+            parent_node_id=None,
+            children_node_ids=json.dumps([]),
+            summary="s",
+            content="body",
+            content_labels=json.dumps([]),
+            md_path="app/proj/knowledge/Tech/t_d_1/1_intro.md",
+        )
+    )
+    # The cascade may clear the document row first; the retry must still
+    # remove this scope's topic rows.
+    await storage.sqlite.knowledge_document.delete_by_doc_id("d_1")
+
+    await catalog.forget_document(app_id="app", project_id="proj", doc_id="d_1")
+
     assert await catalog.topics_of("d_1") == []

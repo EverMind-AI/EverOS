@@ -184,6 +184,11 @@ class DocumentManager:
         if document is None or not in_scope(document, app_id, project_id):
             # Not recorded in this scope: only this scope's markdown can go.
             removed = await self._store.delete_document(app_id, project_id, doc_id)
+            # The row may have been cleared by the cascade while a retry still
+            # has to remove this scope's topic rows.
+            await self._catalog.forget_document(
+                app_id=app_id, project_id=project_id, doc_id=doc_id
+            )
             logger.info(
                 "document deleted", doc_id=doc_id, topic_count=removed, indexed=False
             )
@@ -191,7 +196,11 @@ class DocumentManager:
 
         topic_count = await self._catalog.count_topics(doc_id)
         await self._store.delete_document(document.app_id, document.project_id, doc_id)
-        await self._catalog.forget_document(doc_id)
+        await self._catalog.forget_document(
+            app_id=document.app_id,
+            project_id=document.project_id,
+            doc_id=doc_id,
+        )
         logger.info("document deleted", doc_id=doc_id, topic_count=topic_count)
         return DeleteResult(doc_id=doc_id, deleted_topics=topic_count)
 
