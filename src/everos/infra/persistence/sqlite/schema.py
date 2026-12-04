@@ -30,6 +30,9 @@ from everos.core.observability.logging import get_logger
 
 logger = get_logger(__name__)
 
+SCHEMA_VERSION = 1
+"""Bumped when a new forward-only migration is added to :data:`_ADDED_COLUMNS`."""
+
 _ADDED_COLUMNS: Mapping[str, tuple[str, ...]] = {
     "memcell": ("case_extracted_at", "case_skip_reason", "case_skip_detail_json"),
 }
@@ -45,6 +48,7 @@ async def create_schema(engine: AsyncEngine) -> int:
     async with engine.begin() as conn:
         await conn.run_sync(SQLModel.metadata.create_all)
         await conn.run_sync(_add_missing_columns)
+        await conn.run_sync(_record_version)
     return len(SQLModel.metadata.tables)
 
 
@@ -56,6 +60,18 @@ def _add_missing_columns(conn: Connection) -> None:
             if name not in present:
                 conn.execute(text(_add_column_ddl(conn, table, name)))
                 logger.info("sqlite_column_added", table=table_name, column=name)
+
+
+def _record_version(conn: Connection) -> None:
+    conn.execute(
+        text(
+            "INSERT INTO schema_meta (id, version, created_at, updated_at) "
+            "VALUES (1, :version, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) "
+            "ON CONFLICT(id) DO UPDATE SET version = :version, "
+            "updated_at = CURRENT_TIMESTAMP"
+        ),
+        {"version": SCHEMA_VERSION},
+    )
 
 
 def _existing_columns(conn: Connection, table_name: str) -> set[str]:
