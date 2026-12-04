@@ -101,6 +101,17 @@ class KnowledgeDocumentRepo(RepoBase[KnowledgeDocumentRow]):
             await s.commit()
             return int(result.rowcount or 0)
 
+    async def delete_by_doc_id(self, doc_id: str) -> int:
+        """Delete the document row for ``doc_id``; return the deleted count."""
+        async with session_scope(self._factory) as s:
+            result = await s.execute(
+                delete(KnowledgeDocumentRow).where(
+                    KnowledgeDocumentRow.doc_id == doc_id
+                )
+            )
+            await s.commit()
+            return int(result.rowcount or 0)
+
     async def doc_id_exists(self, doc_id: str) -> bool:
         """Return ``True`` if a row with ``doc_id`` exists."""
         async with session_scope(self._factory) as s:

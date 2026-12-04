@@ -213,7 +213,9 @@ async def test_delete_document_success(tmp_path: Path) -> None:
     doc_dir = _lay_out_doc(root, "Technology")
     doc = _doc_row(md_path=str((doc_dir / "index.md").relative_to(root.root)))
     mock_doc_repo.get_by_doc_id = AsyncMock(return_value=doc)
+    mock_doc_repo.delete_by_doc_id = AsyncMock(return_value=1)
     mock_topic_repo.count_by_doc_id = AsyncMock(return_value=3)
+    mock_topic_repo.delete_by_doc_id = AsyncMock(return_value=2)
 
     result = await make_knowledge_service(
         documents=mock_doc_repo, topics=mock_topic_repo, root=root

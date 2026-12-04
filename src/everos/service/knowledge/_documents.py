@@ -191,6 +191,7 @@ class DocumentManager:
 
         topic_count = await self._catalog.count_topics(doc_id)
         await self._store.delete_document(document.app_id, document.project_id, doc_id)
+        await self._catalog.forget_document(doc_id)
         logger.info("document deleted", doc_id=doc_id, topic_count=topic_count)
         return DeleteResult(doc_id=doc_id, deleted_topics=topic_count)
 
