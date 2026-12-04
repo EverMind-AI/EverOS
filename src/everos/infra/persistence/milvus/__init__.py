@@ -10,10 +10,16 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
-from typing import Any, ClassVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
+
+if TYPE_CHECKING:
+    from everos.config import MilvusSettings
 
 from everos.core.observability.logging import get_logger
 from everos.infra.persistence.index.repositories import IndexRepositories
+from everos.infra.persistence.records import (
+    EMBEDDING_ENDPOINT_KEY as EMBEDDING_ENDPOINT_KEY,
+)
 from everos.infra.persistence.records import (
     EMBEDDING_MODEL_KEY as EMBEDDING_MODEL_KEY,
 )
@@ -132,13 +138,27 @@ class MilvusIndexBackend:
         )
         return (described.get("properties") or {}).get(EMBEDDING_MODEL_KEY)
 
+    async def read_embedding_endpoint(self) -> str | None:
+        """Read endpoint history without creating a collection."""
+        client = await self._connection.client()
+        described = await asyncio.to_thread(
+            client.describe_collection, self._episode.collection_name
+        )
+        return (described.get("properties") or {}).get(EMBEDDING_ENDPOINT_KEY) or None
+
     async def write_embedding_model(self, model: str) -> None:
-        """Record ``model`` as a property of the episode collection."""
+        """Compatibility model-only attestation; discard any stale endpoint."""
+        await self.write_embedding_attestation(model, None)
+
+    async def write_embedding_attestation(
+        self, model: str, endpoint: str | None
+    ) -> None:
+        """Atomically replace the producer model and endpoint properties."""
         client = await self._connection.client()
         await asyncio.to_thread(
             client.alter_collection_properties,
             self._episode.collection_name,
-            {EMBEDDING_MODEL_KEY: model},
+            {EMBEDDING_MODEL_KEY: model, EMBEDDING_ENDPOINT_KEY: endpoint or ""},
         )
         logger.info("milvus_embedding_model_recorded", model=model)
 
@@ -150,4 +170,30 @@ __all__ = [
     "MilvusRepoBase",
     "MilvusSchemaMismatchError",
     "MilvusValueLimitError",
+    "read_existing_embedding_endpoint",
 ]
+
+
+async def read_existing_embedding_endpoint(
+    settings: MilvusSettings, *, budget_seconds: float
+) -> str | None:
+    """Describe an existing collection with a bounded, isolated read-only client."""
+    from pymilvus import AsyncMilvusClient
+
+    from everos.infra.persistence.records import Episode
+
+    from .milvus_manager import _resolve_uri, _secret
+
+    client = AsyncMilvusClient(
+        uri=_resolve_uri(settings),
+        token=_secret(settings.token),
+        db_name=settings.db_name or "",
+        timeout=budget_seconds,
+    )
+    try:
+        described = await client.describe_collection(
+            collection_name(Episode.TABLE_NAME, settings), timeout=budget_seconds
+        )
+        return (described.get("properties") or {}).get(EMBEDDING_ENDPOINT_KEY) or None
+    finally:
+        await client.close()

@@ -379,8 +379,10 @@ Episodes are folded one owner at a time. A run folds the episode that triggered 
 | Field | Type | Default | Required | Description |
 |---|---|---|---|---|
 | `model` | string | — | **Yes** | Embedding model identifier. |
-| `api_key` | string | — | **Yes** | API key. |
-| `base_url` | string | — | **Yes** | Embedding endpoint URL. |
+| `api_key` | string | — | For bearer auth | API key; a named provider can supply it. |
+| `base_url` | string | — | Unless named | Embedding endpoint URL; a named provider can supply it. |
+| `provider_ref` | string | — | No | Shared provider connection, also usable by chat. |
+| `endpoint` | string | — | If ambiguous | Named `openai` endpoint on the selected provider. |
 | `dim` | int | `1024` | No | Width of the `vector` column in every index table. See below. |
 | `dimensions` | int | — | No | Server-side truncation width, passed through to the embedding API for models that support it (Matryoshka). Independent of `dim`. |
 | `timeout_seconds` | float | `30.0` | No | Request timeout. |
@@ -394,6 +396,37 @@ Episodes are folded one owner at a time. A run folds the episode that triggered 
 batched call). On a slow or serialized local endpoint (CPU Ollama, a single
 GPU) queued batch requests can exceed the timeout: lower `batch_size` and
 `max_concurrent` together, or raise `timeout_seconds`.
+
+#### Shared embedding connection
+
+Embedding uses one resolved model and connection for the whole index, including
+queries, writes, the startup dimension probe and rebuilds. It has no task or
+scenario overrides. To share a gateway credential, set
+`EVEROS_PROVIDERS__ACME__API_KEY` and configure:
+
+```toml
+[providers.acme.endpoints.vectors]
+api_type = "openai"
+base_url = "https://gateway.example/v1"
+
+[embedding]
+provider_ref = "acme"
+model = "embedding-model"
+dim = 1024
+```
+
+Remove an existing inline `base_url` to use the provider URL. Nonblank inline
+`api_key` and `base_url` each override that field alone. With several compatible
+endpoints, select one with `endpoint = "vectors"`. For a local endpoint without
+bearer authentication, set `auth = "none"` on that endpoint. Provider headers
+apply to the selected named connection. `dim` is the local index width;
+`dimensions` remains the optional server request parameter.
+
+`everos config show` displays the effective embedding settings, connection
+sources and endpoint host. For a named connection it also shows the auth mode
+and whether headers are configured. URL paths, credentials and header values stay hidden. It inspects existing index metadata with a bounded, read-only lookup;
+it does not start the application, probe a model, create an index or write
+metadata. A missing or unreachable index reports “endpoint history unavailable”.
 
 #### Vector width (`dim`)
 
@@ -448,8 +481,20 @@ meaningless, and the failure is otherwise silent: searches simply return
 nothing useful. The recovery is `everos cascade rebuild`, which re-embeds
 every entry from markdown and records the new model.
 
-Deployments with no embedding configured (no `api_key`, for instance) are
-unaffected: nothing is probed, compared, or recorded.
+The index also remembers a digest of its attested endpoint, including the base
+path but excluding credentials and headers. Moving to another endpoint with
+the same model ID and index width allows startup with a warning:
+“Embedding endpoint changed since index attestation. Verify that it serves the
+same model.” `everos config show` repeats this warning until a successful
+`everos cascade rebuild` records the new endpoint. Rotating credentials or
+renaming a provider does not trigger it. A model or index-width mismatch still
+refuses startup even if the endpoint also changed.
+
+An older index without endpoint history keeps the model and width checks;
+the first successful startup probe can establish its endpoint baseline under
+the index lock. Read-only commands and failed verification never establish it.
+Deployments without a configured embedding connection are unaffected: nothing
+is probed, compared, or recorded.
 
 ### `[rerank]`
 

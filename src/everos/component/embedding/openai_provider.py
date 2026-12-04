@@ -25,11 +25,13 @@ Concurrency model:
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any, Literal
 
 import httpx
 import openai
 
+from everos.component.connection import isolated_openai_headers
 from everos.core.errors import EmbeddingInputError, UpstreamErrorDetail
 from everos.core.observability.tracing import memory_span, set_generation_usage
 from everos.core.utils.redact import (
@@ -99,6 +101,8 @@ class OpenAIEmbeddingProvider:
         model: str,
         api_key: str,
         base_url: str,
+        headers: Mapping[str, str] | None = None,
+        auth: Literal["bearer", "none"] = "bearer",
         dim: int = 1024,
         dimensions: int | None = None,
         timeout: float = 30.0,
@@ -113,9 +117,18 @@ class OpenAIEmbeddingProvider:
                 "api_key": api_key,
                 "authorization": f"Bearer {api_key}",
                 "base_url": base_url,
-                "headers": dict(http_client.headers) if http_client is not None else {},
+                "headers": {
+                    **(dict(http_client.headers) if http_client is not None else {}),
+                    **(headers or {}),
+                },
             }
         )
+        self._auth = auth
+        client_options: dict[str, Any] = {}
+        if headers is not None or auth == "none":
+            client_options["default_headers"] = isolated_openai_headers(
+                headers or {}, api_key=api_key, auth=auth
+            )
         self.dim = dim
         self._dimensions = dimensions
         self._model = model
@@ -123,11 +136,12 @@ class OpenAIEmbeddingProvider:
         self._semaphore = asyncio.Semaphore(max_concurrent)
         self._query_semaphore = asyncio.Semaphore(query_max_concurrent)
         self._client = openai.AsyncOpenAI(
-            api_key=api_key,
+            api_key=api_key if auth == "bearer" else "unused",
             base_url=base_url,
             timeout=timeout,
             max_retries=max_retries,
             http_client=http_client,
+            **client_options,
         )
 
     async def embed(self, text: str) -> list[float]:
@@ -173,12 +187,18 @@ class OpenAIEmbeddingProvider:
         ):
             async with semaphore or self._semaphore:
                 try:
+                    request_options: dict[str, Any] = {}
+                    if self._auth == "none":
+                        from openai._types import Omit
+
+                        request_options["extra_headers"] = {"Authorization": Omit()}
                     response = await self._client.embeddings.create(
                         model=self._model,
                         input=chunk,
                         dimensions=self._dimensions
                         if self._dimensions is not None
                         else openai.NOT_GIVEN,
+                        **request_options,
                     )
                 except openai.OpenAIError as exc:
                     raise _classify(

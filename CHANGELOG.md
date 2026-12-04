@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Embedding can use named providers** (#666). For example, set
+  `[embedding] provider_ref = "acme"` and define an `openai` endpoint under
+  `[providers.acme.endpoints.vectors]`, with the credential supplied by
+  `EVEROS_PROVIDERS__ACME__API_KEY`. Query, write, probe and rebuild paths use
+  the same resolved connection. An endpoint-only move warns at startup and
+  in read-only `everos config show`; model or index-width changes still
+  require a rebuild. Config display exposes only safe connection details.
+
 - **Chat tasks can share a named provider** (#666). Set its key and URL once
   under `[providers.<name>]` and select it with `provider_ref` in `[llm]`
   or a specific `[llm.<task>]`. Providers with several URLs can name their

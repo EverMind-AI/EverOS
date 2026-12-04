@@ -11,9 +11,12 @@ __all__ = [
     "build_derived_index",
     "build_indexes",
     "build_stores",
+    "read_embedding_endpoint_warning",
 ]
 
-from everos.config import Settings
+import asyncio
+
+from everos.config import EmbeddingSettings, Settings
 from everos.memory.deps import Indexes, Stores
 
 from .index import DerivedIndex
@@ -101,3 +104,50 @@ def build_indexes(index: DerivedIndex) -> Indexes:
         profile=ProfileIndexAdapter(repos.user_profile),
         knowledge_topic=KnowledgeTopicIndexAdapter(repos.knowledge_topic),
     )
+
+
+_ENDPOINT_LOOKUP_TIMEOUT_SECONDS = 2.0
+
+
+async def read_embedding_endpoint_warning(
+    settings: Settings, root: MemoryRoot, embedding: EmbeddingSettings
+) -> str | None:
+    """Inspect existing endpoint history with no startup, probes or writes.
+
+    Failures deliberately return a fixed safe message: backend errors may carry
+    credentials or a sensitive URL path. The timeout also bounds remote outages.
+    """
+    from .index import (
+        ENDPOINT_HISTORY_UNAVAILABLE,
+        embedding_endpoint_fingerprint,
+        embedding_endpoint_warnings,
+    )
+
+    anonymous = (
+        getattr(embedding, "auth", None) == "none"
+        and getattr(embedding, "headers", None) is not None
+    )
+    has_key = bool(embedding.api_key and embedding.api_key.get_secret_value())
+    if not embedding.model or not embedding.base_url or not (anonymous or has_key):
+        return None
+    try:
+        async with asyncio.timeout(_ENDPOINT_LOOKUP_TIMEOUT_SECONDS):
+            recorded = await _read_embedding_endpoint(settings, root)
+        findings = embedding_endpoint_warnings(
+            recorded, embedding_endpoint_fingerprint(embedding.base_url)
+        )
+        return findings[0] if findings else None
+    except Exception:
+        return ENDPOINT_HISTORY_UNAVAILABLE
+
+
+async def _read_embedding_endpoint(settings: Settings, root: MemoryRoot) -> str | None:
+    if settings.index.backend == "milvus":
+        from .milvus import read_existing_embedding_endpoint
+
+        return await read_existing_embedding_endpoint(
+            settings.milvus, budget_seconds=_ENDPOINT_LOOKUP_TIMEOUT_SECONDS
+        )
+    from .lancedb import read_existing_embedding_endpoint
+
+    return await read_existing_embedding_endpoint(root)

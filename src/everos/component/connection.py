@@ -1,0 +1,77 @@
+"""Shared named-provider endpoint selection and OpenAI header isolation."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from everos.config import EndpointAuth, ProviderSettings
+
+try:
+    from openai import Omit
+except ImportError:  # OpenAI 1.x exposed the sentinel only internally.
+    from openai._types import Omit
+
+
+@dataclass(frozen=True)
+class ProviderConnection:
+    """A selected endpoint with a safe configuration source label."""
+
+    base_url: str
+    source: str
+    auth: EndpointAuth
+    endpoint: str | None
+    implicit_endpoint: str | None
+
+
+def resolve_provider_connection(
+    provider: ProviderSettings,
+    *,
+    origin: str,
+    path: str,
+    selected: str | None,
+    error_type: type[Exception] = ValueError,
+) -> ProviderConnection:
+    """Choose one OpenAI-compatible endpoint, preserving section-specific errors."""
+    matches = [n for n, ep in provider.endpoints.items() if ep.api_type == "openai"]
+    implicit = matches[0] if len(matches) == 1 else None
+    selected = selected or implicit
+    if selected is None:
+        if provider.base_url is None:
+            raise error_type(
+                f"[{path}] needs one openai endpoint on [{origin}], "
+                f"found {len(matches)} ({', '.join(matches) or 'none'}). "
+                "Select a compatible endpoint by name."
+            )
+        return ProviderConnection(provider.base_url, origin, "bearer", None, implicit)
+    endpoint = provider.endpoints.get(selected)
+    if endpoint is None:
+        raise error_type(f"[{path}]: unknown endpoint {selected!r} on [{origin}]")
+    source = f"{origin}.endpoints.{selected}"
+    if endpoint.api_type != "openai":
+        raise error_type(
+            f"[{path}] requires openai, but [{source}] uses {endpoint.api_type}"
+        )
+    return ProviderConnection(
+        endpoint.base_url, source, endpoint.auth, selected, implicit
+    )
+
+
+def isolated_openai_headers(
+    headers: Mapping[str, str], *, api_key: str, auth: EndpointAuth
+) -> dict[str, str | Omit]:
+    """Omit SDK ambient identity and headers, then install this provider's values."""
+    if any(name.lower() == "authorization" for name in headers):
+        raise ValueError("Authorization is reserved; configure auth and api_key")
+    return {
+        **{
+            line.partition(":")[0].strip(): Omit()
+            for line in os.environ.get("OPENAI_CUSTOM_HEADERS", "").splitlines()
+            if ":" in line
+        },
+        "OpenAI-Organization": Omit(),
+        "OpenAI-Project": Omit(),
+        **headers,
+        "Authorization": f"Bearer {api_key}" if auth == "bearer" else Omit(),
+    }

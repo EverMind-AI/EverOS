@@ -23,6 +23,7 @@ __all__ = [
 import contextlib
 from typing import TYPE_CHECKING
 
+from everos.core.errors import EmbeddingProvenanceError
 from everos.core.observability.logging import get_logger
 
 from ._models import CascadeStatus, QuiesceResult, RebuildResult
@@ -213,7 +214,6 @@ async def rebuild(
     *,
     root: MemoryRoot,
     embedding: bool,
-    embedding_model: str,
 ) -> RebuildResult:
     """Reset the ledger, drop and recreate the index, re-index every md.
 
@@ -230,7 +230,13 @@ async def rebuild(
     # from a pydantic model carries no field metadata, so the rebuilt
     # index would otherwise come up unattested.
     if embedding:
-        await admin.attest_embedding_model(embedding_model)
+        summary = await admin.queue_summary()
+        if summary.pending or summary.failed_permanent or summary.failed_retryable:
+            raise EmbeddingProvenanceError(
+                "Embedding index rebuild incomplete. Inspect `everos cascade status` "
+                "and retry `everos cascade rebuild` after resolving outstanding files."
+            )
+        await admin.attest_rebuilt_embedding()
     return RebuildResult(
         ledger_rows_reset=cleared, dropped_tables=dropped, processed=processed
     )

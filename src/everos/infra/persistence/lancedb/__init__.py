@@ -44,6 +44,9 @@ from .backend import BUSINESS_SCHEMAS_WITH_VECTOR as BUSINESS_SCHEMAS_WITH_VECTO
 from .backend import LanceDBMigrationError as LanceDBMigrationError
 from .backend import LanceDBSchemaMismatchError as LanceDBSchemaMismatchError
 from .backend import LanceIndexBackend as LanceIndexBackend
+from .backend import (
+    read_existing_embedding_endpoint as read_existing_embedding_endpoint,
+)
 from .lancedb_manager import LanceDbConnection as LanceDbConnection
 
 __all__ = [
@@ -66,5 +69,6 @@ __all__ = [
     "UserProfile",
     "build_or_query",
     "open_lancedb_connection",
+    "read_existing_embedding_endpoint",
     "render_predicate",
 ]

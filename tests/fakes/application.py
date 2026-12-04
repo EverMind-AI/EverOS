@@ -624,7 +624,6 @@ def make_ops(
     if queue_health is not None:
         extra["queue_health"] = queue_health
     ops = OpsService(
-        settings=load_settings(),
         root=None,  # type: ignore[arg-type] - unused by the server-side paths
         admin=StubAdmin([], probed=probed),  # type: ignore[arg-type]
         cascade=cascade,

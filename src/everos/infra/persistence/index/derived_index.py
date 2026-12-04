@@ -112,6 +112,16 @@ class DerivedIndex:
         """Attest ``model`` as the producer of this index's vectors."""
         await self._backend.write_embedding_model(model)
 
+    async def read_embedding_endpoint(self) -> str | None:
+        """Read the stored endpoint digest, or None for a legacy index."""
+        return await self._backend.read_embedding_endpoint()
+
+    async def write_embedding_attestation(
+        self, model: str, endpoint: str | None
+    ) -> None:
+        """Replace the model and endpoint together after verification or rebuild."""
+        await self._backend.write_embedding_attestation(model, endpoint)
+
     async def count_business_rows(self) -> dict[str, int]:
         """Rows currently held per business table, keyed by table name.
 

@@ -684,3 +684,33 @@ async def test_changed_model_is_refused_on_the_milvus_backend(
     assert await storage_view.index.read_embedding_model() == "nomic-embed-text", (
         "a refusal must not quietly adopt the new model"
     )
+
+
+async def test_endpoint_attestation_on_remote_collection() -> None:
+    from pydantic import SecretStr
+
+    from everos.infra.persistence import MemoryRoot
+    from everos.infra.persistence.factories import (
+        build_derived_index,
+        read_embedding_endpoint_warning,
+    )
+    from everos.infra.persistence.index import EmbeddingProvenance
+
+    settings = load_settings()
+    root = MemoryRoot.resolve()
+    first = settings.embedding.model_copy(
+        update={"api_key": SecretStr("example"), "base_url": "https://first.test/v1"}
+    )
+    second = first.model_copy(update={"base_url": "https://second.test/v1"})
+    index = build_derived_index(settings, root)
+    try:
+        await EmbeddingProvenance(first, configured=True).attest_rebuild(index)
+        assert await index.read_embedding_model() == first.model
+        assert await read_embedding_endpoint_warning(settings, root, first) is None
+        for _ in range(2):
+            warning = await read_embedding_endpoint_warning(settings, root, second)
+            assert warning and "endpoint changed" in warning
+        await EmbeddingProvenance(second, configured=True).attest_rebuild(index)
+        assert await read_embedding_endpoint_warning(settings, root, second) is None
+    finally:
+        await index.shutdown()

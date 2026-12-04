@@ -44,6 +44,7 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, SecretStr
 
+from everos.component import embedding as embedding_component
 from everos.component.embedding import factory as embedding_factory
 from everos.component.llm.factory import (
     llm_client_config,
@@ -246,6 +247,11 @@ def _plain(value: Any) -> Any:
         dump = value.model_dump()
         # A selector is additive syntax; legacy examples never select a profile.
         assert dump.pop("provider_ref", None) is None
+        assert dump.pop("endpoint", None) is None
+        if "sources" in dump:
+            assert set(dump.pop("sources").values()) == {"embedding"}
+            assert dump.pop("headers") is None
+            assert dump.pop("auth") == "bearer"
         return _plain(dump)
     if isinstance(value, dict):
         return {key: _plain(item) for key, item in value.items()}
@@ -397,6 +403,13 @@ def _snapshot(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> dict[str, 
             for name in constructors:
                 patch.setattr(factory, name, capture(name))
             section = getattr(settings, role)
+            if role == "embedding":
+                # Keep the baseline capture runnable against the pre-routing revision.
+                resolve = getattr(
+                    embedding_component, "resolve_embedding_settings", None
+                )
+                if resolve is not None:
+                    section = resolve(settings)
             try:
                 client = build(section)
             except ValueError:

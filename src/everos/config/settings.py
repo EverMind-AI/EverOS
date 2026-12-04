@@ -789,7 +789,7 @@ class MultimodalSettings(BaseModel):
         return SecretStr(v.get_secret_value().strip())
 
 
-class EmbeddingSettings(BaseModel):
+class EmbeddingSettings(ProviderReference):
     """Embedding client configuration.
 
     OpenAI-compatible embedding endpoint. ``model`` / ``api_key`` /
@@ -808,6 +808,8 @@ class EmbeddingSettings(BaseModel):
         EVEROS_EMBEDDING__MAX_CONCURRENT
         EVEROS_EMBEDDING__QUERY_MAX_CONCURRENT
     """
+
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     model: str | None = None
     api_key: SecretStr | None = None
@@ -1409,14 +1411,18 @@ class PurgeSettings(BaseModel):
     """Per-store limit on counting a purge summary; a slow store reads null."""
 
 
-class _NamedChatDefaults(TomlConfigSettingsSource):
+class _NamedConnectionDefaults(TomlConfigSettingsSource):
     """A named route supplies the connection in place of the packaged fallback."""
+
+    def __init__(self, settings_cls: type[BaseSettings], sections: list[str]) -> None:
+        super().__init__(settings_cls)
+        self._sections = sections
 
     def __call__(self) -> dict[str, Any]:
         defaults = super().__call__()
-        llm = defaults.get("llm", {})
-        for name in ("api_key", "base_url"):
-            llm.pop(name, None)
+        for section in self._sections:
+            for name in ("api_key", "base_url"):
+                defaults.get(section, {}).pop(name, None)
         return defaults
 
 
@@ -1525,21 +1531,23 @@ class Settings(BaseSettings):
                 TomlConfigSettingsSource(settings_cls, toml_file=everos_toml)
             )
         layers = [_normalize_provider_headers(source()) for source in sources]
-        # Only the operator sources decide whether the base chat selects a provider.
-        # Their own inline fields still win, even when equal to a packaged default.
-        provider_ref = next(
-            (
-                llm["provider_ref"]
-                for layer in layers
-                if isinstance(llm := layer.get("llm"), Mapping)
-                and "provider_ref" in llm
-            ),
-            None,
-        )
-        defaults = _NamedChatDefaults if provider_ref else TomlConfigSettingsSource
+        # Only operator sources choose whether a named route replaces defaults.
+        named_sections = [
+            name
+            for name in ("llm", "embedding")
+            if next(
+                (
+                    section["provider_ref"]
+                    for layer in layers
+                    if isinstance(section := layer.get(name), Mapping)
+                    and "provider_ref" in section
+                ),
+                None,
+            )
+        ]
         return (
             *(InitSettingsSource(settings_cls, layer) for layer in layers),
-            defaults(settings_cls),
+            _NamedConnectionDefaults(settings_cls, named_sections),
         )
 
 

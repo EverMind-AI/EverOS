@@ -18,7 +18,10 @@ __all__ = [
 import contextlib
 import datetime as dt
 from collections.abc import Sequence
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
+
+if TYPE_CHECKING:
+    from ..memory_root import MemoryRoot
 
 import pyarrow as pa
 from lancedb import AsyncTable
@@ -33,6 +36,7 @@ from everos.infra.persistence.index.schema import IndexSchema, schema_for
 from everos.infra.persistence.locking import memory_root_lock
 
 from ..records import (
+    EMBEDDING_ENDPOINT_KEY,
     EMBEDDING_MODEL_KEY,
     AgentCase,
     AgentSkill,
@@ -458,19 +462,47 @@ class LanceIndexBackend:
         raw = metadata.get(EMBEDDING_MODEL_KEY.encode())
         return raw.decode() if raw else None
 
-    async def write_embedding_model(self, model: str) -> None:
-        """Record ``model`` on the episode table's vector column, in place.
-
-        Arrow field metadata is updated without rewriting data: the table
-        gains a version, its row count and column types are untouched. The
-        create path does not carry this (``arrow_schema_for`` builds fields
-        with no metadata), so every attestation goes through here.
-        """
+    async def read_embedding_endpoint(self) -> str | None:
+        """Read the endpoint digest stored alongside the model."""
         table = await self._open(Episode)
+        metadata = (await table.schema()).field(_PROVENANCE_COLUMN).metadata or {}
+        raw = metadata.get(EMBEDDING_ENDPOINT_KEY.encode())
+        return raw.decode() if raw else None
+
+    async def write_embedding_model(self, model: str) -> None:
+        """Compatibility model-only attestation; discard any stale endpoint."""
+        await self.write_embedding_attestation(model, None)
+
+    async def write_embedding_attestation(
+        self, model: str, endpoint: str | None
+    ) -> None:
+        """Update model and endpoint together, without rewriting stored vectors."""
+        table = await self._open(Episode)
+        metadata = {
+            key.decode(): value.decode()
+            for key, value in (
+                (await table.schema()).field(_PROVENANCE_COLUMN).metadata or {}
+            ).items()
+        }
+        metadata[EMBEDDING_MODEL_KEY] = model
+        metadata[EMBEDDING_ENDPOINT_KEY] = endpoint or ""
         await table.update_field_metadata(
-            {
-                "path": _PROVENANCE_COLUMN,
-                "metadata": {EMBEDDING_MODEL_KEY: model},
-            }
+            {"path": _PROVENANCE_COLUMN, "metadata": metadata}
         )
         logger.info("lancedb_embedding_model_recorded", model=model)
+
+
+async def read_existing_embedding_endpoint(root: MemoryRoot) -> str | None:
+    """Read metadata only: bypass the connection manager's lazy table creation."""
+    import lancedb
+
+    if not (root.lancedb_dir / f"{Episode.TABLE_NAME}.lance").is_dir():
+        raise FileNotFoundError("index unavailable")
+    connection = await lancedb.connect_async(str(root.lancedb_dir))
+    try:
+        table = await connection.open_table(Episode.TABLE_NAME)
+        metadata = (await table.schema()).field(_PROVENANCE_COLUMN).metadata or {}
+        raw = metadata.get(EMBEDDING_ENDPOINT_KEY.encode())
+        return raw.decode() if raw else None
+    finally:
+        connection.close()
