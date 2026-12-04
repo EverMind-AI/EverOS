@@ -17,6 +17,7 @@ import anyio
 import yaml
 from everalgo.types import CategorySpec
 
+from everos.infra.persistence.markdown._base.permissions import secure_dir, secure_file
 from everos.infra.persistence.markdown._base.reader import MarkdownReader
 
 TAXONOMY_FILENAME = ".taxonomy.md"
@@ -213,6 +214,7 @@ async def ensure_taxonomy(knowledge_dir: anyio.Path | Path) -> Path:
     if await p.exists():
         return Path(p)
     await adir.mkdir(parents=True, exist_ok=True)
+    secure_dir(Path(adir))
     frontmatter = yaml.dump(
         {"kind": "knowledge_taxonomy", "categories": DEFAULT_TAXONOMY},
         default_flow_style=False,
@@ -220,4 +222,5 @@ async def ensure_taxonomy(knowledge_dir: anyio.Path | Path) -> Path:
         sort_keys=False,
     )
     await p.write_text(f"---\n{frontmatter}---\n", encoding="utf-8")
+    secure_file(Path(p))
     return Path(p)

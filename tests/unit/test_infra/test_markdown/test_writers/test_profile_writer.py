@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import stat
 from pathlib import Path
 from typing import ClassVar, Literal
 
@@ -164,3 +166,21 @@ async def test_write_rejects_schema_missing_scope_dir(writer: ProfileWriter) -> 
     fm = _ScopelessSchema(id="x", type="scopeless")
     with pytest.raises(TypeError, match="SCOPE_DIR"):
         await writer.write("x", frontmatter=fm, body="body")
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
+async def test_profile_write_is_private(
+    root: MemoryRoot, writer: ProfileWriter
+) -> None:
+    fm = _UserProfileFM(
+        id="demo_user_profile_u_private",
+        type="demo_user_profile",
+        user_id="u_private",
+        display_name="Private",
+        bio="secret",
+    )
+    path = await writer.write("u_private", frontmatter=fm, body="secret")
+
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+    assert stat.S_IMODE(path.parent.parent.stat().st_mode) == 0o700

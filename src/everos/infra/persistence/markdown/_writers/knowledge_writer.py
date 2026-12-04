@@ -35,6 +35,10 @@ import yaml
 
 from everos.core.observability.logging import get_logger
 from everos.infra.persistence.markdown._base.path_safety import sanitize_dirname
+from everos.infra.persistence.markdown._base.permissions import (
+    secure_dir,
+    secure_file,
+)
 from everos.memory.models import KnowledgeMemory
 
 logger = get_logger(__name__)
@@ -77,6 +81,9 @@ class KnowledgeWriter:
         # Overwrite: remove existing directory, then recreate.
         await _remove_dir(doc_dir)
         await anyio.Path(doc_dir).mkdir(parents=True, exist_ok=True)
+        secure_dir(knowledge_dir)
+        secure_dir(doc_dir.parent)
+        secure_dir(doc_dir)
 
         await _write_index(doc_dir, root_node, source_name, source_type)
         for node in topic_nodes:
@@ -202,6 +209,7 @@ async def _write_file(path: Path, content: str) -> None:
     """Write content to *path* via anyio (async)."""
     await anyio.Path(path.parent).mkdir(parents=True, exist_ok=True)
     await anyio.Path(path).write_text(content, encoding="utf-8")
+    secure_file(path)
 
 
 async def _write_index(

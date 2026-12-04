@@ -6,6 +6,7 @@ import errno
 import json
 import os
 import shutil
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -274,3 +275,18 @@ async def test_owners_with_session(root: MemoryRoot) -> None:
         ("user", "u1"),
         ("agent", "a1"),
     }
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
+async def test_delete_trash_is_private(root: MemoryRoot) -> None:
+    owner_dir = root.users_dir("app", "p") / "u1"
+    owner_dir.mkdir(parents=True)
+    (owner_dir / "user.md").write_text("secret", encoding="utf-8")
+    trash = root.tmp_dir / "delete-private"
+    store = MarkdownOwnerDirStore(root)
+
+    await store._move(_user(), owner_dir, trash)
+
+    assert stat.S_IMODE(trash.stat().st_mode) == 0o700
+    assert stat.S_IMODE((trash / "scope.json").stat().st_mode) == 0o600
+    assert stat.S_IMODE((trash / "owner").stat().st_mode) == 0o700

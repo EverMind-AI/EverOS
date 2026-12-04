@@ -33,6 +33,7 @@ from everos.infra.persistence.memory_root import MemoryRoot
 from everos.memory.ports import MemoryRef, OwnerDirDeletion, Scope
 
 from ._base import Entry, EntryId, MarkdownReader, MarkdownWriter
+from ._base.permissions import secure_dir, secure_file
 from ._mds import AgentSkillFrontmatter, UserProfileFrontmatter
 from ._writers import (
     AgentCaseWriter,
@@ -96,6 +97,7 @@ class MarkdownOwnerDirStore:
     async def _move(self, scope: Scope, owner_dir: Path, trash: Path) -> None:
         """Move the owner's directory into ``trash``; today's counters stay."""
         await anyio.Path(trash).mkdir(parents=True)
+        secure_dir(trash)
         await anyio.Path(trash / _MANIFEST).write_text(
             json.dumps(
                 {
@@ -107,7 +109,9 @@ class MarkdownOwnerDirStore:
             ),
             encoding="utf-8",
         )
+        secure_file(trash / _MANIFEST)
         await anyio.Path(owner_dir).rename(trash / MOVED_DIR)
+        secure_dir(trash / MOVED_DIR)
         await afailpoint("delete_owner.after_rename")
         try:
             await self._keep_today_counters(scope, trash / MOVED_DIR)
