@@ -108,3 +108,17 @@ async def test_a_fresh_database_is_created_with_the_case_columns(
     assert tables > 0
     assert await _memcell_columns(database) >= _CASE_COLUMNS
     await database.dispose()
+
+
+async def test_schema_version_is_recorded(tmp_path: Path) -> None:
+    database = SqliteDatabase(MemoryRoot(tmp_path), SqliteSettings())
+
+    await database.create_schema()
+    await database.create_schema()  # idempotent
+
+    async with database.engine.connect() as conn:
+        version = (
+            await conn.execute(text("SELECT version FROM schema_meta WHERE id=1"))
+        ).scalar()
+    assert version == 1
+    await database.dispose()
