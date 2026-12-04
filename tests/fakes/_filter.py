@@ -8,7 +8,16 @@ import operator
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from everos.memory.ports import All, AnyOf, Comparison, Contains, Filter, In, IsNull
+from everos.memory.ports import (
+    All,
+    AnyOf,
+    ArrayHasAny,
+    Comparison,
+    Contains,
+    Filter,
+    In,
+    IsNull,
+)
 
 _OPERATORS: dict[str, Callable[[Any, Any], bool]] = {
     "eq": operator.eq,
@@ -34,6 +43,8 @@ def matches(where: Filter, fields: Mapping[str, Any]) -> bool:
             return fields.get(field) in values
         case Contains(field=field, value=value):
             return value in (fields.get(field) or "")
+        case ArrayHasAny(field=field, values=values):
+            return bool(set(fields.get(field) or ()) & set(values))
         case IsNull(field=field):
             return fields.get(field) is None
     raise TypeError(f"unsupported filter node: {type(where).__name__}")

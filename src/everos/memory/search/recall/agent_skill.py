@@ -18,8 +18,7 @@ from everos.memory.ports import (
     Filter,
     SearchHit,
     all_of,
-    any_of,
-    contains,
+    array_has_any,
 )
 
 from .base import RecallerDeps, RecallResult, from_hits
@@ -80,7 +79,7 @@ class AgentSkillRecaller:
             return RecallResult.empty()
         full_where = all_of(
             where,
-            any_of(*(contains("source_case_ids", case_id) for case_id in case_scores)),
+            array_has_any("source_case_ids", tuple(case_scores)),
         )
         limit = max(top_k, len(case_scores) * 4)
         hits = await self._index.find(full_where, limit=limit)

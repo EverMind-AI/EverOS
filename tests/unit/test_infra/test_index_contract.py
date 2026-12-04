@@ -29,6 +29,7 @@ from everos.infra.persistence.index import (
     Predicate,
     all_of,
     any_of,
+    array_has_any,
     eq,
     primary_key,
 )
@@ -216,6 +217,11 @@ def test_lance_predicate_renderer_owns_escaping() -> None:
     )
     assert "owner_id = 'o''reilly'" in rendered
     assert "session_id = 'session'" in rendered
+
+
+def test_lance_predicate_renderer_intersects_arrays() -> None:
+    rendered = render_predicate(array_has_any("source_case_ids", ["ac_1", "o'brien"]))
+    assert rendered == "array_has_any(source_case_ids, ['ac_1', 'o''brien'])"
 
 
 @pytest.mark.parametrize(

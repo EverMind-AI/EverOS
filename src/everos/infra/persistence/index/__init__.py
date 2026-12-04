@@ -16,6 +16,7 @@ from .derived_index import check_primary_keys as check_primary_keys
 from .maintenance import IndexMaintenance as IndexMaintenance
 from .predicate import All as All
 from .predicate import AnyOf as AnyOf
+from .predicate import ArrayHasAny as ArrayHasAny
 from .predicate import Comparison as Comparison
 from .predicate import Contains as Contains
 from .predicate import Filter as Filter
@@ -25,6 +26,7 @@ from .predicate import Predicate as Predicate
 from .predicate import Scalar as Scalar
 from .predicate import all_of as all_of
 from .predicate import any_of as any_of
+from .predicate import array_has_any as array_has_any
 from .predicate import compare as compare
 from .predicate import contains as contains
 from .predicate import eq as eq
@@ -60,6 +62,7 @@ __all__ = [
     "AgentSkillIndexRepository",
     "All",
     "AnyOf",
+    "ArrayHasAny",
     "Comparison",
     "Contains",
     "DerivedIndex",
@@ -85,6 +88,7 @@ __all__ = [
     "VectorProjection",
     "all_of",
     "any_of",
+    "array_has_any",
     "check_primary_keys",
     "compare",
     "contains",

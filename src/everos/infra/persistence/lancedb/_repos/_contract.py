@@ -40,6 +40,7 @@ from everos.infra.persistence.lancedb._base.indexes import (
 from everos.memory.ports.query import (
     All,
     AnyOf,
+    ArrayHasAny,
     Comparison,
     Contains,
     Filter,
@@ -76,6 +77,9 @@ def render_predicate(predicate: Filter | None) -> str:
         return f"{_field(predicate.field)} IN ({values})"
     if isinstance(predicate, Contains):
         return f"array_has({_field(predicate.field)}, {_literal(predicate.value)})"
+    if isinstance(predicate, ArrayHasAny):
+        values = ", ".join(_literal(value) for value in predicate.values)
+        return f"array_has_any({_field(predicate.field)}, [{values}])"
     if isinstance(predicate, IsNull):
         return f"{_field(predicate.field)} IS NULL"
     if isinstance(predicate, All):
