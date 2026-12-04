@@ -96,8 +96,11 @@ class SqliteKnowledgeCatalog:
         return [_topic(r) for r in await self._topics.get_topics_by_doc_id(doc_id)]
 
     async def forget_document(self, doc_id: str) -> None:
-        await self._documents.delete_by_doc_id(doc_id)
+        # Topics first: if the document row is deleted first and a topic
+        # delete fails, the document is gone while orphan topics remain and
+        # a retry can no longer find the document.
         await self._topics.delete_by_doc_id(doc_id)
+        await self._documents.delete_by_doc_id(doc_id)
 
     async def count_topics(self, doc_id: str) -> int:
         return await self._topics.count_by_doc_id(doc_id)
