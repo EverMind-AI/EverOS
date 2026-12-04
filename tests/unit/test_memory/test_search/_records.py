@@ -23,6 +23,7 @@ from everos.memory.ports import (
     Filter,
     MemoryRef,
     OwnerType,
+    PageResult,
     Scope,
     ScoredKnowledgeTopic,
     SearchHit,
@@ -172,6 +173,8 @@ class ScriptedIndex:
         filter_found: Evaluate ``find``'s filter against each record, as
             the real index does, instead of returning ``found`` as is.
         filter_dense: The same for ``dense_search``, before its ``limit``.
+        entry_ids: Case entry ids ``entry_ids_where`` answers, all of them
+            counted in ``total``.
     """
 
     def __init__(
@@ -182,12 +185,14 @@ class ScriptedIndex:
         found: Sequence[Any] = (),
         filter_found: bool = False,
         filter_dense: bool = False,
+        entry_ids: Sequence[str] = (),
     ) -> None:
         self._sparse = list(sparse)
         self._dense = list(dense)
         self._found = list(found)
         self._filter_found = filter_found
         self._filter_dense = filter_dense
+        self._entry_ids = list(entry_ids)
         self.calls: list[tuple[str, Any, Filter, int | None]] = []
 
     async def sparse_search(
@@ -215,6 +220,10 @@ class ScriptedIndex:
             if not self._filter_found or matches(where, _fields(h))
         ]
         return found if limit is None else found[:limit]
+
+    async def entry_ids_where(self, where: Filter, *, limit: int) -> PageResult[str]:
+        self.calls.append(("entry_ids", None, where, limit))
+        return PageResult(items=self._entry_ids[:limit], total=len(self._entry_ids))
 
 
 def _fields(h: SearchHit[Any]) -> dict[str, Any]:

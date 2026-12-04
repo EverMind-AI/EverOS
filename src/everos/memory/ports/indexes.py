@@ -117,6 +117,10 @@ class AgentCaseIndex(Protocol):
         self, where: Filter, page: Page
     ) -> PageResult[Stored[AgentCase]]: ...
 
+    async def entry_ids_where(
+        self, where: Filter, *, limit: int
+    ) -> PageResult[str]: ...
+
 
 @runtime_checkable
 class AgentSkillIndex(Protocol):

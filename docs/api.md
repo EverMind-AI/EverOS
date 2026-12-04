@@ -505,6 +505,22 @@ Anything else returns `422`.
 | `timestamp` | timestamp | `integer` (Unix epoch **ms** per v1 contract) or `string` (ISO-8601) | Implementation auto-detects `>= 10^12` as ms / smaller as sec for backward compat, but the contract is ms |
 | `sender_id` | array of strings | `string` | Matches via `array_has(sender_ids, <value>)` — checks whether the row's `sender_ids` list contains the given id |
 
+<a id="filter-fields-per-kind"></a>
+
+#### Fields per memory kind
+
+- **Episodes** accept every allowed field.
+- **Agent cases** accept every allowed field except `sender_id`: cases have
+  no `sender_ids` column. An agent request (`agent_id` set) whose filter
+  names `sender_id` returns `422`.
+- **Agent skills** have no filter columns of their own, because a skill is
+  learned from cases across sessions. A filter on agent skills matches the
+  skills learned from at least one agent case that matches it. For example,
+  `{"session_id": "demo-001"}` returns the skills learned from cases of that
+  session, and a `timestamp` range applies to those cases' timestamps.
+  A skill filter may match at most 300 agent cases; a filter that matches
+  more returns `422`, so narrow it.
+
 The following names are **reserved** and rejected inside `filters`.
 They must be set at the top of the request (`/search` or `/get`),
 not inside the DSL:

@@ -203,6 +203,19 @@ class AgentCaseIndexAdapter(_SearchableIndex[AgentCase]):
     ) -> PageResult[Stored[AgentCase]]:
         return await self._paginate(where, page)
 
+    async def entry_ids_where(self, where: Filter, *, limit: int) -> PageResult[str]:
+        """Entry ids of the cases matching ``where``, with their true count.
+
+        Counts first, and reads ids (no vectors) only when at most ``limit``
+        cases match: ``paginate`` would fetch and sort every match before
+        slicing, which an over-broad filter makes expensive.
+        """
+        total = await self._repo.count_where(where)
+        if total > limit:
+            return PageResult(items=[], total=total)
+        rows = await self._repo.find_where(where, limit=limit, skip_vectors=True)
+        return PageResult(items=[row.entry_id for row in rows], total=total)
+
 
 class AgentSkillIndexAdapter(_SearchableIndex[AgentSkill]):
     """Agent-skill index reads.
