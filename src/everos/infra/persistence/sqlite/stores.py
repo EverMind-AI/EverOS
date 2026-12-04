@@ -182,6 +182,21 @@ class SqliteMemcellStore:
         )
         return [row.memcell_id for row in rows]
 
+    async def remove_owner(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        owner_id: str,
+        session_id: str | None = None,
+    ) -> None:
+        await self._repo.remove_owner(
+            app_id=app_id,
+            project_id=project_id,
+            owner_id=owner_id,
+            session_id=session_id,
+        )
+
     async def mark_delivery_state(self, memcell_id: str, state: str) -> None:
         await self._repo.mark_delivery_state(memcell_id, state)
 

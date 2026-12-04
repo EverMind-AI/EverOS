@@ -371,6 +371,33 @@ class InMemoryMemcellStore:
     async def find_by_ids(self, memcell_ids: Sequence[str]) -> list[MemCell]:
         return [self.cells[i] for i in memcell_ids if i in self.cells]
 
+    async def remove_owner(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        owner_id: str,
+        session_id: str | None = None,
+    ) -> None:
+        for memcell_id, cell in list(self.cells.items()):
+            if self.delivery.get(memcell_id) == "done":
+                continue
+            if session_id is not None and self.sessions.get(memcell_id) != (
+                app_id,
+                project_id,
+                session_id,
+            ):
+                continue
+            kept = [i for i in cell.items if getattr(i, "sender_id", None) != owner_id]
+            if len(kept) == len(cell.items):
+                continue
+            if not kept:
+                del self.cells[memcell_id]
+                self.delivery.pop(memcell_id, None)
+                self.sessions.pop(memcell_id, None)
+            else:
+                self.cells[memcell_id] = cell.model_copy(update={"items": kept})
+
     async def mark_delivery_state(self, memcell_id: str, state: str) -> None:
         self.delivery[memcell_id] = state
 

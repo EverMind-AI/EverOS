@@ -402,6 +402,17 @@ class MemcellStore(Protocol):
         """Ids of one session's rows whose delivery is not ``done``."""
         ...
 
+    async def remove_owner(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        owner_id: str,
+        session_id: str | None = None,
+    ) -> None:
+        """Drop one owner's items from every unfinished memcell payload."""
+        ...
+
     async def mark_delivery_state(self, memcell_id: str, state: str) -> None:
         """Move one memcell's delivery state; unknown ids are a no-op."""
         ...

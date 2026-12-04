@@ -10,6 +10,7 @@ identifiers.
 from __future__ import annotations
 
 import datetime as dt
+import json
 
 from sqlalchemy import select, update
 
@@ -62,6 +63,51 @@ class MemcellRepo(RepoBase[Memcell]):
                 rows = (await s.execute(stmt)).scalars().all()
                 by_id.update((r.memcell_id, r) for r in rows)
         return [by_id[mid] for mid in memcell_ids if mid in by_id]
+
+    async def remove_owner(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        owner_id: str,
+        session_id: str | None = None,
+    ) -> None:
+        """Drop one owner from every unfinished memcell payload.
+
+        A pending memcell is a retry unit: resume replays its payload after a
+        crash. If the owner is deleted first, replaying it would recreate
+        that owner's episode. Remove the owner's items (and their message
+        ids) from the payload; remove the row when no item is left.
+        """
+        stmt = select(Memcell).where(
+            Memcell.app_id == app_id,
+            Memcell.project_id == project_id,
+            Memcell.delivery_state != "done",
+        )
+        if session_id is not None:
+            stmt = stmt.where(Memcell.session_id == session_id)
+        async with session_scope(self._factory) as s:
+            rows = (await s.execute(stmt)).scalars().all()
+            for row in rows:
+                cell = json.loads(row.payload_json)
+                items = cell.get("items", [])
+                kept = [i for i in items if i.get("sender_id") != owner_id]
+                if len(kept) == len(items):
+                    continue
+                if not kept:
+                    await s.delete(row)
+                    continue
+                kept_ids = {i.get("id") for i in kept}
+                cell["items"] = kept
+                row.payload_json = json.dumps(cell)
+                row.sender_ids_json = json.dumps(
+                    [x for x in json.loads(row.sender_ids_json) if x != owner_id]
+                )
+                row.message_ids_json = json.dumps(
+                    [x for x in json.loads(row.message_ids_json) if x in kept_ids]
+                )
+                s.add(row)
+            await s.commit()
 
     async def mark_delivery_state(self, memcell_id: str, state: str) -> None:
         """Move one memcell's delivery state; an unknown id updates nothing."""
