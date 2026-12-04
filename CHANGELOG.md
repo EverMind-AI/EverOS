@@ -208,6 +208,10 @@ tokenizer should be rebuilt. See Upgrade below.
 
 ### Fixed
 
+- **The system SQLite database is private to its OS user on POSIX.** The
+  database directory, `system.db`, and its `-wal` / `-shm` sidecars are now
+  created (or tightened) as `0700` / `0600`, matching the memory-root and
+  input-log hardening. Windows keeps its default ACL behavior.
 - **Two intermittently red tests now fail only on a real regression.** The
   real-SIGINT backfill test sent its Ctrl-C from a fixed 0.3s timer; on a
   loaded host the timer fired after the 5s mocked phase had finished, the

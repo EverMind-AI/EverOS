@@ -6,8 +6,11 @@ first connection, and ``dispose`` leaves the engine usable.
 
 from __future__ import annotations
 
+import os
+import stat
 from pathlib import Path
 
+import pytest
 from sqlalchemy import text
 
 from everos.config import SqliteSettings
@@ -46,4 +49,21 @@ async def test_engine_is_usable_after_dispose(tmp_path: Path) -> None:
     await database.dispose()
     async with database.engine.connect() as conn:
         assert (await conn.execute(text("select 1"))).scalar() == 1
+    await database.dispose()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
+async def test_database_and_sidecars_are_private(tmp_path: Path) -> None:
+    database = _database(tmp_path)
+    await database.create_schema()
+    root = MemoryRoot(tmp_path / "root")
+    db = root.system_db
+
+    assert stat.S_IMODE(db.stat().st_mode) == 0o600
+    assert stat.S_IMODE(db.parent.stat().st_mode) == 0o700
+    assert stat.S_IMODE(db.parent.parent.stat().st_mode) == 0o700
+    for suffix in ("-wal", "-shm"):
+        sidecar = db.with_name(db.name + suffix)
+        if sidecar.exists():
+            assert stat.S_IMODE(sidecar.stat().st_mode) == 0o600
     await database.dispose()
