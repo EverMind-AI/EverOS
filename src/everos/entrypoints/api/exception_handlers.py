@@ -37,7 +37,12 @@ type _Handler = Callable[[Request, Exception], Awaitable[JSONResponse]]
 
 
 def error_response(
-    request: Request, status_code: int, code: ErrorCode, message: str
+    request: Request,
+    status_code: int,
+    code: ErrorCode,
+    message: str,
+    *,
+    upstream: errors.UpstreamErrorDetail | None = None,
 ) -> JSONResponse:
     """Build a JSONResponse with the canonical error envelope."""
     body = ErrorResponse(
@@ -47,9 +52,14 @@ def error_response(
             message=message,
             timestamp=to_iso_format(get_now_with_timezone()),
             path=str(request.url.path),
+            upstream=upstream,
         ),
     )
-    return JSONResponse(status_code=status_code, content=body.model_dump())
+    # Omit only the absent detail, retaining a present upstream's null status.
+    content = body.model_dump(
+        exclude={"error": {"upstream"}} if upstream is None else None
+    )
+    return JSONResponse(status_code=status_code, content=content)
 
 
 def _exception_fields(exc: Exception) -> Mapping[str, object]:
@@ -130,12 +140,24 @@ _ERROR_RULES: Mapping[type[Exception], _Rule] = {
 
 def _rule_handler(rule: _Rule) -> _Handler:
     async def handle(request: Request, exc: Exception) -> JSONResponse:
-        if rule.log is not None:
+        upstream = getattr(exc, "upstream", None)
+        status_code, code = rule.status_code, rule.code
+        if upstream is not None and upstream.status in (401, 403, 404):
+            status_code, code = 500, ErrorCode.CONFIGURATION_ERROR
+            logger.error(
+                "upstream_configuration_error",
+                path=str(request.url.path),
+                exception_type=type(exc).__name__,
+                service=upstream.service,
+                status=upstream.status,
+                message=upstream.message,
+            )
+        elif rule.log is not None:
             level, event = rule.log
             fields = rule.log_fields(exc)
             getattr(logger, level)(event, path=str(request.url.path), **fields)
         message = str(exc) if rule.message is None else rule.message
-        return error_response(request, rule.status_code, rule.code, message)
+        return error_response(request, status_code, code, message, upstream=upstream)
 
     return handle
 

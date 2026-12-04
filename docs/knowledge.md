@@ -436,13 +436,21 @@ Content-Type: application/json
 All three methods embed the query and apply cross-encoder reranking, so
 knowledge search requires **both** an embedding and a rerank provider —
 there is no provider-free fallback (this is by design: no silent
-degradation). The two failure modes map to distinct status codes:
+degradation). Provider failures map to distinct status codes:
 
-- **Provider not configured** → `500 CONFIGURATION_ERROR` (a required
+- **Provider not configured** → `422 PROVIDER_NOT_CONFIGURED` (a required
   setting is missing; retrying will not help — set `EVEROS_EMBEDDING__*` /
   `EVEROS_RERANK__*`).
-- **Provider configured but failing/timing out at call time** →
-  `503 EXTERNAL_SERVICE_UNAVAILABLE` (transient; retryable).
+- **Upstream returns 401/403/404** → `500 CONFIGURATION_ERROR`; the operator
+  must fix credentials, permissions, model or URL before retrying.
+- **Embedding rejects input with 400/413/414/422** → `422 INVALID_INPUT`.
+- **Other provider failures/timeouts** → `503 EXTERNAL_SERVICE_UNAVAILABLE`
+  (including rerank 400, rate limits and upstream 5xx).
+
+Provider failures include optional `error.upstream` with `service`, upstream
+HTTP `status` (null without a response), and `message` masked using configured
+credentials before being capped at 500 characters. `error.message` keeps its
+existing text; errors without upstream detail omit `upstream` entirely.
 
 **Response**:
 
@@ -586,9 +594,10 @@ pip install everos[multimodal]
 | 404 | `NOT_FOUND` | Document or topic does not exist |
 | 409 | `CONFLICT` | `doc_id` already exists (use PUT to replace) |
 | 415 | `UNSUPPORTED_FORMAT` | File format not parseable |
-| 422 | `INVALID_INPUT` | Empty/oversized query, empty title, invalid ID format |
-| 500 | `CONFIGURATION_ERROR` | Embedding or rerank provider not configured |
-| 503 | `EXTERNAL_SERVICE_UNAVAILABLE` | Configured embedding/rerank provider failing at call time |
+| 422 | `INVALID_INPUT` | Empty/oversized query, empty title, invalid ID format, or embedding upstream 400/413/414/422 |
+| 422 | `PROVIDER_NOT_CONFIGURED` | Embedding or rerank provider not configured |
+| 500 | `CONFIGURATION_ERROR` | LLM, embedding or rerank upstream 401/403/404; fix credentials, permissions, model or URL |
+| 503 | `EXTERNAL_SERVICE_UNAVAILABLE` | Other upstream failures, including rerank 400, 429, 5xx and timeouts |
 | 422 | `EXTRACTION_EMPTY` | Document parsed but extractor produced no topics |
 | 503 | `CAPABILITY_UNAVAILABLE` | `everos[multimodal]` not installed |
 

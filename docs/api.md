@@ -265,9 +265,9 @@ parsing the human-readable `message` field.
 | `SESSION_BUSY` | `503` | Yes | `/delete` of a session that is still being memorized (queued work, or an `/add` holding it past `delete_wait_seconds`); nothing was deleted |
 | `PURGE_NONCE_INVALID` | `404` | No | `/purge/confirm` with an unknown, expired or used nonce; request a new one |
 | `CROSS_SITE_REFUSED` | `403` | No | Any route: sent by a browser page of another site, or under a `Host` that `[api] allowed_hosts` does not accept; nothing was done. See [Authentication](#authentication) |
-| `EXTERNAL_SERVICE_UNAVAILABLE` | `503` | **Yes** | An external service (LLM, embedding, rerank) returned an error or timed out, or the local database stayed locked by another writer past `[sqlite] busy_timeout_ms` (message: `"database is busy"`) |
+| `EXTERNAL_SERVICE_UNAVAILABLE` | `503` | **Yes** | An external service (LLM, embedding, rerank) failed or timed out, except upstream 401/403/404 (see `CONFIGURATION_ERROR`) and embedding input rejections (see below). Also covers a local database locked by another writer past `[sqlite] busy_timeout_ms` (message: `"database is busy"`) |
 | `CAPABILITY_UNAVAILABLE` | `503` | No | A required server-side capability is missing (e.g. `everos[multimodal]` extra not installed, LibreOffice absent) — requires admin action, not retry |
-| `CONFIGURATION_ERROR` | `500` | No | A required configuration is missing or invalid (e.g. embedding model not set) |
+| `CONFIGURATION_ERROR` | `500` | No | Invalid server configuration, including an upstream LLM, embedding or rerank 401/403/404: the operator must fix credentials, permissions, model or URL before retrying |
 | `INTERNAL_ERROR` | `500` | No | Unhandled exception (internal details are logged, never leaked) |
 
 ### error object
@@ -278,6 +278,22 @@ parsing the human-readable `message` field.
 | `message` | `string` | Human-readable reason. For `INVALID_INPUT` from request validation, **only the first** validation error is surfaced, formatted `"<msg>: <dotted-loc>"` with the leading `body` segment stripped (e.g. `"Field required: messages"`); a model-level validator with no field location surfaces just `"<msg>"` (e.g. `"Value error, exactly one of user_id / agent_id must be provided"`) |
 | `timestamp` | `string` | ISO-8601 with timezone offset (display tz) |
 | `path` | `string` | Request path, e.g. `/api/v2/memory/add` |
+| `upstream` | `object`, optional | Upstream failure detail; absent when no detail is available. Existing `message` text is unchanged |
+
+When present, `error.upstream` contains:
+
+| Field | Type | Description |
+|---|---|---|
+| `service` | `string` | `llm`, `embedding` or `rerank` |
+| `status` | `integer` or `null` | Upstream HTTP status; `null` for timeout, connection failure or no response |
+| `message` | `string` | Upstream error text, masked using the provider's configured credentials before being capped at 500 characters |
+
+Upstream 401/403/404 responses map to `500 CONFIGURATION_ERROR` for all
+three services. Other statuses retain their existing mapping: embedding
+400/413/414/422 returns `422 INVALID_INPUT`; LLM and rerank 400 returns
+`503 EXTERNAL_SERVICE_UNAVAILABLE`; 429, 5xx and transport failures also
+return `503 EXTERNAL_SERVICE_UNAVAILABLE`. This HTTP mapping does not change
+internal exception types or worker/provider retry behavior.
 
 > Unlike FastAPI's default, the full per-field validation array is **not**
 > returned — only the first error's message. A client that needs the

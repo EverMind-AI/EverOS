@@ -26,6 +26,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with `--no-rebuild`), and verifies restored entry and index row counts
   against the manifest (#642).
 
+### Changed
+
+- **Upstream errors say whether to fix configuration or retry.** When an
+  LLM, embedding or rerank provider answers 401, 403 or 404 (bad key,
+  missing permission, wrong model or URL), the API now returns
+  `500 CONFIGURATION_ERROR` instead of a retryable `503` (LLM, rerank) or
+  `422 INVALID_INPUT` (embedding). Provider failures also carry an optional
+  `error.upstream` object with the service, the upstream HTTP status and the
+  upstream's own message, with configured credentials masked. Other error
+  responses are unchanged.
+
 ### Fixed
 
 - **A purge's running time now counts the whole attempt.** `run_seconds` added
