@@ -104,7 +104,6 @@ Pinned by `tests/unit/test_service/test_memory/test_input_log.py`,
 
 These are being addressed but are not guaranteed on `main` yet:
 
-- private memory-root modes — #652 (no blockers);
 - input-log write-failure health — #653;
 - per-memcell resume — #668;
 - private SQLite state — #670;
@@ -117,7 +116,8 @@ These are being addressed but are not guaranteed on `main` yet:
 - private `.input_log` directory/file modes — #636;
 - idle-scope retention sweep at startup — #637;
 - owner-only deletion log redaction — #640;
-- `/memory/device/add` is part of the input log — #669.
+- `/memory/device/add` is part of the input log — #669;
+- private memory-root modes — #652.
 
 ## Known gaps
 
