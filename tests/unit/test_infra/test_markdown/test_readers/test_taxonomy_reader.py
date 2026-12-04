@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import stat
 from pathlib import Path
 
 import anyio
@@ -68,3 +70,12 @@ class TestEnsureTaxonomy:
         await ensure_taxonomy(taxonomy_md.parent)
         entries = await parse_taxonomy(taxonomy_md)
         assert len(entries) == 2  # still the original 2, not overwritten
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
+async def test_taxonomy_is_private(tmp_path: Path) -> None:
+    knowledge = tmp_path / "knowledge"
+    path = await ensure_taxonomy(knowledge)
+
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(knowledge.stat().st_mode) == 0o700
