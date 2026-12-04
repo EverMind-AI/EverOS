@@ -139,6 +139,13 @@ class Deleter:
                     owner_id=owner_id,
                     session_id=None,
                 )
+                await _incomplete(
+                    self._stores.memcell.remove_owner(
+                        app_id=app_id,
+                        project_id=project_id,
+                        owner_id=owner_id,
+                    )
+                )
                 count = await self._owner(scope)
             else:
                 await self._delete_owner_input_log(
@@ -146,6 +153,14 @@ class Deleter:
                     project_id=project_id,
                     owner_id=owner_id,
                     session_id=session_id,
+                )
+                await _incomplete(
+                    self._stores.memcell.remove_owner(
+                        app_id=app_id,
+                        project_id=project_id,
+                        owner_id=owner_id,
+                        session_id=session_id,
+                    )
                 )
                 removed = [
                     (scope, await _incomplete(self._remove_session(scope, session_id)))

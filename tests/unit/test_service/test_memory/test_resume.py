@@ -276,3 +276,133 @@ async def test_resume_completes_a_partial_sender_fanout(storage: Storage) -> Non
         await service.aclose()
 
     assert pipeline.skips == [("mc1", frozenset({"u1"}))]
+
+
+class _Eraser:
+    async def erase(self, scope: Scope, removed: object) -> None:
+        return None
+
+    async def erase_owner(self, scope: Scope, kinds: object) -> None:
+        return None
+
+
+class _WritingPipeline:
+    """A user pipeline that writes the episode a real one would write."""
+
+    def __init__(self, stores: object) -> None:
+        self._stores = stores
+
+    async def run_cell(self, ingested: object, prepared: object) -> CellOutcome:
+        for sender in prepared.sender_ids:  # type: ignore[attr-defined]
+            if sender in prepared.skip_senders:  # type: ignore[attr-defined]
+                continue
+            await self._stores.episode.append(  # type: ignore[attr-defined]
+                Scope(app_id="a", project_id="p", owner_id=sender, owner_type="user"),
+                Episode(
+                    owner_id=sender,
+                    episode="resumed",
+                    timestamp=1_747_216_800_000,
+                    subject="Chat",
+                    summary="short",
+                    session_id="s1",
+                    sender_ids=[sender],
+                    parent_id=prepared.memcell_id,  # type: ignore[attr-defined]
+                ),
+                only_if=NO_SOURCE_CHECK,
+            )
+        return CellOutcome(message_count=1)
+
+
+async def test_resume_does_not_resurrect_a_deleted_owner(storage: Storage) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    cell = MemCell(
+        items=[
+            ChatMessage(id="m1", role="user", content="hi", sender_id="u1", timestamp=1)
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    service = make_memory_service(
+        stores=stores,
+        user_pipeline=_WritingPipeline(stores),
+        agent_pipeline=_Pipeline(),
+        bus=_Bus(),
+        index_eraser=_Eraser(),
+    )
+    try:
+        await service.delete(
+            app_id="a", project_id="p", user_id="u1", agent_id=None, session_id=None
+        )
+        await service.resume_session(app_id="a", project_id="p", session_id="s1")
+    finally:
+        await service.aclose()
+
+    scope = Scope(app_id="a", project_id="p", owner_id="u1", owner_type="user")
+    assert await stores.episode.has_parent(scope, "mc1") is False
+
+
+async def test_resume_keeps_the_other_sender_in_the_same_memcell(
+    storage: Storage,
+) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    cell = MemCell(
+        items=[
+            ChatMessage(
+                id="m1", role="user", content="one", sender_id="u1", timestamp=1
+            ),
+            ChatMessage(
+                id="m2", role="user", content="two", sender_id="u2", timestamp=2
+            ),
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1", "m2"],
+                sender_ids=["u1", "u2"],
+            )
+        ],
+    )
+    service = make_memory_service(
+        stores=stores,
+        user_pipeline=_WritingPipeline(stores),
+        agent_pipeline=_Pipeline(),
+        bus=_Bus(),
+        index_eraser=_Eraser(),
+    )
+    try:
+        await service.delete(
+            app_id="a", project_id="p", user_id="u1", agent_id=None, session_id=None
+        )
+        await service.resume_session(app_id="a", project_id="p", session_id="s1")
+    finally:
+        await service.aclose()
+
+    assert (
+        await stores.episode.has_parent(
+            Scope(app_id="a", project_id="p", owner_id="u1", owner_type="user"),
+            "mc1",
+        )
+        is False
+    )
+    assert await stores.episode.has_parent(
+        Scope(app_id="a", project_id="p", owner_id="u2", owner_type="user"), "mc1"
+    )
