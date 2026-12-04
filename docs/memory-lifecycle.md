@@ -24,8 +24,8 @@ after it cannot be retried the same way.
   buffer.
 
 Pinned by `tests/unit/test_properties/test_boundary_stateful.py` and the
-session-cut atomicity tests. The boundary-specific retry budget is in review
-(#577).
+session-cut atomicity tests. The boundary-specific retry budget is approved
+and waiting to merge (#577).
 
 ## I2 — Markdown is the truth; the index is a projection
 
@@ -37,7 +37,8 @@ session-cut atomicity tests. The boundary-specific retry budget is in review
 - A stale claim cannot overwrite a newer claim's index rows.
 - `cascade rebuild` recreates the index from Markdown.
 
-The BTree index on the business-table `id` is in review (#578).
+The BTree index on the business-table `id` is approved and waiting to merge
+(#578).
 
 Pinned by `tests/unit/test_infra/test_cascade/test_worker_stateful.py`,
 `tests/unit/test_infra/test_cascade/test_fence_permutations.py`, and
@@ -55,7 +56,8 @@ A deletion must not leave a reachable copy of the deleted data.
   Reflection reports.
 - A purge covers the inbox, Markdown, the index, SQLite, the OME run history,
   and `md_change_state`; it also removes the covered `.input_log/` directories.
-- An input-log session deletion removes that session's lines; a failure is
+- An input-log session deletion removes that session's lines, and an
+  owner-only deletion removes the lines that contain that owner; a failure is
   reported as incomplete, not as success.
 
 Pinned by
@@ -81,8 +83,10 @@ Pinned by
 
 ## I5 — the audit log is append-only and deletable
 
-- One line per accepted `/add`, in
+- One line per **validated** `/add` and `/device/add`, in
   `<root>/<app>/<project>/.input_log/YYYY-MM-DD.jsonl`, outside `.index/`.
+  A request rejected with `429 QUEUE_SATURATED` may still have a line:
+  validation and purge refusal happen before queue admission.
 - Text is kept verbatim; a large `base64` attachment is replaced by its byte
   length and SHA-256.
 - A failed log write is reported and never fails `/add`.
@@ -90,34 +94,40 @@ Pinned by
 - A session deletion removes that session's lines; a purge removes the
   covered log directories.
 
-Pinned by `tests/unit/test_service/test_memory/test_input_log.py` and
-`tests/unit/test_service/test_delete_cancellation.py`.
+Pinned by `tests/unit/test_service/test_memory/test_input_log.py`,
+`tests/unit/test_service/test_delete_cancellation.py`, and
+`tests/unit/test_service/test_memory/test_device_audit_delete.py`,
+`test_device_audit_retention.py`, and the route-level
+`tests/unit/test_entrypoints/test_api/test_routes/test_input_log_429.py`.
 
 ## In review
 
 These are being addressed but are not guaranteed on `main` yet:
 
-- boundary LLM retry budget — #577;
-- BTree index on the business-table `id` — #578;
-- private memory-root modes — #652;
+- private memory-root modes — #652 (no blockers);
 - input-log write-failure health — #653;
-- cross-process input-log writer lock — #665.
+- per-memcell resume — #668;
+- private SQLite state — #670;
+- validated input-log contract — #682;
+- device-add audit cleanup and retention tests — #683, #684;
+- 429 input-log line test — #685.
 
 ## Landed
 
 - private `.input_log` directory/file modes — #636;
 - idle-scope retention sweep at startup — #637;
-- owner-only deletion log redaction — #640.
+- owner-only deletion log redaction — #640;
+- `/memory/device/add` is part of the input log — #669.
 
 ## Known gaps
 
-These are intentionally not claimed as invariants yet:
+No lifecycle gap from the original list remains unclaimed. Two entries were
+retired by #669 and #682:
 
-1. `/memory/device/add` does not write an input-log line.
-2. A request rejected by queue admission (429) can still have been logged.
+- `/memory/device/add` now writes an input-log line;
+- a 429 still has a line by contract (`validated`, not `admitted`).
 
-Each gap needs a contract decision before it becomes a fix. The point of this
-list is to keep the guaranteed and unguaranteed parts separate.
+A new gap needs a contract decision before it becomes a fix.
 
 ## How to use this page
 
