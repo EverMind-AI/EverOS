@@ -128,3 +128,195 @@ def test_build_tokenizer_returns_jieba_default() -> None:
         from everos.component.tokenizer.jieba_provider import JiebaTokenizer
 
     assert isinstance(build_tokenizer(), JiebaTokenizer)
+
+
+def test_tokenize_kana_katakana_word_is_overlapping_bigrams() -> None:
+    """A katakana word is indexed as overlapping character bigrams."""
+    assert _make_tokenizer().tokenize("デフェンス") == [
+        "デフ",
+        "フェ",
+        "ェン",
+        "ンス",
+    ]
+
+
+def test_tokenize_kana_hiragana_only_text() -> None:
+    """Hiragana-only text survives instead of tokenizing to nothing."""
+    assert _make_tokenizer().tokenize("ひらがなだけのぶん") == [
+        "ひら",
+        "らが",
+        "がな",
+        "なだ",
+        "だけ",
+        "けの",
+        "のぶ",
+        "ぶん",
+    ]
+
+
+def test_tokenize_kana_okurigana_run_after_kanji() -> None:
+    """The kana run of a kanji + kana word is indexed even when jieba drops it."""
+    assert _make_tokenizer().tokenize("食べる") == ["べる"]
+
+
+def test_tokenize_kana_mixed_with_kanji_compounds() -> None:
+    """Jieba's kanji compounds stay first; kana bigrams are appended."""
+    assert _make_tokenizer().tokenize("東京タワーに行きました") == [
+        "東京",
+        "タワ",
+        "ワー",
+        "ーに",
+        "きま",
+        "まし",
+        "した",
+    ]
+
+
+def test_tokenize_kana_halfwidth_katakana_normalizes_to_fullwidth() -> None:
+    """Half-width katakana folds to full-width, so both widths match."""
+    tokenizer = _make_tokenizer()
+    assert tokenizer.tokenize("ﾃﾞﾌｪﾝｽ") == [
+        "デフ",
+        "フェ",
+        "ェン",
+        "ンス",
+    ]
+    assert tokenizer.tokenize("ﾃﾞﾌｪﾝｽ") == tokenizer.tokenize("デフェンス")
+    assert tokenizer.tokenize("ｺｰﾋｰ") == tokenizer.tokenize("コーヒー")
+
+
+def test_kana_runs_start_at_letters_and_normalize() -> None:
+    """Runs start at a kana letter; marks only extend one.
+
+    ``・`` and the lone marks in this input start no run, and the
+    half-width run folds to the same full-width run as ``コーヒー``.
+    """
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", "invalid escape sequence", DeprecationWarning)
+        from everos.component.tokenizer.jieba_provider import _kana_runs
+
+    assert _kana_runs("列奥纳多・达・芬奇 ｺｰﾋｰ と コーヒー ゝ ー") == [
+        "コーヒー",
+        "と",
+        "コーヒー",
+    ]
+
+
+def test_tokenize_kana_combining_voiced_mark_composes() -> None:
+    """A base kana plus a combining voiced mark is the precomposed kana."""
+    tokenizer = _make_tokenizer()
+    assert tokenizer.tokenize("カ\u3099") == tokenizer.tokenize("ガ") == ["ガ"]
+
+
+def test_tokenize_kana_spacing_voiced_mark_ends_run() -> None:
+    """A spacing voiced mark ends a run instead of joining it.
+
+    NFKC expands U+309B / U+309C to a space plus a combining mark, so a
+    run containing one would yield tokens with a space inside (``カ゛``
+    used to tokenize to ``["カ ", " ゙"]``). The mark now ends the run
+    like any other symbol, leaving only the base kana.
+    """
+    tokenizer = _make_tokenizer()
+    assert tokenizer.tokenize("カ\u309b") == ["カ"]
+    assert tokenizer.tokenize("カ\u309c") == ["カ"]
+    assert tokenizer.tokenize("カ\u309b") == tokenizer.tokenize("カ")
+
+
+def test_tokenize_kana_digraph_letters_start_runs() -> None:
+    """The kana digraphs U+309F and U+30FF are kana letters.
+
+    NFKC expands them to their constituent kana, so they fold to the
+    same tokens as the expanded form, like half-width katakana does.
+    """
+    tokenizer = _make_tokenizer()
+    assert tokenizer.tokenize("\u309f") == tokenizer.tokenize("より") == ["より"]
+    assert tokenizer.tokenize("\u30ff") == tokenizer.tokenize("コト") == ["コト"]
+
+
+def test_tokenize_chinese_with_nakaguro_is_unchanged() -> None:
+    """``・`` in a Chinese transliterated name is not a token.
+
+    The Chinese token stream is exactly jieba's own output: no kana run
+    starts, so nothing is appended.
+    """
+    assert _make_tokenizer().tokenize("列奥纳多・达・芬奇是意大利画家") == [
+        "列奥",
+        "奥纳多",
+        "列奥纳多",
+        "芬奇",
+        "大利",
+        "意大利",
+        "画家",
+    ]
+
+
+def test_tokenize_lone_kana_marks_produce_no_tokens() -> None:
+    """A lone long-vowel / voiced / iteration mark never starts a run."""
+    tokenizer = _make_tokenizer()
+    for text in ("ゝ", "ゞ", "ヽ", "ヾ", "ー", "ｰ", "・", "゠", "゛", "゜", "ﾞ", "ﾟ"):
+        assert tokenizer.tokenize(text) == []
+
+
+def test_tokenize_kana_min_length_above_two_excludes_bigrams() -> None:
+    """Bigrams honor ``min_token_length``; a floor above 2 excludes them.
+
+    One-character runs are still kept: a caller choosing 3 chooses to
+    exclude two-character tokens, including kana bigrams.
+    """
+    tokenizer = _make_tokenizer(min_token_length=3)
+    assert tokenizer.tokenize("カタカナ") == []
+    assert tokenizer.tokenize("あ") == ["あ"]
+
+
+def test_tokenize_kana_single_character_kept_at_default_min_length() -> None:
+    """One kana character standing alone is kept, not dropped by the floor.
+
+    At ``min_token_length=1`` jieba already emits the character, so the kana
+    pass must not append a second copy.
+    """
+    assert _make_tokenizer(min_token_length=2).tokenize("あ") == ["あ"]
+    assert _make_tokenizer(min_token_length=1).tokenize("あ") == ["あ"]
+
+
+def test_tokenize_kana_mixed_with_english() -> None:
+    """English jieba tokens stay first; kana bigrams are appended."""
+    assert _make_tokenizer().tokenize("defense デフェンス") == [
+        "defense",
+        "デフ",
+        "フェ",
+        "ェン",
+        "ンス",
+    ]
+
+
+def test_tokenize_english_and_chinese_streams_unchanged() -> None:
+    """Kana bigrams are append-only, so other scripts stay byte-identical."""
+    tokenizer = _make_tokenizer()
+    assert tokenizer.tokenize("hello world") == ["hello", "world"]
+    assert tokenizer.tokenize("HELLO World") == ["hello", "world"]
+    assert tokenizer.tokenize("the quick brown fox") == ["quick", "brown", "fox"]
+    assert tokenizer.tokenize("a quick b run") == ["quick", "run"]
+    assert tokenizer.tokenize("我爱北京天安门") == [
+        "北京",
+        "天安",
+        "天安门",
+    ]
+
+
+def test_tokenize_kana_runs_do_not_cross_non_kana() -> None:
+    """A space or a kanji ends a kana run."""
+    tokenizer = _make_tokenizer()
+    assert tokenizer.tokenize("かな カナ") == ["かな", "カナ"]
+    assert tokenizer.tokenize("日本語のテストです") == [
+        "日本",
+        "のテ",
+        "テス",
+        "スト",
+        "トで",
+        "です",
+    ]
+
+
+def test_tokenize_repeated_kana_bigram_keeps_each_occurrence() -> None:
+    """Overlapping bigrams are not collapsed, so term frequency stays."""
+    assert _make_tokenizer().tokenize("あああ") == ["ああ", "ああ"]

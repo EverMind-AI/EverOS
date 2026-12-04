@@ -39,6 +39,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Keyword search no longer drops Japanese kana.** The jieba tokenizer
+  segmented hiragana and katakana into single characters, and the
+  minimum-length filter dropped every one of them, so only kanji compounds
+  reached the BM25 token columns and `method="keyword"` could not find
+  words written in kana at all. Each maximal run of kana is now appended
+  to jieba's own tokens as overlapping character bigrams. A run starts at
+  a kana letter; the long-vowel mark and voiced / iteration marks only
+  extend a run, so `・` in a Chinese transliterated name or a lone mark
+  never becomes a token, and kana-free Chinese and English token streams
+  are unchanged. Runs are NFKC-normalized, so half-width katakana and a
+  base kana plus a combining voiced mark fold to the same full-width
+  form. Known limits: one-kana particles (`の`, `を`) become tokens;
+  bigrams cross word boundaries and can match unrelated words that share
+  two kana (`アプリ` / `プリンター` share `プリ`), which BM25 ranks below
+  the real match; single-kanji words such as `猫` stay unsearchable by
+  keyword, as in Chinese. Rows written before this change keep their old
+  tokens — run `everos cascade rebuild` to index existing Japanese text. The rebuild
+  re-reads every memory from its markdown source and re-embeds every row,
+  so expect it to take a while on a large store.
 - **A purge's running time now counts the whole attempt.** `run_seconds` added
   up only the step bodies, so the counts before step 1, each step's progress
   write and the time between steps were missed; a purge that retried could

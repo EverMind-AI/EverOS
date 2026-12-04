@@ -14,10 +14,39 @@ After segmentation we drop:
   fragments mostly hurt BM25 precision),
 * tokens in a small bilingual stopword set (Chinese function words +
   English articles / prepositions / aux verbs).
+
+Kana is outside jieba's dictionary: ``cut_for_search`` yields one character
+per token, and the length floor then drops every character, so Japanese
+words written in kana never reach the BM25 columns. After jieba's own
+tokens are collected, each maximal run of kana is appended as overlapping
+character bigrams. A run starts at a kana letter (Hiragana, Katakana or
+half-width Katakana); the long-vowel mark, voiced / iteration marks and
+half-width voicing marks only extend a run, so a ``・`` in a Chinese
+transliterated name or a lone mark never becomes a token. Each run is
+NFKC-normalized first, so half-width katakana and a base kana plus a
+combining voiced mark fold to the same full-width form. The spacing
+voiced / semi-voiced marks (U+309B, U+309C) end a run instead of
+extending it: NFKC expands them to a space plus a combining mark, so
+keeping them in a run would put a space inside a token. Stopwords are
+matched against the NFKC-normalized kana tokens, so a custom stopword
+must be given in full-width form. A one-character
+run is kept as it stands, even when it is shorter than
+``min_token_length``; bigrams honor the floor, so a floor above 2 excludes
+them. When the text has no kana run the pass is skipped entirely, so
+kana-free Chinese and English streams stay byte-identical, paying only a
+single cheap regex scan.
+
+Known limits: one-kana particles (``の``, ``を``) become tokens; bigrams
+cross word boundaries and match unrelated words that share two kana
+(``アプリ`` and ``プリンター`` share ``プリ``), which BM25 ranks below the
+real match; single-kanji words such as ``猫`` stay unsearchable by keyword,
+as in Chinese.
 """
 
 from __future__ import annotations
 
+import re
+import unicodedata
 import warnings
 from collections.abc import Sequence
 from typing import Final
@@ -111,6 +140,64 @@ _DEFAULT_STOPWORDS: Final[frozenset[str]] = frozenset(
 
 _DEFAULT_MIN_TOKEN_LENGTH: Final[int] = 2
 
+# A kana run starts at a kana letter (Unicode Lo in the Hiragana,
+# Katakana and half-width Katakana blocks), including the digraphs
+# U+309F (ゟ) and U+30FF (ヿ). The long-vowel mark, voiced /
+# iteration marks and half-width voicing marks only extend a run, so they
+# never become tokens on their own and a ``・`` (U+30FB, used in Chinese
+# transliterated names) never starts one. The spacing voiced /
+# semi-voiced marks U+309B / U+309C are excluded from the continuation
+# class: NFKC expands them to a space plus a combining mark, so keeping
+# them in a run would put a space inside a token. Unassigned code points
+# (U+3040, U+3097, U+3098) are excluded from both classes.
+_KANA_RUN: Final[re.Pattern[str]] = re.compile(
+    "[\u3041-\u3096\u309f\u30a1-\u30fa\u30ff\uff66-\uff6f\uff71-\uff9d]"
+    "[\u3041-\u3096\u3099-\u309a\u309d-\u309f\u30a1-\u30fa\u30fc-\u30fe\u30ff\uff66-\uff9f]*"
+)
+
+
+def _kana_runs(text: str) -> list[str]:
+    """Maximal kana runs in ``text``, NFKC-normalized.
+
+    NFKC folds half-width katakana to full-width (``ｺｰﾋｰ`` ->
+    ``コーヒー``) and composes a base kana plus a combining voiced mark
+    (``カ`` + U+3099 -> ``ガ``), so the same word tokenizes identically in
+    either form. Returns ``[]`` when the text has no kana run.
+    """
+    return [unicodedata.normalize("NFKC", m.group()) for m in _KANA_RUN.finditer(text)]
+
+
+def _tokens_for_kana_run(run: str) -> list[str]:
+    """Overlapping character bigrams, or the character itself when it is alone."""
+    if len(run) == 1:
+        return [run]
+    return [run[index : index + 2] for index in range(len(run) - 1)]
+
+
+def _kana_tokens_to_append(
+    runs: Sequence[str],
+    *,
+    min_len: int,
+    stopwords: frozenset[str],
+    already: set[str],
+) -> list[str]:
+    """Kana tokens not already emitted by jieba.
+
+    One-character runs skip the length floor. Bigrams still honor it, so a
+    ``min_token_length`` above 2 excludes kana bigrams. Tokens jieba
+    already kept are not repeated.
+    """
+    appended: list[str] = []
+    for run in runs:
+        for raw in _tokens_for_kana_run(run):
+            tok = raw.lower()
+            if tok in already or tok in stopwords:
+                continue
+            if len(tok) < min_len and len(tok) != 1:
+                continue
+            appended.append(tok)
+    return appended
+
 
 class JiebaTokenizer:
     """Tokenizer that calls into ``jieba.cut_for_search`` and filters."""
@@ -144,6 +231,20 @@ class JiebaTokenizer:
             if tok in self._stopwords:
                 continue
             out.append(tok)
+        # Kana bigrams are append-only. When the text has no kana run at
+        # all the pass is skipped entirely — a single cheap regex scan and
+        # no set(out) — so kana-free Chinese and English streams stay
+        # byte-identical and pay no measurable cost.
+        runs = _kana_runs(text)
+        if runs:
+            out.extend(
+                _kana_tokens_to_append(
+                    runs,
+                    min_len=self._min_len,
+                    stopwords=self._stopwords,
+                    already=set(out),
+                )
+            )
         return out
 
     def tokenize_batch(self, texts: Sequence[str]) -> list[list[str]]:
