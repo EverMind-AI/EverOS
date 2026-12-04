@@ -29,21 +29,20 @@ from everos.memory.ports import (
     AgentCaseIndex,
     Filter,
     all_of,
-    any_of,
-    contains,
+    array_has_any,
 )
 
 from .dto import FilterNode
 from .filters import filter_fields
 
-MAX_LINEAGE_CASES: Final = 300
+MAX_LINEAGE_CASES: Final = 10_000
 """Most agent cases a skill filter may resolve to.
 
-Each case becomes one ``source_case_ids`` membership condition in the skill
-query, and LanceDB refuses a filter of more than 500 conditions. The skill
-query also carries the four owner-scope conditions and, on HYBRID with LLM
-rerank, one bridge condition per reranked case (at most ``top_k``, which
-is at most 100): 4 + 300 + 100 stays under the cap.
+The skill predicate intersects ``source_case_ids`` with every matching case
+id in one condition, so this is no longer a backend condition-count limit.
+It bounds the work of reading the matching case ids and carrying them into
+the skill query; a filter that matches more cases is invalid input rather
+than a truncated answer.
 """
 
 
@@ -84,10 +83,7 @@ async def skill_lineage_filter(
     entry_ids = sorted(set(matched.items))
     if not entry_ids:
         return None
-    return all_of(
-        scope_where,
-        any_of(*(contains("source_case_ids", entry_id) for entry_id in entry_ids)),
-    )
+    return all_of(scope_where, array_has_any("source_case_ids", entry_ids))
 
 
 __all__ = ["MAX_LINEAGE_CASES", "skill_lineage_filter"]

@@ -15,6 +15,7 @@ from __future__ import annotations
 __all__ = [
     "All",
     "AnyOf",
+    "ArrayHasAny",
     "Comparison",
     "Contains",
     "Filter",
@@ -32,6 +33,7 @@ __all__ = [
     "Stored",
     "all_of",
     "any_of",
+    "array_has_any",
     "compare",
     "contains",
     "eq",
@@ -84,6 +86,23 @@ class In(Filter):
 class Contains(Filter):
     field: str
     value: str
+
+
+@dataclass(frozen=True)
+class ArrayHasAny(Filter):
+    """``field`` is an array column that holds at least one of ``values``.
+
+    The set form of :class:`Contains`: one backend condition instead of one
+    per value, which is what lets a caller intersect a large id list with an
+    array column without hitting a per-condition backend limit.
+    """
+
+    field: str
+    values: tuple[Scalar, ...]
+
+    def __post_init__(self) -> None:
+        if not self.values:
+            raise ValueError("ArrayHasAny requires at least one value")
 
 
 @dataclass(frozen=True)
@@ -157,6 +176,12 @@ def one_of(field: str, values: list[Scalar] | tuple[Scalar, ...]) -> Filter:
 
 def contains(field: str, value: str) -> Filter:
     return Contains(field, value)
+
+
+def array_has_any(field: str, values: list[Scalar] | tuple[Scalar, ...]) -> Filter:
+    if not values:
+        raise ValueError("array_has_any requires at least one value")
+    return ArrayHasAny(field, tuple(values))
 
 
 def is_null(field: str) -> Filter:

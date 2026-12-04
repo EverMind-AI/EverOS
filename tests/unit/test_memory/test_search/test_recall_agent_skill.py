@@ -86,8 +86,8 @@ async def _bridge(storage: Storage, case_scores: dict[str, float]) -> list[str]:
 
 
 async def test_bridge_matches_any_lineage_case(storage: Storage) -> None:
-    """OR over case ids: a skill surfaces when its ``source_case_ids``
-    contains at least one queried case."""
+    """One array-intersection condition: a skill surfaces when its
+    ``source_case_ids`` contains at least one queried case."""
     await storage.repos.agent_skill.upsert(
         [
             _skill_row(name="s1", owner_id="agt", source_case_ids=["c_a", "c_b"]),
@@ -100,7 +100,7 @@ async def test_bridge_matches_any_lineage_case(storage: Storage) -> None:
 
 
 async def test_bridge_respects_owner_partition(storage: Storage) -> None:
-    """The ``where`` clause is AND-composed with ``array_has(...)`` — a
+    """The ``where`` clause is AND-composed with ``array_has_any(...)`` — a
     skill in a different owner partition must not leak through."""
     await storage.repos.agent_skill.upsert(
         [

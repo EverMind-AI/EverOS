@@ -13,8 +13,7 @@ from typing import Any
 
 import pytest
 
-from everos.memory.ports import Filter, PageResult, all_of, any_of
-from everos.memory.ports import contains as contains_
+from everos.memory.ports import Filter, PageResult, all_of, array_has_any
 from everos.memory.search import (
     FilterError,
     FilterNode,
@@ -74,10 +73,7 @@ async def test_filter_narrows_skills_to_matching_cases_entry_ids() -> None:
     )
     assert got == all_of(
         _SCOPE,
-        any_of(
-            contains_("source_case_ids", "ac_1"),
-            contains_("source_case_ids", "ac_2"),
-        ),
+        array_has_any("source_case_ids", ["ac_1", "ac_2"]),
     )
     assert cases.calls == [(case_where, MAX_LINEAGE_CASES)]
 

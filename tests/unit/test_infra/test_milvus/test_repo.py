@@ -8,7 +8,12 @@ import pytest
 from pymilvus import DataType, FunctionType
 
 from everos.config import load_settings
-from everos.infra.persistence.index import IndexRepositories, IndexRepository, is_null
+from everos.infra.persistence.index import (
+    IndexRepositories,
+    IndexRepository,
+    array_has_any,
+    is_null,
+)
 from everos.infra.persistence.index.schema import schema_for
 from everos.infra.persistence.milvus import (
     MilvusConnection,
@@ -161,6 +166,13 @@ def test_null_vector_predicate_targets_presence_marker() -> None:
     assert (
         render_predicate(is_null("vector"), vector_fields={"vector"})
         == "vector__present == false"
+    )
+
+
+def test_array_intersection_predicate_renders_with_milvus_syntax() -> None:
+    assert (
+        render_predicate(array_has_any("source_case_ids", ["ac_1", 'o"brien']))
+        == 'array_contains_any(source_case_ids, ["ac_1", "o\\"brien"])'
     )
 
 

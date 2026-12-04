@@ -28,6 +28,7 @@ from .indexes import KnowledgeTopicIndex as KnowledgeTopicIndex
 from .indexes import ProfileIndex as ProfileIndex
 from .query import All as All
 from .query import AnyOf as AnyOf
+from .query import ArrayHasAny as ArrayHasAny
 from .query import Comparison as Comparison
 from .query import Contains as Contains
 from .query import Filter as Filter
@@ -45,6 +46,7 @@ from .query import SessionKey as SessionKey
 from .query import Stored as Stored
 from .query import all_of as all_of
 from .query import any_of as any_of
+from .query import array_has_any as array_has_any
 from .query import compare as compare
 from .query import contains as contains
 from .query import eq as eq

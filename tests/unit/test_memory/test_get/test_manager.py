@@ -514,8 +514,7 @@ async def test_agent_skill_filter_resolves_through_source_cases(
     assert "session_id = 'sess_x'" in render_predicate(ac.last.where)
     skill_where = render_predicate(sk.last.where)
     assert "session_id" not in skill_where
-    assert "array_has(source_case_ids, 'ac_1')" in skill_where
-    assert "array_has(source_case_ids, 'ac_2')" in skill_where
+    assert "array_has_any(source_case_ids, ['ac_1', 'ac_2'])" in skill_where
     assert sk.last.sort_by == "updated_at"
     assert [s.name for s in resp.data.agent_skills] == ["planner"]
 

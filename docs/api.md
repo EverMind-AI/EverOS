@@ -509,6 +509,11 @@ Anything else returns `422`.
 
 #### Fields per memory kind
 
+For a memory kind derived from other rows (currently agent skills), a filter
+field resolves through those rows: the kind matches when at least one source
+row matches, and `timestamp` means the source row's event time, not the
+derived row's index update time.
+
 - **Episodes** accept every allowed field.
 - **Agent cases** accept every allowed field except `sender_id`: cases have
   no `sender_ids` column. An agent request (`agent_id` set) whose filter
@@ -518,7 +523,7 @@ Anything else returns `422`.
   skills learned from at least one agent case that matches it. For example,
   `{"session_id": "demo-001"}` returns the skills learned from cases of that
   session, and a `timestamp` range applies to those cases' timestamps.
-  A skill filter may match at most 300 agent cases; a filter that matches
+  A skill filter may match at most 10,000 agent cases; a filter that matches
   more returns `422`, so narrow it.
 
 The following names are **reserved** and rejected inside `filters`.

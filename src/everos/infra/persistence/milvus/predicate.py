@@ -12,6 +12,7 @@ from everos.core.utils.datetime import ensure_utc, to_timestamp_ms
 from everos.memory.ports.query import (
     All,
     AnyOf,
+    ArrayHasAny,
     Comparison,
     Contains,
     Filter,
@@ -52,6 +53,12 @@ def render_predicate(
         return (
             f"array_contains({_field(predicate.field, datetime_fields)}, "
             f"{_literal(predicate.value)})"
+        )
+    if isinstance(predicate, ArrayHasAny):
+        values = ", ".join(_literal(value) for value in predicate.values)
+        return (
+            f"array_contains_any({_field(predicate.field, datetime_fields)}, "
+            f"[{values}])"
         )
     if isinstance(predicate, IsNull):
         if predicate.field in vector_fields:

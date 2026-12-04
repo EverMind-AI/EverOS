@@ -1630,7 +1630,7 @@ async def test_agent_session_filter_reaches_skills_through_case_lineage() -> Non
     assert skill_wheres
     for where in skill_wheres:
         assert "session_id" not in where
-        assert "array_has(source_case_ids, 'ac_1')" in where
+        assert "array_has_any(source_case_ids, ['ac_1'])" in where
 
 
 async def test_agent_filter_without_a_matching_case_skips_skills() -> None:

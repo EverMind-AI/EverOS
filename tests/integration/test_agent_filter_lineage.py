@@ -30,7 +30,7 @@ from everos.infra.persistence.index.adapters import (
 from everos.infra.persistence.lancedb import AgentCase as LanceAgentCase
 from everos.infra.persistence.lancedb import AgentSkill as LanceAgentSkill
 from everos.memory.get import GetManager, GetMemoryType, GetRequest
-from everos.memory.ports import all_of, any_of, contains
+from everos.memory.ports import all_of, array_has_any
 from everos.memory.search import FilterNode, compile_filters
 from everos.memory.search.dto import SearchMethod, SearchRequest
 from everos.memory.search.lineage import MAX_LINEAGE_CASES
@@ -281,15 +281,15 @@ async def test_the_worst_case_skill_predicate_fits_lancedb(
 ) -> None:
     """Owner scope + a full lineage + a full HYBRID rerank bridge.
 
-    LanceDB refuses a filter of more than 500 conditions; the bridge adds one
-    condition per reranked case, and ``top_k`` is at most 100.
+    Each part is one array-intersection condition, so the full-size case and
+    bridge lists reach LanceDB without a per-case condition count.
     """
     monkeypatch.setenv("EVEROS_ROOT", str(tmp_path))
     await storage.repos.agent_skill.upsert([_skill("only", ["ac_x"])])
-    lineage = any_of(
-        *(contains("source_case_ids", f"ac_{i}") for i in range(MAX_LINEAGE_CASES))
+    lineage = array_has_any(
+        "source_case_ids", [f"ac_{i}" for i in range(MAX_LINEAGE_CASES)]
     )
-    bridge = any_of(*(contains("source_case_ids", f"ac_b{i}") for i in range(100)))
+    bridge = array_has_any("source_case_ids", [f"ac_b{i}" for i in range(100)])
     scope = compile_filters(None, owner_id=AGENT, owner_type="agent")
     rows = await storage.repos.agent_skill.find_where(all_of(scope, lineage, bridge))
     assert rows == []
