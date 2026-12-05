@@ -44,6 +44,7 @@ __all__ = [
     "export_memory_root",
     "import_memory_archive",
     "resolve_embedding_settings",
+    "resolve_rerank_settings",
     "verify_memory_archive",
 ]
 
@@ -81,7 +82,11 @@ from everos.component.llm import (
     resolve_multimodal_config,
 )
 from everos.component.parser import aparse_file, build_raw_file, parser_available
-from everos.component.rerank import RerankProvider, build_rerank_provider
+from everos.component.rerank import (
+    RerankProvider,
+    build_rerank_provider,
+    resolve_rerank_settings,
+)
 from everos.component.tokenizer import Tokenizer, build_tokenizer
 from everos.config import (
     RETIRED_LLM_TASKS,
@@ -891,9 +896,12 @@ def _embedding_or_none(settings: EmbeddingSettings) -> EmbeddingProvider | None:
 
 
 def _rerank_or_none(settings: Settings) -> RerankProvider | None:
+    rerank = resolve_rerank_settings(settings)
     try:
-        return build_rerank_provider(settings.rerank)
+        return build_rerank_provider(rerank)
     except ValueError as exc:
+        if rerank.provider_ref:
+            raise
         logger.warning("rerank_capability_build_failed", reason=str(exc))
         return None
 

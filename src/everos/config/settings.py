@@ -852,7 +852,7 @@ class EmbeddingSettings(ProviderReference):
     headroom."""
 
 
-class RerankSettings(BaseModel):
+class RerankSettings(ProviderReference):
     """Rerank client configuration.
 
     Unlike LLM / embedding (single OpenAI-compatible shape), rerank API
@@ -1534,7 +1534,7 @@ class Settings(BaseSettings):
         # Only operator sources choose whether a named route replaces defaults.
         named_sections = [
             name
-            for name in ("llm", "embedding")
+            for name in ("llm", "embedding", "rerank")
             if next(
                 (
                     section["provider_ref"]

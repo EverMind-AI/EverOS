@@ -14,6 +14,7 @@ loader / merger / env reader).
 """
 
 from .hints import missing_config_error as missing_config_error
+from .providers import EndpointApiType as EndpointApiType
 from .providers import EndpointAuth as EndpointAuth
 from .providers import ProviderSettings as ProviderSettings
 from .settings import LLM_TASK_DEFAULTS as LLM_TASK_DEFAULTS
@@ -51,6 +52,7 @@ __all__ = [
     "BoundaryDetectionSettings",
     "DeciderSettings",
     "EmbeddingSettings",
+    "EndpointApiType",
     "EndpointAuth",
     "IndexSettings",
     "InputLogSettings",

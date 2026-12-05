@@ -42,15 +42,20 @@ added as a separate branch if EverOS decides to support it later.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import AsyncExitStack
 from typing import Any
 
 import httpx
 
 from everos.core.errors import UpstreamErrorDetail
-from everos.core.utils.redact import collect_secrets, mask_secrets, safe_exception_cause
+from everos.core.utils.redact import mask_secrets, safe_exception_cause
 
+from ._connection import (
+    append_rerank_path,
+    post_rerank_request,
+    prepare_rerank_headers,
+)
 from ._errors import backoff_sleep, transport_error
 from .protocol import RerankError, RerankResult
 
@@ -71,6 +76,8 @@ class DashScopeRerankProvider:
         batch_size: Cap on documents per request.
         max_concurrent: Cap on in-flight requests across all batches.
         http_client: Optional borrowed HTTP client, left open after each request.
+        headers: Custom headers for a named endpoint. Named requests use
+            their selected credentials even when borrowing an HTTP client.
     """
 
     _SERVICE_PATH = "/api/v1/services/rerank/text-rerank/text-rerank"
@@ -87,22 +94,21 @@ class DashScopeRerankProvider:
         batch_size: int = 10,
         max_concurrent: int = 5,
         http_client: httpx.AsyncClient | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> None:
         if model not in self._SUPPORTED_MODELS:
             raise ValueError(
                 f"DashScope rerank currently supports gte-rerank-v2 only; got {model!r}"
             )
-        self._secrets = collect_secrets(
-            {
-                "api_key": api_key,
-                "authorization": f"Bearer {api_key}",
-                "base_url": base_url,
-                "headers": dict(http_client.headers) if http_client is not None else {},
-            }
+        self._headers, self._secrets = prepare_rerank_headers(
+            api_key=api_key,
+            base_url=base_url,
+            provider_headers=headers,
+            http_client=http_client,
         )
         self._model = model
-        self._api_key = api_key
-        self._url = f"{base_url.rstrip('/')}{self._SERVICE_PATH}"
+        self._named = headers is not None
+        self._url = append_rerank_path(base_url, self._SERVICE_PATH, named=self._named)
         self._timeout = timeout
         self._http_client = http_client
         self._max_retries = max_retries
@@ -148,11 +154,6 @@ class DashScopeRerankProvider:
             "input": {"query": query, "documents": documents},
             "parameters": {"return_documents": False, "top_n": len(documents)},
         }
-        headers = {
-            "Authorization": f"Bearer {self._api_key}",
-            "Content-Type": "application/json",
-        }
-
         async with self._semaphore:
             response: httpx.Response | None = None
             for attempt in range(self._max_retries + 1):
@@ -161,8 +162,12 @@ class DashScopeRerankProvider:
                         client = self._http_client or await stack.enter_async_context(
                             httpx.AsyncClient(timeout=self._timeout)
                         )
-                        response = await client.post(
-                            self._url, json=payload, headers=headers
+                        response = await post_rerank_request(
+                            client,
+                            self._url,
+                            payload=payload,
+                            headers=self._headers,
+                            named=self._named,
                         )
                 except httpx.HTTPError as exc:
                     if attempt == self._max_retries:

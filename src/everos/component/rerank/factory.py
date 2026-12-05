@@ -13,20 +13,27 @@ Adding a new provider = one match arm here + one new file under
 
 from __future__ import annotations
 
+from typing import TypedDict
+
 from everos.config import RerankSettings, missing_config_error
 
 from .dashscope_provider import DashScopeRerankProvider
 from .deepinfra_provider import DeepInfraRerankProvider
 from .protocol import RerankProvider
+from .resolver import ResolvedRerankSettings
 from .vllm_provider import VllmRerankProvider
+
+
+class _ConnectionOptions(TypedDict, total=False):
+    headers: dict[str, str]
 
 
 def build_rerank_provider(settings: RerankSettings) -> RerankProvider:
     """Build a rerank provider from settings.
 
     Args:
-        settings: The :class:`RerankSettings` slice from
-            :func:`everos.config.load_settings`.
+        settings: Effective settings from :func:`~.resolver.resolve_rerank_settings`.
+            Inline :class:`RerankSettings` can also be passed directly.
 
     Returns:
         A :class:`RerankProvider` ready to call ``rerank``.
@@ -34,47 +41,53 @@ def build_rerank_provider(settings: RerankSettings) -> RerankProvider:
     Raises:
         ValueError: If ``model`` or ``base_url`` is unset, or if
             ``provider`` does not match a known implementation.
-            ``api_key`` is required for ``deepinfra``; optional (empty
-            string) for ``vllm`` self-hosted endpoints.
+            An inline DeepInfra or DashScope connection requires an API key.
+            Named connections follow the selected endpoint's auth mode.
     """
+    if (settings.provider_ref or settings.endpoint) and not isinstance(
+        settings, ResolvedRerankSettings
+    ):
+        raise ValueError("Call resolve_rerank_settings before building a named route")
     if not settings.model:
         raise ValueError(missing_config_error("Rerank model", "rerank"))
     if not settings.base_url:
         raise ValueError(missing_config_error("Rerank base_url", "rerank"))
     api_key = settings.api_key.get_secret_value() if settings.api_key else ""
 
-    if settings.provider == "deepinfra":
-        if not api_key:
-            raise ValueError(missing_config_error("DeepInfra rerank api_key", "rerank"))
-        return DeepInfraRerankProvider(
-            model=settings.model,
-            api_key=api_key,
-            base_url=settings.base_url,
-            timeout=settings.timeout_seconds,
-            max_retries=settings.max_retries,
-            batch_size=settings.batch_size,
-            max_concurrent=settings.max_concurrent,
-        )
-    if settings.provider == "vllm":
-        return VllmRerankProvider(
-            model=settings.model,
-            api_key=api_key,
-            base_url=settings.base_url,
-            timeout=settings.timeout_seconds,
-            max_retries=settings.max_retries,
-            batch_size=settings.batch_size,
-            max_concurrent=settings.max_concurrent,
-        )
-    if settings.provider == "dashscope":
-        if not api_key:
-            raise ValueError(missing_config_error("DashScope rerank api_key", "rerank"))
-        return DashScopeRerankProvider(
-            model=settings.model,
-            api_key=api_key,
-            base_url=settings.base_url,
-            timeout=settings.timeout_seconds,
-            max_retries=settings.max_retries,
-            batch_size=settings.batch_size,
-            max_concurrent=settings.max_concurrent,
-        )
-    raise ValueError(f"unknown rerank provider: {settings.provider!r}")
+    connection: _ConnectionOptions = {}
+    anonymous = False
+    if isinstance(settings, ResolvedRerankSettings) and settings.headers is not None:
+        connection["headers"] = {
+            k: v.get_secret_value() for k, v in settings.headers.items()
+        }
+        anonymous = settings.auth == "none"
+        if anonymous:
+            api_key = ""
+
+    adapter: type[
+        DeepInfraRerankProvider | VllmRerankProvider | DashScopeRerankProvider
+    ]
+    match settings.provider:
+        case "deepinfra":
+            adapter = DeepInfraRerankProvider
+            credential = "DeepInfra rerank api_key"
+        case "vllm":
+            adapter = VllmRerankProvider
+            credential = None
+        case "dashscope":
+            adapter = DashScopeRerankProvider
+            credential = "DashScope rerank api_key"
+        case _:
+            raise ValueError(f"unknown rerank provider: {settings.provider!r}")
+    if credential and not api_key and not anonymous:
+        raise ValueError(missing_config_error(credential, "rerank"))
+    return adapter(
+        model=settings.model,
+        api_key=api_key,
+        base_url=settings.base_url,
+        timeout=settings.timeout_seconds,
+        max_retries=settings.max_retries,
+        batch_size=settings.batch_size,
+        max_concurrent=settings.max_concurrent,
+        **connection,
+    )

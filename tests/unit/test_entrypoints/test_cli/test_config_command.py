@@ -241,3 +241,45 @@ credentials = { token = "secret-decider-token" }
     assert "example.invalid/v1" in output
     assert "secret-" not in output
     assert "user:" not in output
+
+
+def test_named_rerank_shows_resolved_sources_without_secrets(tmp_path: Path) -> None:
+    output = _show(
+        tmp_path,
+        '[providers.lab]\napi_key = "gateway-key-secret"\n'
+        'headers = { X-Tenant = "tenant-header-secret" }\n'
+        '[providers.lab.endpoints.rank]\napi_type = "vllm_rerank"\n'
+        'base_url = "https://rank.test/private-path?token=query-secret"\n'
+        '[rerank]\nprovider = "vllm"\nprovider_ref = "lab"\n'
+        'api_key = "inline-key-secret"\n',
+    )
+    rerank = output[output.index("[rerank]") : output.index("[boundary_detection]")]
+    assert "provider = vllm" in rerank
+    assert "base_url = rank.test" in rerank
+    resolution = output[output.index("[rerank resolution]") :]
+    assert "api_type = vllm_rerank" in resolution
+    assert "auth = bearer" in resolution
+    assert "headers = (configured)" in resolution
+    assert "base_url: providers.lab.endpoints.rank" in resolution
+    assert "api_key: rerank" in resolution
+    for secret in (
+        "gateway-key-secret",
+        "tenant-header-secret",
+        "private-path",
+        "query-secret",
+        "inline-key-secret",
+    ):
+        assert secret not in output
+
+
+def test_config_show_explains_incompatible_rerank_endpoint(tmp_path: Path) -> None:
+    (tmp_path / "everos.toml").write_text(
+        '[providers.lab.endpoints.chat]\nbase_url = "https://lab.test/private-path"\n'
+        '[rerank]\nprovider = "vllm"\nprovider_ref = "lab"\nendpoint = "chat"\n',
+        encoding="utf-8",
+    )
+    result = CliRunner().invoke(app, ["config", "show", "--root", str(tmp_path)])
+    assert result.exit_code == 2
+    assert "[rerank] requires vllm_rerank" in result.output
+    assert "[providers.lab.endpoints.chat] uses openai" in result.output
+    assert "private-path" not in result.output

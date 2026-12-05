@@ -6,7 +6,7 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from everos.config import EndpointAuth, ProviderSettings
+from everos.config import EndpointApiType, EndpointAuth, ProviderSettings
 
 try:
     from openai import Omit
@@ -32,15 +32,16 @@ def resolve_provider_connection(
     path: str,
     selected: str | None,
     error_type: type[Exception] = ValueError,
+    api_type: EndpointApiType = "openai",
 ) -> ProviderConnection:
-    """Choose one OpenAI-compatible endpoint, preserving section-specific errors."""
-    matches = [n for n, ep in provider.endpoints.items() if ep.api_type == "openai"]
+    """Choose a single endpoint that matches the role's wire protocol."""
+    matches = [n for n, ep in provider.endpoints.items() if ep.api_type == api_type]
     implicit = matches[0] if len(matches) == 1 else None
     selected = selected or implicit
     if selected is None:
-        if provider.base_url is None:
+        if provider.base_url is None or api_type != "openai":
             raise error_type(
-                f"[{path}] needs one openai endpoint on [{origin}], "
+                f"[{path}] needs one {api_type} endpoint on [{origin}], "
                 f"found {len(matches)} ({', '.join(matches) or 'none'}). "
                 "Select a compatible endpoint by name."
             )
@@ -49,9 +50,9 @@ def resolve_provider_connection(
     if endpoint is None:
         raise error_type(f"[{path}]: unknown endpoint {selected!r} on [{origin}]")
     source = f"{origin}.endpoints.{selected}"
-    if endpoint.api_type != "openai":
+    if endpoint.api_type != api_type:
         raise error_type(
-            f"[{path}] requires openai, but [{source}] uses {endpoint.api_type}"
+            f"[{path}] requires {api_type}, but [{source}] uses {endpoint.api_type}"
         )
     return ProviderConnection(
         endpoint.base_url, source, endpoint.auth, selected, implicit

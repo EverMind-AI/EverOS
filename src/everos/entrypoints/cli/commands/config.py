@@ -23,6 +23,7 @@ from everos.service import (
     describe_llm_tasks,
     embedding_endpoint_warning,
     resolve_embedding_settings,
+    resolve_rerank_settings,
 )
 
 if TYPE_CHECKING:
@@ -100,12 +101,16 @@ def show(
     load_settings.cache_clear()
     settings = load_settings()
     embedding = resolve_embedding_settings(settings)
+    try:
+        rerank = resolve_rerank_settings(settings)
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from None
+    resolved_sections = {"embedding": embedding, "rerank": rerank}
 
     for section_name in _SECTION_NAMES:
-        section = (
-            embedding
-            if section_name == "embedding"
-            else getattr(settings, section_name, None)
+        section = resolved_sections.get(
+            section_name, getattr(settings, section_name, None)
         )
         if section is None:
             continue
@@ -126,6 +131,15 @@ def show(
         typer.echo(f"  # {warning}")
     typer.echo()
 
+    if rerank.provider_ref:
+        typer.secho("[rerank resolution]", bold=True)
+        typer.echo(f"  api_type = {rerank.api_type}")
+        typer.echo(f"  auth = {rerank.auth}")
+        typer.echo(f"  headers = {'(configured)' if rerank.headers else '(none)'}")
+        for field_name, source in rerank.sources.items():
+            typer.echo(f"  {field_name}: {source}")
+        typer.echo()
+
     _echo_llm_tasks(describe_llm_tasks(settings))
 
 
@@ -137,12 +151,12 @@ def _display(field_name: str, value: object) -> str:
 def _shown_fields(section_name: str, section: BaseModel) -> dict[str, Any]:
     """A section's fields as printed; ``[llm]``'s task sections print resolved."""
     exclude = {task.value for task in LLMTask} if section_name == "llm" else set()
-    if section_name == "embedding":
-        exclude.update({"sources", "headers", "auth"})
+    if section_name in {"embedding", "rerank"}:
+        exclude.update({"sources", "headers", "auth", "api_type"})
     fields = section.model_dump(exclude=exclude)
     if fields.get("base_url") and (
         section_name == "embedding"
-        or (section_name == "llm" and fields.get("provider_ref"))
+        or (section_name in {"llm", "rerank"} and fields.get("provider_ref"))
     ):
         try:
             fields["base_url"] = (

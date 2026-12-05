@@ -53,6 +53,7 @@ from .bootstrap import embedding_endpoint_warning as embedding_endpoint_warning
 from .bootstrap import export_memory_root as export_memory_root
 from .bootstrap import import_memory_archive as import_memory_archive
 from .bootstrap import resolve_embedding_settings as resolve_embedding_settings
+from .bootstrap import resolve_rerank_settings as resolve_rerank_settings
 from .bootstrap import verify_memory_archive as verify_memory_archive
 from .knowledge import CategoryOverview as CategoryOverview
 from .knowledge import CreateDocumentResult as CreateDocumentResult
@@ -178,6 +179,7 @@ __all__ = [
     "format_tokens",
     "import_memory_archive",
     "resolve_embedding_settings",
+    "resolve_rerank_settings",
     "speaker_owner_id",
     "verify_memory_archive",
 ]
