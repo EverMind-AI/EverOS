@@ -11,15 +11,17 @@ Public surface:
 - :class:`DashScopeRerankProvider` — DashScope (Aliyun Bailian)
   ``gte-rerank-v2`` native text-rerank endpoint.
 - :func:`build_rerank_provider` — settings-driven factory that picks
-  the concrete provider via ``settings.rerank.provider``.
+  the concrete provider via ``settings.provider``.
+- :func:`resolve_rerank_settings` — effective settings for inline or named routes.
 
 There is no process-wide accessor: the application bootstrap builds the
 provider and injects it, or ``None`` when rerank is not configured.
 
 External usage::
 
-    from everos.component.rerank import build_rerank_provider
-    provider = build_rerank_provider(settings.rerank)
+    from everos.component.rerank import build_rerank_provider, resolve_rerank_settings
+
+    provider = build_rerank_provider(resolve_rerank_settings(settings))
     scored = await provider.rerank("how to file a claim", documents)
 """
 
@@ -31,6 +33,7 @@ from .factory import build_rerank_provider as build_rerank_provider
 from .protocol import RerankError as RerankError
 from .protocol import RerankProvider as RerankProvider
 from .protocol import RerankResult as RerankResult
+from .resolver import resolve_rerank_settings as resolve_rerank_settings
 from .vllm_provider import VllmRerankProvider as VllmRerankProvider
 
 __all__ = [
@@ -42,4 +45,5 @@ __all__ = [
     "RerankServiceError",
     "VllmRerankProvider",
     "build_rerank_provider",
+    "resolve_rerank_settings",
 ]

@@ -17,6 +17,9 @@ from pydantic import (
 
 ProviderName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")]
 EndpointAuth = Literal["bearer", "none"]
+EndpointApiType = Literal[
+    "openai", "deepinfra_rerank", "vllm_rerank", "dashscope_rerank"
+]
 
 
 def _http_url(value: str) -> str:
@@ -33,7 +36,7 @@ ProviderBaseUrl = Annotated[str, AfterValidator(_http_url)]
 
 
 class ProviderReference(BaseModel):
-    """Optional connection selection at the chat default or task level."""
+    """Optional selection of a named provider and endpoint."""
 
     provider_ref: ProviderName | None = None
     endpoint: ProviderName | None = None
@@ -49,9 +52,7 @@ class ProviderEndpoint(BaseModel):
 
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
-    api_type: Literal[
-        "openai", "deepinfra_rerank", "vllm_rerank", "dashscope_rerank"
-    ] = "openai"
+    api_type: EndpointApiType = "openai"
     base_url: ProviderBaseUrl = Field(repr=False)
     auth: EndpointAuth = "bearer"
 
