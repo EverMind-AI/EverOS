@@ -72,9 +72,10 @@ a request, save new facts, and recall relevant context. See the
   [`POST /api/v2/memory/delete_by_ids`](api.md#post-apiv2memorydelete_by_ids) with up
   to 50 IDs from `list_memories` or `search_memory`, scoped to the configured user,
   app, and project. Both deletion tools require EverOS 1.6.0 or later.
-- **New memories become searchable shortly after saving.** `add_memory` returns once
-  extraction has written the Markdown; the search index catches up a moment later.
-  `list_memories` shows new entries sooner than `search_memory`.
+- **New memories become searchable after indexing.** With an active MCP session,
+  `add_memory` normally runs extraction in the background. Set `wait=true` to wait
+  for extraction. `list_memories` can show extracted entries before the search
+  index catches up.
 - **Trajectories only become cases when they pass the quality gate.** Short or
   straightforward runs are stored as episodes but produce no reusable case, so
   `recall_agent_experience` stays empty until a substantial task has been recorded.
