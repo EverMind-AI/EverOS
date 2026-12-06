@@ -22,7 +22,7 @@ import json
 from collections.abc import Collection
 from typing import Any
 
-from sqlalchemy import LargeBinary, cast, delete, func, select, update
+from sqlalchemy import LargeBinary, cast, delete, func, select, text, update
 
 from everos.infra.persistence.sqlite._base.repository import RepoBase
 from everos.infra.persistence.sqlite._base.session import session_scope
@@ -54,6 +54,8 @@ class MemorizeInboxRepo(RepoBase[MemorizeInbox]):
         session never runs two batches at once and keeps its arrival order.
         """
         async with session_scope(self._factory) as s:
+            # Serialize the read and status change with owner removal.
+            await s.execute(text("BEGIN IMMEDIATE"))
             stmt = (
                 select(MemorizeInbox)
                 .where(MemorizeInbox.status == "queued")
@@ -139,6 +141,8 @@ class MemorizeInboxRepo(RepoBase[MemorizeInbox]):
         the delivery finish or be retried before deleting.
         """
         async with session_scope(self._factory) as s:
+            # A worker cannot claim a payload between this read and commit.
+            await s.execute(text("BEGIN IMMEDIATE"))
             stmt = select(MemorizeInbox).where(
                 MemorizeInbox.app_id == app_id,
                 MemorizeInbox.project_id == project_id,

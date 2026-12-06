@@ -17,6 +17,8 @@ Pins the queue contract the worker relies on:
 
 from __future__ import annotations
 
+import asyncio
+import json
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from pathlib import Path
@@ -70,6 +72,21 @@ async def test_claim_next_returns_rows_in_insertion_order(
 
     assert [r.id for r in claimed if r is not None] == [first.id, second.id, third.id]
     assert await repo.claim_next() is None
+
+
+async def test_claim_and_owner_removal_have_one_order(
+    repo: MemorizeInboxRepo,
+) -> None:
+    await repo.add(_row(payload_json='{"messages":[{"sender_id":"owner"}]}'))
+    claimed, blocked = await asyncio.gather(
+        repo.claim_next(),
+        repo.remove_owner(app_id="default", project_id="default", owner_id="owner"),
+    )
+    if claimed is None:
+        assert blocked == 0
+    else:
+        assert blocked == 1
+        assert json.loads(claimed.payload_json)["messages"] == [{"sender_id": "owner"}]
 
 
 async def test_claim_next_flips_row_to_processing(repo: MemorizeInboxRepo) -> None:
