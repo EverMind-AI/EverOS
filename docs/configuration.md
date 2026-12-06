@@ -575,16 +575,22 @@ joins it only behind its session's backlog)
 
 ### `[memorize.input_log]`
 
-An append-only JSONL record of accepted `/add` and `/device/add` requests,
-independent of extraction (issue #537). A device batch is normalized first,
-so its lines carry one sender per person rather than the device envelope. A session deletion removes that session's lines; an
+An append-only JSONL record of **validated** `/add` and `/device/add`
+requests, independent of extraction (issue #537). Validation and the purge
+refusal happen before queue admission, so a request later rejected with
+`429 QUEUE_SATURATED` can still have a line: the log records what the server
+was willing to consider, not only what the queue admitted. Requests refused
+by the purge guard and device batches with no messages after normalization
+have no line. An audit write can also fail independently of the request.
+A device batch is normalized first, so its lines carry one sender per person.
+A session deletion removes that session's lines; an
 owner-only deletion removes every line that contains that owner's messages,
 even when another owner also appears in it. A purge removes the covered
 scopes' `.input_log/` directories.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `enabled` | bool | `true` | One line per accepted `/add` goes to `<root>/<app>/<project>/.input_log/YYYY-MM-DD.jsonl`. `/flush` is not logged. Off stops new lines; existing lines are still deleted by session deletion/purge. |
+| `enabled` | bool | `true` | Attempts to append one line per eligible `/add` and `/device/add` to `<root>/<app>/<project>/.input_log/YYYY-MM-DD.jsonl`. `/flush` is not logged. Off stops new lines; existing lines are still deleted by session deletion/purge. |
 | `retention_days` | int | `30` | Daily files older than this are removed when the scope next writes. |
 | `max_inline_bytes` | int | `1048576` | A line larger than this keeps text verbatim but replaces each `base64` attachment with its byte length and SHA-256. |
 
