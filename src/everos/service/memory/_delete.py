@@ -133,6 +133,11 @@ class Deleter:
             filters = [f"{owner_type}_id"]
             owner_id = user_id or agent_id or ""
             if session_id is None:
+                await self._remove_queued_owner(
+                    app_id=app_id,
+                    project_id=project_id,
+                    owner_id=owner_id,
+                )
                 await self._delete_owner_input_log(
                     app_id=app_id,
                     project_id=project_id,
@@ -141,6 +146,12 @@ class Deleter:
                 )
                 count = await self._owner(scope)
             else:
+                await self._remove_queued_owner(
+                    app_id=app_id,
+                    project_id=project_id,
+                    owner_id=owner_id,
+                    session_id=session_id,
+                )
                 await self._delete_owner_input_log(
                     app_id=app_id,
                     project_id=project_id,
@@ -175,6 +186,32 @@ class Deleter:
             count=count,
         )
         return DeleteResult(filters=filters, count=count)
+
+    async def _remove_queued_owner(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        owner_id: str,
+        session_id: str | None = None,
+    ) -> None:
+        """Drop the owner from queued rows; fail closed if one is delivering."""
+        try:
+            blocked = await self._stores.memorize_inbox.remove_owner(
+                app_id=app_id,
+                project_id=project_id,
+                owner_id=owner_id,
+                session_id=session_id,
+            )
+        except Exception as exc:
+            raise DeletionIncompleteError(
+                "queue cleanup failed; resend the deletion"
+            ) from exc
+        if blocked:
+            raise SessionBusyError(
+                "a queued add for this owner is already delivering; "
+                "nothing was deleted, retry later"
+            )
 
     async def _delete_owner_input_log(
         self,

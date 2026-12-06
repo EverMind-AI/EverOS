@@ -8,6 +8,7 @@ it refuses, and what it reports.
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import AsyncIterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -429,3 +430,62 @@ async def test_only_a_whole_owner_deletion_forgets_the_name_it_went_by(
 
     await _delete(deleter, user_id="u1")
     assert await stores.sender_name.get_many("a", "p", ["u1", "u2"]) == {"u2": "Bob"}
+
+
+async def test_owner_delete_drops_queued_messages_for_that_owner(
+    stores: Stores, eraser: _RecordingEraser
+) -> None:
+    key = SessionKey(app_id="a", project_id="p", session_id="s1")
+    payload = {
+        "app_id": "a",
+        "project_id": "p",
+        "session_id": "s1",
+        "messages": [
+            {"role": "user", "sender_id": "u1", "content": "one"},
+            {"role": "user", "sender_id": "u2", "content": "two"},
+        ],
+    }
+    task = await stores.memorize_inbox.enqueue(
+        key,
+        request_id="r_q1",
+        is_final=False,
+        defer_extraction=False,
+        payload_json=json.dumps(payload),
+        message_count=2,
+    )
+
+    await _deleter(stores, eraser).delete(
+        app_id="a", project_id="p", user_id="u1", agent_id=None, session_id=None
+    )
+
+    page = await stores.memorize_inbox.list_tasks(session=key)
+    assert page.total == 1
+    kept = json.loads(page.items[0].payload_json)
+    assert [message["sender_id"] for message in kept["messages"]] == ["u2"]
+    assert page.items[0].id == task.id
+
+
+async def test_owner_delete_refuses_while_a_queued_add_is_processing(
+    stores: Stores, eraser: _RecordingEraser
+) -> None:
+    key = SessionKey(app_id="a", project_id="p", session_id="s1")
+    payload = {
+        "app_id": "a",
+        "project_id": "p",
+        "session_id": "s1",
+        "messages": [{"role": "user", "sender_id": "u1", "content": "one"}],
+    }
+    await stores.memorize_inbox.enqueue(
+        key,
+        request_id="r_q2",
+        is_final=False,
+        defer_extraction=False,
+        payload_json=json.dumps(payload),
+        message_count=1,
+    )
+    assert await stores.memorize_inbox.claim_next() is not None
+
+    with pytest.raises(SessionBusyError):
+        await _deleter(stores, eraser).delete(
+            app_id="a", project_id="p", user_id="u1", agent_id=None, session_id=None
+        )

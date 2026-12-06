@@ -370,6 +370,21 @@ class SqliteMemorizeInboxStore:
         }
         await self._repo.mark(task_id, status=status, **changes)
 
+    async def remove_owner(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        owner_id: str,
+        session_id: str | None = None,
+    ) -> int:
+        return await self._repo.remove_owner(
+            app_id=app_id,
+            project_id=project_id,
+            owner_id=owner_id,
+            session_id=session_id,
+        )
+
     async def count_pending(self, session: SessionKey | None = None) -> int:
         if session is None:
             return await self._repo.count_pending()

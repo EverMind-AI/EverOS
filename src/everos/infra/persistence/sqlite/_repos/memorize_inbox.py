@@ -18,7 +18,9 @@ Exposes the queue primitives the worker and the route need:
 from __future__ import annotations
 
 import datetime as dt
+import json
 from collections.abc import Collection
+from typing import Any
 
 from sqlalchemy import LargeBinary, cast, delete, func, select, update
 
@@ -121,6 +123,55 @@ class MemorizeInboxRepo(RepoBase[MemorizeInbox]):
         async with session_scope(self._factory) as s:
             stmt = select(func.count()).select_from(MemorizeInbox).where(*where)
             return int((await s.execute(stmt)).scalar_one())
+
+    async def remove_owner(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        owner_id: str,
+        session_id: str | None = None,
+    ) -> int:
+        """Drop one owner's messages from queued rows; return blocked count.
+
+        A ``processing`` row is already in delivery; its payload may have
+        been read, so it is not edited. The caller must fail closed and let
+        the delivery finish or be retried before deleting.
+        """
+        async with session_scope(self._factory) as s:
+            stmt = select(MemorizeInbox).where(
+                MemorizeInbox.app_id == app_id,
+                MemorizeInbox.project_id == project_id,
+                MemorizeInbox.status.in_(PENDING_STATUSES),
+            )
+            if session_id is not None:
+                stmt = stmt.where(MemorizeInbox.session_id == session_id)
+            rows = list((await s.execute(stmt)).scalars().all())
+            parsed: list[tuple[MemorizeInbox, dict[str, Any], list[Any]]] = []
+            for row in rows:
+                payload = json.loads(row.payload_json)
+                messages = payload.get("messages") or []
+                kept = [
+                    message
+                    for message in messages
+                    if str(message.get("sender_id")) != owner_id
+                ]
+                if len(kept) == len(messages):
+                    continue
+                if row.status == "processing":
+                    # Do not touch anything: the caller must fail closed and
+                    # retry after this delivery finishes.
+                    return 1
+                parsed.append((row, payload, kept))
+            for row, payload, kept in parsed:
+                if not kept:
+                    await s.delete(row)
+                    continue
+                payload["messages"] = kept
+                row.payload_json = json.dumps(payload, ensure_ascii=False)
+                row.message_count = len(kept)
+            await s.commit()
+        return 0
 
     async def fail_abandoned(self, *, exclude_ids: Collection[int] = ()) -> int:
         """Mark every ``processing`` row outside ``exclude_ids`` as ``failed``.
