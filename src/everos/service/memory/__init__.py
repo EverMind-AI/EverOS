@@ -239,6 +239,7 @@ class MemoryService:
         is refused with SessionBusyError (HTTP 503) before queue insertion.
         The client can retry after deletion completes.
         """
+
         async def fenced_delete() -> DeleteResult:
             with self._extractions.fence_delete():
                 left = await self._extractions.drain(

@@ -341,6 +341,17 @@ class SessionBufferStore(Protocol):
 
     async def list(self, session: SessionKey) -> list[CanonicalMessage]: ...
 
+    async def remove_owner(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        owner_id: str,
+        session_id: str | None = None,
+    ) -> int:
+        """Drop one owner's buffered messages before they can be cut."""
+        ...
+
     async def keep(
         self,
         session: SessionKey,
