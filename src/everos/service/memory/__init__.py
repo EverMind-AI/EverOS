@@ -234,20 +234,26 @@ class MemoryService:
         in-flight extractions before deleting; if one outlives the deletion
         budget, refuse without deleting anything.
         """
-        left = await self._extractions.drain(self._delete_wait)
-        if left:
-            raise SessionBusyError(
-                "an extraction is still running; nothing was deleted, retry later"
-            )
+        async def fenced_delete() -> DeleteResult:
+            with self._extractions.fence_delete():
+                left = await self._extractions.drain(
+                    self._delete_wait, exclude_current=True
+                )
+                if left:
+                    raise SessionBusyError(
+                        "an extraction is still running; "
+                        "nothing was deleted, retry later"
+                    )
+                return await self._deleter.delete(
+                    app_id=app_id,
+                    project_id=project_id,
+                    user_id=user_id,
+                    agent_id=agent_id,
+                    session_id=session_id,
+                )
 
         task = self._extractions.supervise(
-            self._deleter.delete(
-                app_id=app_id,
-                project_id=project_id,
-                user_id=user_id,
-                agent_id=agent_id,
-                session_id=session_id,
-            ),
+            fenced_delete(),
             session_id=session_id,
             memcell_ids=[],
             label="memory_delete",
