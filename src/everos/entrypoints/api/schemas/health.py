@@ -103,6 +103,14 @@ class MemorizeQueueHealthBlock(BaseModel):
     last_loop_error_at: datetime | None
 
 
+class InputLogHealthBlock(BaseModel):
+    healthy: bool
+    failures: int
+    last_failure_at: str | None
+    last_request_id: str | None
+    reasons: list[str]
+
+
 class HealthResponse(BaseModel):
     """Response schema for ``GET /health``.
 
@@ -127,3 +135,4 @@ class HealthResponse(BaseModel):
     otherwise (disabled, or the application was never started)."""
     memorize_queue: MemorizeQueueHealthBlock | None = None
     """Present while the started application runs the memorize queue."""
+    input_log: InputLogHealthBlock | None = None
