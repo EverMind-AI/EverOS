@@ -41,6 +41,24 @@ async def test_first_connection_creates_the_directory(tmp_path: Path) -> None:
     await database.dispose()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
+async def test_existing_persist_rollback_journal_is_private(tmp_path: Path) -> None:
+    root = MemoryRoot(tmp_path / "root")
+    database = SqliteDatabase(root, SqliteSettings(journal_mode="PERSIST"))
+    journal = root.system_db.with_name("system.db-journal")
+    try:
+        await database.create_schema()
+        assert journal.exists()
+        assert stat.S_IMODE(journal.stat().st_mode) == 0o600
+        await database.dispose()
+        journal.chmod(0o644)
+        async with database.engine.connect() as conn:
+            await conn.execute(text("select 1"))
+        assert stat.S_IMODE(journal.stat().st_mode) == 0o600
+    finally:
+        await database.dispose()
+
+
 async def test_engine_is_usable_after_dispose(tmp_path: Path) -> None:
     database = _database(tmp_path)
     await database.dispose()  # nothing opened yet

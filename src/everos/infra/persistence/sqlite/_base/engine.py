@@ -40,7 +40,7 @@ def secure_sqlite_files(db_path: Path) -> None:
     for directory in directories:
         if directory.is_dir():
             os.chmod(directory, _PRIVATE_DIR)
-    for suffix in ("", "-wal", "-shm"):
+    for suffix in ("", "-wal", "-shm", "-journal"):
         path = db_path.with_name(db_path.name + suffix)
         if path.exists():
             os.chmod(path, _PRIVATE_FILE)
