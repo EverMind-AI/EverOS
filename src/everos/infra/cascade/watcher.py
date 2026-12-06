@@ -58,7 +58,12 @@ class CascadeWatcher:
     ) -> None:
         self._memory_root = memory_root
         self._loop = loop
-        self._observer = Observer()
+        # watchdog 7 batches events for a whole ``timeout`` window before it
+        # hands them over (see ``DirectoryChangeReader.get_events`` in
+        # ``watchdog/observers/winapi.py``), so the default 1 s would leave a
+        # full second of stale rows behind every md change. 100 ms keeps the
+        # index fresh without the observer spinning on an idle tree.
+        self._observer = Observer(timeout=0.1)
         self._handler = _Handler(memory_root, loop, ledger, on_md_change)
         self._started = False
 

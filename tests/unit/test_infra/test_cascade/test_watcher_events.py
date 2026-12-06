@@ -338,6 +338,28 @@ async def test_observer_delivers_a_new_file(
     assert row.mtime > 0
 
 
+@pytest.mark.skipif(
+    sys.platform != "win32",
+    reason="the batching window this guards lives in watchdog's winapi reader",
+)
+async def test_observer_reports_a_new_file_without_a_batching_delay(
+    runtime: MemoryRoot, watcher: CascadeWatcher, storage: Storage
+) -> None:
+    """The row must show up promptly, not after a whole emitter timeout.
+
+    watchdog 7's ``DirectoryChangeReader.get_events`` keeps collecting for a
+    full ``timeout`` (1 s by default) before it hands anything to the
+    handler, so a save sits unindexed for a second. The budget here is loose
+    enough for a loaded runner and still short of that window.
+    """
+    p = _episode(runtime.root, "episode-2026-01-03.md")
+    started = time.monotonic()
+    p.write_text("hello", encoding="utf-8")
+    await _wait_row(storage, _rel(runtime.root, p))
+    elapsed = time.monotonic() - started
+    assert elapsed < 0.75, f"watcher took {elapsed:.2f}s to report a new file"
+
+
 @pytest.mark.skipif(sys.platform != "linux", reason="inotify emits read events")
 async def test_reading_files_does_not_emit_watcher_events(
     runtime: MemoryRoot,
