@@ -48,12 +48,19 @@ async def test_existing_persist_rollback_journal_is_private(tmp_path: Path) -> N
     journal = root.system_db.with_name("system.db-journal")
     try:
         await database.create_schema()
+        async with database.engine.begin() as conn:
+            assert (
+                await conn.execute(text("PRAGMA journal_mode"))
+            ).scalar() == "persist"
+            await conn.execute(text("CREATE TABLE journal_probe (value TEXT)"))
+            await conn.execute(text("INSERT INTO journal_probe VALUES ('committed')"))
         assert journal.exists()
         assert stat.S_IMODE(journal.stat().st_mode) == 0o600
         await database.dispose()
         journal.chmod(0o644)
         async with database.engine.connect() as conn:
-            await conn.execute(text("select 1"))
+            result = await conn.execute(text("SELECT value FROM journal_probe"))
+            assert result.scalar_one() == "committed"
         assert stat.S_IMODE(journal.stat().st_mode) == 0o600
     finally:
         await database.dispose()
