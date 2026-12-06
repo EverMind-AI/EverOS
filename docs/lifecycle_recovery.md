@@ -50,7 +50,7 @@ active index tables.
 everos cascade --root ~/.everos rebuild --yes
 # 3. inspect, then restart the server
 everos cascade --root ~/.everos status
-everos server start
+everos server start --root ~/.everos
 ```
 
 A reachable copy in Markdown or SQLite is a deletion bug, not a cascade lag.
@@ -141,7 +141,7 @@ everos cascade --root ~/.everos status
 everos cascade --root ~/.everos rebuild --yes
 # 4. verify, then restart the server
 everos cascade --root ~/.everos status
-everos server start
+everos server start --root ~/.everos
 ```
 
 Do not run `rebuild` while the server is up. Use the same `--root` for all
