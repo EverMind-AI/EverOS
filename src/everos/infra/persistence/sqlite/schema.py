@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlmodel import SQLModel
 
 from everos.core.observability.logging import get_logger
+from everos.core.utils.datetime import get_utc_now
 
 logger = get_logger(__name__)
 
@@ -36,15 +37,77 @@ _ADDED_COLUMNS: Mapping[str, tuple[str, ...]] = {
 """Columns added to a table after its first release, by table name."""
 
 
+_MIGRATION = "add_missing_columns:" + "|".join(
+    f"{table}.{column}"
+    for table, columns in sorted(_ADDED_COLUMNS.items())
+    for column in columns
+)
+"""Identifies this exact set of added columns.
+
+A new column changes the name, so its migration runs even when an older set
+was already marked applied.
+"""
+
+
 async def create_schema(engine: AsyncEngine) -> int:
     """Create every registered table and add columns older databases lack.
+
+    The migration is recorded before it starts and marked applied after it
+    succeeds. SQLite keeps an ``ALTER TABLE`` that ran before a later failure
+    in the same transaction, so the started row is what makes a half-applied
+    upgrade visible on the next start.
 
     Returns:
         The number of registered tables.
     """
     async with engine.begin() as conn:
         await conn.run_sync(SQLModel.metadata.create_all)
-        await conn.run_sync(_add_missing_columns)
+        applied = (
+            await conn.execute(
+                text("SELECT applied_at FROM schema_migration WHERE name = :name"),
+                {"name": _MIGRATION},
+            )
+        ).scalar()
+    if applied is not None:
+        return len(SQLModel.metadata.tables)
+
+    now = get_utc_now().isoformat()
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO schema_migration "
+                "(name, started_at, applied_at, error, created_at, updated_at) "
+                "VALUES (:name, :now, NULL, NULL, :now, :now) "
+                "ON CONFLICT(name) DO UPDATE SET started_at = :now, "
+                "applied_at = NULL, error = NULL, updated_at = :now"
+            ),
+            {"name": _MIGRATION, "now": now},
+        )
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(_add_missing_columns)
+    except Exception as exc:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "UPDATE schema_migration SET error = :error, "
+                    "updated_at = :now WHERE name = :name"
+                ),
+                {
+                    "error": f"{type(exc).__name__}: {exc}"[:2000],
+                    "name": _MIGRATION,
+                    "now": get_utc_now().isoformat(),
+                },
+            )
+        raise
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE schema_migration SET applied_at = :now, error = NULL, "
+                "updated_at = :now WHERE name = :name"
+            ),
+            {"name": _MIGRATION, "now": get_utc_now().isoformat()},
+        )
     return len(SQLModel.metadata.tables)
 
 

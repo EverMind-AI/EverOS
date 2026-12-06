@@ -9,9 +9,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from everalgo.types import ChatMessage, MemCell
 from sqlalchemy import text
 
+import everos.infra.persistence.sqlite.schema as schema_module
 from everos.config import SqliteSettings
 from everos.infra.persistence import MemoryRoot
 from everos.infra.persistence.sqlite import (
@@ -107,4 +109,44 @@ async def test_a_fresh_database_is_created_with_the_case_columns(
 
     assert tables > 0
     assert await _memcell_columns(database) >= _CASE_COLUMNS
+    await database.dispose()
+
+
+async def test_half_applied_migration_is_recorded_and_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = SqliteDatabase(MemoryRoot(tmp_path), SqliteSettings())
+    async with database.engine.begin() as conn:
+        await conn.execute(text(_PRE_CASE_MEMCELL_DDL))
+    original = schema_module._add_missing_columns
+
+    def add_then_fail(conn: object) -> None:
+        original(conn)  # type: ignore[arg-type]
+        raise RuntimeError("after columns")
+
+    monkeypatch.setattr(schema_module, "_add_missing_columns", add_then_fail)
+    with pytest.raises(RuntimeError, match="after columns"):
+        await database.create_schema()
+
+    # SQLite kept the ALTER TABLE even though the transaction failed.
+    assert await _memcell_columns(database) >= _CASE_COLUMNS
+    async with database.engine.connect() as conn:
+        started, applied, error = (
+            await conn.execute(
+                text("SELECT started_at, applied_at, error FROM schema_migration")
+            )
+        ).one()
+    assert started is not None
+    assert applied is None
+    assert "after columns" in (error or "")
+
+    monkeypatch.setattr(schema_module, "_add_missing_columns", original)
+    await database.create_schema()
+
+    async with database.engine.connect() as conn:
+        applied, error = (
+            await conn.execute(text("SELECT applied_at, error FROM schema_migration"))
+        ).one()
+    assert applied is not None
+    assert error is None
     await database.dispose()
