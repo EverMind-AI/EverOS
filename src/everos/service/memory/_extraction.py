@@ -7,13 +7,15 @@ __all__ = ["ExtractionSupervisor", "FinishedMemcells"]
 import asyncio
 import json
 from collections import Counter
+from contextlib import asynccontextmanager, contextmanager
 from typing import TYPE_CHECKING, Any
 
+from everos.core.errors import SessionBusyError
 from everos.core.observability.logging import get_logger
 from everos.memory.ports import Scope, all_of, eq
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Coroutine
+    from collections.abc import AsyncIterator, Collection, Coroutine, Iterator
 
     from everos.memory.ports import EpisodeIndex, EpisodeStore, MemcellStore
 
@@ -48,6 +50,29 @@ class ExtractionSupervisor:
         self._tasks: set[asyncio.Task[Any]] = set()
         self._running: Counter[str] = Counter()
         self._succeeded: dict[str, None] = {}  # insertion-ordered set
+        self._preparing = 0
+        self._delete_finished = asyncio.Event()
+        self._delete_finished.set()
+
+    @asynccontextmanager
+    async def prepare(self) -> AsyncIterator[None]:
+        while not self._delete_finished.is_set():
+            await self._delete_finished.wait()
+        self._preparing += 1
+        try:
+            yield
+        finally:
+            self._preparing -= 1
+
+    @contextmanager
+    def fence_delete(self) -> Iterator[None]:
+        if self._preparing or not self._delete_finished.is_set():
+            raise SessionBusyError("memory work is running; nothing was deleted")
+        self._delete_finished.clear()
+        try:
+            yield
+        finally:
+            self._delete_finished.set()
 
     def accounted_for(self, memcell_ids: Collection[str]) -> set[str]:
         """Of ``memcell_ids``, those extracting now or recently extracted here.
@@ -106,12 +131,13 @@ class ExtractionSupervisor:
     def in_flight(self) -> int:
         return len(self._tasks)
 
-    async def drain(self, wait_seconds: float) -> int:
+    async def drain(self, wait_seconds: float, *, exclude_current: bool = False) -> int:
         """Wait up to ``wait_seconds`` for running extractions; return what is left."""
-        pending = {t for t in self._tasks if not t.done()}
+        current = asyncio.current_task() if exclude_current else None
+        pending = {t for t in self._tasks if t is not current and not t.done()}
         if pending:
             await asyncio.wait(pending, timeout=wait_seconds)
-        return sum(1 for t in self._tasks if not t.done())
+        return sum(1 for t in self._tasks if t is not current and not t.done())
 
     async def shutdown(self, wait_seconds: float) -> None:
         """:meth:`drain` for shutdown: log what runs, and what is abandoned."""
