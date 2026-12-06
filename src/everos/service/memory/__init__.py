@@ -233,6 +233,11 @@ class MemoryService:
         after the deletion and recreate the deleted owner. Wait for the
         in-flight extractions before deleting; if one outlives the deletion
         budget, refuse without deleting anything.
+
+        Queue admission is guarded separately by the owner deletion fence
+        in EverOS #694. Once that guard is present, an add for the same owner
+        is refused with SessionBusyError (HTTP 503) before queue insertion.
+        The client can retry after deletion completes.
         """
         async def fenced_delete() -> DeleteResult:
             with self._extractions.fence_delete():
