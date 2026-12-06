@@ -80,6 +80,27 @@ class UnprocessedBufferRepo(RepoBase[UnprocessedBuffer]):
                 s.add_all(rows)
             await s.commit()
 
+    async def remove_owner(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        owner_id: str,
+        session_id: str | None = None,
+    ) -> int:
+        """Drop one owner's buffered messages; return the deleted count."""
+        async with session_scope(self._factory) as s:
+            stmt = delete(UnprocessedBuffer).where(
+                UnprocessedBuffer.app_id == app_id,
+                UnprocessedBuffer.project_id == project_id,
+                UnprocessedBuffer.sender_id == owner_id,
+            )
+            if session_id is not None:
+                stmt = stmt.where(UnprocessedBuffer.session_id == session_id)
+            result = await s.execute(stmt)
+            await s.commit()
+            return int(result.rowcount or 0)
+
     async def quarantine(
         self,
         session_id: str,
