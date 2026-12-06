@@ -260,12 +260,11 @@ class Memorizer:
         again; the state is just moved to ``done``. Returns the number of
         rows examined.
         """
-        pending = await self._memcells.find_pending_ids(
+        pending = await self._memcells.find_pending_with_payload(
             session_id, app_id=app_id, project_id=project_id
         )
         if not pending:
             return 0
-        cells = await self._memcells.find_by_ids(pending)
         ingested = IngestResult(
             app_id=app_id,
             project_id=project_id,
@@ -276,7 +275,7 @@ class Memorizer:
         pipelines: dict[str, Pipeline] = {"user_memory": self._user_pipeline}
         if mode == "agent":
             pipelines["agent_memory"] = self._agent_pipeline
-        for memcell_id, cell in zip(pending, cells, strict=True):
+        for memcell_id, cell in pending:
             senders = [
                 sender
                 for item in cell.items

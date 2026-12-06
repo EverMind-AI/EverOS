@@ -401,6 +401,17 @@ class InMemoryMemcellStore:
     async def mark_delivery_state(self, memcell_id: str, state: str) -> None:
         self.delivery[memcell_id] = state
 
+    async def find_pending_with_payload(
+        self, session_id: str, *, app_id: str, project_id: str
+    ) -> list[tuple[str, MemCell]]:
+        return [
+            (memcell_id, self.cells[memcell_id])
+            for memcell_id, meta in self.sessions.items()
+            if meta == (app_id, project_id, session_id)
+            and memcell_id in self.cells
+            and self.delivery.get(memcell_id) != "done"
+        ]
+
     async def find_pending_ids(
         self, session_id: str, *, app_id: str, project_id: str
     ) -> list[str]:

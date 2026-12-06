@@ -396,6 +396,12 @@ class MemcellStore(Protocol):
         """Distinct spaces/sessions that still have unfinished memcells."""
         ...
 
+    async def find_pending_with_payload(
+        self, session_id: str, *, app_id: str, project_id: str
+    ) -> list[tuple[str, MemCell]]:
+        """Read unfinished IDs and payloads together, omitting deleted rows."""
+        ...
+
     async def find_pending_ids(
         self, session_id: str, *, app_id: str, project_id: str
     ) -> list[str]:

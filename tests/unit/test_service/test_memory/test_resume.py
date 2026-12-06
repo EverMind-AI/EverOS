@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
 from everalgo.types import ChatMessage, MemCell
 
 from everos.infra.persistence.factories import build_stores
@@ -67,6 +68,60 @@ async def test_resume_re_extracts_a_pending_memcell(storage: Storage) -> None:
 
     assert pipeline.calls == ["mc1"]
     assert await stores.memcell.find_pending_ids("s1", app_id="a", project_id="p") == []
+
+
+async def test_resume_skips_rows_deleted_after_session_discovery(
+    storage: Storage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    session = SessionKey(app_id="a", project_id="p", session_id="s1")
+    for owner in ("removed", "remaining"):
+        item = ChatMessage(
+            id=owner, role="user", content="hi", sender_id=owner, timestamp=1
+        )
+        await stores.memcell.insert_many(
+            session,
+            [
+                MemcellRecord(
+                    memcell_id=owner,
+                    cell=MemCell(items=[item], timestamp=1_747_216_800_000),
+                    raw_type="conversation",
+                    message_ids=[owner],
+                    sender_ids=[owner],
+                ),
+            ],
+        )
+
+    assert await stores.memcell.pending_sessions() == [("a", "p", "s1")]
+    read_payloads = type(stores.memcell).find_by_ids
+    read_pending = type(stores.memcell).find_pending_with_payload
+
+    async def delete_between_reads(self, ids):
+        await self.remove_owner(app_id="a", project_id="p", owner_id="removed")
+        return await read_payloads(self, ids)
+
+    async def delete_before_pending_read(self, session_id, **scope):
+        await self.remove_owner(app_id="a", project_id="p", owner_id="removed")
+        return await read_pending(self, session_id, **scope)
+
+    monkeypatch.setattr(type(stores.memcell), "find_by_ids", delete_between_reads)
+    monkeypatch.setattr(
+        type(stores.memcell), "find_pending_with_payload", delete_before_pending_read
+    )
+    pipeline = _Pipeline()
+    service = make_memory_service(
+        stores=stores, user_pipeline=pipeline, agent_pipeline=_Pipeline(), bus=_Bus()
+    )
+    try:
+        assert (
+            await service.resume_session(app_id="a", project_id="p", session_id="s1")
+            == 1
+        )
+        assert pipeline.calls == ["remaining"]
+    finally:
+        await service.aclose()
 
 
 async def test_resume_skips_a_memcell_whose_episode_exists(
