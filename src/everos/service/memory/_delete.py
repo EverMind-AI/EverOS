@@ -139,9 +139,20 @@ class Deleter:
                     owner_id=owner_id,
                     session_id=None,
                 )
+                await self._remove_buffered_owner(
+                    app_id=app_id,
+                    project_id=project_id,
+                    owner_id=owner_id,
+                )
                 count = await self._owner(scope)
             else:
                 await self._delete_owner_input_log(
+                    app_id=app_id,
+                    project_id=project_id,
+                    owner_id=owner_id,
+                    session_id=session_id,
+                )
+                await self._remove_buffered_owner(
                     app_id=app_id,
                     project_id=project_id,
                     owner_id=owner_id,
@@ -197,6 +208,27 @@ class Deleter:
         except Exception as exc:
             raise DeletionIncompleteError(
                 "input log cleanup failed; resend the deletion"
+            ) from exc
+
+    async def _remove_buffered_owner(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        owner_id: str,
+        session_id: str | None = None,
+    ) -> None:
+        """Drop the owner's buffered input before it can be cut back in."""
+        try:
+            await self._stores.session_buffer.remove_owner(
+                app_id=app_id,
+                project_id=project_id,
+                owner_id=owner_id,
+                session_id=session_id,
+            )
+        except Exception as exc:
+            raise DeletionIncompleteError(
+                "buffer cleanup failed; resend the deletion"
             ) from exc
 
     async def _delete_input_log(self, session: SessionKey) -> None:
