@@ -57,6 +57,9 @@ async def create_schema(engine: AsyncEngine) -> int:
     in the same transaction, so the started row is what makes a half-applied
     upgrade visible on the next start.
 
+    The ledger is the authority for migration progress. To report which
+    steps have completed, read the ledger rows with a non-null applied_at.
+
     Returns:
         The number of registered tables.
     """
