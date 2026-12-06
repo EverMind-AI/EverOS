@@ -192,7 +192,10 @@ class Memorizer:
                 session_id,
             )
             timeout_s = self._settings.memorize.session_lock_timeout_seconds
-            async with LOCKS.hold("session", lock_key, max_wait=timeout_s):
+            async with (
+                self._extractions.prepare(),
+                LOCKS.hold("session", lock_key, max_wait=timeout_s),
+            ):
                 prepared = await self._cut(
                     payload,
                     mode=mode,

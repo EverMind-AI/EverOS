@@ -11,6 +11,7 @@ from everos.config import Settings
 from everos.core.errors import SessionBusyError
 from everos.infra.persistence.factories import build_stores
 from everos.memory.ports import Scope
+from everos.service.memory._extraction import ExtractionSupervisor
 from tests.fakes import make_memory_service
 from tests.fakes.storage import Storage
 
@@ -21,6 +22,26 @@ class _Eraser:
 
     async def erase_owner(self, scope: Scope, kinds: object) -> None:
         return None
+
+
+async def test_delete_fence_excludes_preparation_in_both_directions() -> None:
+    supervisor = ExtractionSupervisor()
+    async with supervisor.prepare():
+        with pytest.raises(SessionBusyError), supervisor.fence_delete():
+            pytest.fail("delete entered while a cut was preparing")
+
+    entered = asyncio.Event()
+
+    async def prepare() -> None:
+        async with supervisor.prepare():
+            entered.set()
+
+    with supervisor.fence_delete():
+        preparing = asyncio.create_task(prepare())
+        await asyncio.sleep(0)
+        assert not entered.is_set()
+    await preparing
+    assert entered.is_set()
 
 
 @pytest.fixture
