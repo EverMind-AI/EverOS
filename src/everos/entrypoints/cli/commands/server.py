@@ -29,19 +29,17 @@ app = typer.Typer(
 # The wheel ships only ``src/everos``, so the guide has to be linked, not pathed.
 MCP_GUIDE_URL = "https://github.com/EverMind-AI/EverOS/blob/main/docs/mcp.md"
 
-_WILDCARD_BINDS = {"0.0.0.0", "::", ""}
+_WILDCARD_LOOPBACKS = {"0.0.0.0": "127.0.0.1", "": "127.0.0.1", "::": "::1"}
 
 
 def mcp_base_url(host: str, port: int) -> str:
     """The ``EVEROS_BASE_URL`` a client on this machine should use.
 
-    ``host`` is the bind address: a wildcard bind (``0.0.0.0`` / ``::``) is
-    not something a client can connect to, so it becomes loopback; IPv6
+    A wildcard bind becomes loopback in the same address family. IPv6
     literals are bracketed so the result is a valid URL.
     """
-    if host in _WILDCARD_BINDS:
-        host = "127.0.0.1"
-    elif ":" in host and not host.startswith("["):
+    host = _WILDCARD_LOOPBACKS.get(host, host)
+    if ":" in host and not host.startswith("["):
         host = f"[{host}]"
     return f"http://{host}:{port}"
 
