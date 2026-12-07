@@ -153,6 +153,14 @@ class EpisodeStore(Protocol):
         """
         ...
 
+    async def has_parent(self, scope: Scope, parent_id: str) -> bool:
+        """Whether an episode of this scope points at ``parent_id``.
+
+        Resume uses it as an idempotency guard: a memcell whose episode was
+        already written must not get a second one after a crash.
+        """
+        ...
+
     async def exists(self, scope: Scope, entry_ids: Collection[str]) -> set[str]:
         """The ``entry_ids`` still in the owner's files, merged or not.
 
@@ -248,6 +256,10 @@ class ProfileStore(Protocol):
 @runtime_checkable
 class AgentCaseStore(Protocol):
     """Agent-case truth: append-only daily logs per agent (``only_if``: above)."""
+
+    async def has_parent(self, scope: Scope, parent_id: str) -> bool:
+        """Whether an agent case of this scope points at ``parent_id``."""
+        ...
 
     async def append(
         self,
@@ -375,6 +387,41 @@ class MemcellStore(Protocol):
     ) -> None: ...
 
     async def find_by_ids(self, memcell_ids: Sequence[str]) -> list[MemCell]: ...
+
+    async def delivery_states(self, memcell_ids: Sequence[str]) -> Mapping[str, str]:
+        """Delivery state per known id; missing ids are omitted."""
+        ...
+
+    async def pending_sessions(self) -> list[tuple[str, str, str]]:
+        """Distinct spaces/sessions that still have unfinished memcells."""
+        ...
+
+    async def find_pending_with_payload(
+        self, session_id: str, *, app_id: str, project_id: str
+    ) -> list[tuple[str, MemCell]]:
+        """Read unfinished IDs and payloads together, omitting deleted rows."""
+        ...
+
+    async def find_pending_ids(
+        self, session_id: str, *, app_id: str, project_id: str
+    ) -> list[str]:
+        """Ids of one session's rows whose delivery is not ``done``."""
+        ...
+
+    async def remove_owner(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        owner_id: str,
+        session_id: str | None = None,
+    ) -> None:
+        """Drop one owner's items from every unfinished memcell payload."""
+        ...
+
+    async def mark_delivery_state(self, memcell_id: str, state: str) -> None:
+        """Move one memcell's delivery state; unknown ids are a no-op."""
+        ...
 
     async def mark_case_extracted(
         self,

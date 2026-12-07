@@ -151,6 +151,9 @@ class MemoryService:
             extractions=self._extractions,
             raw_file_builder=raw_file_builder,
             sender_names=stores.sender_name,
+            memcells=stores.memcell,
+            episodes=stores.episode,
+            agent_cases=stores.agent_case,
             purge_marks=purge_marks,
         )
         queue_cfg = settings.memorize.async_queue
@@ -165,7 +168,8 @@ class MemoryService:
     # ── lifecycle ──────────────────────────────────────────────────────────
 
     async def start(self) -> None:
-        """Start delivering the ``async_mode`` queue."""
+        """Resume unfinished extractions, then start the async queue."""
+        await self.resume_pending()
         if self._input_log is not None:
             await self._input_log.sweep_retention()
         if not self._queue.accepting:
@@ -427,6 +431,26 @@ class MemoryService:
         return await self._flush_inline(
             session_id=session_id, app_id=app_id, project_id=project_id
         )
+
+    async def resume_session(
+        self, *, app_id: str, project_id: str, session_id: str
+    ) -> int:
+        """Resume unfinished memcell extraction for one session.
+
+        Returns the number of pending/failed rows examined.
+        """
+        return await self._memorizer.resume(
+            app_id=app_id, project_id=project_id, session_id=session_id
+        )
+
+    async def resume_pending(self) -> int:
+        """Resume every session that still has unfinished memcells."""
+        sessions = await self._stores.memcell.pending_sessions()
+        for app_id, project_id, session_id in sessions:
+            await self.resume_session(
+                app_id=app_id, project_id=project_id, session_id=session_id
+            )
+        return len(sessions)
 
     async def _has_backlog(self, payload: dict[str, Any]) -> bool:
         return await self.has_queued(

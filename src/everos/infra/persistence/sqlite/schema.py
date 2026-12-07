@@ -31,7 +31,12 @@ from everos.core.observability.logging import get_logger
 logger = get_logger(__name__)
 
 _ADDED_COLUMNS: Mapping[str, tuple[str, ...]] = {
-    "memcell": ("case_extracted_at", "case_skip_reason", "case_skip_detail_json"),
+    "memcell": (
+        "case_extracted_at",
+        "case_skip_reason",
+        "case_skip_detail_json",
+        "delivery_state",
+    ),
 }
 """Columns added to a table after its first release, by table name."""
 
@@ -52,10 +57,21 @@ def _add_missing_columns(conn: Connection) -> None:
     for table_name, column_names in _ADDED_COLUMNS.items():
         table = SQLModel.metadata.tables[table_name]
         present = _existing_columns(conn, table_name)
+        added: list[str] = []
         for name in column_names:
             if name not in present:
                 conn.execute(text(_add_column_ddl(conn, table, name)))
+                added.append(name)
                 logger.info("sqlite_column_added", table=table_name, column=name)
+        if table_name == "memcell" and "delivery_state" in added:
+            # Rows written before the state machine existed completed their
+            # extraction; do not replay history at startup.
+            conn.execute(
+                text(
+                    "UPDATE memcell SET delivery_state = 'done' "
+                    "WHERE delivery_state IS NULL"
+                )
+            )
 
 
 def _existing_columns(conn: Connection, table_name: str) -> set[str]:

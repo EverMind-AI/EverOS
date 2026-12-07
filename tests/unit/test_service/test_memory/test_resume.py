@@ -1,0 +1,826 @@
+"""#516: a pending memcell is re-extracted by ``resume_session``."""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+from everalgo.types import ChatMessage, MemCell
+
+from everos.infra.persistence.factories import build_stores
+from everos.memory.extract.pipeline import CellOutcome
+from everos.memory.models import Episode, MemcellRecord
+from everos.memory.ports import NO_SOURCE_CHECK, Scope, SessionKey
+from everos.service.memory._extraction import FinishedMemcells
+from tests.fakes import make_memory_service
+from tests.fakes.storage import Storage
+
+
+class _Pipeline:
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+        self.skips: list[tuple[str, frozenset[str]]] = []
+
+    async def run_cell(self, ingested: object, prepared: object) -> CellOutcome:
+        self.calls.append(prepared.memcell_id)  # type: ignore[attr-defined]
+        self.skips.append(
+            (prepared.memcell_id, prepared.skip_senders)  # type: ignore[attr-defined]
+        )
+        return CellOutcome(message_count=1)
+
+
+class _Bus:
+    async def publish(self, events: object) -> None:
+        return None
+
+
+async def test_resume_re_extracts_a_pending_memcell(storage: Storage) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    cell = MemCell(
+        items=[
+            ChatMessage(id="m1", role="user", content="hi", sender_id="u1", timestamp=1)
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    pipeline = _Pipeline()
+    service = make_memory_service(
+        stores=stores,
+        user_pipeline=pipeline,
+        agent_pipeline=_Pipeline(),
+        bus=_Bus(),
+    )
+    try:
+        assert await service.resume_pending() == 1
+    finally:
+        await service.aclose()
+
+    assert pipeline.calls == ["mc1"]
+    assert await stores.memcell.find_pending_ids("s1", app_id="a", project_id="p") == []
+
+
+async def test_resume_skips_rows_deleted_after_session_discovery(
+    storage: Storage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    session = SessionKey(app_id="a", project_id="p", session_id="s1")
+    for owner in ("removed", "remaining"):
+        item = ChatMessage(
+            id=owner, role="user", content="hi", sender_id=owner, timestamp=1
+        )
+        await stores.memcell.insert_many(
+            session,
+            [
+                MemcellRecord(
+                    memcell_id=owner,
+                    cell=MemCell(items=[item], timestamp=1_747_216_800_000),
+                    raw_type="conversation",
+                    message_ids=[owner],
+                    sender_ids=[owner],
+                ),
+            ],
+        )
+
+    assert await stores.memcell.pending_sessions() == [("a", "p", "s1")]
+    read_payloads = type(stores.memcell).find_by_ids
+    read_pending = type(stores.memcell).find_pending_with_payload
+
+    async def delete_between_reads(self, ids):
+        await self.remove_owner(app_id="a", project_id="p", owner_id="removed")
+        return await read_payloads(self, ids)
+
+    async def delete_before_pending_read(self, session_id, **scope):
+        await self.remove_owner(app_id="a", project_id="p", owner_id="removed")
+        return await read_pending(self, session_id, **scope)
+
+    monkeypatch.setattr(type(stores.memcell), "find_by_ids", delete_between_reads)
+    monkeypatch.setattr(
+        type(stores.memcell), "find_pending_with_payload", delete_before_pending_read
+    )
+    pipeline = _Pipeline()
+    service = make_memory_service(
+        stores=stores, user_pipeline=pipeline, agent_pipeline=_Pipeline(), bus=_Bus()
+    )
+    try:
+        assert (
+            await service.resume_session(app_id="a", project_id="p", session_id="s1")
+            == 1
+        )
+        assert pipeline.calls == ["remaining"]
+    finally:
+        await service.aclose()
+
+
+async def test_resume_skips_a_memcell_whose_episode_exists(
+    storage: Storage,
+) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    cell = MemCell(
+        items=[
+            ChatMessage(id="m1", role="user", content="hi", sender_id="u1", timestamp=1)
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    await stores.episode.append(
+        Scope(app_id="a", project_id="p", owner_id="u1", owner_type="user"),
+        Episode(
+            owner_id="u1",
+            episode="already written",
+            timestamp=1_747_216_800_000,
+            subject="Chat",
+            summary="short",
+            session_id="s1",
+            sender_ids=["u1"],
+            parent_id="mc1",
+        ),
+        only_if=NO_SOURCE_CHECK,
+    )
+    pipeline = _Pipeline()
+    service = make_memory_service(
+        stores=stores,
+        user_pipeline=pipeline,
+        agent_pipeline=_Pipeline(),
+        bus=_Bus(),
+    )
+    try:
+        assert (
+            await service.resume_session(app_id="a", project_id="p", session_id="s1")
+            == 1
+        )
+    finally:
+        await service.aclose()
+
+    assert pipeline.calls == []
+    assert await stores.memcell.find_pending_ids("s1", app_id="a", project_id="p") == []
+
+
+async def test_two_concurrent_resumes_write_one_episode(storage: Storage) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    cell = MemCell(
+        items=[
+            ChatMessage(id="m1", role="user", content="hi", sender_id="u1", timestamp=1)
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    pipeline = _Pipeline()
+    service = make_memory_service(
+        stores=stores,
+        user_pipeline=pipeline,
+        agent_pipeline=_Pipeline(),
+        bus=_Bus(),
+    )
+    try:
+        first, second = await asyncio.gather(
+            service.resume_session(app_id="a", project_id="p", session_id="s1"),
+            service.resume_session(app_id="a", project_id="p", session_id="s1"),
+        )
+    finally:
+        await service.aclose()
+
+    assert sorted([first, second]) == [0, 1]
+    assert pipeline.calls == ["mc1"]
+
+
+class _FlakyPipeline(_Pipeline):
+    async def run_cell(self, ingested: object, prepared: object) -> CellOutcome:
+        self.calls.append(prepared.memcell_id)  # type: ignore[attr-defined]
+        if len(self.calls) == 1:
+            raise RuntimeError("model down")
+        return CellOutcome(message_count=1)
+
+
+async def test_resume_retries_a_failed_memcell(storage: Storage) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    cell = MemCell(
+        items=[
+            ChatMessage(id="m1", role="user", content="hi", sender_id="u1", timestamp=1)
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    pipeline = _FlakyPipeline()
+    service = make_memory_service(
+        stores=stores,
+        user_pipeline=pipeline,
+        agent_pipeline=_Pipeline(),
+        bus=_Bus(),
+    )
+    try:
+        assert (
+            await service.resume_session(app_id="a", project_id="p", session_id="s1")
+            == 1
+        )
+        assert await stores.memcell.find_pending_ids(
+            "s1", app_id="a", project_id="p"
+        ) == ["mc1"]
+        assert (
+            await service.resume_session(app_id="a", project_id="p", session_id="s1")
+            == 1
+        )
+    finally:
+        await service.aclose()
+
+    assert pipeline.calls == ["mc1", "mc1"]
+    assert await stores.memcell.find_pending_ids("s1", app_id="a", project_id="p") == []
+
+
+async def test_resume_completes_a_partial_sender_fanout(storage: Storage) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    cell = MemCell(
+        items=[
+            ChatMessage(
+                id="m1", role="user", content="one", sender_id="u1", timestamp=1
+            ),
+            ChatMessage(
+                id="m2", role="user", content="two", sender_id="u2", timestamp=2
+            ),
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1", "m2"],
+                sender_ids=["u1", "u2"],
+            )
+        ],
+    )
+    await stores.episode.append(
+        Scope(app_id="a", project_id="p", owner_id="u1", owner_type="user"),
+        Episode(
+            owner_id="u1",
+            episode="already written",
+            timestamp=1_747_216_800_000,
+            subject="Chat",
+            summary="short",
+            session_id="s1",
+            sender_ids=["u1"],
+            parent_id="mc1",
+        ),
+        only_if=NO_SOURCE_CHECK,
+    )
+    pipeline = _Pipeline()
+    service = make_memory_service(
+        stores=stores,
+        user_pipeline=pipeline,
+        agent_pipeline=_Pipeline(),
+        bus=_Bus(),
+    )
+    try:
+        assert (
+            await service.resume_session(app_id="a", project_id="p", session_id="s1")
+            == 1
+        )
+    finally:
+        await service.aclose()
+
+    assert pipeline.skips == [("mc1", frozenset({"u1"}))]
+
+
+class _Eraser:
+    async def erase(self, scope: Scope, removed: object) -> None:
+        return None
+
+    async def erase_owner(self, scope: Scope, kinds: object) -> None:
+        return None
+
+
+class _WritingPipeline:
+    """A user pipeline that writes the episode a real one would write."""
+
+    def __init__(self, stores: object) -> None:
+        self._stores = stores
+
+    async def run_cell(self, ingested: object, prepared: object) -> CellOutcome:
+        for sender in prepared.sender_ids:  # type: ignore[attr-defined]
+            if sender in prepared.skip_senders:  # type: ignore[attr-defined]
+                continue
+            await self._stores.episode.append(  # type: ignore[attr-defined]
+                Scope(app_id="a", project_id="p", owner_id=sender, owner_type="user"),
+                Episode(
+                    owner_id=sender,
+                    episode="resumed",
+                    timestamp=1_747_216_800_000,
+                    subject="Chat",
+                    summary="short",
+                    session_id="s1",
+                    sender_ids=[sender],
+                    parent_id=prepared.memcell_id,  # type: ignore[attr-defined]
+                ),
+                only_if=NO_SOURCE_CHECK,
+            )
+        return CellOutcome(message_count=1)
+
+
+async def test_resume_does_not_resurrect_a_deleted_owner(storage: Storage) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    cell = MemCell(
+        items=[
+            ChatMessage(id="m1", role="user", content="hi", sender_id="u1", timestamp=1)
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    service = make_memory_service(
+        stores=stores,
+        user_pipeline=_WritingPipeline(stores),
+        agent_pipeline=_Pipeline(),
+        bus=_Bus(),
+        index_eraser=_Eraser(),
+    )
+    try:
+        await service.delete(
+            app_id="a", project_id="p", user_id="u1", agent_id=None, session_id=None
+        )
+        await service.resume_session(app_id="a", project_id="p", session_id="s1")
+    finally:
+        await service.aclose()
+
+    scope = Scope(app_id="a", project_id="p", owner_id="u1", owner_type="user")
+    assert await stores.episode.has_parent(scope, "mc1") is False
+
+
+async def test_resume_keeps_the_other_sender_in_the_same_memcell(
+    storage: Storage,
+) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    cell = MemCell(
+        items=[
+            ChatMessage(
+                id="m1", role="user", content="one", sender_id="u1", timestamp=1
+            ),
+            ChatMessage(
+                id="m2", role="user", content="two", sender_id="u2", timestamp=2
+            ),
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1", "m2"],
+                sender_ids=["u1", "u2"],
+            )
+        ],
+    )
+    service = make_memory_service(
+        stores=stores,
+        user_pipeline=_WritingPipeline(stores),
+        agent_pipeline=_Pipeline(),
+        bus=_Bus(),
+        index_eraser=_Eraser(),
+    )
+    try:
+        await service.delete(
+            app_id="a", project_id="p", user_id="u1", agent_id=None, session_id=None
+        )
+        await service.resume_session(app_id="a", project_id="p", session_id="s1")
+    finally:
+        await service.aclose()
+
+    assert (
+        await stores.episode.has_parent(
+            Scope(app_id="a", project_id="p", owner_id="u1", owner_type="user"),
+            "mc1",
+        )
+        is False
+    )
+    assert await stores.episode.has_parent(
+        Scope(app_id="a", project_id="p", owner_id="u2", owner_type="user"), "mc1"
+    )
+
+
+async def test_replacement_cut_retires_the_failed_original_in_one_transaction(
+    storage: Storage,
+) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    session = SessionKey(app_id="a", project_id="p", session_id="s1")
+    cell = MemCell(
+        items=[
+            ChatMessage(id="m1", role="user", content="hi", sender_id="u1", timestamp=1)
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        session,
+        [
+            MemcellRecord(
+                memcell_id="old_failed",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    await stores.memcell.mark_delivery_state("old_failed", "failed")
+
+    await stores.session_buffer.cut(
+        session,
+        [
+            MemcellRecord(
+                memcell_id="replacement",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+        tail=[],
+        last_memcell_ts=None,
+    )
+
+    states = await stores.memcell.delivery_states(["old_failed", "replacement"])
+    assert states == {"old_failed": "done", "replacement": "pending"}
+
+
+async def test_replacement_cut_rolls_back_the_retirement(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import everos.infra.persistence.sqlite._repos.session_cut as session_cut
+
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    session = SessionKey(app_id="a", project_id="p", session_id="s1")
+    cell = MemCell(
+        items=[
+            ChatMessage(id="m1", role="user", content="hi", sender_id="u1", timestamp=1)
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        session,
+        [
+            MemcellRecord(
+                memcell_id="old_failed",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    await stores.memcell.mark_delivery_state("old_failed", "failed")
+
+    async def fail(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("cut failed")
+
+    monkeypatch.setattr(session_cut, "_replace_buffer", fail)
+    with pytest.raises(RuntimeError, match="cut failed"):
+        await stores.session_buffer.cut(
+            session,
+            [
+                MemcellRecord(
+                    memcell_id="replacement",
+                    cell=cell,
+                    raw_type="conversation",
+                    message_ids=["m1"],
+                    sender_ids=["u1"],
+                )
+            ],
+            tail=[],
+            last_memcell_ts=None,
+        )
+
+    states = await stores.memcell.delivery_states(["old_failed", "replacement"])
+    assert states == {"old_failed": "failed"}
+
+
+# ── #668 gaps pinned as tests (2026-12-07) ───────────────────────────────
+# These pin the v2.1 TLA findings. The xfail(strict=True) tests describe the
+# expected behaviour; they XPASS (and fail) once the code is fixed, which is
+# the signal to remove the marker.
+
+
+class _NoExtractions:
+    def accounted_for(self, ids: object) -> set[str]:
+        return set()
+
+
+class _NoEpisodes:
+    async def find(self, where: object, limit: int = 1) -> list[object]:
+        return []
+
+
+class _NoEpisodeStore:
+    async def has_parent(self, scope: object, parent_id: str) -> bool:
+        return False
+
+
+class _States:
+    def __init__(self, states: dict[str, str]) -> None:
+        self._states = states
+
+    async def delivery_states(self, ids: list[str]) -> dict[str, str]:
+        return {i: self._states[i] for i in ids if i in self._states}
+
+
+async def test_finished_memcells_treats_done_as_finished() -> None:
+    finished = await FinishedMemcells(
+        _NoExtractions(),  # type: ignore[arg-type]
+        _NoEpisodes(),  # type: ignore[arg-type]
+        _NoEpisodeStore(),  # type: ignore[arg-type]
+        _States({"mc1": "done"}),  # type: ignore[arg-type]
+    )(["mc1"])
+    assert "mc1" in finished
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "#668 gap: resume loads the payload before an owner delete; "
+        "the in-memory cell still writes that owner"
+    ),
+)
+async def test_resume_loaded_before_owner_delete_recreates_the_owner(
+    storage: Storage,
+) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    cell = MemCell(
+        items=[
+            ChatMessage(
+                id="m1", role="user", content="one", sender_id="u1", timestamp=1
+            ),
+            ChatMessage(
+                id="m2", role="user", content="two", sender_id="u2", timestamp=2
+            ),
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1", "m2"],
+                sender_ids=["u1", "u2"],
+            )
+        ],
+    )
+
+    class _DeleteThenWrite(_WritingPipeline):
+        async def run_cell(self, ingested: object, prepared: object) -> CellOutcome:
+            # The delete lands after resume loaded the payload but before the
+            # pipeline writes it; remove_owner updates the row, not the cell.
+            await self._stores.memcell.remove_owner(  # type: ignore[attr-defined]
+                app_id="a", project_id="p", owner_id="u1"
+            )
+            return await super().run_cell(ingested, prepared)
+
+    service = make_memory_service(
+        stores=stores,
+        user_pipeline=_DeleteThenWrite(stores),
+        agent_pipeline=_Pipeline(),
+        bus=_Bus(),
+    )
+    try:
+        await service.resume_session(app_id="a", project_id="p", session_id="s1")
+    finally:
+        await service.aclose()
+
+    scope = Scope(app_id="a", project_id="p", owner_id="u1", owner_type="user")
+    assert await stores.episode.has_parent(scope, "mc1") is False
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "#668 gap: a resend after owner deletion cuts a replacement "
+        "carrying the deleted owner"
+    ),
+)
+async def test_replacement_cut_after_owner_delete_keeps_the_deleted_owner(
+    storage: Storage,
+) -> None:
+    import json
+
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    session = SessionKey(app_id="a", project_id="p", session_id="s1")
+    cell = MemCell(
+        items=[
+            ChatMessage(
+                id="m1", role="user", content="one", sender_id="u1", timestamp=1
+            ),
+            ChatMessage(
+                id="m2", role="user", content="two", sender_id="u2", timestamp=2
+            ),
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        session,
+        [
+            MemcellRecord(
+                memcell_id="old_failed",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1", "m2"],
+                sender_ids=["u1", "u2"],
+            )
+        ],
+    )
+    await stores.memcell.mark_delivery_state("old_failed", "failed")
+    await stores.memcell.remove_owner(app_id="a", project_id="p", owner_id="u1")
+
+    await stores.session_buffer.cut(
+        session,
+        [
+            MemcellRecord(
+                memcell_id="replacement",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1", "m2"],
+                sender_ids=["u1", "u2"],
+            )
+        ],
+        tail=[],
+        last_memcell_ts=None,
+    )
+
+    row = (await stores.memcell.find_by_ids(["replacement"]))[0]
+    senders = json.loads(row.sender_ids_json)
+    assert "u1" not in senders
+
+
+async def test_replacement_cut_requires_the_exact_message_set(
+    storage: Storage,
+) -> None:
+    """Characterisation: a partial resend does not retire the failed row.
+
+    The overlap semantics are still open; keep the current exact-set match
+    visible so a later decision changes this test deliberately.
+    """
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    session = SessionKey(app_id="a", project_id="p", session_id="s1")
+    cell = MemCell(
+        items=[
+            ChatMessage(
+                id="m1", role="user", content="one", sender_id="u1", timestamp=1
+            ),
+            ChatMessage(
+                id="m2", role="user", content="two", sender_id="u1", timestamp=2
+            ),
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        session,
+        [
+            MemcellRecord(
+                memcell_id="old_failed",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1", "m2"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    await stores.memcell.mark_delivery_state("old_failed", "failed")
+
+    await stores.session_buffer.cut(
+        session,
+        [
+            MemcellRecord(
+                memcell_id="replacement",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+        tail=[],
+        last_memcell_ts=None,
+    )
+
+    states = await stores.memcell.delivery_states(["old_failed", "replacement"])
+    assert states == {"old_failed": "failed", "replacement": "pending"}
+
+
+class _FailedRow:
+    def __init__(self, *, case_extracted_at: object = None) -> None:
+        self.memcell_id = "mc1"
+        self.app_id = "a"
+        self.project_id = "p"
+        self.sender_ids_json = '["u1"]'
+        self.case_extracted_at = case_extracted_at
+
+
+class _FailedMemcells:
+    def __init__(self, row: _FailedRow) -> None:
+        self._row = row
+
+    async def delivery_states(self, ids: list[str]) -> dict[str, str]:
+        return {"mc1": "failed"}
+
+    async def find_by_ids(self, ids: list[str]) -> list[_FailedRow]:
+        return [self._row]
+
+
+class _EpisodeStoreWithParent:
+    async def has_parent(self, scope: object, parent_id: str) -> bool:
+        return True
+
+
+class _EpisodeStoreWithoutParent:
+    async def has_parent(self, scope: object, parent_id: str) -> bool:
+        return False
+
+
+async def test_finished_memcells_failed_with_a_markdown_episode() -> None:
+    finished = await FinishedMemcells(
+        _NoExtractions(),  # type: ignore[arg-type]
+        _NoEpisodes(),  # type: ignore[arg-type]
+        _EpisodeStoreWithParent(),  # type: ignore[arg-type]
+        _FailedMemcells(_FailedRow()),  # type: ignore[arg-type]
+    )(["mc1"])
+    assert "mc1" in finished
+
+
+async def test_finished_memcells_failed_with_an_agent_case() -> None:
+    finished = await FinishedMemcells(
+        _NoExtractions(),  # type: ignore[arg-type]
+        _NoEpisodes(),  # type: ignore[arg-type]
+        _EpisodeStoreWithoutParent(),  # type: ignore[arg-type]
+        _FailedMemcells(_FailedRow(case_extracted_at=object())),  # type: ignore[arg-type]
+    )(["mc1"])
+    assert "mc1" in finished
