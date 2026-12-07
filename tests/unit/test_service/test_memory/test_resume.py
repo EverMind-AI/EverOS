@@ -863,6 +863,7 @@ async def test_finished_memcells_failed_with_an_agent_case() -> None:
 
 async def test_startup_resume_budget_exhaustion_leaves_work_pending(
     storage: Storage,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from httpx import ASGITransport, AsyncClient
 
@@ -895,6 +896,20 @@ async def test_startup_resume_budget_exhaustion_leaves_work_pending(
         ],
     )
 
+    records = await stores.memcell.find_by_ids(["mc1"])
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="zz-next"),
+        [
+            MemcellRecord(
+                memcell_id="mc2",
+                cell=records[0],
+                raw_type="conversation",
+                message_ids=["m2"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+
     class StallOnce(_Pipeline):
         entered = False
 
@@ -906,11 +921,19 @@ async def test_startup_resume_budget_exhaustion_leaves_work_pending(
 
     pipeline = StallOnce()
     service = make_memory_service(stores=stores, user_pipeline=pipeline, bus=_Bus())
+    store_type = type(stores.memcell)
+    pending_sessions = store_type.pending_sessions
+
+    async def ordered_sessions(self):
+        return sorted(await pending_sessions(self))
+
+    monkeypatch.setattr(store_type, "pending_sessions", ordered_sessions)
 
     service._resume_budget = 0.2
     service._resume_session_timeout = 10.0
     assert await service.resume_pending() == 0
     assert pipeline.entered
+    assert pipeline.calls == []
     app = create_app(application=make_application(memory=service))
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
@@ -924,11 +947,14 @@ async def test_startup_resume_budget_exhaustion_leaves_work_pending(
     assert report["failed_memcells"] is None
     assert report["status"] == "incomplete"
     assert report["budget_exhausted"] is True
-    assert await stores.memcell.delivery_states(["mc1"]) == {"mc1": "pending"}
+    assert await stores.memcell.delivery_states(["mc1", "mc2"]) == {
+        "mc1": "pending",
+        "mc2": "pending",
+    }
 
     service._resume_budget = 5.0
-    assert await service.resume_pending() == 1
-    assert pipeline.calls == ["mc1"]
+    assert await service.resume_pending() == 2
+    assert pipeline.calls == ["mc1", "mc2"]
     assert await stores.memcell.delivery_states(["mc1"]) == {"mc1": "done"}
     await service.aclose()
 

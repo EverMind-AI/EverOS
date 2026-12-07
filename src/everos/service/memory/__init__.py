@@ -484,8 +484,11 @@ class MemoryService:
                     pending += sum(state == "pending" for state in states.values())
                     failed += sum(state == "failed" for state in states.values())
                 counts = (pending, failed)
-                if failed and error is None:
-                    error = "Memcell extraction failed"
+                if error is None:
+                    if failed:
+                        error = "Memcell extraction failed"
+                    elif pending:
+                        error = "Pending memcells remain"
         except TimeoutError:
             budget_exhausted = True
             error = "Startup resume budget exhausted"
