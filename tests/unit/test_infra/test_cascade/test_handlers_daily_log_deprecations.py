@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 
+from everos.core.errors import VectorStoreBusyError
 from everos.infra.cascade._projections.atomic_fact import AtomicFactHandler
 from everos.infra.persistence import MemoryRoot
 from everos.infra.persistence.index import All, Comparison, In, one_of
@@ -50,7 +51,7 @@ class _RecordingRepo:
         survivor = str(values["deprecated_by"])
         ids, scope = _split(where)
         if survivor in self._fail_survivors:
-            raise TimeoutError("lancedb write lock budget exhausted")
+            raise VectorStoreBusyError("the write lock budget ran out")
         self.commits.append((survivor, ids, scope))
 
     def marked(self) -> dict[str, set[str]]:
@@ -148,11 +149,15 @@ async def test_an_id_list_still_carries_the_space_fence(
 async def test_a_failed_group_surfaces_instead_of_drifting_silently(
     memory_root: MemoryRoot,
 ) -> None:
-    """The old shape logged a warning per timed-out row and reported a clean run."""
+    """A timed-out batch must reach the worker, not stop at a per-row warning.
+
+    ``VectorStoreBusyError`` is the branch the worker retries as transient;
+    swallowing it here is what turned a busy table into permanent drift.
+    """
     repo = _RecordingRepo(fail_survivors=("af_B",))
     handler = _build_handler(memory_root, repo)
 
-    with pytest.raises(TimeoutError):
+    with pytest.raises(VectorStoreBusyError):
         await _propagate(handler, {"af_1": "af_A", "af_3": "af_B"})
 
 
