@@ -17,15 +17,20 @@ Pins the queue contract the worker relies on:
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql import Select
 from sqlmodel import SQLModel
 
 from everos.config import SqliteSettings
+from everos.core.errors import StorageError
 from everos.core.utils.datetime import get_utc_now
 from everos.infra.persistence import MemoryRoot
 from everos.infra.persistence.sqlite import create_session_factory, create_system_engine
@@ -69,6 +74,41 @@ async def test_claim_next_returns_rows_in_insertion_order(
     claimed = [await repo.claim_next() for _ in range(3)]
 
     assert [r.id for r in claimed if r is not None] == [first.id, second.id, third.id]
+    assert await repo.claim_next() is None
+
+
+async def test_claim_and_owner_removal_have_one_order(
+    repo: MemorizeInboxRepo,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await repo.add(_row(payload_json='{"messages":[{"sender_id":"owner"}]}'))
+    selected = asyncio.Event()
+    release = asyncio.Event()
+    execute = AsyncSession.execute
+
+    async def controlled_execute(self, statement, *args, **kwargs):
+        if asyncio.current_task() is removal:
+            result = await execute(self, statement, *args, **kwargs)
+            if isinstance(statement, Select):
+                selected.set()
+                await release.wait()
+            return result
+        if str(statement) == "BEGIN IMMEDIATE":
+            await execute(self, text("PRAGMA busy_timeout = 0"))
+        return await execute(self, statement, *args, **kwargs)
+
+    monkeypatch.setattr(AsyncSession, "execute", controlled_execute)
+    removal = asyncio.create_task(
+        repo.remove_owner(app_id="default", project_id="default", owner_id="owner")
+    )
+    try:
+        await asyncio.wait_for(selected.wait(), timeout=5)
+        with pytest.raises(StorageError, match="database is busy"):
+            await repo.claim_next()
+    finally:
+        release.set()
+        blocked = await removal
+    assert blocked == 0
     assert await repo.claim_next() is None
 
 

@@ -8,23 +8,27 @@ it refuses, and what it reports.
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import AsyncIterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import pytest
 from everalgo.types import ChatMessage, MemCell
+from httpx import ASGITransport, AsyncClient
 
 from everos.config import InputLogSettings, MemorizeSettings
 from everos.core.errors import DeletionIncompleteError, SessionBusyError
 from everos.core.locks import LOCKS
+from everos.entrypoints.api.app import create_app
 from everos.infra.persistence.factories import build_stores
 from everos.infra.persistence.markdown import MarkdownReader
 from everos.memory.deps import Stores
 from everos.memory.models import AgentCase, AtomicFact, Episode, MemcellRecord, Profile
 from everos.memory.ports import NO_SOURCE_CHECK, MemoryRef, Scope, SessionKey
-from everos.service.memory import InputLogWriter
+from everos.service.memory import InputLogWriter, TaskItem
 from everos.service.memory._delete import Deleter
+from tests.fakes import make_application, make_memory_service
 from tests.fakes.storage import Storage
 
 _TS = 1_747_216_800_000
@@ -429,3 +433,179 @@ async def test_only_a_whole_owner_deletion_forgets_the_name_it_went_by(
 
     await _delete(deleter, user_id="u1")
     assert await stores.sender_name.get_many("a", "p", ["u1", "u2"]) == {"u2": "Bob"}
+
+
+async def test_owner_delete_drops_queued_messages_for_that_owner(
+    stores: Stores, eraser: _RecordingEraser
+) -> None:
+    key = SessionKey(app_id="a", project_id="p", session_id="s1")
+    payload = {
+        "app_id": "a",
+        "project_id": "p",
+        "session_id": "s1",
+        "messages": [
+            {"role": "user", "sender_id": "u1", "content": "one"},
+            {"role": "user", "sender_id": "u2", "content": "two"},
+        ],
+    }
+    task = await stores.memorize_inbox.enqueue(
+        key,
+        request_id="r_q1",
+        is_final=False,
+        defer_extraction=False,
+        payload_json=json.dumps(payload),
+        message_count=2,
+    )
+
+    await _deleter(stores, eraser).delete(
+        app_id="a", project_id="p", user_id="u1", agent_id=None, session_id=None
+    )
+
+    page = await stores.memorize_inbox.list_tasks(session=key)
+    assert page.total == 1
+    kept = json.loads(page.items[0].payload_json)
+    assert [message["sender_id"] for message in kept["messages"]] == ["u2"]
+    assert page.items[0].id == task.id
+
+
+async def test_add_is_rejected_after_queue_cleanup_until_delete_finishes(
+    stores: Stores, eraser: _RecordingEraser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = make_memory_service(stores=stores, index_eraser=eraser)
+    cleaned = asyncio.Event()
+    finish = asyncio.Event()
+    original = Deleter._remove_queued_owner
+
+    async def pause_after_cleanup(self, **kwargs):
+        await original(self, **kwargs)
+        cleaned.set()
+        await finish.wait()
+
+    monkeypatch.setattr(Deleter, "_remove_queued_owner", pause_after_cleanup)
+    app = create_app(application=make_application(memory=service))
+    key = SessionKey(app_id="a", project_id="p", session_id="s1")
+    await stores.memorize_inbox.enqueue(
+        key,
+        request_id="other-owner",
+        is_final=False,
+        defer_extraction=False,
+        payload_json='{"messages":[{"sender_id":"other"}]}',
+        message_count=1,
+    )
+    payload = {
+        "app_id": "a",
+        "project_id": "p",
+        "session_id": "s1",
+        "messages": [
+            {"sender_id": "u1", "role": "user", "content": "hi", "timestamp": _TS}
+        ],
+    }
+    deletion = asyncio.create_task(
+        service.delete(
+            app_id="a", project_id="p", user_id="u1", agent_id=None, session_id=None
+        )
+    )
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            await asyncio.wait_for(cleaned.wait(), timeout=5)
+            response = await client.post("/api/v2/memory/add", json=payload)
+            assert response.status_code == 503, response.text
+            assert "SESSION_BUSY" in response.text
+            assert (await stores.memorize_inbox.list_tasks(session=key)).total == 1
+            finish.set()
+            await deletion
+            response = await client.post("/api/v2/memory/add", json=payload)
+            assert response.status_code == 202, response.text
+    finally:
+        finish.set()
+        await asyncio.gather(deletion, return_exceptions=True)
+        await service.aclose()
+
+
+async def test_owner_delete_refuses_while_a_queued_add_is_processing(
+    stores: Stores, eraser: _RecordingEraser
+) -> None:
+    key = SessionKey(app_id="a", project_id="p", session_id="s1")
+    payload = {
+        "app_id": "a",
+        "project_id": "p",
+        "session_id": "s1",
+        "messages": [{"role": "user", "sender_id": "u1", "content": "one"}],
+    }
+    await stores.memorize_inbox.enqueue(
+        key,
+        request_id="r_q2",
+        is_final=False,
+        defer_extraction=False,
+        payload_json=json.dumps(payload),
+        message_count=1,
+    )
+    assert await stores.memorize_inbox.claim_next() is not None
+
+    with pytest.raises(SessionBusyError):
+        await _deleter(stores, eraser).delete(
+            app_id="a", project_id="p", user_id="u1", agent_id=None, session_id=None
+        )
+
+
+class _TaskOps:
+    def __init__(self, inbox: object) -> None:
+        self._inbox = inbox
+
+    async def get_task(self, request_id: str) -> TaskItem | None:
+        task = await self._inbox.get_task(request_id)  # type: ignore[attr-defined]
+        if task is None:
+            return None
+        return TaskItem(
+            id=task.request_id,
+            status=task.status,
+            task_type="memory_add",
+            error=task.last_error,
+            created_at=task.created_at,
+        )
+
+
+async def test_owner_delete_keeps_a_terminal_task_for_a_discarded_batch(
+    stores: Stores, eraser: _RecordingEraser
+) -> None:
+    key = SessionKey(app_id="a", project_id="p", session_id="s1")
+    task = await stores.memorize_inbox.enqueue(
+        key,
+        request_id="r_discard",
+        is_final=False,
+        defer_extraction=False,
+        payload_json=json.dumps(
+            {"messages": [{"sender_id": "u1", "role": "user", "content": "one"}]}
+        ),
+        message_count=1,
+    )
+
+    service = make_memory_service(stores=stores, index_eraser=eraser)
+    try:
+        await service.delete(
+            app_id="a", project_id="p", user_id="u1", agent_id=None, session_id=None
+        )
+        app = create_app(
+            application=make_application(
+                memory=service, ops=_TaskOps(stores.memorize_inbox)
+            )
+        )
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            response = await client.get("/api/v2/tasks/r_discard")
+    finally:
+        await service.aclose()
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["status"] == "failed"
+
+    page = await stores.memorize_inbox.list_tasks(session=key)
+    assert page.total == 1
+    row = page.items[0]
+    assert row.id == task.id
+    assert row.message_count == 0
+    assert row.payload_json == ""
+    assert "discarded by owner deletion" in (row.last_error or "")

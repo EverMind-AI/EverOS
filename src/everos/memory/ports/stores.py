@@ -517,6 +517,21 @@ class MemorizeInboxStore(Protocol):
         payload_json: str | None = None,
     ) -> None: ...
 
+    async def remove_owner(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        owner_id: str,
+        session_id: str | None = None,
+    ) -> int:
+        """Drop one owner's messages from queued rows.
+
+        Returns how many ``processing`` rows still contain the owner; the
+        caller must fail closed rather than delete under them.
+        """
+        ...
+
     async def count_pending(self, session: SessionKey | None = None) -> int: ...
 
     async def count_status(self, status: str) -> int: ...

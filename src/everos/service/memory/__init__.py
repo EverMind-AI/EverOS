@@ -34,8 +34,8 @@ __all__ = [
 ]
 
 import asyncio
-from collections.abc import Callable, Sequence
-from contextlib import nullcontext
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager, nullcontext
 from typing import TYPE_CHECKING, Any
 
 from everos.core.context import resolve_request_id
@@ -132,6 +132,8 @@ class MemoryService:
         self._search_manager = search_manager
         self._get_manager = get_manager
         self._input_log = input_log
+        self._owner_deletions: set[tuple[str, str, str, str | None]] = set()
+        self._active_adds: list[tuple[str, str, str, set[str]]] = []
         self._extractions = extractions or ExtractionSupervisor()
         self._stores = stores
         self._deleter = Deleter(
@@ -221,14 +223,42 @@ class MemoryService:
         half would leave the scope half deleted.
         """
 
+        async def delete_fenced() -> DeleteResult:
+            owner = user_id or agent_id
+            if owner is None:
+                return await self._deleter.delete(
+                    app_id=app_id,
+                    project_id=project_id,
+                    user_id=user_id,
+                    agent_id=agent_id,
+                    session_id=session_id,
+                )
+            key = (app_id, project_id, owner, session_id)
+            if any(
+                (a, p, o) == key[:3]
+                and (s is None or session_id is None or s == session_id)
+                for a, p, o, s in self._owner_deletions
+            ) or any(
+                (a, p) == (app_id, project_id)
+                and owner in owners
+                and (session_id is None or s == session_id)
+                for a, p, s, owners in self._active_adds
+            ):
+                raise SessionBusyError("owner has active memory work; retry later")
+            self._owner_deletions.add(key)
+            try:
+                return await self._deleter.delete(
+                    app_id=app_id,
+                    project_id=project_id,
+                    user_id=user_id,
+                    agent_id=agent_id,
+                    session_id=session_id,
+                )
+            finally:
+                self._owner_deletions.remove(key)
+
         task = self._extractions.supervise(
-            self._deleter.delete(
-                app_id=app_id,
-                project_id=project_id,
-                user_id=user_id,
-                agent_id=agent_id,
-                session_id=session_id,
-            ),
+            delete_fenced(),
             session_id=session_id,
             memcell_ids=[],
             label="memory_delete",
@@ -318,12 +348,31 @@ class MemoryService:
             QueueSaturatedError: The session or the whole queue is at its cap.
             InvalidInputError: The body is not valid UTF-8.
         """
-        return await self._queue.enqueue(
-            payload,
-            request_id=request_id,
-            is_final=is_final,
-            defer_extraction=defer_extraction,
-        )
+        with self._admit_add(payload):
+            return await self._queue.enqueue(
+                payload,
+                request_id=request_id,
+                is_final=is_final,
+                defer_extraction=defer_extraction,
+            )
+
+    @contextmanager
+    def _admit_add(self, payload: dict[str, Any]) -> Iterator[None]:
+        app = payload.get("app_id", "default")
+        project = payload.get("project_id", "default")
+        session = payload["session_id"]
+        owners = {str(message.get("sender_id")) for message in payload["messages"]}
+        if any(
+            (a, p) == (app, project) and owner in owners and (s is None or s == session)
+            for a, p, owner, s in self._owner_deletions
+        ):
+            raise SessionBusyError("owner deletion is running; retry later")
+        admission = (app, project, session, owners)
+        self._active_adds.append(admission)
+        try:
+            yield
+        finally:
+            self._active_adds.remove(admission)
 
     async def queue_health(self) -> QueueHealth | None:
         """The queue's health probe; ``None`` while the queue is not started."""
@@ -336,7 +385,8 @@ class MemoryService:
     async def log_add(self, payload: dict[str, Any], *, request_id: str) -> None:
         """Record one accepted ``/add`` before it enters the write path."""
         if self._input_log is not None:
-            await self._input_log.log_add(payload, request_id=request_id)
+            with self._admit_add(payload):
+                await self._input_log.log_add(payload, request_id=request_id)
 
     async def add(
         self,
@@ -357,14 +407,15 @@ class MemoryService:
             PayloadTooLargeError: Queued, and the body is over the limit.
             QueueSaturatedError: Queued, and the session or queue is full.
         """
-        if (async_mode and self.accepts_async) or await self._has_backlog(payload):
-            return await self._queue_request(
-                payload,
-                request_id=request_id,
-                is_final=False,
-                defer_extraction=defer_extraction,
-            )
-        return await self._memorize(payload, defer_extraction=defer_extraction)
+        with self._admit_add(payload):
+            if (async_mode and self.accepts_async) or await self._has_backlog(payload):
+                return await self._queue_request(
+                    payload,
+                    request_id=request_id,
+                    is_final=False,
+                    defer_extraction=defer_extraction,
+                )
+            return await self._memorize(payload, defer_extraction=defer_extraction)
 
     async def add_device(
         self,
