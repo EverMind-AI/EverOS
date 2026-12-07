@@ -47,6 +47,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Owner deletion now waits for an in-progress memcell resume.** An
+  owner-only deletion could land between resume loading a pending memcell's
+  payload and writing it, recreating the deleted owner's episode. The delete
+  now holds the session lock of every unfinished memcell that names the
+  owner, so resume finishes before the owner's memories are removed.
+
 - **Keyword search no longer drops Japanese kana.** The jieba tokenizer
   segmented hiragana and katakana into single characters, and the
   minimum-length filter dropped every one of them, so only kanji compounds

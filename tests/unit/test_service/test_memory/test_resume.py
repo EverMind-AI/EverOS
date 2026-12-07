@@ -600,14 +600,7 @@ async def test_finished_memcells_treats_done_as_finished() -> None:
     assert "mc1" in finished
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "#668 gap: resume loads the payload before an owner delete; "
-        "the in-memory cell still writes that owner"
-    ),
-)
-async def test_resume_loaded_before_owner_delete_recreates_the_owner(
+async def test_owner_delete_waits_for_resume_before_removing(
     storage: Storage,
 ) -> None:
     await storage.create_schema()
@@ -636,23 +629,39 @@ async def test_resume_loaded_before_owner_delete_recreates_the_owner(
         ],
     )
 
-    class _DeleteThenWrite(_WritingPipeline):
+    class _DeleteDuringWrite(_WritingPipeline):
+        def __init__(self, stores: object) -> None:
+            super().__init__(stores)
+            self.service: object | None = None
+            self.delete_task: asyncio.Task[object] | None = None
+
         async def run_cell(self, ingested: object, prepared: object) -> CellOutcome:
-            # The delete lands after resume loaded the payload but before the
-            # pipeline writes it; remove_owner updates the row, not the cell.
-            await self._stores.memcell.remove_owner(  # type: ignore[attr-defined]
-                app_id="a", project_id="p", owner_id="u1"
+            assert self.service is not None
+            self.delete_task = asyncio.create_task(
+                self.service.delete(  # type: ignore[attr-defined]
+                    app_id="a",
+                    project_id="p",
+                    user_id="u1",
+                    agent_id=None,
+                    session_id=None,
+                )
             )
+            await asyncio.sleep(0.05)  # let the delete block on the session lock
             return await super().run_cell(ingested, prepared)
 
+    pipeline = _DeleteDuringWrite(stores)
     service = make_memory_service(
         stores=stores,
-        user_pipeline=_DeleteThenWrite(stores),
+        user_pipeline=pipeline,
         agent_pipeline=_Pipeline(),
         bus=_Bus(),
+        index_eraser=_Eraser(),
     )
+    pipeline.service = service
     try:
         await service.resume_session(app_id="a", project_id="p", session_id="s1")
+        assert pipeline.delete_task is not None
+        await pipeline.delete_task
     finally:
         await service.aclose()
 
