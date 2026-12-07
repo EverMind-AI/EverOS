@@ -180,7 +180,11 @@ class FinishedMemcells:
         if not remaining:
             return finished
         for row in await self._memcells.find_by_ids(list(remaining)):
-            if row.case_extracted_at is not None:
+            # Test doubles and older stores may hand back a domain cell rather
+            # than the persistence row; the delivery query already covered them.
+            if not hasattr(row, "sender_ids_json"):
+                continue
+            if getattr(row, "case_extracted_at", None) is not None:
                 finished.add(row.memcell_id)
                 continue
             for sender in json.loads(row.sender_ids_json):
