@@ -11,9 +11,10 @@ Each method here commits all of it or none of it.
 from __future__ import annotations
 
 import datetime as dt
+import json
 from collections.abc import Sequence
 
-from sqlalchemy import bindparam, delete, insert, text, update
+from sqlalchemy import bindparam, delete, insert, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from everos.core.utils.datetime import get_utc_now
@@ -63,6 +64,7 @@ class SessionCutRepo(RepoBase[UnprocessedBuffer]):
         async with session_scope(self._factory) as s:
             s.add_all(memcells)
             await s.flush()
+            await _retire_replaced(s, memcells, keys)
             if last_memcell_ts is not None:
                 await _stamp(s, keys, "last_memcell_ts", last_memcell_ts)
             await _replace_buffer(s, keys, tail)
@@ -100,6 +102,27 @@ class SessionCutRepo(RepoBase[UnprocessedBuffer]):
         }
         async with session_scope(self._factory) as s:
             return {row[0]: row[1] for row in await s.execute(stmt, params)}
+
+
+async def _retire_replaced(
+    s: AsyncSession, memcells: Sequence[Memcell], keys: dict[str, str]
+) -> None:
+    """Retire failed rows these just-cut cells replace, in this transaction."""
+    for new in memcells:
+        message_ids = set(json.loads(new.message_ids_json))
+        if not message_ids:
+            continue
+        stmt = select(Memcell).where(
+            *(getattr(Memcell, k) == v for k, v in keys.items()),
+            Memcell.delivery_state == "failed",
+            Memcell.memcell_id != new.memcell_id,
+        )
+        rows = (await s.execute(stmt)).scalars().all()
+        for row in rows:
+            if set(json.loads(row.message_ids_json)) != message_ids:
+                continue
+            row.delivery_state = "done"
+            s.add(row)
 
 
 def _keys(app_id: str, project_id: str, session_id: str, track: str) -> dict[str, str]:

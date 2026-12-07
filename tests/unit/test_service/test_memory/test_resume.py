@@ -461,3 +461,100 @@ async def test_resume_keeps_the_other_sender_in_the_same_memcell(
     assert await stores.episode.has_parent(
         Scope(app_id="a", project_id="p", owner_id="u2", owner_type="user"), "mc1"
     )
+
+
+async def test_replacement_cut_retires_the_failed_original_in_one_transaction(
+    storage: Storage,
+) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    session = SessionKey(app_id="a", project_id="p", session_id="s1")
+    cell = MemCell(
+        items=[
+            ChatMessage(id="m1", role="user", content="hi", sender_id="u1", timestamp=1)
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        session,
+        [
+            MemcellRecord(
+                memcell_id="old_failed",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    await stores.memcell.mark_delivery_state("old_failed", "failed")
+
+    await stores.session_buffer.cut(
+        session,
+        [
+            MemcellRecord(
+                memcell_id="replacement",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+        tail=[],
+        last_memcell_ts=None,
+    )
+
+    states = await stores.memcell.delivery_states(["old_failed", "replacement"])
+    assert states == {"old_failed": "done", "replacement": "pending"}
+
+
+async def test_replacement_cut_rolls_back_the_retirement(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import everos.infra.persistence.sqlite._repos.session_cut as session_cut
+
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    session = SessionKey(app_id="a", project_id="p", session_id="s1")
+    cell = MemCell(
+        items=[
+            ChatMessage(id="m1", role="user", content="hi", sender_id="u1", timestamp=1)
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        session,
+        [
+            MemcellRecord(
+                memcell_id="old_failed",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    await stores.memcell.mark_delivery_state("old_failed", "failed")
+
+    async def fail(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("cut failed")
+
+    monkeypatch.setattr(session_cut, "_replace_buffer", fail)
+    with pytest.raises(RuntimeError, match="cut failed"):
+        await stores.session_buffer.cut(
+            session,
+            [
+                MemcellRecord(
+                    memcell_id="replacement",
+                    cell=cell,
+                    raw_type="conversation",
+                    message_ids=["m1"],
+                    sender_ids=["u1"],
+                )
+            ],
+            tail=[],
+            last_memcell_ts=None,
+        )
+
+    states = await stores.memcell.delivery_states(["old_failed", "replacement"])
+    assert states == {"old_failed": "failed"}
