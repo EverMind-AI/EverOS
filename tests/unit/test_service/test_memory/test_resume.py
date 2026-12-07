@@ -558,3 +558,221 @@ async def test_replacement_cut_rolls_back_the_retirement(
 
     states = await stores.memcell.delivery_states(["old_failed", "replacement"])
     assert states == {"old_failed": "failed"}
+
+
+# ── #668 gaps pinned as tests (2026-12-07) ───────────────────────────────
+# These pin the v2.1 TLA findings. The xfail(strict=True) tests describe the
+# expected behaviour; they XPASS (and fail) once the code is fixed, which is
+# the signal to remove the marker.
+
+
+class _NoExtractions:
+    def accounted_for(self, ids: object) -> set[str]:
+        return set()
+
+
+class _NoEpisodes:
+    async def find(self, where: object, limit: int = 1) -> list[object]:
+        return []
+
+
+class _States:
+    def __init__(self, states: dict[str, str]) -> None:
+        self._states = states
+
+    async def delivery_states(self, ids: list[str]) -> dict[str, str]:
+        return {i: self._states[i] for i in ids if i in self._states}
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "#668 gap: FinishedMemcells only treats pending as finished; "
+        "a done row waits for the episode index"
+    ),
+)
+async def test_finished_memcells_treats_done_as_finished() -> None:
+    from everos.service.memory._extraction import FinishedMemcells
+
+    finished = await FinishedMemcells(
+        _NoExtractions(),  # type: ignore[arg-type]
+        _NoEpisodes(),  # type: ignore[arg-type]
+        _States({"mc1": "done"}),  # type: ignore[arg-type]
+    )(["mc1"])
+    assert "mc1" in finished
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "#668 gap: resume loads the payload before an owner delete; "
+        "the in-memory cell still writes that owner"
+    ),
+)
+async def test_resume_loaded_before_owner_delete_recreates_the_owner(
+    storage: Storage,
+) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    cell = MemCell(
+        items=[
+            ChatMessage(
+                id="m1", role="user", content="one", sender_id="u1", timestamp=1
+            ),
+            ChatMessage(
+                id="m2", role="user", content="two", sender_id="u2", timestamp=2
+            ),
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1", "m2"],
+                sender_ids=["u1", "u2"],
+            )
+        ],
+    )
+
+    class _DeleteThenWrite(_WritingPipeline):
+        async def run_cell(self, ingested: object, prepared: object) -> CellOutcome:
+            # The delete lands after resume loaded the payload but before the
+            # pipeline writes it; remove_owner updates the row, not the cell.
+            await self._stores.memcell.remove_owner(  # type: ignore[attr-defined]
+                app_id="a", project_id="p", owner_id="u1"
+            )
+            return await super().run_cell(ingested, prepared)
+
+    service = make_memory_service(
+        stores=stores,
+        user_pipeline=_DeleteThenWrite(stores),
+        agent_pipeline=_Pipeline(),
+        bus=_Bus(),
+    )
+    try:
+        await service.resume_session(app_id="a", project_id="p", session_id="s1")
+    finally:
+        await service.aclose()
+
+    scope = Scope(app_id="a", project_id="p", owner_id="u1", owner_type="user")
+    assert await stores.episode.has_parent(scope, "mc1") is False
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "#668 gap: a resend after owner deletion cuts a replacement "
+        "carrying the deleted owner"
+    ),
+)
+async def test_replacement_cut_after_owner_delete_keeps_the_deleted_owner(
+    storage: Storage,
+) -> None:
+    import json
+
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    session = SessionKey(app_id="a", project_id="p", session_id="s1")
+    cell = MemCell(
+        items=[
+            ChatMessage(
+                id="m1", role="user", content="one", sender_id="u1", timestamp=1
+            ),
+            ChatMessage(
+                id="m2", role="user", content="two", sender_id="u2", timestamp=2
+            ),
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        session,
+        [
+            MemcellRecord(
+                memcell_id="old_failed",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1", "m2"],
+                sender_ids=["u1", "u2"],
+            )
+        ],
+    )
+    await stores.memcell.mark_delivery_state("old_failed", "failed")
+    await stores.memcell.remove_owner(app_id="a", project_id="p", owner_id="u1")
+
+    await stores.session_buffer.cut(
+        session,
+        [
+            MemcellRecord(
+                memcell_id="replacement",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1", "m2"],
+                sender_ids=["u1", "u2"],
+            )
+        ],
+        tail=[],
+        last_memcell_ts=None,
+    )
+
+    row = (await stores.memcell.find_by_ids(["replacement"]))[0]
+    senders = json.loads(row.sender_ids_json)
+    assert "u1" not in senders
+
+
+async def test_replacement_cut_requires_the_exact_message_set(
+    storage: Storage,
+) -> None:
+    """Characterisation: a partial resend does not retire the failed row.
+
+    The overlap semantics are still open; keep the current exact-set match
+    visible so a later decision changes this test deliberately.
+    """
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    session = SessionKey(app_id="a", project_id="p", session_id="s1")
+    cell = MemCell(
+        items=[
+            ChatMessage(
+                id="m1", role="user", content="one", sender_id="u1", timestamp=1
+            ),
+            ChatMessage(
+                id="m2", role="user", content="two", sender_id="u1", timestamp=2
+            ),
+        ],
+        timestamp=1_747_216_800_000,
+    )
+    await stores.memcell.insert_many(
+        session,
+        [
+            MemcellRecord(
+                memcell_id="old_failed",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1", "m2"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    await stores.memcell.mark_delivery_state("old_failed", "failed")
+
+    await stores.session_buffer.cut(
+        session,
+        [
+            MemcellRecord(
+                memcell_id="replacement",
+                cell=cell,
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+        tail=[],
+        last_memcell_ts=None,
+    )
+
+    states = await stores.memcell.delivery_states(["old_failed", "replacement"])
+    assert states == {"old_failed": "failed", "replacement": "pending"}
