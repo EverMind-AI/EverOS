@@ -584,13 +584,6 @@ class _States:
         return {i: self._states[i] for i in ids if i in self._states}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "#668 gap: FinishedMemcells only treats pending as finished; "
-        "a done row waits for the episode index"
-    ),
-)
 async def test_finished_memcells_treats_done_as_finished() -> None:
     from everos.service.memory._extraction import FinishedMemcells
 

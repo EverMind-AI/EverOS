@@ -162,7 +162,9 @@ class FinishedMemcells:
         # A row still pending belongs to the resume path: drop the resend so
         # it cannot cut a second memcell; the startup scan owns the replay.
         states = await self._memcells.delivery_states(list(memcell_ids))
-        finished |= {mid for mid, state in states.items() if state == "pending"}
+        finished |= {
+            mid for mid, state in states.items() if state in {"pending", "done"}
+        }
         for memcell_id in set(memcell_ids) - finished:
             parent = all_of(eq("parent_type", "memcell"), eq("parent_id", memcell_id))
             if await self._episodes.find(parent, limit=1):
