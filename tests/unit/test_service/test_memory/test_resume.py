@@ -959,6 +959,54 @@ async def test_startup_resume_budget_exhaustion_leaves_work_pending(
     await service.aclose()
 
 
+async def test_pending_rows_leave_an_explanation(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=MemCell(
+                    items=[
+                        ChatMessage(
+                            id="m1",
+                            role="user",
+                            content="hi",
+                            sender_id="u1",
+                            timestamp=1,
+                        )
+                    ],
+                    timestamp=1_747_216_800_000,
+                ),
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    service = make_memory_service(stores=stores)
+
+    async def leave_pending(self, *, app_id, project_id, session_id):
+        return 0
+
+    monkeypatch.setattr(type(service), "resume_session", leave_pending)
+    try:
+        await service.resume_pending()
+        report = service.resume_health()
+        assert report is not None
+        assert report["status"] == "incomplete"
+        assert report["pending_memcells"] == 1
+        assert report["failed_memcells"] == 0
+        assert report["timed_out_sessions"] == 0
+        assert report["budget_exhausted"] is False
+        assert report["last_error"] == "Pending memcells remain"
+    finally:
+        await service.aclose()
+
+
 async def test_health_exposes_the_resume_result(storage: Storage) -> None:
     from httpx import ASGITransport, AsyncClient
 
