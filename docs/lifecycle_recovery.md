@@ -9,7 +9,8 @@ Root paths:
 
 ```text
 memory root   ~/.everos
-markdown      ~/.everos/{users,agents,knowledge}
+markdown      ~/.everos/<app>/<project>/{users,agents,knowledge}
+defaults      ~/.everos/default_app/default_project/...
 system DB     ~/.everos/.index/sqlite/system.db
 input log     ~/.everos/<app>/<project>/.input_log/
 derived index ~/.everos/.index/lancedb/
@@ -20,16 +21,26 @@ derived index ~/.everos/.index/lancedb/
 Check the three copies separately.
 
 ```bash
-# markdown
-find ~/.everos -iname '*<owner-or-session>*'
+# markdown (app/project are required path segments)
+find ~/.everos/<app>/<project> -iname '*<owner-or-session>*'
 
 # SQLite
 sqlite3 ~/.everos/.index/sqlite/system.db \
   "select memcell_id, session_id from memcell where session_id='<session>';"
 
 # input log
-grep -R '<request_id-or-owner>' ~/.everos/*/*/.input_log/ 2>/dev/null
+grep -R '<request_id-or-owner>' ~/.everos/<app>/<project>/.input_log/ 2>/dev/null
 ```
+
+What a successful delete leaves depends on its scope:
+
+- **session-only**: the session's memcells, buffer and status should be gone;
+- **owner-only or owner+session**: the conversation state intentionally
+  remains; only that owner's entries are removed. A surviving `memcell` row
+  is therefore not by itself a deletion failure.
+
+For an owner-scoped delete, check the owner's Markdown entries, episodes,
+facts, cluster membership and input-log lines, not the whole memcell row.
 
 The index may lag the markdown. Confirm with:
 
@@ -53,8 +64,10 @@ everos cascade --root ~/.everos status
 everos server start --root ~/.everos
 ```
 
-A reachable copy in Markdown or SQLite is a deletion bug, not a cascade lag.
-Do not rebuild the index to hide it.
+For a session-only delete, a surviving memcell or buffer row is a deletion
+bug. For an owner-scoped delete, a surviving conversation row is expected;
+check the owner's own Markdown and SQLite entries instead. Do not rebuild the
+index to hide either.
 
 ## 2. The input log survived a deletion
 
@@ -85,17 +98,17 @@ done
 `/api/v1/tasks` is the legacy path; it accepts the same query parameters.
 Check `data.total` in each response. Both zero means the session is drained.
 
-Rows in `processing` are in flight; rows in `queued` have not started. A
-`processing` row older than the worker's stop grace is replayed on restart.
-Do not delete the row by hand: a replay may be the only way its memcell is
-completed.
+Rows in `processing` are in flight; rows in `queued` have not started. A row
+left `processing` by a crash or restart is replayed on the next start, bounded
+by `max_replays`; the worker's stop grace only bounds how long shutdown waits
+for an in-flight row, not whether a newer row is replayed. Do not delete the
+row by hand: a replay may be the only way its memcell is completed.
 
-If an owner was deleted while its add was queued, the current queue drops
-the owner's messages from `queued` rows. A row already `processing` makes the
-delete fail closed with `SessionBusyError`; retry after it finishes.
-
-**Gap:** a queued row that already entered boundary detection is not fenced
-on `main` yet.
+**Gap:** owner queue cleanup is not on `main` yet. It is implemented in
+#694: queued rows lose the owner's messages, an already `processing` row
+makes the delete fail closed, and an accepted task keeps a terminal failed
+row for `GET /tasks/{request_id}`. Until #694 merges, do not assume queued
+payloads were scrubbed or that the task endpoint reports the discard.
 
 ## 4. Schema upgrade stopped midway
 
