@@ -32,6 +32,8 @@ from .._tables import MemorizeInbox
 
 PENDING_STATUSES: tuple[str, ...] = ("queued", "processing")
 
+DISCARDED_BY_DELETE = "discarded by owner deletion; do not resend"
+
 
 def replays_exhausted(n: int) -> str:
     return f"{REPLAYS_EXHAUSTED_PREFIX}{n} times without finishing; giving up"
@@ -169,7 +171,14 @@ class MemorizeInboxRepo(RepoBase[MemorizeInbox]):
                 parsed.append((row, payload, kept))
             for row, payload, kept in parsed:
                 if not kept:
-                    await s.delete(row)
+                    # The request was accepted and its request_id was already
+                    # returned; keep a terminal row for GET /tasks until
+                    # retention instead of making a normal poll a 404.
+                    row.status = "failed"
+                    row.payload_json = ""
+                    row.message_count = 0
+                    row.last_error = DISCARDED_BY_DELETE
+                    s.add(row)
                     continue
                 payload["messages"] = kept
                 row.payload_json = json.dumps(payload, ensure_ascii=False)

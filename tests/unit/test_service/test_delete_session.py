@@ -26,7 +26,7 @@ from everos.infra.persistence.markdown import MarkdownReader
 from everos.memory.deps import Stores
 from everos.memory.models import AgentCase, AtomicFact, Episode, MemcellRecord, Profile
 from everos.memory.ports import NO_SOURCE_CHECK, MemoryRef, Scope, SessionKey
-from everos.service.memory import InputLogWriter
+from everos.service.memory import InputLogWriter, TaskItem
 from everos.service.memory._delete import Deleter
 from tests.fakes import make_application, make_memory_service
 from tests.fakes.storage import Storage
@@ -548,3 +548,64 @@ async def test_owner_delete_refuses_while_a_queued_add_is_processing(
         await _deleter(stores, eraser).delete(
             app_id="a", project_id="p", user_id="u1", agent_id=None, session_id=None
         )
+
+
+class _TaskOps:
+    def __init__(self, inbox: object) -> None:
+        self._inbox = inbox
+
+    async def get_task(self, request_id: str) -> TaskItem | None:
+        task = await self._inbox.get_task(request_id)  # type: ignore[attr-defined]
+        if task is None:
+            return None
+        return TaskItem(
+            id=task.request_id,
+            status=task.status,
+            task_type="memory_add",
+            error=task.last_error,
+            created_at=task.created_at,
+        )
+
+
+async def test_owner_delete_keeps_a_terminal_task_for_a_discarded_batch(
+    stores: Stores, eraser: _RecordingEraser
+) -> None:
+    key = SessionKey(app_id="a", project_id="p", session_id="s1")
+    task = await stores.memorize_inbox.enqueue(
+        key,
+        request_id="r_discard",
+        is_final=False,
+        defer_extraction=False,
+        payload_json=json.dumps(
+            {"messages": [{"sender_id": "u1", "role": "user", "content": "one"}]}
+        ),
+        message_count=1,
+    )
+
+    service = make_memory_service(stores=stores, index_eraser=eraser)
+    try:
+        await service.delete(
+            app_id="a", project_id="p", user_id="u1", agent_id=None, session_id=None
+        )
+        app = create_app(
+            application=make_application(
+                memory=service, ops=_TaskOps(stores.memorize_inbox)
+            )
+        )
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            response = await client.get("/api/v2/tasks/r_discard")
+    finally:
+        await service.aclose()
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["status"] == "failed"
+
+    page = await stores.memorize_inbox.list_tasks(session=key)
+    assert page.total == 1
+    row = page.items[0]
+    assert row.id == task.id
+    assert row.message_count == 0
+    assert row.payload_json == ""
+    assert "discarded by owner deletion" in (row.last_error or "")
