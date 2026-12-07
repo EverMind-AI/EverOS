@@ -26,6 +26,7 @@ import sys
 import time
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from sqlmodel import SQLModel, select
@@ -307,6 +308,20 @@ async def test_upsert_failure_is_logged_not_raised(
     await _enqueue_async(
         storage.sqlite.md_change_state, spec, "whatever.md", "added", 1.0
     )  # must not raise
+
+
+async def test_observer_batches_for_a_tenth_of_a_second(
+    tmp_path: Path, storage: Storage
+) -> None:
+    """The batching window is wiring, so it is checked on the constructor.
+
+    watchdog 6 ignores the timeout, which is what CI still installs, so the
+    delay test above cannot tell whether the argument is there or not.
+    """
+    mr = MemoryRoot(tmp_path / "mem")
+    with patch("everos.infra.cascade.watcher.Observer") as observer:
+        CascadeWatcher(mr, asyncio.get_running_loop(), storage.sqlite.md_change_state)
+    observer.assert_called_once_with(timeout=0.1)
 
 
 async def test_start_creates_a_missing_root_and_stop_is_clean(
