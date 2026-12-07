@@ -5,16 +5,17 @@ from __future__ import annotations
 __all__ = ["ExtractionSupervisor", "FinishedMemcells"]
 
 import asyncio
+import json
 from collections import Counter
 from typing import TYPE_CHECKING, Any
 
 from everos.core.observability.logging import get_logger
-from everos.memory.ports import all_of, eq
+from everos.memory.ports import Scope, all_of, eq
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Coroutine
 
-    from everos.memory.ports import EpisodeIndex, MemcellStore
+    from everos.memory.ports import EpisodeIndex, EpisodeStore, MemcellStore
 
 logger = get_logger("everos.service.memory")
 
@@ -151,10 +152,12 @@ class FinishedMemcells:
         self,
         extractions: ExtractionSupervisor,
         episodes: EpisodeIndex,
+        episode_store: EpisodeStore,
         memcells: MemcellStore,
     ) -> None:
         self._extractions = extractions
         self._episodes = episodes
+        self._episode_store = episode_store
         self._memcells = memcells
 
     async def __call__(self, memcell_ids: Collection[str]) -> set[str]:
@@ -169,4 +172,25 @@ class FinishedMemcells:
             parent = all_of(eq("parent_type", "memcell"), eq("parent_id", memcell_id))
             if await self._episodes.find(parent, limit=1):
                 finished.add(memcell_id)
+        # The index trails markdown.  Before cutting a resend again, check the
+        # authoritative markdown: a partial extraction (or a crash after the
+        # write but before the index caught up) must not be retried into a
+        # second cell.  The agent case has its own completion stamp.
+        remaining = set(memcell_ids) - finished
+        if not remaining:
+            return finished
+        for row in await self._memcells.find_by_ids(list(remaining)):
+            if row.case_extracted_at is not None:
+                finished.add(row.memcell_id)
+                continue
+            for sender in json.loads(row.sender_ids_json):
+                scope = Scope(
+                    app_id=row.app_id,
+                    project_id=row.project_id,
+                    owner_id=sender,
+                    owner_type="user",
+                )
+                if await self._episode_store.has_parent(scope, row.memcell_id):
+                    finished.add(row.memcell_id)
+                    break
         return finished

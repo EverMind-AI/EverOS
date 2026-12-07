@@ -11,6 +11,7 @@ from everos.infra.persistence.factories import build_stores
 from everos.memory.extract.pipeline import CellOutcome
 from everos.memory.models import Episode, MemcellRecord
 from everos.memory.ports import NO_SOURCE_CHECK, Scope, SessionKey
+from everos.service.memory._extraction import FinishedMemcells
 from tests.fakes import make_memory_service
 from tests.fakes.storage import Storage
 
@@ -576,6 +577,11 @@ class _NoEpisodes:
         return []
 
 
+class _NoEpisodeStore:
+    async def has_parent(self, scope: object, parent_id: str) -> bool:
+        return False
+
+
 class _States:
     def __init__(self, states: dict[str, str]) -> None:
         self._states = states
@@ -585,11 +591,10 @@ class _States:
 
 
 async def test_finished_memcells_treats_done_as_finished() -> None:
-    from everos.service.memory._extraction import FinishedMemcells
-
     finished = await FinishedMemcells(
         _NoExtractions(),  # type: ignore[arg-type]
         _NoEpisodes(),  # type: ignore[arg-type]
+        _NoEpisodeStore(),  # type: ignore[arg-type]
         _States({"mc1": "done"}),  # type: ignore[arg-type]
     )(["mc1"])
     assert "mc1" in finished
@@ -769,3 +774,53 @@ async def test_replacement_cut_requires_the_exact_message_set(
 
     states = await stores.memcell.delivery_states(["old_failed", "replacement"])
     assert states == {"old_failed": "failed", "replacement": "pending"}
+
+
+class _FailedRow:
+    def __init__(self, *, case_extracted_at: object = None) -> None:
+        self.memcell_id = "mc1"
+        self.app_id = "a"
+        self.project_id = "p"
+        self.sender_ids_json = '["u1"]'
+        self.case_extracted_at = case_extracted_at
+
+
+class _FailedMemcells:
+    def __init__(self, row: _FailedRow) -> None:
+        self._row = row
+
+    async def delivery_states(self, ids: list[str]) -> dict[str, str]:
+        return {"mc1": "failed"}
+
+    async def find_by_ids(self, ids: list[str]) -> list[_FailedRow]:
+        return [self._row]
+
+
+class _EpisodeStoreWithParent:
+    async def has_parent(self, scope: object, parent_id: str) -> bool:
+        return True
+
+
+class _EpisodeStoreWithoutParent:
+    async def has_parent(self, scope: object, parent_id: str) -> bool:
+        return False
+
+
+async def test_finished_memcells_failed_with_a_markdown_episode() -> None:
+    finished = await FinishedMemcells(
+        _NoExtractions(),  # type: ignore[arg-type]
+        _NoEpisodes(),  # type: ignore[arg-type]
+        _EpisodeStoreWithParent(),  # type: ignore[arg-type]
+        _FailedMemcells(_FailedRow()),  # type: ignore[arg-type]
+    )(["mc1"])
+    assert "mc1" in finished
+
+
+async def test_finished_memcells_failed_with_an_agent_case() -> None:
+    finished = await FinishedMemcells(
+        _NoExtractions(),  # type: ignore[arg-type]
+        _NoEpisodes(),  # type: ignore[arg-type]
+        _EpisodeStoreWithoutParent(),  # type: ignore[arg-type]
+        _FailedMemcells(_FailedRow(case_extracted_at=object())),  # type: ignore[arg-type]
+    )(["mc1"])
+    assert "mc1" in finished

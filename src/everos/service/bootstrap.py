@@ -995,7 +995,9 @@ def _build_memory_service(
             settings=settings.boundary_detection,
             attempt_timeout=settings.memorize.session_lock_timeout_seconds,
             tz=deps.tz,
-            finished=FinishedMemcells(extractions, indexes.episode, stores.memcell),
+            finished=FinishedMemcells(
+                extractions, indexes.episode, stores.episode, stores.memcell
+            ),
         ),
         multimodal_llm=providers.multimodal_llm,
         stores=stores,
