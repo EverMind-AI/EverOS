@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -103,6 +104,19 @@ class MemorizeQueueHealthBlock(BaseModel):
     last_loop_error_at: datetime | None
 
 
+class ResumeHealthBlock(BaseModel):
+    status: Literal["complete", "incomplete"]
+    timed_out_sessions: int
+    budget_exhausted: bool
+    pending_memcells: int | None
+    """Null when the end-of-run count was not collected."""
+    failed_memcells: int | None
+    """Null when the end-of-run count was not collected."""
+    last_started_at: datetime
+    last_finished_at: datetime
+    last_error: str | None
+
+
 class HealthResponse(BaseModel):
     """Response schema for ``GET /health``.
 
@@ -127,3 +141,5 @@ class HealthResponse(BaseModel):
     otherwise (disabled, or the application was never started)."""
     memorize_queue: MemorizeQueueHealthBlock | None = None
     """Present while the started application runs the memorize queue."""
+    resume: ResumeHealthBlock | None = None
+    """Latest startup resume result; ``None`` before the service starts."""

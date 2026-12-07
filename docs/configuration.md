@@ -552,6 +552,14 @@ point. Both scores, and the reply format each config was measured with, are in
 | `mode` | string | `"agent"` | Conversation mode: `chat` (user-memory only) or `agent` (user + agent memory). Requires restart. |
 | `session_lock_timeout_seconds` | float | `360.0` | Max wall-clock per add() / flush() invocation. |
 | `delete_wait_seconds` | float | `10.0` | How long a `/delete` by `session_id` waits for an add() in progress on that session; past it the deletion answers `503 SESSION_BUSY` and deletes nothing. |
+| `resume_total_budget_seconds` | float | `30.0` | Whole-startup budget for replaying unfinished memcells. When it expires, remaining sessions stay eligible for the next start. |
+| `resume_session_timeout_seconds` | float | `5.0` | Per-session slice of the startup resume budget. A timeout leaves that session's rows pending. |
+
+After startup, `GET /health` reports the resume outcome. An incomplete run
+has `resume.status = "incomplete"`. The `timed_out_sessions` counter tracks
+per-session timeouts, and `budget_exhausted` indicates the overall deadline.
+The pending and failed memcell counts are `null` if the final count could
+not be collected within the budget. Zero is a measured count.
 
 ### `[memorize.async_queue]`
 

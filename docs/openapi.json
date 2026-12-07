@@ -5080,6 +5080,16 @@
                 "type": "null"
               }
             ]
+          },
+          "resume": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResumeHealthBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -5839,6 +5849,81 @@
         ],
         "title": "QuiesceResponse",
         "description": "What the final drain accomplished, and what it left behind.\n\n``pending_before`` is the queue depth on arrival: a caller that expected the\nprojection to be up to date can assert it was 0 and learn otherwise. Anything\nabove 0 in ``pending_after`` means the drain could not finish -- the index is\nNOT a complete projection of the markdown, and searching it will silently\nunder-recall."
+      },
+      "ResumeHealthBlock": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "incomplete"
+            ],
+            "title": "Status"
+          },
+          "timed_out_sessions": {
+            "type": "integer",
+            "title": "Timed Out Sessions"
+          },
+          "budget_exhausted": {
+            "type": "boolean",
+            "title": "Budget Exhausted"
+          },
+          "pending_memcells": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Memcells"
+          },
+          "failed_memcells": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Memcells"
+          },
+          "last_started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Started At"
+          },
+          "last_finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Finished At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "timed_out_sessions",
+          "budget_exhausted",
+          "pending_memcells",
+          "failed_memcells",
+          "last_started_at",
+          "last_finished_at",
+          "last_error"
+        ],
+        "title": "ResumeHealthBlock"
       },
       "RunSummary": {
         "properties": {

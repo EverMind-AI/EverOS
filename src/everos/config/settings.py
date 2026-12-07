@@ -1003,10 +1003,16 @@ class MemorizeSettings(BaseModel):
     waits for that session's memorize lock (an ``add()`` in progress); past
     it the deletion answers 503 ``SESSION_BUSY`` and deletes nothing.
 
+    ``resume_total_budget_seconds`` bounds the whole startup resume; when it
+    expires, the remaining sessions stay eligible for the next start.
+    ``resume_session_timeout_seconds`` bounds one session inside that budget.
+
     Env binding:
         EVEROS_MEMORIZE__MODE
         EVEROS_MEMORIZE__SESSION_LOCK_TIMEOUT_SECONDS
         EVEROS_MEMORIZE__DELETE_WAIT_SECONDS
+        EVEROS_MEMORIZE__RESUME_TOTAL_BUDGET_SECONDS
+        EVEROS_MEMORIZE__RESUME_SESSION_TIMEOUT_SECONDS
         EVEROS_MEMORIZE__ASYNC_QUEUE__*  (see :class:`AsyncQueueSettings`)
         EVEROS_MEMORIZE__INPUT_LOG__*    (see :class:`InputLogSettings`)
     """
@@ -1014,6 +1020,8 @@ class MemorizeSettings(BaseModel):
     mode: Literal["chat", "agent"] = "agent"
     session_lock_timeout_seconds: float = Field(default=360.0, gt=0)
     delete_wait_seconds: float = Field(default=10.0, gt=0)
+    resume_total_budget_seconds: float = Field(default=30.0, gt=0)
+    resume_session_timeout_seconds: float = Field(default=5.0, gt=0)
     async_queue: AsyncQueueSettings = AsyncQueueSettings()
     input_log: InputLogSettings = InputLogSettings()
 
