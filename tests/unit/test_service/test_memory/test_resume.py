@@ -16,6 +16,41 @@ from tests.fakes import make_memory_service
 from tests.fakes.storage import Storage
 
 
+async def test_startup_resume_timeout_continues_to_next_session(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    service = make_memory_service(stores=stores)
+    called: list[str] = []
+    cancelled = asyncio.Event()
+
+    async def sessions(self):
+        return [("a", "p", "slow"), ("a", "p", "fast")]
+
+    async def resume(self, *, app_id, project_id, session_id):
+        called.append(session_id)
+        if session_id == "slow":
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.set()
+        return 1
+
+    service._resume_session_timeout = 0.01
+    monkeypatch.setattr(type(stores.memcell), "pending_sessions", sessions)
+    monkeypatch.setattr(type(service), "resume_session", resume)
+    assert await service.resume_pending() == 1
+    assert called == ["slow", "fast"]
+    assert cancelled.is_set()
+    report = service.resume_health()
+    assert report is not None
+    assert report["last_error"] == "Session resume timed out"
+    assert report["timed_out_sessions"] == 1
+    assert report["budget_exhausted"] is False
+
+
 class _Pipeline:
     def __init__(self) -> None:
         self.calls: list[str] = []
@@ -824,3 +859,176 @@ async def test_finished_memcells_failed_with_an_agent_case() -> None:
         _FailedMemcells(_FailedRow(case_extracted_at=object())),  # type: ignore[arg-type]
     )(["mc1"])
     assert "mc1" in finished
+
+
+async def test_startup_resume_budget_exhaustion_leaves_work_pending(
+    storage: Storage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from httpx import ASGITransport, AsyncClient
+
+    from everos.entrypoints.api import create_app
+    from tests.fakes import make_application
+
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="slow"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=MemCell(
+                    items=[
+                        ChatMessage(
+                            id="m1",
+                            role="user",
+                            content="hi",
+                            sender_id="u1",
+                            timestamp=1,
+                        )
+                    ],
+                    timestamp=1_747_216_800_000,
+                ),
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+
+    records = await stores.memcell.find_by_ids(["mc1"])
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="zz-next"),
+        [
+            MemcellRecord(
+                memcell_id="mc2",
+                cell=records[0],
+                raw_type="conversation",
+                message_ids=["m2"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+
+    class StallOnce(_Pipeline):
+        entered = False
+
+        async def run_cell(self, ingested: object, prepared: object) -> CellOutcome:
+            if not self.entered:
+                self.entered = True
+                await asyncio.Event().wait()
+            return await super().run_cell(ingested, prepared)
+
+    pipeline = StallOnce()
+    service = make_memory_service(stores=stores, user_pipeline=pipeline, bus=_Bus())
+    store_type = type(stores.memcell)
+    pending_sessions = store_type.pending_sessions
+
+    async def ordered_sessions(self):
+        return sorted(await pending_sessions(self))
+
+    monkeypatch.setattr(store_type, "pending_sessions", ordered_sessions)
+
+    service._resume_budget = 0.2
+    service._resume_session_timeout = 10.0
+    assert await service.resume_pending() == 0
+    assert pipeline.entered
+    assert pipeline.calls == []
+    app = create_app(application=make_application(memory=service))
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get("/health")
+
+    assert response.status_code == 200
+    report = response.json()["resume"]
+    assert report["last_error"] == "Startup resume budget exhausted"
+    assert report["pending_memcells"] is None
+    assert report["failed_memcells"] is None
+    assert report["status"] == "incomplete"
+    assert report["budget_exhausted"] is True
+    assert await stores.memcell.delivery_states(["mc1", "mc2"]) == {
+        "mc1": "pending",
+        "mc2": "pending",
+    }
+
+    service._resume_budget = 5.0
+    assert await service.resume_pending() == 2
+    assert pipeline.calls == ["mc1", "mc2"]
+    assert await stores.memcell.delivery_states(["mc1"]) == {"mc1": "done"}
+    await service.aclose()
+
+
+async def test_pending_rows_leave_an_explanation(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    await stores.memcell.insert_many(
+        SessionKey(app_id="a", project_id="p", session_id="s1"),
+        [
+            MemcellRecord(
+                memcell_id="mc1",
+                cell=MemCell(
+                    items=[
+                        ChatMessage(
+                            id="m1",
+                            role="user",
+                            content="hi",
+                            sender_id="u1",
+                            timestamp=1,
+                        )
+                    ],
+                    timestamp=1_747_216_800_000,
+                ),
+                raw_type="conversation",
+                message_ids=["m1"],
+                sender_ids=["u1"],
+            )
+        ],
+    )
+    service = make_memory_service(stores=stores)
+
+    async def leave_pending(self, *, app_id, project_id, session_id):
+        return 0
+
+    monkeypatch.setattr(type(service), "resume_session", leave_pending)
+    try:
+        await service.resume_pending()
+        report = service.resume_health()
+        assert report is not None
+        assert report["status"] == "incomplete"
+        assert report["pending_memcells"] == 1
+        assert report["failed_memcells"] == 0
+        assert report["timed_out_sessions"] == 0
+        assert report["budget_exhausted"] is False
+        assert report["last_error"] == "Pending memcells remain"
+    finally:
+        await service.aclose()
+
+
+async def test_health_exposes_the_resume_result(storage: Storage) -> None:
+    from httpx import ASGITransport, AsyncClient
+
+    from everos.entrypoints.api import create_app
+    from tests.fakes import make_application
+
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    service = make_memory_service(stores=stores)
+    assert await service.resume_pending() == 0
+
+    app = create_app(application=make_application(memory=service))
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get("/health")
+
+    assert response.status_code == 200
+    resume = response.json()["resume"]
+    assert resume["status"] == "complete"
+    assert resume["timed_out_sessions"] == 0
+    assert resume["budget_exhausted"] is False
+    assert resume["pending_memcells"] == 0
+    assert resume["failed_memcells"] == 0
+    assert resume["last_error"] is None
