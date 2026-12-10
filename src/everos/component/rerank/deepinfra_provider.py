@@ -30,14 +30,19 @@ model's input window are silently truncated server-side.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import AsyncExitStack
 from typing import Any
 
 import httpx
 
-from everos.core.utils.redact import collect_secrets, mask_secrets, safe_exception_cause
+from everos.core.utils.redact import mask_secrets, safe_exception_cause
 
+from ._connection import (
+    append_rerank_path,
+    post_rerank_request,
+    prepare_rerank_headers,
+)
 from ._errors import (
     backoff_sleep,
     retries_exhausted_error,
@@ -88,6 +93,8 @@ class DeepInfraRerankProvider:
             split, scores merged in input order).
         max_concurrent: Cap on in-flight requests across all batches.
         http_client: Optional borrowed HTTP client, left open after each request.
+        headers: Custom headers for a named endpoint. Named requests use
+            their selected credentials even when borrowing an HTTP client.
     """
 
     def __init__(
@@ -101,18 +108,17 @@ class DeepInfraRerankProvider:
         batch_size: int = 10,
         max_concurrent: int = 5,
         http_client: httpx.AsyncClient | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> None:
-        self._secrets = collect_secrets(
-            {
-                "api_key": api_key,
-                "authorization": f"Bearer {api_key}",
-                "base_url": base_url,
-                "headers": dict(http_client.headers) if http_client is not None else {},
-            }
+        self._headers, self._secrets = prepare_rerank_headers(
+            api_key=api_key,
+            base_url=base_url,
+            provider_headers=headers,
+            http_client=http_client,
         )
         self._model = model
-        self._api_key = api_key
-        self._url = f"{base_url.rstrip('/')}/{model}"
+        self._named = headers is not None
+        self._url = append_rerank_path(base_url, f"/{model}", named=self._named)
         self._timeout = timeout
         self._http_client = http_client
         self._max_retries = max_retries
@@ -156,10 +162,6 @@ class DeepInfraRerankProvider:
             "queries": [formatted_query],
             "documents": formatted_docs,
         }
-        headers = {
-            "Authorization": f"Bearer {self._api_key}",
-            "Content-Type": "application/json",
-        }
         async with self._semaphore:
             response: httpx.Response | None = None
             for attempt in range(self._max_retries + 1):
@@ -168,8 +170,12 @@ class DeepInfraRerankProvider:
                         client = self._http_client or await stack.enter_async_context(
                             httpx.AsyncClient(timeout=self._timeout)
                         )
-                        response = await client.post(
-                            self._url, json=payload, headers=headers
+                        response = await post_rerank_request(
+                            client,
+                            self._url,
+                            payload=payload,
+                            headers=self._headers,
+                            named=self._named,
                         )
                 except httpx.HTTPError as exc:
                     if attempt == self._max_retries:

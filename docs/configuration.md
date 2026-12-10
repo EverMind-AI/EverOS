@@ -500,25 +500,66 @@ is probed, compared, or recorded.
 
 Every model section names its service by `base_url`. The LLM, multimodal and
 embedding sections need nothing more: their endpoints all speak the
-OpenAI-compatible protocol. Rerank endpoints share no request format, so
-`[rerank]` also takes `provider`, which picks the format `base_url` speaks:
+OpenAI-compatible protocol. Rerank endpoints use different request formats. The `provider`
+field selects the adapter and wire format.
 
-| `provider` | Request | `api_key` |
-|---|---|---|
-| `deepinfra` (default) | `POST {base_url}/{model}`, DeepInfra's inference API; EverOS wraps the query and documents in the Qwen3-Reranker template | Required |
-| `vllm` | `POST {base_url}/rerank` with `model`, `query` and `documents`, an OpenAI-compatible rerank endpoint such as vLLM's | Optional, for a self-hosted server |
-| `dashscope` | `POST {base_url}/api/v1/services/rerank/text-rerank/text-rerank`, DashScope's native text-rerank API for `gte-rerank-v2`; `base_url` is the host, not the `compatible-mode` path | Required |
+| `provider` | Endpoint `api_type` | Request | Inline `api_key` |
+|---|---|---|---|
+| `deepinfra` (default) | `deepinfra_rerank` | `POST {base_url}/{model}`, DeepInfra's inference API; EverOS wraps the query and documents in the Qwen3-Reranker template | Required |
+| `vllm` | `vllm_rerank` | `POST {base_url}/rerank` with `model`, `query` and `documents`, an OpenAI-compatible rerank endpoint such as vLLM's | Optional, for a self-hosted server |
+| `dashscope` | `dashscope_rerank` | `POST {base_url}/api/v1/services/rerank/text-rerank/text-rerank`, DashScope's native text-rerank API for `gte-rerank-v2`; `base_url` is the host, not the `compatible-mode` path | Required |
 
 | Field | Type | Default | Required | Description |
 |---|---|---|---|---|
 | `provider` | string | `"deepinfra"` | No | Request format of the rerank endpoint: `deepinfra`, `vllm` or `dashscope` (see above). |
+| `provider_ref` | string | — | No | Shared provider name. |
+| `endpoint` | string | — | If ambiguous | Endpoint name on the referenced provider. |
 | `model` | string | — | **Yes** | Reranker model identifier. |
-| `api_key` | string | — | Except `vllm` | API key; a self-hosted `vllm` server may take none. |
-| `base_url` | string | — | **Yes** | Rerank endpoint URL. |
+| `api_key` | string | — | Inline except `vllm` | API key. A named provider can supply it. |
+| `base_url` | string | — | Unless named | Rerank endpoint URL. |
 | `timeout_seconds` | float | `30.0` | No | Request timeout. |
 | `max_retries` | int | `3` | No | Retry count on failure. |
 | `batch_size` | int | `10` | No | Documents per batch. |
 | `max_concurrent` | int | `5` | No | Max parallel batch requests. |
+
+#### Shared rerank connection
+
+A named provider can share credentials and headers across different endpoint
+types. For example, set `EVEROS_PROVIDERS__GATEWAY__API_KEY` and configure:
+
+```toml
+[providers.gateway]
+headers = { X-Tenant = "ranking" }
+
+[providers.gateway.endpoints.chat]
+api_type = "openai"
+base_url = "https://chat.test/v1"
+
+[providers.gateway.endpoints.rank]
+api_type = "deepinfra_rerank"
+base_url = "https://rank.test/inference"
+
+[rerank]
+provider = "deepinfra"
+provider_ref = "gateway"
+model = "Qwen/Qwen3-Reranker-4B"
+```
+
+Rerank selects the single compatible named endpoint. Set `endpoint` when
+more than one endpoint matches. An unknown name, missing endpoint, or an
+explicit endpoint of the wrong type fails configuration. Rerank uses the
+named endpoint form with its matching `api_type`. A provider-level shorthand
+`base_url` denotes an OpenAI endpoint.
+
+Nonblank inline `api_key` and `base_url` each override that field alone.
+Use `auth = "none"` on the named endpoint for an anonymous gateway. Bearer
+endpoints require a key. Keep credentials in `api_key` and headers rather
+than embedding a username or password in the URL. `everos config show`
+displays the effective connection's host, endpoint type, auth mode and field
+sources. It reports whether headers are configured and masks credentials.
+
+Named rerank connections do not follow HTTP redirects. Configure the
+destination `base_url` using the adapter's URL format above.
 
 ### `[boundary_detection]`
 

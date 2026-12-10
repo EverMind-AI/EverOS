@@ -45,6 +45,7 @@ import pytest
 from pydantic import BaseModel, SecretStr
 
 from everos.component import embedding as embedding_component
+from everos.component import rerank as rerank_component
 from everos.component.embedding import factory as embedding_factory
 from everos.component.llm.factory import (
     llm_client_config,
@@ -249,9 +250,12 @@ def _plain(value: Any) -> Any:
         assert dump.pop("provider_ref", None) is None
         assert dump.pop("endpoint", None) is None
         if "sources" in dump:
-            assert set(dump.pop("sources").values()) == {"embedding"}
+            role = "rerank" if "provider" in dump else "embedding"
+            assert set(dump.pop("sources").values()) == {role}
             assert dump.pop("headers") is None
             assert dump.pop("auth") == "bearer"
+            if role == "rerank":
+                assert dump.pop("api_type") == f"{dump['provider']}_rerank"
         return _plain(dump)
     if isinstance(value, dict):
         return {key: _plain(item) for key, item in value.items()}
@@ -403,13 +407,11 @@ def _snapshot(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> dict[str, 
             for name in constructors:
                 patch.setattr(factory, name, capture(name))
             section = getattr(settings, role)
-            if role == "embedding":
-                # Keep the baseline capture runnable against the pre-routing revision.
-                resolve = getattr(
-                    embedding_component, "resolve_embedding_settings", None
-                )
-                if resolve is not None:
-                    section = resolve(settings)
+            # Keep baseline capture runnable against the pre-routing revision.
+            component = embedding_component if role == "embedding" else rerank_component
+            resolve = getattr(component, f"resolve_{role}_settings", None)
+            if resolve is not None:
+                section = resolve(settings)
             try:
                 client = build(section)
             except ValueError:
