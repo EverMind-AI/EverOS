@@ -115,12 +115,20 @@ payloads were scrubbed or that the task endpoint reports the discard.
 SQLite keeps an `ALTER TABLE` that ran before a later failure, so a crash
 between adding a column and backfilling it is reachable.
 
-Current `main` has no `schema_migration` ledger; do not query it. Inspect the
-added columns directly:
+The `schema_migration` ledger records the current column migration. Inspect
+its progress and the added columns:
 
 ```bash
+sqlite3 ~/.everos/.index/sqlite/system.db \
+  "select name, started_at, applied_at, error from schema_migration;"
 sqlite3 ~/.everos/.index/sqlite/system.db "pragma table_info(memcell);"
 ```
+
+For the current migration row, `started_at` records the latest attempt;
+`applied_at` is set only after success. A null `applied_at` means the attempt
+did not finish; `error` records a caught failure, but can be empty after a
+process crash. Each column set has its own `name`, so an applied older row
+does not certify a newer upgrade.
 
 The forward-only migration adds:
 
@@ -128,16 +136,20 @@ The forward-only migration adds:
 case_extracted_at
 case_skip_reason
 case_skip_detail_json
+delivery_state
 ```
 
-- all three present: the column pass completed;
-- any missing: restart the current server once; `create_schema` adds them;
+- all four present: the column pass completed; check the current ledger row
+  for overall migration completion;
+- any missing, or the current row has no `applied_at`: capture the ledger and
+  server error, then restart the current server once; `create_schema` retries
+  the unfinished migration;
 - the server still fails after restart: capture the error, keep the database,
   and do not run `ALTER TABLE` by hand.
 
-**Gap:** the migration ledger is in review, not on `main`. When it lands, the
-runbook will add `started_at` / `applied_at` / `error` recovery. Until then,
-the only supported action is a restart plus the column check above.
+If the ledger table does not exist yet, the server has not completed schema
+creation with the ledger-enabled version. Start the current server once,
+then repeat these checks. Do not create or mark ledger rows by hand.
 
 ## 5. Rebuild the index safely
 
