@@ -291,6 +291,10 @@ tokenizer should be rebuilt. See Upgrade below.
   existing path on its next write. This extends the input-log hardening to
   profiles, episodes, facts, cases, skills, and knowledge. Windows keeps its
   default ACL behaviour.
+- **A failed input-log write is visible in `/health`.** The raw input log is
+  best-effort, so `/add` still succeeds when its write fails; the new
+  `input_log` health block reports the failure count, last failure time and
+  request id, and a reason that stays until restart.
 - **An LLM reply cut off at the output cap is sent once more instead of
   failing its call.** A generation that runs away until `max_tokens`
   (`finish_reason` `length`) usually finishes when the identical request is
