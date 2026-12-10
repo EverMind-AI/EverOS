@@ -500,9 +500,24 @@ async def test_the_wait_saves_its_running_time_as_it_goes(
     runner = p.runner()
     runner.start()
     try:
-        await asyncio.sleep(0.6)
-        row = await _row(p, job_id)
-        assert row.status == "running" and row.run_seconds > 0.3
+        # Establish that the first clear pass has finished before measuring
+        # progress made while waiting for the tracked request.
+        async with asyncio.timeout(5):
+            while True:
+                row = await _row(p, job_id)
+                if row.status == "running" and all(
+                    step["state"] == "done" for step in json.loads(row.steps_json)
+                ):
+                    break
+                await asyncio.sleep(0.01)
+        saved_before_wait = row.run_seconds
+        async with asyncio.timeout(5):
+            while True:
+                row = await _row(p, job_id)
+                assert row.status == "running"
+                if row.run_seconds > saved_before_wait + 0.3:
+                    break
+                await asyncio.sleep(0.01)
     finally:
         tracked.__exit__(None, None, None)
         await _until_succeeded(p, job_id)
