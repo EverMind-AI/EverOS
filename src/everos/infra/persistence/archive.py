@@ -132,6 +132,7 @@ _TAR_EXTENSION_TYPES = frozenset(
     }
 )
 _ARCHIVE_BACKUP_PREFIX = ".archive-backup-"
+_ARCHIVE_IMPORT_MARKER = ".archive-import-in-progress"
 _MAX_WARNING_ITEMS = 20
 
 _SYSTEM_TOP_LEVEL = frozenset({".index", ".tmp", ".lock"})
@@ -1244,6 +1245,17 @@ def _remove_path(path: Path) -> None:
         path.unlink(missing_ok=True)
 
 
+def assert_no_interrupted_import(target_root: MemoryRoot) -> None:
+    """Refuse a root left by a killed archive import before any emptiness check."""
+    marker = target_root.tmp_dir / _ARCHIVE_IMPORT_MARKER
+    if marker.exists():
+        raise ArchiveIntegrityError(
+            "a previous archive import did not finish; recovery material is "
+            f"under {target_root.tmp_dir}. Inspect it and remove the marker only "
+            "after restoring or discarding the partial import."
+        )
+
+
 def _commit_staged_root(
     staging_dir: Path,
     target_root: MemoryRoot,
@@ -1263,6 +1275,18 @@ def _commit_staged_root(
     tmp_dir = target_root.tmp_dir
     tmp_dir.mkdir(parents=True, exist_ok=True)
     backup_dir = Path(tempfile.mkdtemp(prefix=_ARCHIVE_BACKUP_PREFIX, dir=tmp_dir))
+    marker = tmp_dir / _ARCHIVE_IMPORT_MARKER
+    marker.write_text(
+        json.dumps(
+            {
+                "backup": str(backup_dir),
+                "staging": str(staging_dir),
+                "started_at": to_iso_format(get_utc_now()),
+            },
+            separators=(",", ":"),
+        ),
+        encoding="utf-8",
+    )
 
     skip_top = preserve_names | _MOUNT_OR_RUNTIME_ENTRIES | {".tmp"}
     moved_to_backup: list[str] = []
@@ -1301,6 +1325,7 @@ def _commit_staged_root(
                 f"Recovery backup retained at {backup_dir}"
             ) from exc
         shutil.rmtree(backup_dir, ignore_errors=True)
+        marker.unlink(missing_ok=True)
         if isinstance(exc, OSError) and not isinstance(exc, DomainError):
             raise ArchiveIntegrityError(
                 f"failed to replace target memory root (rolled back cleanly): {exc}"
@@ -1308,6 +1333,7 @@ def _commit_staged_root(
         raise
 
     shutil.rmtree(backup_dir, ignore_errors=True)
+    marker.unlink(missing_ok=True)
     # Keep recovery backups from earlier failed swaps.
     for tmp_entry in list(tmp_dir.iterdir()):
         if tmp_entry.name != staging_dir.name and not tmp_entry.name.startswith(
@@ -1346,6 +1372,14 @@ def extract_archive(
         raise NotFoundError(f"archive does not exist: {resolved_archive}")
     if not resolved_archive.is_file():
         raise ArchiveIntegrityError(f"archive path is not a file: {resolved_archive}")
+
+    marker = target_root.tmp_dir / _ARCHIVE_IMPORT_MARKER
+    if marker.exists():
+        raise ArchiveIntegrityError(
+            "a previous archive import did not finish; recovery material is "
+            f"under {target_root.tmp_dir}. Inspect it and remove the marker only "
+            "after restoring or discarding the partial import."
+        )
 
     if not is_root_empty(target_root, ignore_names=preserve_names) and not force:
         raise ArchiveConflictError(

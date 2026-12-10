@@ -137,6 +137,7 @@ from everos.infra.persistence.archive import (
     ArchiveImportResult,
     ArchiveManifest,
     ArchiveVerifyResult,
+    assert_no_interrupted_import,
     export_archive,
     extract_archive,
     is_root_empty,
@@ -602,7 +603,10 @@ async def import_memory_archive(
                 f"another process holds this memory root's OME lock at {ome_lock_path}"
             )
 
-    # 2. Refuse non-empty target root BEFORE creating any lock file or directory.
+    # 2. Refuse an interrupted archive swap before the generic non-empty-root
+    # conflict. A half-installed root is not something --force should overwrite
+    # before the operator inspects the recovery material.
+    await asyncio.to_thread(assert_no_interrupted_import, memory_root)
     if not await asyncio.to_thread(is_root_empty, memory_root) and not force:
         raise ArchiveConflictError(
             f"target memory root is not empty (pass --force to overwrite): "
