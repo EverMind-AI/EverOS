@@ -1049,7 +1049,8 @@ def test_extract_keeps_backup_when_rollback_cannot_restore_original(
     assert (target.root / "c/keep.txt").read_text(encoding="utf-8") == "c"
     assert not list(target.tmp_dir.glob(".archive-stage-*"))
 
-    extract_archive(archive, target, force=True)
+    with pytest.raises(ArchiveIntegrityError, match="did not finish"):
+        extract_archive(archive, target, force=True)
     assert (backup / "b/keep.txt").read_text(encoding="utf-8") == "b"
 
 
@@ -1145,3 +1146,29 @@ def test_unparseable_config_exports_with_generic_credential_warning(
         config = archive.extractfile("data/everos.toml")
         assert config is not None
         assert config.read() == content
+
+
+def test_successful_import_removes_the_in_progress_marker(tmp_path: Path) -> None:
+    source = _seed_root(tmp_path / "source")
+    archive = tmp_path / "archive.tar.gz"
+    export_archive(source, archive, everos_version="1.8.0")
+    target = MemoryRoot(tmp_path / "target")
+
+    extract_archive(archive, target, force=True)
+
+    assert not (target.tmp_dir / ".archive-import-in-progress").exists()
+
+
+def test_interrupted_import_marker_refuses_a_retry(tmp_path: Path) -> None:
+    source = _seed_root(tmp_path / "source")
+    archive = tmp_path / "archive.tar.gz"
+    export_archive(source, archive, everos_version="1.8.0")
+    target = MemoryRoot(tmp_path / "target")
+    target.tmp_dir.mkdir(parents=True, exist_ok=True)
+    marker = target.tmp_dir / ".archive-import-in-progress"
+    marker.write_text("{}", encoding="utf-8")
+
+    with pytest.raises(ArchiveIntegrityError, match="did not finish"):
+        extract_archive(archive, target, force=True)
+
+    assert marker.exists()
