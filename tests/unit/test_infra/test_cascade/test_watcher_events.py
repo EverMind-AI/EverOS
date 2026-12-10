@@ -26,6 +26,7 @@ import sys
 import time
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from sqlmodel import SQLModel, select
@@ -309,6 +310,20 @@ async def test_upsert_failure_is_logged_not_raised(
     )  # must not raise
 
 
+async def test_observer_batches_for_a_tenth_of_a_second(
+    tmp_path: Path, storage: Storage
+) -> None:
+    """The batching window is wiring, so it is checked on the constructor.
+
+    watchdog 6 ignores the timeout, which is what CI still installs, so the
+    delay test above cannot tell whether the argument is there or not.
+    """
+    mr = MemoryRoot(tmp_path / "mem")
+    with patch("everos.infra.cascade.watcher.Observer") as observer:
+        CascadeWatcher(mr, asyncio.get_running_loop(), storage.sqlite.md_change_state)
+    observer.assert_called_once_with(timeout=0.1)
+
+
 async def test_start_creates_a_missing_root_and_stop_is_clean(
     tmp_path: Path, storage: Storage
 ) -> None:
@@ -336,6 +351,28 @@ async def test_observer_delivers_a_new_file(
     assert row.change_type in {"added", "modified"}
     assert row.status == "pending"
     assert row.mtime > 0
+
+
+@pytest.mark.skipif(
+    sys.platform != "win32",
+    reason="the batching window this guards lives in watchdog's winapi reader",
+)
+async def test_observer_reports_a_new_file_without_a_batching_delay(
+    runtime: MemoryRoot, watcher: CascadeWatcher, storage: Storage
+) -> None:
+    """The row must show up promptly, not after a whole emitter timeout.
+
+    watchdog 7's ``DirectoryChangeReader.get_events`` keeps collecting for a
+    full ``timeout`` (1 s by default) before it hands anything to the
+    handler, so a save sits unindexed for a second. The budget here is loose
+    enough for a loaded runner and still short of that window.
+    """
+    p = _episode(runtime.root, "episode-2026-01-03.md")
+    started = time.monotonic()
+    p.write_text("hello", encoding="utf-8")
+    await _wait_row(storage, _rel(runtime.root, p))
+    elapsed = time.monotonic() - started
+    assert elapsed < 0.75, f"watcher took {elapsed:.2f}s to report a new file"
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="inotify emits read events")
