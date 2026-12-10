@@ -1493,8 +1493,9 @@ Response (real capture):
 ### POST /api/v2/memory/delete
 
 Deletes memories by owner, by session, or one owner's memories of a
-session. Aligned with the Cloud endpoint; everos-mcp's `forget_session`
-calls it with only `session_id`.
+session. The endpoint is aligned with EverOS Cloud. The `delete_session`
+MCP tool sends `session_id` along with the configured `app_id` and
+`project_id`.
 
 #### Request body
 
