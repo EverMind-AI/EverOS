@@ -119,7 +119,7 @@ uv venv --python 3.12 /opt/everos
 uv pip install --python /opt/everos/bin/python everos
 '@
 
-Write-Host '装完了。启动：wsl -d Ubuntu -- /opt/everos/bin/everos serve' -ForegroundColor Green
+Write-Host '装完了。启动：wsl -d Ubuntu -- /opt/everos/bin/everos server start' -ForegroundColor Green
 ```
 
 判断 WSL 装没装用 `wsl --version`，别用 `wsl --status` —— 后者的退出码在几种情况下
@@ -128,9 +128,9 @@ Write-Host '装完了。启动：wsl -d Ubuntu -- /opt/everos/bin/everos serve' 
 ## 确认装好了
 
 ```bash
-wsl -d Ubuntu -- /opt/everos/bin/everos --version
+wsl -d Ubuntu -- /opt/everos/bin/everos --help
 wsl -d Ubuntu -- /opt/everos/bin/everos init
-wsl -d Ubuntu -- /opt/everos/bin/everos serve
+wsl -d Ubuntu -- /opt/everos/bin/everos server start
 ```
 
 到这儿就可以照着 [快速开始](../README.md#quick-start) 往下走了。进了 Ubuntu 之后，
@@ -178,11 +178,11 @@ PDF、音频）不受影响，见 [multimodal.md](multimodal.md#libreoffice-offi
 ## 从 Windows 这边访问 API
 
 能访问，不用额外配置。WSL2 默认开着 localhost 转发，Ubuntu 里监听的端口，Windows
-上用同一个端口就能连。`everos serve` 在 Ubuntu 内部绑的是 `127.0.0.1`，转发照样能
+上用同一个端口就能连。`everos server start` 在 Ubuntu 内部绑的是 `127.0.0.1`，转发照样能
 中继过去，所以这个默认值不用改：
 
 ```bash
-wsl -d Ubuntu -- /opt/everos/bin/everos serve   # 在 Ubuntu 里监听
+wsl -d Ubuntu -- /opt/everos/bin/everos server start   # 在 Ubuntu 里监听
 curl http://localhost:8000/health               # Windows 这边直接连
 ```
 
