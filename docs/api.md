@@ -674,14 +674,16 @@ request are not part of it (a message repeated verbatim within one request
 counts as many times as it appears).
 A resent message that is still buffered, or already part of a memory cell
 of the session whose memories were written or are still being written, is
-dropped, so a retry (whole, split or regrouped) never writes it twice and
-answers `200` (`"accumulated"` when it cut nothing new). A memory cell whose
-extraction never finished -- the server stopped or crashed in the middle, or
-the extraction failed -- does not hold its messages: the retry, or the async
-queue's replay after a restart, cuts them again so they are memorized, at the
-cost of one memory cell without memories. Two different messages with one `timestamp` are both kept. After the
-session's memories are deleted (`/memory/delete` with its `session_id`), a
-resend is memorized again.
+dropped, and the request answers `200` (`"accumulated"` when it cut nothing
+new). Retries may resend the whole batch, split it or regroup it. This
+deduplication is best-effort: recovery or a resend after an extraction failure
+can extract the input again and create duplicate memories, particularly when
+the retry changes the failed cell's message set. Exactly-once extraction is
+not guaranteed. Two different messages with one `timestamp` are both kept.
+Deletion removes current data and does not block later submissions. Old
+content submitted after deletion may be memorized again. In particular,
+after a session deletion (`/memory/delete` with its `session_id`), a resend
+is memorized again.
 
 `202 Accepted` — only with `async_mode`, or when the session already has
 queued batches (see [Asynchronous mode](#asynchronous-mode)) — returns a

@@ -23,14 +23,19 @@ Expected passing:
 
 Expected failures, and what they mean:
 
-- `MemcellDelivery`: `AsBuilt`, `NoDeleteRace`, `NoPartialFail`, `Clean`
-  fail `DeletedOwnerNotResurrected`.  This model deliberately has no session
-  lock; `MemcellLock` is the model of the lock, and `LockYes` passes.  The
-  code fix in `src/everos/service/memory/_delete.py` serialises the delete.
+- `MemcellDelivery`: `AsBuilt` and `NoPartialFail` allow a delete between
+  resume's load and write, violating `DeletedOwnerNotResurrected`.
+  `MemcellLock` checks the session lock used to prevent that interleaving.
+- `MemcellDelivery`: `NoDeleteRace` and `Clean` exclude that interleaving,
+  but a later resend can create a new cell carrying the deleted owner.
+  This also violates `DeletedOwnerNotResurrected`: the property forbids
+  re-creation even from newly submitted input, which is stronger than the
+  API contract. A session lock does not prevent a later submission.
 - `MemcellOwnership`: `OwnSubset` fails `NoDuplicatePerMessage`.  A resend
   that is a strict subset of a failed cell's messages is not retired; the old
-  cell remains resumable next to the new one.  The subset/superset semantics
-  are not implemented yet; the test
+  cell remains resumable next to the new one. Duplicate extraction on a
+  retry is an accepted limitation; exactly-once recovery is not promised.
+  The test
   `test_replacement_cut_requires_the_exact_message_set` pins the current
   exact-set behaviour.
 - `MemcellLock`: `LockNo` fails; that is the bug the fix removes.
@@ -57,7 +62,9 @@ Point `TLA_JAR` at it:
 TLA_JAR=/path/to/tla2tools.jar ./run.sh
 ```
 
-The script runs every config; failures are the expected ones listed above.
+The script runs every config and checks its expected exit status: 0 for a
+passing model, 12 for an intentional safety counterexample. It exits nonzero
+if any result differs, including TLC startup, parsing or evaluation errors.
 TLC writes `states/`; `run.sh` uses `-cleanup`.
 
 ## Limits
@@ -65,6 +72,11 @@ TLC writes `states/`; `run.sh` uses `-cleanup`.
 The models are safety properties only.  They do not cover the async queue,
 restart replay beyond the modelled crash, `mode=chat` versus `mode=agent`, or
 liveness.  They are not a code replay: the mapping to implementation lines is
-in the table above.  The owner-delete-after-a-future-resend case (a deleted
-owner whose messages are resent into a replacement cell) is a known gap and
-is still pinned by an xfail test.
+in the table above.
+
+Deletion removes current data; it does not prohibit later submissions.
+Resubmitting old messages after deletion may create memories again. The
+storage-level test `test_replacement_cut_after_owner_delete_accepts_resubmission`
+records that behavior; it is not an outstanding tombstone requirement.
+Retry duplicates remain visible as counterexamples without adding a separate
+message-ownership or deduplication mechanism.

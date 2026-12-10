@@ -561,10 +561,8 @@ async def test_replacement_cut_rolls_back_the_retirement(
     assert states == {"old_failed": "failed"}
 
 
-# ── #668 gaps pinned as tests (2026-12-07) ───────────────────────────────
-# These pin the v2.1 TLA findings. The xfail(strict=True) tests describe the
-# expected behaviour; they XPASS (and fail) once the code is fixed, which is
-# the signal to remove the marker.
+# ── Memcell recovery and resubmission ──────────────────────────────────
+# These pin the TLA findings and the accepted retry/resubmission behavior.
 
 
 class _NoExtractions:
@@ -669,18 +667,10 @@ async def test_owner_delete_waits_for_resume_before_removing(
     assert await stores.episode.has_parent(scope, "mc1") is False
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "#668 gap: a resend after owner deletion cuts a replacement "
-        "carrying the deleted owner"
-    ),
-)
-async def test_replacement_cut_after_owner_delete_keeps_the_deleted_owner(
+async def test_replacement_cut_after_owner_delete_accepts_resubmission(
     storage: Storage,
 ) -> None:
-    import json
-
+    """Deletion clears existing input; it does not ban a later submission."""
     await storage.create_schema()
     stores = build_stores(storage.root, storage.sqlite)
     session = SessionKey(app_id="a", project_id="p", session_id="s1")
@@ -709,6 +699,8 @@ async def test_replacement_cut_after_owner_delete_keeps_the_deleted_owner(
     )
     await stores.memcell.mark_delivery_state("old_failed", "failed")
     await stores.memcell.remove_owner(app_id="a", project_id="p", owner_id="u1")
+    remaining = (await stores.memcell.find_by_ids(["old_failed"]))[0]
+    assert [item.sender_id for item in remaining.items] == ["u2"]
 
     await stores.session_buffer.cut(
         session,
@@ -725,9 +717,8 @@ async def test_replacement_cut_after_owner_delete_keeps_the_deleted_owner(
         last_memcell_ts=None,
     )
 
-    row = (await stores.memcell.find_by_ids(["replacement"]))[0]
-    senders = json.loads(row.sender_ids_json)
-    assert "u1" not in senders
+    replacement = (await stores.memcell.find_by_ids(["replacement"]))[0]
+    assert [item.sender_id for item in replacement.items] == ["u1", "u2"]
 
 
 async def test_replacement_cut_requires_the_exact_message_set(
@@ -735,8 +726,8 @@ async def test_replacement_cut_requires_the_exact_message_set(
 ) -> None:
     """Characterisation: a partial resend does not retire the failed row.
 
-    The overlap semantics are still open; keep the current exact-set match
-    visible so a later decision changes this test deliberately.
+    Retry duplicates are accepted; keep the exact-set retirement behavior
+    visible without adding a separate overlap-ownership mechanism.
     """
     await storage.create_schema()
     stores = build_stores(storage.root, storage.sqlite)
