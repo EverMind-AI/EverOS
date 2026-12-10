@@ -3,7 +3,8 @@
 Hard partition by ``owner_type``:
 
 * ``user``  → ``episodes`` (+ ``profiles`` when ``include_profile=true``)
-* ``agent`` → ``agent_cases`` + ``agent_skills``
+* ``agent`` → ``agent_cases`` + ``agent_skills`` by default, or the
+  kind selected by ``agent_memory_type``
 
 Per kind, :func:`memory.search.adapter.resolve_pipeline` decides whether
 the path is "single-route recall, no fusion" (``KEYWORD`` / ``VECTOR``)
@@ -360,19 +361,23 @@ class SearchManager:
     async def _search_cases_and_skills(
         self, req: SearchRequest, where: Filter
     ) -> tuple[list[SearchAgentCaseItem], list[SearchAgentSkillItem]]:
-        """Cases + skills, serial when bridging.
+        """Search the requested agent memory kinds.
 
-        HYBRID + LLM rerank runs serially: reranked cases feed the
-        skill bridge. Every other method runs the two kinds in parallel
-        with no bridge — the bridge only pays off after rerank has
-        produced high-quality case scores to inherit.
+        HYBRID + LLM rerank feeds the skill bridge with reranked case
+        scores even when the caller requests only skill results.
         """
+        if req.agent_memory_type == "agent_case":
+            return await self._search_agent_cases(req, where), []
+
         if _effective_llm_rerank(req):
             cases = await self._search_agent_cases(req, where)
             skills = await self._search_agent_skills(
                 req, where, case_scores={c.entry_id: c.score for c in cases}
             )
-            return cases, skills
+            return ([] if req.agent_memory_type == "agent_skill" else cases), skills
+
+        if req.agent_memory_type == "agent_skill":
+            return [], await self._search_agent_skills(req, where)
 
         cases, skills = await asyncio.gather(
             self._search_agent_cases(req, where),

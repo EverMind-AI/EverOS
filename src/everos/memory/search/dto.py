@@ -4,8 +4,8 @@ Contract per the final design:
 
 * ``owner_type`` is a hard partition. ``user`` returns ``episodes``
   (and optionally ``profiles``); ``agent`` returns ``agent_cases`` +
-  ``agent_skills``. The four ``data.*`` arrays always exist; routes not
-  applicable to the current ``owner_type`` stay as ``[]``.
+  ``agent_skills`` by default. ``agent_memory_type`` can select one of
+  the two agent kinds. The result arrays are always present.
 * ``atomic_facts`` are **nested** inside :class:`SearchEpisodeItem`,
   never returned as a top-level array.
 * Item-side ``owner_type`` / ``type`` fields are intentionally narrowed
@@ -85,6 +85,11 @@ class SearchRequest(BaseModel):
     """Memory owner — provide ``user_id`` for user-memory (episodes /
     profiles) or ``agent_id`` for agent-memory (cases / skills); exactly
     one must be set."""
+    agent_memory_type: Literal["agent_case", "agent_skill"] | None = Field(
+        default=None,
+        description="Limit agent results to one kind. Requires agent_id. "
+        "Defaults to both agent kinds.",
+    )
     app_id: str = "default"
     project_id: str = "default"
     """App / project scope (default ``"default"``). Pinned into the LanceDB
@@ -121,9 +126,11 @@ class SearchRequest(BaseModel):
     filters: FilterNode | None = None
 
     @model_validator(mode="after")
-    def _validate_user_xor_agent(self) -> SearchRequest:
+    def _validate_owner(self) -> SearchRequest:
         if (self.user_id is None) == (self.agent_id is None):
             raise ValueError("exactly one of user_id / agent_id must be provided")
+        if self.agent_memory_type is not None and self.agent_id is None:
+            raise ValueError("agent_memory_type requires agent_id")
         return self
 
     @model_validator(mode="after")
@@ -282,8 +289,8 @@ class SearchData(BaseModel):
     """Body of ``response.data``.
 
     All five arrays are always present so client code can iterate without
-    branching on ``owner_type``. Routes not applicable to the request's
-    owner type stay as ``[]``. ``unprocessed_messages`` is filled only
+    branching on ``owner_type``. Arrays outside the requested owner or
+    ``agent_memory_type`` stay as ``[]``. ``unprocessed_messages`` is filled only
     when ``filters.session_id`` is present as a top-level eq scalar —
     in-flight buffer rows are scope-tagged but unattributed (no
     ``user_id``), so session is the only meaningful query dimension.

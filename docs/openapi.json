@@ -6080,7 +6080,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "SearchData",
-        "description": "Body of ``response.data``.\n\nAll five arrays are always present so client code can iterate without\nbranching on ``owner_type``. Routes not applicable to the request's\nowner type stay as ``[]``. ``unprocessed_messages`` is filled only\nwhen ``filters.session_id`` is present as a top-level eq scalar —\nin-flight buffer rows are scope-tagged but unattributed (no\n``user_id``), so session is the only meaningful query dimension."
+        "description": "Body of ``response.data``.\n\nAll five arrays are always present so client code can iterate without\nbranching on ``owner_type``. Arrays outside the requested owner or\n``agent_memory_type`` stay as ``[]``. ``unprocessed_messages`` is filled only\nwhen ``filters.session_id`` is present as a top-level eq scalar —\nin-flight buffer rows are scope-tagged but unattributed (no\n``user_id``), so session is the only meaningful query dimension."
       },
       "SearchEpisodeItem": {
         "properties": {
@@ -6344,6 +6344,22 @@
               }
             ],
             "title": "Agent Id"
+          },
+          "agent_memory_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "agent_case",
+                  "agent_skill"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Memory Type",
+            "description": "Limit agent results to one kind. Requires agent_id. Defaults to both agent kinds."
           },
           "app_id": {
             "type": "string",
