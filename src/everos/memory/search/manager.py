@@ -945,7 +945,10 @@ class SearchManager:
 
         Agent HYBRID has two rerank lanes selected by ``enable_llm_rerank``:
         the LLM lane (``True``) reranks via the LLM and needs no rerank
-        provider; the cross-encoder lane (``False``, default) does.
+        provider; the cross-encoder lane (``False``, default) does. The
+        case-only selection (``agent_memory_type="agent_case"``) is exempt
+        from the cross-encoder requirement: its fusion runs with rerank
+        disabled and never touches the rerank provider.
         """
         method = req.method
         is_agent_hybrid = method == SearchMethod.HYBRID and req.owner_type == "agent"
@@ -971,8 +974,15 @@ class SearchManager:
         # agent HYBRID cross-encoder lane (enable_llm_rerank=False, the
         # default) reaches ``search_agent_skills_hybrid``, which needs a
         # real rerank provider; the LLM lane reranks via the LLM instead
-        # and is exempt.
-        if is_agent_hybrid and not req.enable_llm_rerank and self._reranker is None:
+        # and is exempt. A case-only selection never reaches the skill
+        # path and its own fusion runs without rerank, so it is exempt
+        # too.
+        if (
+            is_agent_hybrid
+            and not req.enable_llm_rerank
+            and req.agent_memory_type != "agent_case"
+            and self._reranker is None
+        ):
             raise ProviderNotConfiguredError(
                 provider="rerank",
                 feature="agent_hybrid",

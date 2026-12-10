@@ -719,6 +719,26 @@ async def test_agent_hybrid_with_llm_rerank_does_not_need_reranker() -> None:
     assert resp.data.agent_cases == []
 
 
+async def test_agent_hybrid_case_only_does_not_need_reranker() -> None:
+    """``agent_memory_type="agent_case"`` + HYBRID default lane + no rerank
+    provider -> search succeeds.
+
+    The case path fuses with rerank disabled (``arank(enable_rerank=False)``)
+    and never touches the rerank provider; only the skipped skill path
+    would need one, so the component guard must not refuse the request.
+    """
+    mgr = _build_manager(
+        embedding=_StubEmbedding(),
+        case_sparse=[_case_row("ac_1")],
+        case_dense=[_case_row("ac_1")],
+    )
+    resp = await mgr.search(
+        _agent_req(method=SearchMethod.HYBRID, agent_memory_type="agent_case")
+    )
+    assert [c.id for c in resp.data.agent_cases] == ["ac_1"]
+    assert resp.data.agent_skills == []
+
+
 class _StubReranker:
     """Minimal reranker stub — returns trivial scores."""
 
