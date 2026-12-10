@@ -23,7 +23,7 @@ __all__ = [
 import contextlib
 from typing import TYPE_CHECKING
 
-from everos.core.errors import EmbeddingProvenanceError
+from everos.core.errors import EmbeddingProvenanceError, IndexRebuildIncompleteError
 from everos.core.observability.logging import get_logger
 
 from ._models import CascadeStatus, QuiesceResult, RebuildResult
@@ -226,16 +226,29 @@ async def rebuild(
     await admin.ensure_index()
     _prepare(root, embedding=embedding)
     processed = await cascade.drain_fully()
-    # Attest the model that just produced every vector: a table created
-    # from a pydantic model carries no field metadata, so the rebuilt
-    # index would otherwise come up unattested.
-    if embedding:
-        summary = await admin.queue_summary()
-        if summary.pending or summary.failed_permanent or summary.failed_retryable:
+    # A rebuild is complete only when every markdown source is represented in
+    # the index. The queue summary is the same in keyword-only and embedding
+    # mode; checking only the embedding path let a keyword-only rebuild print
+    # success with failed rows still queued.
+    summary = await admin.queue_summary()
+    if summary.pending or summary.failed_permanent or summary.failed_retryable:
+        if embedding:
             raise EmbeddingProvenanceError(
                 "Embedding index rebuild incomplete. Inspect `everos cascade status` "
                 "and retry `everos cascade rebuild` after resolving outstanding files."
             )
+        raise IndexRebuildIncompleteError(
+            "Index rebuild incomplete: "
+            f"{summary.pending} pending, "
+            f"{summary.failed_permanent} permanently failed, "
+            f"{summary.failed_retryable} retryable. "
+            "Inspect `everos cascade status` and retry `everos cascade rebuild` "
+            "after resolving outstanding files."
+        )
+    # Attest the model that just produced every vector: a table created
+    # from a pydantic model carries no field metadata, so the rebuilt
+    # index would otherwise come up unattested.
+    if embedding:
         await admin.attest_rebuilt_embedding()
     return RebuildResult(
         ledger_rows_reset=cleared, dropped_tables=dropped, processed=processed

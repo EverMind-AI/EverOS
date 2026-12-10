@@ -44,6 +44,7 @@ import typer
 from everos.config import Settings, load_settings
 from everos.core.errors import (
     EmbeddingProvenanceError,
+    IndexRebuildIncompleteError,
     IndexSchemaMismatchError,
     LLMNotConfiguredError,
     MemoryRootLockedError,
@@ -171,7 +172,11 @@ async def _runtime(
             err=True,
         )
         raise typer.Exit(code=3) from None
-    except (IndexSchemaMismatchError, EmbeddingProvenanceError) as exc:
+    except (
+        IndexSchemaMismatchError,
+        EmbeddingProvenanceError,
+        IndexRebuildIncompleteError,
+    ) as exc:
         # The operator has one thing to go and do, so say what drifted and
         # stop. Without this the startup guards reach the user as a bare
         # traceback and exit 1 -- and 1 already means "no everos.toml here",
