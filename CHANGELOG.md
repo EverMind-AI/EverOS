@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Agent search can select one memory kind.** Set `agent_memory_type` to
+  `agent_case` or `agent_skill` on `/api/v2/memory/search`. Omit it to
+  search both.
+
 - **Embedding can use named providers** (#666). For example, set
   `[embedding] provider_ref = "acme"` and define an `openai` endpoint under
   `[providers.acme.endpoints.vectors]`, with the credential supplied by

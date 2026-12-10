@@ -3,7 +3,8 @@
 Hard partition by ``owner_type``:
 
 * ``user``  → ``episodes`` (+ ``profiles`` when ``include_profile=true``)
-* ``agent`` → ``agent_cases`` + ``agent_skills``
+* ``agent`` → ``agent_cases`` + ``agent_skills`` by default, or the
+  kind selected by ``agent_memory_type``
 
 Per kind, :func:`memory.search.adapter.resolve_pipeline` decides whether
 the path is "single-route recall, no fusion" (``KEYWORD`` / ``VECTOR``)
@@ -360,19 +361,23 @@ class SearchManager:
     async def _search_cases_and_skills(
         self, req: SearchRequest, where: Filter
     ) -> tuple[list[SearchAgentCaseItem], list[SearchAgentSkillItem]]:
-        """Cases + skills, serial when bridging.
+        """Search the requested agent memory kinds.
 
-        HYBRID + LLM rerank runs serially: reranked cases feed the
-        skill bridge. Every other method runs the two kinds in parallel
-        with no bridge — the bridge only pays off after rerank has
-        produced high-quality case scores to inherit.
+        HYBRID + LLM rerank feeds the skill bridge with reranked case
+        scores even when the caller requests only skill results.
         """
+        if req.agent_memory_type == "agent_case":
+            return await self._search_agent_cases(req, where), []
+
         if _effective_llm_rerank(req):
             cases = await self._search_agent_cases(req, where)
             skills = await self._search_agent_skills(
                 req, where, case_scores={c.entry_id: c.score for c in cases}
             )
-            return cases, skills
+            return ([] if req.agent_memory_type == "agent_skill" else cases), skills
+
+        if req.agent_memory_type == "agent_skill":
+            return [], await self._search_agent_skills(req, where)
 
         cases, skills = await asyncio.gather(
             self._search_agent_cases(req, where),
@@ -940,7 +945,10 @@ class SearchManager:
 
         Agent HYBRID has two rerank lanes selected by ``enable_llm_rerank``:
         the LLM lane (``True``) reranks via the LLM and needs no rerank
-        provider; the cross-encoder lane (``False``, default) does.
+        provider; the cross-encoder lane (``False``, default) does. The
+        case-only selection (``agent_memory_type="agent_case"``) is exempt
+        from the cross-encoder requirement: its fusion runs with rerank
+        disabled and never touches the rerank provider.
         """
         method = req.method
         is_agent_hybrid = method == SearchMethod.HYBRID and req.owner_type == "agent"
@@ -966,8 +974,15 @@ class SearchManager:
         # agent HYBRID cross-encoder lane (enable_llm_rerank=False, the
         # default) reaches ``search_agent_skills_hybrid``, which needs a
         # real rerank provider; the LLM lane reranks via the LLM instead
-        # and is exempt.
-        if is_agent_hybrid and not req.enable_llm_rerank and self._reranker is None:
+        # and is exempt. A case-only selection never reaches the skill
+        # path and its own fusion runs without rerank, so it is exempt
+        # too.
+        if (
+            is_agent_hybrid
+            and not req.enable_llm_rerank
+            and req.agent_memory_type != "agent_case"
+            and self._reranker is None
+        ):
             raise ProviderNotConfiguredError(
                 provider="rerank",
                 feature="agent_hybrid",

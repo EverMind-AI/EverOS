@@ -1047,6 +1047,7 @@ optional final LLM rerank. Returns ranked items grouped by kind.
 |---|---|---|---|---|
 | `user_id` | `string \| null` | XOR with `agent_id` | `null` | `minLength=1` if set |
 | `agent_id` | `string \| null` | XOR with `user_id` | `null` | `minLength=1` if set |
+| `agent_memory_type` | `string \| null` | no | `null` | `"agent_case"` or `"agent_skill"`; requires `agent_id` if set |
 | `app_id` | `string` *(ScopeId)* | no | `"default"` | — |
 | `project_id` | `string` *(ScopeId)* | no | `"default"` | — |
 | `query` | `string` | yes | — | `minLength=1` |
@@ -1061,6 +1062,13 @@ optional final LLM rerank. Returns ranked items grouped by kind.
 **`user_id` / `agent_id`** — **Exactly one** must be set. Determines
 which track is searched: `user_id` → user-memory (episodes /
 profiles); `agent_id` → agent-memory (cases / skills).
+
+**`agent_memory_type`** — Selects a single agent memory kind. Omit it
+or pass `null` to search both kinds. `"agent_case"` skips skill search
+and the skill lineage lookup. `"agent_skill"` applies filters through
+source cases. Hybrid search with LLM reranking also ranks cases to
+find related skills, and returns only the skills. The session buffer
+uses the existing `filters.session_id` rule for either selection.
 
 **`app_id` / `project_id`** — Scope identifiers; results never cross
 scopes.
@@ -1108,7 +1116,7 @@ ranked; `score` is `null`. Ignored when `agent_id` is set.
 **`enable_llm_rerank`** — Opt-in LLM rerank pass for
 `method: "hybrid"`. Applies to `agent_case` and `agent_skill` fusion
 only; the episode hybrid path ranks with its own LR-calibrated
-scoring and ignores this flag. Adds one LLM call per request. Ignored by
+scoring and ignores this flag. Ignored by
 `keyword` / `vector` (no fusion to rerank) and `agentic` (uses its
 own cross-encoder loop).
 
@@ -1120,15 +1128,15 @@ it does not perturb the ranker.
 
 `200 OK` returns a SuccessEnvelope wrapping `SearchData`. All five
 arrays are always present so client code can iterate without
-branching on owner type; arrays that do not apply to the requested
-owner kind stay as `[]`.
+branching on owner type. Arrays outside the requested owner or agent
+memory selection stay as `[]`.
 
 | Field | Type | Notes |
 |---|---|---|
 | `episodes` | `array<SearchEpisodeItem>` | Populated when `user_id` is set |
 | `profiles` | `array<SearchProfileItem>` | Populated when `user_id` is set **and** `include_profile=true` |
-| `agent_cases` | `array<SearchAgentCaseItem>` | Populated when `agent_id` is set |
-| `agent_skills` | `array<SearchAgentSkillItem>` | Populated when `agent_id` is set |
+| `agent_cases` | `array<SearchAgentCaseItem>` | Populated when `agent_id` is set and cases are selected |
+| `agent_skills` | `array<SearchAgentSkillItem>` | Populated when `agent_id` is set and skills are selected |
 | `unprocessed_messages` | `array<UnprocessedMessageDTO>` | Populated **only** when `filters.session_id` is a top-level eq scalar; otherwise stays `[]`. Independent of `user_id` / `agent_id` (buffer rows have no owner attribution — boundary detection runs before owner inference) |
 
 #### SearchEpisodeItem
