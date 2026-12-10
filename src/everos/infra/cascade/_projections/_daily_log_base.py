@@ -75,6 +75,12 @@ class BaseDailyLogHandler(Handler):
     kind: ClassVar[str] = ""
     content_change_keys: ClassVar[tuple[str, ...]] = ()
 
+    _MARK_CHUNK: ClassVar[int] = 200
+    """Rows per commit when a day file's ``deprecated_entries`` is propagated."""
+
+    _MARK_CONCURRENCY: ClassVar[int] = 8
+    """Commits in flight. More only queues more waiters past the write budget."""
+
     @property
     @abc.abstractmethod
     def index_repo(self) -> IndexRepository[Any]:
@@ -300,6 +306,12 @@ class BaseDailyLogHandler(Handler):
 
         The md file is the source of truth; cascade reconstructs the
         ``deprecated_by`` column on every sync/rebuild.
+
+        One commit per survivor, in chunks, instead of one per row. The write lock's
+        budget counts the wait for the lock as well as the write, so a few thousand
+        concurrent single-row updates queue past it and time out in the tail — and a
+        timeout used to be caught per row and logged at warning, which left the md
+        file saying a fact was superseded while the index still called it live.
         """
         deprecated = getattr(frontmatter, "deprecated_entries", None)
         if not deprecated and isinstance(frontmatter, dict):
@@ -307,46 +319,58 @@ class BaseDailyLogHandler(Handler):
         if not deprecated:
             return
         scope = (app_id, project_id)
-        await asyncio.gather(
-            *(
-                self._mark_deprecated(owner_id, entry_id, deprecated_by_val, scope)
-                for entry_id, deprecated_by_val in deprecated.items()
+        groups: dict[str, list[str]] = {}
+        for entry_id, survivor in deprecated.items():
+            groups.setdefault(str(survivor), []).append(str(entry_id))
+        batches = [
+            (survivor, ids[start : start + self._MARK_CHUNK])
+            for survivor, ids in sorted(groups.items())
+            for start in range(0, len(ids), self._MARK_CHUNK)
+        ]
+        gate = asyncio.Semaphore(self._MARK_CONCURRENCY)
+
+        async def _one(survivor: str, entry_ids: list[str]) -> BaseException | None:
+            async with gate:
+                try:
+                    await self._mark_deprecated(owner_id, survivor, entry_ids, scope)
+                except Exception as exc:  # a failed group is not a clean run
+                    return exc
+                return None
+
+        results = await asyncio.gather(*(_one(s, e) for s, e in batches))
+        failures = [exc for exc in results if exc]
+        if failures:
+            logger.error(
+                "deprecation propagation incomplete",
+                kind=self.kind,
+                owner_id=owner_id,
+                groups=len(batches),
+                failed=len(failures),
+                last_error=str(failures[0]),
             )
-        )
+            raise failures[0]
 
     async def _mark_deprecated(
         self,
         owner_id: str,
-        entry_id: str,
         deprecated_by: str,
+        entry_ids: list[str],
         scope: tuple[str, str],
     ) -> None:
-        """Set ``deprecated_by`` on a LanceDB row matching ``entry_id``.
+        """Set ``deprecated_by`` on every row named in ``entry_ids``.
 
-        Scoped to ``(app_id, project_id, owner_id, entry_id)`` to avoid
-        cross-space collisions. A missing row is silently ignored — the
-        entry may have been deleted or not yet indexed.
+        Scoped to ``(owner_id, app_id, project_id)`` so an entry of the same id in
+        another space is never touched. Rows that no longer exist simply do not
+        match.
         """
         app_id, project_id = scope
         predicate = all_of(
             eq("owner_id", owner_id),
-            eq("entry_id", entry_id),
+            one_of("entry_id", entry_ids),
             eq("app_id", app_id),
             eq("project_id", project_id),
         )
-        try:
-            await self.index_repo.update(
-                {"deprecated_by": deprecated_by},
-                where=predicate,
-            )
-        except Exception:
-            logger.warning(
-                "failed to mark entry deprecated",
-                entry_id=entry_id,
-                deprecated_by=deprecated_by,
-                kind=self.kind,
-                exc_info=True,
-            )
+        await self.index_repo.update({"deprecated_by": deprecated_by}, where=predicate)
 
     @abc.abstractmethod
     def _embed_texts(self, entry: ParsedEntry) -> tuple[str, ...]:
