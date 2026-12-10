@@ -245,3 +245,146 @@ async def test_writes_stay_refused_after_a_restart(storage: Storage) -> None:
     await again.service.restore()
     with pytest.raises(PurgeInProgressError, match=job.job_id):
         again.service.refuse_writes_to("a1", "p1")
+
+
+async def test_cancelled_confirm_before_insert_keeps_nonce_retryable(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    p = await _ready(storage)
+    req = await p.service.request("project", "a1", "p1")
+    arm(monkeypatch, tmp_path, "purge.confirm_insert=pause")
+    confirm = asyncio.create_task(p.service.confirm(req.nonce))
+    await asyncio.sleep(0.1)
+    assert p.marks.active_job_id is not None
+    assert p.marks.tombstone_at("a1", "p1") is not None
+
+    confirm.cancel()
+    release(tmp_path, "purge.confirm_insert")
+    with pytest.raises(asyncio.CancelledError):
+        await confirm
+
+    assert p.marks.active_job_id is None
+    assert p.marks.tombstone_at("a1", "p1") is None
+    p.service.refuse_writes_to("a1", "p1")  # the scope accepts writes again
+    job = await p.service.confirm(req.nonce)  # the nonce was not consumed
+    assert p.marks.active_job_id == job.job_id
+
+
+async def test_cancelled_confirm_after_insert_keeps_the_job(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    p = await _ready(storage)
+    req = await p.service.request("project", "a1", "p1")
+    arm(monkeypatch, tmp_path, "purge.confirm_wake=pause")
+    confirm = asyncio.create_task(p.service.confirm(req.nonce))
+    await asyncio.sleep(0.1)
+    rows = await storage.sqlite.purge_job.all_rows()
+    assert len(rows) == 1
+    job_id = rows[0].job_id
+
+    confirm.cancel()
+    release(tmp_path, "purge.confirm_wake")
+    with pytest.raises(asyncio.CancelledError):
+        await confirm
+
+    assert p.marks.active_job_id == job_id
+    assert p.marks.tombstone_at("a1", "p1") is not None
+    assert [row.job_id for row in await storage.sqlite.purge_job.all_rows()] == [job_id]
+
+
+async def test_cancelled_while_insert_commits_keeps_mark_and_row(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    p = await _ready(storage)
+    req = await p.service.request("project", "a1", "p1")
+    entered = asyncio.Event()
+    proceed = asyncio.Event()
+    original = p.service.jobs.insert
+
+    async def blocking_insert(**kwargs: object) -> object:
+        entered.set()
+        await proceed.wait()
+        return await original(**kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(p.service.jobs, "insert", blocking_insert)
+    confirm = asyncio.create_task(p.service.confirm(req.nonce))
+    await asyncio.wait_for(entered.wait(), 2)
+    confirm.cancel()
+    proceed.set()
+    with pytest.raises(asyncio.CancelledError):
+        await confirm
+
+    rows = await storage.sqlite.purge_job.all_rows()
+    assert len(rows) == 1
+    assert p.marks.active_job_id == rows[0].job_id
+    assert p.marks.tombstone_at("a1", "p1") is not None
+    with pytest.raises(PurgeNonceInvalidError):
+        await p.service.confirm(req.nonce)  # the committed job consumed it
+
+
+async def test_cancelled_while_insert_fails_undoes_the_fence(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    p = await _ready(storage)
+    req = await p.service.request("project", "a1", "p1")
+    entered = asyncio.Event()
+    proceed = asyncio.Event()
+    original = p.service.jobs.insert
+
+    async def failing_insert(**kwargs: object) -> object:
+        entered.set()
+        await proceed.wait()
+        raise RuntimeError("insert failed after cancellation")
+
+    monkeypatch.setattr(p.service.jobs, "insert", failing_insert)
+    confirm = asyncio.create_task(p.service.confirm(req.nonce))
+    await asyncio.wait_for(entered.wait(), 2)
+    confirm.cancel()
+    proceed.set()
+    with pytest.raises(asyncio.CancelledError):
+        await confirm
+
+    assert p.marks.active_job_id is None
+    assert p.marks.tombstone_at("a1", "p1") is None
+    p.service.refuse_writes_to("a1", "p1")
+    monkeypatch.setattr(p.service.jobs, "insert", original)
+    job = await p.service.confirm(req.nonce)
+    assert p.marks.active_job_id == job.job_id
+
+
+async def test_repeated_cancellation_waits_for_the_insert_to_settle(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    p = await _ready(storage)
+    req = await p.service.request("project", "a1", "p1")
+    entered = asyncio.Event()
+    proceed = asyncio.Event()
+    original = p.service.jobs.insert
+
+    async def blocking_insert(**kwargs: object) -> object:
+        entered.set()
+        await proceed.wait()
+        return await original(**kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(p.service.jobs, "insert", blocking_insert)
+    confirm = asyncio.create_task(p.service.confirm(req.nonce))
+    await asyncio.wait_for(entered.wait(), 2)
+
+    confirm.cancel()
+    await asyncio.sleep(0)  # let the first cancellation reach the shield
+    assert not confirm.done()
+    assert p.marks.active_job_id is not None
+
+    confirm.cancel()  # this one lands on the reconciliation await
+    await asyncio.sleep(0)
+    assert not confirm.done()
+    assert p.marks.active_job_id is not None
+
+    proceed.set()
+    with pytest.raises(asyncio.CancelledError):
+        await confirm
+
+    rows = await storage.sqlite.purge_job.all_rows()
+    assert len(rows) == 1
+    assert p.marks.active_job_id == rows[0].job_id
+    assert p.marks.tombstone_at("a1", "p1") is not None

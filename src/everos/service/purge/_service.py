@@ -191,19 +191,51 @@ class PurgeService:
         marks.raise_mark(job_id, scope)
         marks.add_tombstone(tombstone)
         recording = self._recording = asyncio.Event()
+        insert_task: asyncio.Task[PurgeJob | None] | None = None
+        row: PurgeJob | None = None
         try:
             try:
                 await afailpoint("purge.confirm_insert")
-                row = await self.jobs.insert(
-                    job_id=job_id,
-                    scope=scope.kind,
-                    app_id=scope.app_id,
-                    project_id=scope.project_id,
-                    created_at=at,
-                    steps_json=steps_to_json(
-                        [PurgeStep(s, "pending") for s in step_stores(self.index_store)]
-                    ),
+                insert_task = asyncio.create_task(
+                    self.jobs.insert(
+                        job_id=job_id,
+                        scope=scope.kind,
+                        app_id=scope.app_id,
+                        project_id=scope.project_id,
+                        created_at=at,
+                        steps_json=steps_to_json(
+                            [
+                                PurgeStep(s, "pending")
+                                for s in step_stores(self.index_store)
+                            ]
+                        ),
+                    )
                 )
+                row = await asyncio.shield(insert_task)
+            except asyncio.CancelledError:
+                # The insert is the commit point. A second cancellation must
+                # not tear down the fence while the task can still commit:
+                # keep waiting until the task settles, then reconcile.
+                if insert_task is not None:
+                    while not insert_task.done():
+                        try:
+                            await asyncio.shield(insert_task)
+                        except asyncio.CancelledError:
+                            continue
+                        except BaseException:
+                            break
+                    try:
+                        row = insert_task.result()
+                    except BaseException:
+                        row = None
+                if row is None:
+                    self._undo(scope, tombstone, nonce)
+                else:
+                    self._nonces.pop(nonce, None)
+                    self._reserved.discard(nonce)
+                    if self._runner is not None:
+                        self._runner.wake()
+                raise
             except Exception as exc:
                 # ponytail: a stale event this tombstone dropped in these few ms
                 # stays dropped; it was in S, which the caller is clearing anyway.
