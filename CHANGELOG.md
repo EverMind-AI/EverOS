@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Agent search can select one memory kind.** Set `agent_memory_type` to
+  `agent_case` or `agent_skill` on `/api/v2/memory/search`. Omit it to
+  search both.
+
 - **Rerank can use named providers** (#666). Set `[rerank].provider_ref` to
   share a connection and select the existing DeepInfra, vLLM, or DashScope
   protocol with `provider`. The endpoint type is validated at startup, and
@@ -52,6 +56,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Owner deletion now waits for an in-progress memcell resume.** An
+  owner-only deletion could land between resume loading a pending memcell's
+  payload and writing it, recreating the deleted owner's episode. The delete
+  now holds the session lock of every unfinished memcell that names the
+  owner, so resume finishes before the owner's memories are removed.
+
 - **Keyword search no longer drops Japanese kana.** The jieba tokenizer
   segmented hiragana and katakana into single characters, and the
   minimum-length filter dropped every one of them, so only kanji compounds
@@ -71,6 +81,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tokens — run `everos cascade rebuild` to index existing Japanese text. The rebuild
   re-reads every memory from its markdown source and re-embeds every row,
   so expect it to take a while on a large store.
+- **Keyword search no longer drops Korean Hangul.** jieba segmented Hangul
+  syllables into single characters, and the minimum-length filter dropped
+  every one, so Korean words never reached the BM25 token columns. Each
+  maximal run of precomposed Hangul syllables is now appended to jieba's own
+  tokens as overlapping character bigrams; one-syllable words are kept even
+  below `min_token_length`, and Jamo is not special-cased. Bigrams honor
+  `min_token_length`, so a floor above 2 drops them; a one-syllable query
+  does not match a longer word that only indexes the bigram, and
+  compatibility jamo (`ㅋㅋ`) or NFD Hangul are not indexed. Chinese and
+  English token streams are unchanged. Rows written before this change keep
+  their old tokens — run `everos cascade rebuild` to index existing Korean
+  text. The rebuild re-reads every memory from its markdown source and
+  re-embeds every row, so expect it to take a while on a large store.
 - **Agent filters no longer fail with a server error.** `agent_skill` has
   none of the filter columns and `agent_case` has no `sender_ids`, but
   `/search` and `/get` sent every filter to both tables, so an agent request
@@ -249,6 +272,15 @@ tokenizer should be rebuilt. See Upgrade below.
 
 ### Fixed
 
+- **The system SQLite database is private to its OS user on POSIX.** The
+  database directory, `system.db`, and its `-wal` / `-shm` sidecars are now
+  created (or tightened) as `0700` / `0600`, matching the memory-root and
+  input-log hardening. Windows keeps its default ACL behavior.
+- **A crash after a memcell is written no longer loses its extraction.**
+  Each memcell now carries `pending` / `done` / `failed`; startup replays
+  only the unfinished rows, under the session lock. A memcell whose episode
+  or agent case already names it as `parent_id` is skipped, so a crash after
+  the write but before `done` does not duplicate it.
 - **Two intermittently red tests now fail only on a real regression.** The
   real-SIGINT backfill test sent its Ctrl-C from a fixed 0.3s timer; on a
   loaded host the timer fired after the 5s mocked phase had finished, the

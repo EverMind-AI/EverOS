@@ -277,6 +277,14 @@ session_lock_timeout_seconds = 360.0
 # session_id) waits for an add() in progress on that session; past it the
 # deletion returns 503 SESSION_BUSY and deletes nothing.
 delete_wait_seconds = 10.0
+# Whole-startup budget for replaying unfinished memcells. When it expires,
+# the remaining sessions stay eligible for the next start.
+# Override via EVEROS_MEMORIZE__RESUME_TOTAL_BUDGET_SECONDS.
+resume_total_budget_seconds = 30.0
+# Per-session slice of that budget. A timeout leaves the session's rows
+# eligible for the next start.
+# Override via EVEROS_MEMORIZE__RESUME_SESSION_TIMEOUT_SECONDS.
+resume_session_timeout_seconds = 5.0
 
 [memorize.async_queue]
 # Queue behind ``async_mode=true`` on /add (a /flush joins it only behind its

@@ -48,7 +48,7 @@ from everos.memory.ports import (
     Stored,
 )
 
-from ._base import Entry, EntryId, MarkdownReader
+from ._base import Entry, EntryId, MarkdownReader, split_entries
 from ._mds import AgentSkillFrontmatter, UserProfileFrontmatter
 from ._readers import AgentSkillReader, ProfileReader
 from ._writers import (
@@ -297,6 +297,17 @@ class MarkdownEpisodeStore(_DailyLogStore[Episode]):
                 path, entry_id, "Summary", expected=expected, value=summary
             )
 
+    async def has_parent(self, scope: Scope, parent_id: str) -> bool:
+        """Whether one of the owner's episode entries has this memcell parent."""
+        for path in await self._daily_files(scope):
+            for entry in split_entries(await MarkdownReader.read_text(path)):
+                if (
+                    _episode_from_entry(entry, owner_id=scope.owner_id).parent_id
+                    == parent_id
+                ):
+                    return True
+        return False
+
     async def exists(self, scope: Scope, entry_ids: Collection[str]) -> set[str]:
         return {entry.id for entry in await self._entries(scope, entry_ids)}
 
@@ -432,6 +443,15 @@ class MarkdownAgentCaseStore(_DailyLogStore[AgentCase]):
     """
 
     _KIND = "agent_case"
+
+    async def has_parent(self, scope: Scope, parent_id: str) -> bool:
+        """Whether one of the agent's case entries has this memcell parent."""
+        for path in await self._daily_files(scope):
+            for entry in split_entries(await MarkdownReader.read_text(path)):
+                inline = entry.as_structured().inline
+                if inline.get("parent_id") == parent_id:
+                    return True
+        return False
 
     def __init__(self, root: MemoryRoot) -> None:
         super().__init__(root, AgentCaseWriter(root), _agent_case_entry)

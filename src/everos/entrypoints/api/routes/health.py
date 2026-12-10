@@ -15,6 +15,7 @@ from everos.entrypoints.api.schemas import (
     HealthResponse,
     MemorizeQueueHealthBlock,
 )
+from everos.entrypoints.api.schemas.health import ResumeHealthBlock
 
 router = APIRouter(tags=["health"])
 
@@ -34,12 +35,14 @@ async def health(app: ApplicationDep) -> HealthResponse:
     not flip ``healthy``. Alert on ``cascade.healthy``.
     """
     report = await app.ops.health()
+    resume = app.memory.resume_health()
     return HealthResponse(
         status="ok",
         version=__version__,
         pid=os.getpid(),
         capabilities=HealthCapabilities(**dataclasses.asdict(report.providers)),
         disabled_features=report.disabled_features,
+        resume=ResumeHealthBlock(**resume) if resume is not None else None,
         cascade=(
             None
             if report.cascade is None

@@ -382,3 +382,32 @@ async def test_delete_in_one_scope_does_not_block_another_scope(
     await asyncio.wait_for(writer.log_add(other, request_id="r2"), timeout=1)
     release.set()
     await delete
+
+
+async def test_startup_sweep_isolates_one_failing_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    writer = InputLogWriter(
+        root=tmp_path,
+        settings=InputLogSettings(enabled=True, retention_days=1),
+        app_dir=app_dir_name,
+        project_dir=project_dir_name,
+    )
+    bad = tmp_path / app_dir_name("bad") / project_dir_name("p") / ".input_log"
+    good = tmp_path / app_dir_name("good") / project_dir_name("p") / ".input_log"
+    for directory in (bad, good):
+        directory.mkdir(parents=True)
+        (directory / "2020-01-01.jsonl").write_text("{}\n")
+    original = writer._prune
+
+    def prune(directory: Path, today: object) -> None:
+        if directory == bad:
+            raise OSError("permission denied")
+        original(directory, today)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(writer, "_prune", prune)
+
+    await writer.sweep_retention()
+
+    assert (bad / "2020-01-01.jsonl").exists()
+    assert not (good / "2020-01-01.jsonl").exists()

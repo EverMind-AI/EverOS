@@ -30,6 +30,7 @@ __all__ = ["DeleteResult", "Deleter"]
 
 import re
 from collections.abc import Awaitable, Mapping, Sequence
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -133,19 +134,44 @@ class Deleter:
             filters = [f"{owner_type}_id"]
             owner_id = user_id or agent_id or ""
             if session_id is None:
-                await self._delete_owner_input_log(
-                    app_id=app_id,
-                    project_id=project_id,
-                    owner_id=owner_id,
-                    session_id=None,
+                # Serialise with resume: resume loads the payload under the
+                # session lock, then writes it; an owner delete landing in
+                # between would leave the deleted owner's episode behind.
+                sessions = await self._sessions_with_owner(
+                    app_id=app_id, project_id=project_id, owner_id=owner_id
                 )
-                count = await self._owner(scope)
+                async with AsyncExitStack() as stack:
+                    await self._hold_sessions(
+                        stack, app_id=app_id, project_id=project_id, sessions=sessions
+                    )
+                    await self._delete_owner_input_log(
+                        app_id=app_id,
+                        project_id=project_id,
+                        owner_id=owner_id,
+                        session_id=None,
+                    )
+                    await _incomplete(
+                        self._stores.memcell.remove_owner(
+                            app_id=app_id,
+                            project_id=project_id,
+                            owner_id=owner_id,
+                        )
+                    )
+                    count = await self._owner(scope)
             else:
                 await self._delete_owner_input_log(
                     app_id=app_id,
                     project_id=project_id,
                     owner_id=owner_id,
                     session_id=session_id,
+                )
+                await _incomplete(
+                    self._stores.memcell.remove_owner(
+                        app_id=app_id,
+                        project_id=project_id,
+                        owner_id=owner_id,
+                        session_id=session_id,
+                    )
                 )
                 removed = [
                     (scope, await _incomplete(self._remove_session(scope, session_id)))
@@ -175,6 +201,44 @@ class Deleter:
             count=count,
         )
         return DeleteResult(filters=filters, count=count)
+
+    async def _sessions_with_owner(
+        self, *, app_id: str, project_id: str, owner_id: str
+    ) -> list[str]:
+        """Sessions with an unfinished memcell that still names the owner."""
+        found: set[str] = set()
+        for a, p, session_id in await self._stores.memcell.pending_sessions():
+            if (a, p) != (app_id, project_id):
+                continue
+            rows = await self._stores.memcell.find_pending_with_payload(
+                session_id, app_id=a, project_id=p
+            )
+            for _, cell in rows:
+                if any(
+                    getattr(item, "sender_id", None) == owner_id
+                    for item in getattr(cell, "items", ())
+                ):
+                    found.add(session_id)
+                    break
+        return sorted(found)
+
+    async def _hold_sessions(
+        self,
+        stack: AsyncExitStack,
+        *,
+        app_id: str,
+        project_id: str,
+        sessions: Sequence[str],
+    ) -> None:
+        """Hold each session's memorize lock until ``stack`` closes."""
+        for session_id in sessions:
+            key = session_key(app_id, project_id, session_id)
+            try:
+                await stack.enter_async_context(
+                    LOCKS.hold("session", key, max_wait=self._wait)
+                )
+            except TimeoutError:
+                raise SessionBusyError(_LOCKED) from None
 
     async def _delete_owner_input_log(
         self,

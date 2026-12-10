@@ -14,6 +14,7 @@ import datetime as dt
 import json
 import uuid
 from collections.abc import Mapping, Sequence
+from enum import StrEnum
 from typing import Any, Literal
 
 from everalgo.types import AgentCase as AlgoAgentCase
@@ -517,6 +518,19 @@ ClusterMemberType = Literal["episode", "case"]
 def mint_cluster_id() -> str:
     """Mint a fresh cluster id (``cl_<12hex>``)."""
     return f"cl_{uuid.uuid4().hex[:12]}"
+
+
+class MemcellDeliveryState(StrEnum):
+    """How far one memcell's extraction has progressed.
+
+    ``pending`` is written with the memcell; ``done`` means every configured
+    pipeline finished; ``failed`` is terminal for this process and is resumed
+    by the startup scan.
+    """
+
+    PENDING = "pending"
+    DONE = "done"
+    FAILED = "failed"
 
 
 class MemcellRecord(BaseModel):

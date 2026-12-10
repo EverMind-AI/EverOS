@@ -108,6 +108,7 @@ def _topic_row(
 async def test_get_document_success() -> None:
     """Returns DocumentDetail with topics mapped from node_id → topic_id."""
     mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     mock_topic_repo = MagicMock()
     doc = _doc_row()
     topics = [
@@ -138,6 +139,7 @@ async def test_get_document_success() -> None:
 async def test_get_document_not_found() -> None:
     """Raises DocumentNotFoundError when the doc_id does not exist."""
     mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     mock_doc_repo.get_by_doc_id = AsyncMock(return_value=None)
 
     with pytest.raises(DocumentNotFoundError):
@@ -208,12 +210,15 @@ async def test_get_topic_not_found() -> None:
 async def test_delete_document_success(tmp_path: Path) -> None:
     """Removes the indexed document's directory; reports the catalog's count."""
     mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     mock_topic_repo = MagicMock()
     root = MemoryRoot(tmp_path)
     doc_dir = _lay_out_doc(root, "Technology")
     doc = _doc_row(md_path=str((doc_dir / "index.md").relative_to(root.root)))
     mock_doc_repo.get_by_doc_id = AsyncMock(return_value=doc)
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     mock_topic_repo.count_by_doc_id = AsyncMock(return_value=3)
+    mock_topic_repo.delete_by_doc_id = AsyncMock(return_value=2)
 
     result = await make_knowledge_service(
         documents=mock_doc_repo, topics=mock_topic_repo, root=root
@@ -230,6 +235,7 @@ async def test_delete_document_idempotent(
 ) -> None:
     """Returns deleted_topics=0 without error when document does not exist."""
     mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     monkeypatch.setenv("EVEROS_ROOT", str(tmp_path))
     mock_doc_repo.get_by_doc_id = AsyncMock(return_value=None)
 
@@ -250,6 +256,7 @@ async def test_delete_document_removes_dir_before_the_index_has_the_row(
     directory — and only that directory — and report the topic files it held.
     """
     mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     monkeypatch.setenv("EVEROS_ROOT", str(tmp_path))
     kdir = tmp_path / "app1" / "proj1" / "knowledge"
     doc_dir = kdir / "Technology" / "Release_checklist_d_lagging00001"
@@ -281,6 +288,7 @@ async def test_delete_document_unindexed_id_not_on_disk_removes_nothing(
     when the id looks like a glob pattern or a path: the name match is literal.
     """
     mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     monkeypatch.setenv("EVEROS_ROOT", str(tmp_path))
     kdir = tmp_path / "app1" / "proj1" / "knowledge"
     sibling = kdir / "Technology" / "Other_notes_d_sibling000001"
@@ -304,6 +312,7 @@ async def test_delete_document_unindexed_id_not_on_disk_removes_nothing(
 async def test_list_documents_returns_paginated_result() -> None:
     """Returns DocumentListResult with correct pagination metadata."""
     mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     mock_topic_repo = MagicMock()
     rows = [
         _doc_row(doc_id="d_doc1", title="Alpha"),
@@ -352,6 +361,7 @@ async def test_list_documents_returns_paginated_result() -> None:
 async def test_patch_document_title_updates_correctly(tmp_path: Path) -> None:
     """Rewrites the title in the markdown and records it in the catalog."""
     mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     root = MemoryRoot(tmp_path)
     doc_dir = _lay_out_doc(root, "Technology")
     md_path = str((doc_dir / "index.md").relative_to(root.root))
@@ -379,6 +389,7 @@ async def test_patch_document_title_updates_correctly(tmp_path: Path) -> None:
 async def test_patch_document_no_changes_returns_empty_fields() -> None:
     """Returns PatchResult with empty updated_fields when nothing changed."""
     mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     doc = _doc_row(title="Same Title", category_id="Technology")
 
     with (
@@ -405,6 +416,7 @@ async def test_patch_document_no_changes_returns_empty_fields() -> None:
 async def test_patch_document_not_found_raises(tmp_path: Path) -> None:
     """Raises DocumentNotFoundError when doc_id does not exist in SQLite or md."""
     mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     mock_doc_repo.get_by_doc_id = AsyncMock(return_value=None)
 
     with pytest.raises(DocumentNotFoundError):
@@ -427,6 +439,7 @@ def _lay_out_doc(root: MemoryRoot, category: str) -> Path:
 
 async def _patch_category(root: MemoryRoot, md_path: str, category_id: str) -> None:
     mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     doc = _doc_row(md_path=md_path)
     mock_doc_repo.get_by_doc_id = AsyncMock(return_value=doc)
     mock_doc_repo.upsert_from_handler = AsyncMock(return_value=None)
@@ -504,6 +517,7 @@ async def test_a_document_of_another_scope_is_not_found(
 ) -> None:
     """The listings leave it out; the doc_id-keyed reads must too."""
     mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     mock_doc_repo.get_by_doc_id = AsyncMock(return_value=_doc_row())
 
     with pytest.raises(DocumentNotFoundError):
@@ -524,6 +538,7 @@ async def test_a_topic_of_another_scope_is_not_found() -> None:
 
 async def test_delete_from_another_scope_leaves_the_document(tmp_path: Path) -> None:
     mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     mock_topic_repo = MagicMock()
     root = MemoryRoot(tmp_path)
     doc_dir = _lay_out_doc(root, "Technology")
@@ -541,6 +556,7 @@ async def test_delete_from_another_scope_leaves_the_document(tmp_path: Path) -> 
 
 async def test_patch_from_another_scope_is_not_found(tmp_path: Path) -> None:
     mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     mock_doc_repo.get_by_doc_id = AsyncMock(return_value=_doc_row())
     mock_doc_repo.upsert_from_handler = AsyncMock(return_value=None)
     root = MemoryRoot(tmp_path)
@@ -555,6 +571,7 @@ async def test_patch_from_another_scope_is_not_found(tmp_path: Path) -> None:
 
 async def test_replace_from_another_scope_is_not_found() -> None:
     mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     mock_doc_repo.get_by_doc_id = AsyncMock(return_value=_doc_row())
 
     with pytest.raises(DocumentNotFoundError):
@@ -575,6 +592,7 @@ async def test_a_taken_doc_id_says_whether_put_can_replace_it(
 ) -> None:
     """doc_id is unique everywhere; PUT would answer 404 from another scope."""
     mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
     mock_doc_repo.doc_id_exists = AsyncMock(return_value=True)
     mock_doc_repo.get_by_doc_id = AsyncMock(return_value=_doc_row())
 

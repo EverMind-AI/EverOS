@@ -12,7 +12,9 @@ manager cannot be built without one.
 
 Agent HYBRID has two rerank lanes selected by ``enable_llm_rerank``: the
 LLM lane (``True``) reranks via the LLM and needs no rerank provider; the
-cross-encoder lane (``False``, default) does.
+cross-encoder lane (``False``, default) does -- except for a case-only
+selection (``agent_memory_type="agent_case"``), whose fusion runs without
+rerank and needs no rerank provider.
 """
 
 from __future__ import annotations
@@ -142,6 +144,39 @@ def test_agent_hybrid_llm_lane_without_rerank_passes() -> None:
         agent_id="a1", query="q", method=SearchMethod.HYBRID, enable_llm_rerank=True
     )
     manager._validate_components(req)  # must not raise
+
+
+def test_agent_hybrid_case_only_without_rerank_passes() -> None:
+    """agent HYBRID + agent_memory_type="agent_case" + no rerank -> passes.
+
+    The case path fuses with rerank disabled and never touches the
+    rerank provider; only the skipped skill path would need one.
+    """
+    manager = _build_manager(embedding_present=True)
+    req = SearchRequest(
+        agent_id="a1",
+        query="q",
+        method=SearchMethod.HYBRID,
+        enable_llm_rerank=False,
+        agent_memory_type="agent_case",
+    )
+    manager._validate_components(req)  # must not raise
+
+
+def test_agent_hybrid_skill_only_without_rerank_raises() -> None:
+    """agent HYBRID + agent_memory_type="agent_skill" + no rerank -> 422."""
+    manager = _build_manager(embedding_present=True)
+    req = SearchRequest(
+        agent_id="a1",
+        query="q",
+        method=SearchMethod.HYBRID,
+        enable_llm_rerank=False,
+        agent_memory_type="agent_skill",
+    )
+    with pytest.raises(ProviderNotConfiguredError) as excinfo:
+        manager._validate_components(req)
+    assert excinfo.value.provider == "rerank"
+    assert excinfo.value.feature == "agent_hybrid"
 
 
 def test_gate_passes_when_every_provider_is_injected() -> None:

@@ -345,6 +345,15 @@ class IndexSchemaMismatchError(ConfigurationError):
     """
 
 
+class IndexRebuildIncompleteError(ConfigurationError):
+    """The rebuilt index still has pending or failed rows.
+
+    The command must not report success: the index does not yet reflect every
+    markdown source, and the operator needs the queue summary to decide
+    whether to retry or inspect the failing files.
+    """
+
+
 class EmbeddingProvenanceError(ConfigurationError):
     """The configured embedding does not match what this index was built with.
 

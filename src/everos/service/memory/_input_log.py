@@ -173,12 +173,24 @@ class InputLogWriter:
             path.unlink(missing_ok=True)
 
     async def sweep_retention(self) -> None:
-        """Apply retention to every scope at startup, not only on its next write."""
+        """Apply retention to every scope at startup, not only on its next write.
+
+        One unreadable scope must not stop the others or fail startup; the
+        failure is logged and retried on the next start or write.
+        """
         today = get_now_with_timezone().date()
         for directory in self._root.glob("*/*/.input_log"):
-            if directory.is_dir():
+            if not directory.is_dir():
+                continue
+            try:
                 async with self._lock_for(directory):
                     await asyncio.to_thread(self._prune, directory, today)
+            except Exception as exc:
+                logger.error(
+                    "input_log_retention_failed",
+                    directory=str(directory),
+                    error=f"{type(exc).__name__}: {exc}",
+                )
 
     async def purge_scope(self, scope: Any) -> None:
         """Remove every ``.input_log`` directory the purge scope covers."""

@@ -86,6 +86,23 @@ async def test_invalid_method_returns_422(client: AsyncClient) -> None:
     assert resp.status_code == 422
 
 
+async def test_agent_memory_type_requires_agent_id(client: AsyncClient) -> None:
+    resp = await client.post(
+        "/api/v2/memory/search",
+        json=_body(agent_memory_type="agent_case"),
+    )
+    assert resp.status_code == 422
+    assert "agent_memory_type requires agent_id" in resp.text
+
+
+async def test_unknown_agent_memory_type_returns_422(client: AsyncClient) -> None:
+    resp = await client.post(
+        "/api/v2/memory/search",
+        json=_body(user_id=None, agent_id="agent_x", agent_memory_type="episode"),
+    )
+    assert resp.status_code == 422
+
+
 async def test_top_k_zero_returns_422(client: AsyncClient) -> None:
     """``top_k=0`` violates the validator (must be -1 or 1..100)."""
     resp = await client.post("/api/v1/memory/search", json=_body(top_k=0))

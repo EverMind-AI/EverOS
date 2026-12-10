@@ -719,6 +719,26 @@ async def test_agent_hybrid_with_llm_rerank_does_not_need_reranker() -> None:
     assert resp.data.agent_cases == []
 
 
+async def test_agent_hybrid_case_only_does_not_need_reranker() -> None:
+    """``agent_memory_type="agent_case"`` + HYBRID default lane + no rerank
+    provider -> search succeeds.
+
+    The case path fuses with rerank disabled (``arank(enable_rerank=False)``)
+    and never touches the rerank provider; only the skipped skill path
+    would need one, so the component guard must not refuse the request.
+    """
+    mgr = _build_manager(
+        embedding=_StubEmbedding(),
+        case_sparse=[_case_row("ac_1")],
+        case_dense=[_case_row("ac_1")],
+    )
+    resp = await mgr.search(
+        _agent_req(method=SearchMethod.HYBRID, agent_memory_type="agent_case")
+    )
+    assert [c.id for c in resp.data.agent_cases] == ["ac_1"]
+    assert resp.data.agent_skills == []
+
+
 class _StubReranker:
     """Minimal reranker stub — returns trivial scores."""
 
@@ -1085,8 +1105,11 @@ async def test_agent_hybrid_llm_rerank_dispatches_arank_for_case_then_skill(
         assert kw["rerank_top_k"] == 10  # _AGENT_TOP_K_CAP
 
 
+@pytest.mark.parametrize(
+    ("agent_memory_type", "case_count"), [(None, 1), ("agent_skill", 0)]
+)
 async def test_agent_hybrid_llm_rerank_merges_bridged_skills_into_dense_pool(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, agent_memory_type: str | None, case_count: int
 ) -> None:
     """The bridge must surface into the skill dispatch with the ids as they
     are stored: a case's index row id is ``<agent_id>_<entry_id>`` while a
@@ -1122,8 +1145,15 @@ async def test_agent_hybrid_llm_rerank_merges_bridged_skills_into_dense_pool(
         skill_by_case=[skill_bridged],
     )
     with collect_search_trace() as stages:
-        await mgr.search(_agent_req(method=SearchMethod.HYBRID, enable_llm_rerank=True))
+        resp = await mgr.search(
+            _agent_req(
+                method=SearchMethod.HYBRID,
+                enable_llm_rerank=True,
+                agent_memory_type=agent_memory_type,
+            )
+        )
 
+    assert len(resp.data.agent_cases) == case_count
     dense_ids = {c.id for c in seen_skill_dense["dense"]}
     # Direct dense recall is preserved AND the case-bridged skill is unioned.
     assert dense_ids == {"s_direct", "s_bridged"}
@@ -1614,6 +1644,36 @@ def _rendered(index: ScriptedIndex) -> list[str]:
     from everos.infra.persistence.lancedb import render_predicate
 
     return [render_predicate(where) for _, _, where, _ in index.calls]
+
+
+async def test_agent_case_search_skips_skill_lookup_and_lineage() -> None:
+    cases = ScriptedIndex(sparse=[_case_row("ac_1")], entry_ids=["ac_1"])
+    skills = ScriptedIndex(sparse=[_skill_row("sk_1", ["ac_1"])])
+    resp = await _agent_manager(cases, skills).search(
+        _agent_req(
+            agent_memory_type="agent_case",
+            filters=FilterNode.model_validate({"session_id": "s1"}),
+        )
+    )
+    assert [c.id for c in resp.data.agent_cases] == ["ac_1"]
+    assert resp.data.agent_skills == []
+    assert [kind for kind, *_ in cases.calls] == ["sparse"]
+    assert skills.calls == []
+
+
+async def test_agent_skill_search_reads_case_lineage_without_ranking_cases() -> None:
+    cases = ScriptedIndex(sparse=[_case_row("ac_1")], entry_ids=["ac_1"])
+    skills = ScriptedIndex(sparse=[_skill_row("sk_1", ["ac_1"])])
+    resp = await _agent_manager(cases, skills).search(
+        _agent_req(
+            agent_memory_type="agent_skill",
+            filters=FilterNode.model_validate({"session_id": "s1"}),
+        )
+    )
+    assert resp.data.agent_cases == []
+    assert [s.id for s in resp.data.agent_skills] == ["sk_1"]
+    assert [kind for kind, *_ in cases.calls] == ["entry_ids"]
+    assert [kind for kind, *_ in skills.calls] == ["sparse"]
 
 
 async def test_agent_session_filter_reaches_skills_through_case_lineage() -> None:

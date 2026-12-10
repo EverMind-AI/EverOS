@@ -9,9 +9,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from everalgo.types import ChatMessage, MemCell
 from sqlalchemy import text
 
+import everos.infra.persistence.sqlite.schema as schema_module
 from everos.config import SqliteSettings
 from everos.infra.persistence import MemoryRoot
 from everos.infra.persistence.sqlite import (
@@ -23,6 +25,7 @@ from everos.memory.models import MemcellRecord
 from everos.memory.ports import SessionKey
 
 _CASE_COLUMNS = {"case_extracted_at", "case_skip_reason", "case_skip_detail_json"}
+_STATE_COLUMNS = {"delivery_state"}
 _PRE_CASE_MEMCELL_DDL = """
 CREATE TABLE memcell (
     created_at DATETIME NOT NULL,
@@ -69,12 +72,12 @@ async def test_an_older_database_gains_the_case_columns(tmp_path: Path) -> None:
     async with database.engine.begin() as conn:
         await conn.execute(text(_PRE_CASE_MEMCELL_DDL))
         await conn.execute(text(_LEGACY_ROW), {"payload": _cell().model_dump_json()})
-    assert not _CASE_COLUMNS & await _memcell_columns(database)
+    assert not (_CASE_COLUMNS | _STATE_COLUMNS) & await _memcell_columns(database)
 
     await database.create_schema()
     await database.create_schema()  # idempotent
 
-    assert await _memcell_columns(database) >= _CASE_COLUMNS
+    assert await _memcell_columns(database) >= _CASE_COLUMNS | _STATE_COLUMNS
     store = SqliteMemcellStore(MemcellRepo(session_factory=database.session_factory))
     record = MemcellRecord(
         memcell_id="mc_new",
@@ -95,6 +98,19 @@ async def test_an_older_database_gains_the_case_columns(tmp_path: Path) -> None:
             )
         ).scalar()
     assert reason == "no_messages_after_strip"
+    async with database.engine.connect() as conn:
+        legacy_state = (
+            await conn.execute(
+                text("SELECT delivery_state FROM memcell WHERE memcell_id='mc_old'")
+            )
+        ).scalar()
+        new_state = (
+            await conn.execute(
+                text("SELECT delivery_state FROM memcell WHERE memcell_id='mc_new'")
+            )
+        ).scalar()
+    assert legacy_state == "done"
+    assert new_state == "pending"
     await database.dispose()
 
 
@@ -107,4 +123,44 @@ async def test_a_fresh_database_is_created_with_the_case_columns(
 
     assert tables > 0
     assert await _memcell_columns(database) >= _CASE_COLUMNS
+    await database.dispose()
+
+
+async def test_half_applied_migration_is_recorded_and_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = SqliteDatabase(MemoryRoot(tmp_path), SqliteSettings())
+    async with database.engine.begin() as conn:
+        await conn.execute(text(_PRE_CASE_MEMCELL_DDL))
+    original = schema_module._add_missing_columns
+
+    def add_then_fail(conn: object) -> None:
+        original(conn)  # type: ignore[arg-type]
+        raise RuntimeError("after columns")
+
+    monkeypatch.setattr(schema_module, "_add_missing_columns", add_then_fail)
+    with pytest.raises(RuntimeError, match="after columns"):
+        await database.create_schema()
+
+    # SQLite kept the ALTER TABLE even though the transaction failed.
+    assert await _memcell_columns(database) >= _CASE_COLUMNS
+    async with database.engine.connect() as conn:
+        started, applied, error = (
+            await conn.execute(
+                text("SELECT started_at, applied_at, error FROM schema_migration")
+            )
+        ).one()
+    assert started is not None
+    assert applied is None
+    assert "after columns" in (error or "")
+
+    monkeypatch.setattr(schema_module, "_add_missing_columns", original)
+    await database.create_schema()
+
+    async with database.engine.connect() as conn:
+        applied, error = (
+            await conn.execute(text("SELECT applied_at, error FROM schema_migration"))
+        ).one()
+    assert applied is not None
+    assert error is None
     await database.dispose()

@@ -30,11 +30,14 @@ class PreparedCell:
         cell: The memcell.
         memcell_id: Its id in the memcell store.
         sender_ids: Every sender in the cell (episodes record them).
+        skip_senders: Senders whose episode already exists; resume uses it
+            so a partial fan-out is completed, not duplicated.
     """
 
     cell: MemCell
     memcell_id: str
     sender_ids: Sequence[str] = ()
+    skip_senders: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)

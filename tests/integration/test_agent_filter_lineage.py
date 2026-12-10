@@ -221,17 +221,31 @@ async def test_get_cases_by_sender_is_invalid_input(seeded: Storage) -> None:
         )
 
 
-async def test_search_by_session_narrows_cases_and_skills(seeded: Storage) -> None:
+@pytest.mark.parametrize(
+    ("agent_memory_type", "case_ids", "skill_names"),
+    [
+        (None, ["ac_1"], {"from_s1", "from_both"}),
+        ("agent_case", ["ac_1"], set()),
+        ("agent_skill", [], {"from_s1", "from_both"}),
+    ],
+)
+async def test_search_by_session_narrows_cases_and_skills(
+    seeded: Storage,
+    agent_memory_type: str | None,
+    case_ids: list[str],
+    skill_names: set[str],
+) -> None:
     resp = await _search_manager(seeded).search(
         SearchRequest(
             agent_id=AGENT,
+            agent_memory_type=agent_memory_type,
             query="task",
             method=SearchMethod.VECTOR,
             filters=FilterNode.model_validate({"session_id": "s1"}),
         )
     )
-    assert [c.entry_id for c in resp.data.agent_cases] == ["ac_1"]
-    assert {s.name for s in resp.data.agent_skills} == {"from_s1", "from_both"}
+    assert [c.entry_id for c in resp.data.agent_cases] == case_ids
+    assert {s.name for s in resp.data.agent_skills} == skill_names
 
 
 async def test_search_by_sender_is_invalid_input(seeded: Storage) -> None:
@@ -267,13 +281,25 @@ async def test_a_filter_at_the_case_bound_still_runs(
     }
 
 
-async def test_a_filter_past_the_case_bound_is_invalid_input(
+async def test_a_filter_past_the_case_bound_still_allows_case_only_search(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, storage: Storage
 ) -> None:
     monkeypatch.setenv("EVEROS_ROOT", str(tmp_path))
     await _seed_one_session(storage, MAX_LINEAGE_CASES + 1)
     with pytest.raises(FilterError, match="more than"):
         await _skill_names(storage, {"session_id": "bulk"})
+    resp = await _search_manager(storage).search(
+        SearchRequest(
+            agent_id=AGENT,
+            agent_memory_type="agent_case",
+            query="task",
+            method=SearchMethod.VECTOR,
+            top_k=1,
+            filters=FilterNode.model_validate({"session_id": "bulk"}),
+        )
+    )
+    assert [case.session_id for case in resp.data.agent_cases] == ["bulk"]
+    assert resp.data.agent_skills == []
 
 
 async def test_the_worst_case_skill_predicate_fits_lancedb(

@@ -36,6 +36,20 @@ them. When the text has no kana run the pass is skipped entirely, so
 kana-free Chinese and English streams stay byte-identical, paying only a
 single cheap regex scan.
 
+Hangul is outside jieba's dictionary as well: ``cut_for_search`` yields one
+syllable per token and the length floor drops it, so Korean words never
+reach the BM25 columns. After jieba's tokens, each maximal run of precomposed
+Hangul syllables (U+AC00..U+D7A3) is appended as overlapping character
+bigrams; Jamo is not special-cased, and a one-syllable word is kept even
+below ``min_token_length``. The pass is append-only, so Chinese and English
+streams stay byte-identical.
+
+Known Hangul limits: a one-syllable query (``눈``) does not match a longer
+word whose only token is the bigram (``눈이``); bigrams can match unrelated
+words that share two syllables; Hangul compatibility jamo (``ㅋㅋ``) and
+decomposed (NFD) Hangul are not indexed. Bigrams honor
+``min_token_length``, so a floor above 2 drops them.
+
 Known limits: one-kana particles (``の``, ``を``) become tokens; bigrams
 cross word boundaries and match unrelated words that share two kana
 (``アプリ`` and ``プリンター`` share ``プリ``), which BM25 ranks below the
@@ -155,6 +169,13 @@ _KANA_RUN: Final[re.Pattern[str]] = re.compile(
     "[\u3041-\u3096\u3099-\u309a\u309d-\u309f\u30a1-\u30fa\u30fc-\u30fe\u30ff\uff66-\uff9f]*"
 )
 
+# One precheck for both append passes. Chinese and English text fails this
+# single scan and skips both the kana and Hangul work, so their streams stay
+# byte-identical and pay one regex scan rather than two.
+_SCRIPT_RUN: Final[re.Pattern[str]] = re.compile(
+    "[\u3041-\u3096\u309f\u30a1-\u30fa\u30ff\uff66-\uff6f\uff71-\uff9d\uac00-\ud7a3]"
+)
+
 
 def _kana_runs(text: str) -> list[str]:
     """Maximal kana runs in ``text``, NFKC-normalized.
@@ -172,6 +193,28 @@ def _tokens_for_kana_run(run: str) -> list[str]:
     if len(run) == 1:
         return [run]
     return [run[index : index + 2] for index in range(len(run) - 1)]
+
+
+# Precomposed Hangul syllables (U+AC00..U+D7A3). Jamo is not special-cased.
+# The run pattern doubles as the cheap precheck: Hangul-free text pays one
+# scan and never builds the token list or this pass's set(out).
+_HANGUL_RUN: Final[re.Pattern[str]] = re.compile("[\uac00-\ud7a3]+")
+
+
+def _tokens_for_hangul_run(run: str) -> list[str]:
+    """Overlapping character bigrams, or the syllable itself when it is alone."""
+    if len(run) == 1:
+        return [run]
+    return [run[index : index + 2] for index in range(len(run) - 1)]
+
+
+def _hangul_run_tokens(text: str) -> list[str]:
+    """Bigram tokens for each maximal Hangul syllable run in ``text``."""
+    return [
+        token
+        for match in _HANGUL_RUN.finditer(text)
+        for token in _tokens_for_hangul_run(match.group())
+    ]
 
 
 def _kana_tokens_to_append(
@@ -196,6 +239,29 @@ def _kana_tokens_to_append(
             if len(tok) < min_len and len(tok) != 1:
                 continue
             appended.append(tok)
+    return appended
+
+
+def _hangul_tokens_to_append(
+    text: str,
+    *,
+    min_len: int,
+    stopwords: frozenset[str],
+    already: set[str],
+) -> list[str]:
+    """Hangul tokens not already emitted by jieba.
+
+    One-syllable words skip the length floor. Bigrams still honor it. Tokens
+    jieba already kept are not repeated.
+    """
+    appended: list[str] = []
+    for raw in _hangul_run_tokens(text):
+        tok = raw.lower()
+        if tok in already or tok in stopwords:
+            continue
+        if len(tok) < min_len and len(tok) != 1:
+            continue
+        appended.append(tok)
     return appended
 
 
@@ -231,20 +297,32 @@ class JiebaTokenizer:
             if tok in self._stopwords:
                 continue
             out.append(tok)
-        # Kana bigrams are append-only. When the text has no kana run at
-        # all the pass is skipped entirely — a single cheap regex scan and
-        # no set(out) — so kana-free Chinese and English streams stay
-        # byte-identical and pay no measurable cost.
-        runs = _kana_runs(text)
-        if runs:
-            out.extend(
-                _kana_tokens_to_append(
-                    runs,
-                    min_len=self._min_len,
-                    stopwords=self._stopwords,
-                    already=set(out),
+        # Kana and Hangul bigrams are append-only. A single script scan skips
+        # both passes for Chinese and English: no run list, token list or
+        # set(out) is built, so their streams stay byte-identical.
+        if _SCRIPT_RUN.search(text):
+            runs = _kana_runs(text)
+            if runs:
+                out.extend(
+                    _kana_tokens_to_append(
+                        runs,
+                        min_len=self._min_len,
+                        stopwords=self._stopwords,
+                        already=set(out),
+                    )
                 )
-            )
+            # Hangul runs after kana so a mixed Japanese/Korean input keeps
+            # jieba first, kana next, Hangul last; `already` includes both
+            # pools so nothing is emitted twice.
+            if _HANGUL_RUN.search(text):
+                out.extend(
+                    _hangul_tokens_to_append(
+                        text,
+                        min_len=self._min_len,
+                        stopwords=self._stopwords,
+                        already=set(out),
+                    )
+                )
         return out
 
     def tokenize_batch(self, texts: Sequence[str]) -> list[list[str]]:

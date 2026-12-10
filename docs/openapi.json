@@ -5080,6 +5080,16 @@
                 "type": "null"
               }
             ]
+          },
+          "resume": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResumeHealthBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -5840,6 +5850,81 @@
         "title": "QuiesceResponse",
         "description": "What the final drain accomplished, and what it left behind.\n\n``pending_before`` is the queue depth on arrival: a caller that expected the\nprojection to be up to date can assert it was 0 and learn otherwise. Anything\nabove 0 in ``pending_after`` means the drain could not finish -- the index is\nNOT a complete projection of the markdown, and searching it will silently\nunder-recall."
       },
+      "ResumeHealthBlock": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "incomplete"
+            ],
+            "title": "Status"
+          },
+          "timed_out_sessions": {
+            "type": "integer",
+            "title": "Timed Out Sessions"
+          },
+          "budget_exhausted": {
+            "type": "boolean",
+            "title": "Budget Exhausted"
+          },
+          "pending_memcells": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Memcells"
+          },
+          "failed_memcells": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Memcells"
+          },
+          "last_started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Started At"
+          },
+          "last_finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Finished At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "timed_out_sessions",
+          "budget_exhausted",
+          "pending_memcells",
+          "failed_memcells",
+          "last_started_at",
+          "last_finished_at",
+          "last_error"
+        ],
+        "title": "ResumeHealthBlock"
+      },
       "RunSummary": {
         "properties": {
           "run_id": {
@@ -6080,7 +6165,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "SearchData",
-        "description": "Body of ``response.data``.\n\nAll five arrays are always present so client code can iterate without\nbranching on ``owner_type``. Routes not applicable to the request's\nowner type stay as ``[]``. ``unprocessed_messages`` is filled only\nwhen ``filters.session_id`` is present as a top-level eq scalar —\nin-flight buffer rows are scope-tagged but unattributed (no\n``user_id``), so session is the only meaningful query dimension."
+        "description": "Body of ``response.data``.\n\nAll five arrays are always present so client code can iterate without\nbranching on ``owner_type``. Arrays outside the requested owner or\n``agent_memory_type`` stay as ``[]``. ``unprocessed_messages`` is filled only\nwhen ``filters.session_id`` is present as a top-level eq scalar —\nin-flight buffer rows are scope-tagged but unattributed (no\n``user_id``), so session is the only meaningful query dimension."
       },
       "SearchEpisodeItem": {
         "properties": {
@@ -6344,6 +6429,22 @@
               }
             ],
             "title": "Agent Id"
+          },
+          "agent_memory_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "agent_case",
+                  "agent_skill"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Memory Type",
+            "description": "Limit agent results to one kind. Requires agent_id. Defaults to both agent kinds."
           },
           "app_id": {
             "type": "string",

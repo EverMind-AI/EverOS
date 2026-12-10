@@ -44,6 +44,7 @@ from everos.core.errors import (
     SessionBusyError,
 )
 from everos.core.observability.logging import get_logger
+from everos.core.utils.datetime import get_utc_now
 from everos.memory import DeviceLine, project_device_batch
 from everos.memory.extract.trace import collect_construction_trace
 from everos.memory.search.trace import collect_search_trace
@@ -134,6 +135,9 @@ class MemoryService:
         self._input_log = input_log
         self._extractions = extractions or ExtractionSupervisor()
         self._stores = stores
+        self._resume_budget = settings.memorize.resume_total_budget_seconds
+        self._resume_session_timeout = settings.memorize.resume_session_timeout_seconds
+        self._resume_health: dict[str, Any] | None = None
         self._deleter = Deleter(
             stores=stores,
             eraser=index_eraser,
@@ -151,6 +155,9 @@ class MemoryService:
             extractions=self._extractions,
             raw_file_builder=raw_file_builder,
             sender_names=stores.sender_name,
+            memcells=stores.memcell,
+            episodes=stores.episode,
+            agent_cases=stores.agent_case,
             purge_marks=purge_marks,
         )
         queue_cfg = settings.memorize.async_queue
@@ -165,7 +172,8 @@ class MemoryService:
     # ── lifecycle ──────────────────────────────────────────────────────────
 
     async def start(self) -> None:
-        """Start delivering the ``async_mode`` queue."""
+        """Resume unfinished extractions, then start the async queue."""
+        await self.resume_pending()
         if self._input_log is not None:
             await self._input_log.sweep_retention()
         if not self._queue.accepting:
@@ -427,6 +435,77 @@ class MemoryService:
         return await self._flush_inline(
             session_id=session_id, app_id=app_id, project_id=project_id
         )
+
+    async def resume_session(
+        self, *, app_id: str, project_id: str, session_id: str
+    ) -> int:
+        """Resume unfinished memcell extraction for one session.
+
+        Returns the number of pending/failed rows examined.
+        """
+        return await self._memorizer.resume(
+            app_id=app_id, project_id=project_id, session_id=session_id
+        )
+
+    async def resume_pending(self) -> int:
+        """Resume unfinished sessions within the startup budget."""
+        started = get_utc_now()
+        completed = 0
+        timed_out_sessions = 0
+        budget_exhausted = False
+        error = None
+        counts = None
+        try:
+            async with asyncio.timeout(self._resume_budget):
+                sessions = await self._stores.memcell.pending_sessions()
+                for app_id, project_id, session_id in sessions:
+                    try:
+                        async with asyncio.timeout(self._resume_session_timeout):
+                            await self.resume_session(
+                                app_id=app_id,
+                                project_id=project_id,
+                                session_id=session_id,
+                            )
+                    except TimeoutError:
+                        timed_out_sessions += 1
+                        error = "Session resume timed out"
+                    else:
+                        completed += 1
+                pending = failed = 0
+                for (
+                    app_id,
+                    project_id,
+                    session_id,
+                ) in await self._stores.memcell.pending_sessions():
+                    ids = await self._stores.memcell.find_pending_ids(
+                        session_id, app_id=app_id, project_id=project_id
+                    )
+                    states = await self._stores.memcell.delivery_states(ids)
+                    pending += sum(state == "pending" for state in states.values())
+                    failed += sum(state == "failed" for state in states.values())
+                counts = (pending, failed)
+                if error is None:
+                    if failed:
+                        error = "Memcell extraction failed"
+                    elif pending:
+                        error = "Pending memcells remain"
+        except TimeoutError:
+            budget_exhausted = True
+            error = "Startup resume budget exhausted"
+        self._resume_health = {
+            "status": "incomplete" if error or counts != (0, 0) else "complete",
+            "timed_out_sessions": timed_out_sessions,
+            "budget_exhausted": budget_exhausted,
+            "last_started_at": started,
+            "last_finished_at": get_utc_now(),
+            "last_error": error,
+            "pending_memcells": counts[0] if counts is not None else None,
+            "failed_memcells": counts[1] if counts is not None else None,
+        }
+        return completed
+
+    def resume_health(self) -> dict[str, Any] | None:
+        return self._resume_health
 
     async def _has_backlog(self, payload: dict[str, Any]) -> bool:
         return await self.has_queued(

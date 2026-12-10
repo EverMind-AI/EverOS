@@ -63,6 +63,7 @@ class Memcell(BaseTable, table=True):
     strategies can deserialise it back into an algo MemCell long after
     ``unprocessed_buffer`` has dropped the staging rows."""
     timestamp: UtcDatetime = Field(sa_type=UtcDateTimeColumn)
+    delivery_state: str = Field(default="pending", nullable=True)
     case_extracted_at: UtcDatetime | None = Field(
         default=None, sa_type=UtcDateTimeColumn
     )

@@ -95,6 +95,13 @@ class SqliteKnowledgeCatalog:
     async def topics_of(self, doc_id: str) -> list[KnowledgeTopic]:
         return [_topic(r) for r in await self._topics.get_topics_by_doc_id(doc_id)]
 
+    async def forget_document(
+        self, *, app_id: str, project_id: str, doc_id: str
+    ) -> None:
+        await self._documents.forget_document(
+            app_id=app_id, project_id=project_id, doc_id=doc_id
+        )
+
     async def count_topics(self, doc_id: str) -> int:
         return await self._topics.count_by_doc_id(doc_id)
 
