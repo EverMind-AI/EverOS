@@ -520,7 +520,7 @@ field selects the adapter and wire format.
 | `timeout_seconds` | float | `30.0` | No | Request timeout. |
 | `max_retries` | int | `3` | No | Retry count on failure. |
 | `batch_size` | int | `10` | No | Documents per batch. |
-| `max_concurrent` | int | `50` | No | Max parallel batch requests. |
+| `max_concurrent` | int | `5` | No | Max parallel batch requests. |
 
 #### Shared rerank connection
 
@@ -557,6 +557,9 @@ endpoints require a key. Keep credentials in `api_key` and headers rather
 than embedding a username or password in the URL. `everos config show`
 displays the effective connection's host, endpoint type, auth mode and field
 sources. It reports whether headers are configured and masks credentials.
+
+Named rerank connections do not follow HTTP redirects. Configure the
+destination `base_url` using the adapter's URL format above.
 
 ### `[boundary_detection]`
 
