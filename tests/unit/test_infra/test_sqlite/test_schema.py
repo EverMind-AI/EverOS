@@ -164,3 +164,29 @@ async def test_half_applied_migration_is_recorded_and_retried(
     assert applied is not None
     assert error is None
     await database.dispose()
+
+
+async def test_a_second_failed_startup_reports_the_ledger_diagnostic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from everos.core.errors import SchemaMigrationIncompleteError
+
+    database = SqliteDatabase(MemoryRoot(tmp_path), SqliteSettings())
+    async with database.engine.begin() as conn:
+        await conn.execute(text(_PRE_CASE_MEMCELL_DDL))
+
+    def always_fail(conn: object) -> None:
+        raise RuntimeError("after columns")
+
+    monkeypatch.setattr(schema_module, "_add_missing_columns", always_fail)
+    with pytest.raises(RuntimeError, match="after columns"):
+        await database.create_schema()
+
+    with pytest.raises(SchemaMigrationIncompleteError) as excinfo:
+        await database.create_schema()
+    message = str(excinfo.value)
+    assert "schema migration" in message
+    assert "started_at=" in message
+    assert "previous_error=" in message
+    assert "do not hand-edit" in message
+    await database.dispose()

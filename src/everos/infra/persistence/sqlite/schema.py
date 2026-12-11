@@ -26,6 +26,7 @@ from sqlalchemy import Connection, Table, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlmodel import SQLModel
 
+from everos.core.errors import SchemaMigrationIncompleteError
 from everos.core.observability.logging import get_logger
 from everos.core.utils.datetime import get_utc_now
 
@@ -70,14 +71,19 @@ async def create_schema(engine: AsyncEngine) -> int:
     """
     async with engine.begin() as conn:
         await conn.run_sync(SQLModel.metadata.create_all)
-        applied = (
+        previous = (
             await conn.execute(
-                text("SELECT applied_at FROM schema_migration WHERE name = :name"),
+                text(
+                    "SELECT started_at, applied_at, error FROM schema_migration "
+                    "WHERE name = :name"
+                ),
                 {"name": _MIGRATION},
             )
-        ).scalar()
-    if applied is not None:
+        ).first()
+    if previous is not None and previous.applied_at is not None:
         return len(SQLModel.metadata.tables)
+    previous_error = previous.error if previous is not None else None
+    previous_started = previous.started_at if previous is not None else None
 
     now = get_utc_now().isoformat()
     async with engine.begin() as conn:
@@ -107,6 +113,14 @@ async def create_schema(engine: AsyncEngine) -> int:
                     "now": get_utc_now().isoformat(),
                 },
             )
+        if previous_error is not None:
+            raise SchemaMigrationIncompleteError(
+                "schema migration "
+                f"{_MIGRATION!r} is incomplete: started_at={previous_started}, "
+                f"previous_error={previous_error}. The database was left with "
+                "this migration started but not applied; inspect it before "
+                "retrying, and do not hand-edit the schema."
+            ) from exc
         raise
     async with engine.begin() as conn:
         await conn.execute(
