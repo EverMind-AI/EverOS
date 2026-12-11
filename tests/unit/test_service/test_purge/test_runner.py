@@ -590,3 +590,42 @@ async def test_rerun_after_a_kill_mid_step2_succeeds(storage: Storage) -> None:
     assert not trash.exists()
     s_left = (await p.service.request("project", "a1", "p1")).summary
     assert s_left.markdown_total == 0
+
+
+async def test_success_requires_an_empty_source_state_and_projection(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    p, job_id = await _confirmed(storage)
+    real = _runner.afailpoint
+    injected = False
+
+    async def inject_residual(name: str) -> bool:
+        nonlocal injected
+        if name == "purge.before_verify":
+            injected = True
+            async with session_scope(storage.database.session_factory) as s:
+                s.add(
+                    Memcell(
+                        memcell_id="mc_after_clear",
+                        app_id="a1",
+                        project_id="p1",
+                        session_id="s1",
+                        track="user_memory",
+                        raw_type="conversation",
+                        message_ids_json="[]",
+                        sender_ids_json="[]",
+                        payload_json="{}",
+                        timestamp=get_utc_now(),
+                    )
+                )
+                await s.commit()
+        return await real(name)
+
+    monkeypatch.setattr(_runner, "afailpoint", inject_residual)
+    status = await p.run_to_end(job_id, limit_s=20)
+
+    assert injected is True
+    assert status == "failed"
+    row = await p.service.jobs.get(job_id)
+    assert row is not None
+    assert "purge incomplete" in (row.last_error or "")
