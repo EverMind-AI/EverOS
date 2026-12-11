@@ -202,6 +202,7 @@ def _resolve_connection(
         provider,
         origin=origin,
         path=path,
+        capability="chat",
         selected=selected,
         error_type=LLMNotConfiguredError,
     )

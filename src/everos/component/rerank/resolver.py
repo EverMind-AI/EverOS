@@ -39,13 +39,35 @@ def resolve_rerank_settings(settings: Settings) -> ResolvedRerankSettings:
     provider = settings.providers.get(base.provider_ref)
     if provider is None:
         raise ValueError(f"[rerank]: unknown provider {base.provider_ref!r}")
+    infer_format = "provider" not in base.model_fields_set
+    candidates = {
+        name: ep.api_type
+        for name, ep in provider.resolved_endpoints.items()
+        if ep.offers("rerank") and (not base.endpoint or name == base.endpoint)
+    }
+    selected = base.endpoint
+    if len(candidates) == 1:
+        (selected,) = candidates
+        if infer_format:
+            api_type = candidates[selected]
+    elif infer_format and candidates and api_type not in candidates.values():
+        # A pre-existing mixed registry could implicitly select DeepInfra.
+        # Without that legacy match, require a choice across all rerank formats.
+        raise ValueError(
+            f"[rerank] needs one rerank endpoint on [{origin}], "
+            f"found {len(candidates)} ({', '.join(candidates)}). Select an endpoint."
+        )
     connection = resolve_provider_connection(
         provider,
         origin=origin,
         path="rerank",
-        selected=base.endpoint,
+        capability="rerank",
+        selected=selected,
         api_type=api_type,
     )
+    if infer_format:
+        values["provider"] = api_type.removesuffix("_rerank")
+        sources["provider"] = connection.source
     key, url = base.api_key, base.base_url
     if not key or not key.get_secret_value().strip():
         key, sources["api_key"] = provider.api_key, origin

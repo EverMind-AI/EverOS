@@ -6,7 +6,12 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from everos.config import EndpointApiType, EndpointAuth, ProviderSettings
+from everos.config import (
+    EndpointApiType,
+    EndpointAuth,
+    ProviderCapability,
+    ProviderSettings,
+)
 
 try:
     from openai import Omit
@@ -30,15 +35,29 @@ def resolve_provider_connection(
     *,
     origin: str,
     path: str,
+    capability: ProviderCapability,
     selected: str | None,
     error_type: type[Exception] = ValueError,
     api_type: EndpointApiType = "openai",
 ) -> ProviderConnection:
     """Choose a single endpoint that matches the role's wire protocol."""
-    matches = [n for n, ep in provider.endpoints.items() if ep.api_type == api_type]
+    if provider.capabilities is not None and capability not in provider.capabilities:
+        raise error_type(f"[{path}] requires {capability}, not offered by [{origin}]")
+    endpoints = provider.resolved_endpoints
+    matches = [
+        n
+        for n, ep in endpoints.items()
+        if ep.api_type == api_type and ep.offers(capability)
+    ]
     implicit = matches[0] if len(matches) == 1 else None
     selected = selected or implicit
     if selected is None:
+        if not matches and (
+            provider.preset or any(ep.api_type == api_type for ep in endpoints.values())
+        ):
+            raise error_type(
+                f"[{path}] requires {capability}, not offered by [{origin}]"
+            )
         if provider.base_url is None or api_type != "openai":
             raise error_type(
                 f"[{path}] needs one {api_type} endpoint on [{origin}], "
@@ -46,14 +65,16 @@ def resolve_provider_connection(
                 "Select a compatible endpoint by name."
             )
         return ProviderConnection(provider.base_url, origin, "bearer", None, implicit)
-    endpoint = provider.endpoints.get(selected)
+    endpoint = endpoints.get(selected)
     if endpoint is None:
         raise error_type(f"[{path}]: unknown endpoint {selected!r} on [{origin}]")
-    source = f"{origin}.endpoints.{selected}"
+    source = f"{origin}.preset" if provider.preset else f"{origin}.endpoints.{selected}"
     if endpoint.api_type != api_type:
         raise error_type(
             f"[{path}] requires {api_type}, but [{source}] uses {endpoint.api_type}"
         )
+    if not endpoint.offers(capability):
+        raise error_type(f"[{path}] requires {capability}, not offered by [{source}]")
     return ProviderConnection(
         endpoint.base_url, source, endpoint.auth, selected, implicit
     )

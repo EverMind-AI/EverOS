@@ -9,13 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Named providers support capabilities and presets** (#666). Select
+  `deepinfra`, `dashscope` or `openrouter` with `preset`, or restrict custom
+  endpoints with `capabilities`. Named rerank routes infer their request
+  format from the selected endpoint and reject explicit conflicts.
+
 - **Agent search can select one memory kind.** Set `agent_memory_type` to
   `agent_case` or `agent_skill` on `/api/v2/memory/search`. Omit it to
   search both.
 
 - **Rerank can use named providers** (#666). Set `[rerank].provider_ref` to
-  share a connection and select the existing DeepInfra, vLLM, or DashScope
-  protocol with `provider`. The endpoint type is validated at startup, and
+  share a connection using the existing DeepInfra, vLLM, or DashScope
+  protocol. The endpoint type is validated at startup, and
   `everos config show` reports the effective connection without credentials.
 
 - **Embedding can use named providers** (#666). For example, set

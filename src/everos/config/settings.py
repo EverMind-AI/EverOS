@@ -858,8 +858,8 @@ class RerankSettings(ProviderReference):
     Unlike LLM / embedding (single OpenAI-compatible shape), rerank API
     schemas differ between providers — DeepInfra uses ``POST {base_url}/
     {model}`` with a custom body, vLLM uses ``POST {base_url}/rerank``
-    with ``{model, query, documents}``. ``provider`` picks which client
-    implementation the factory builds.
+    with ``{model, query, documents}``. Inline routes set ``provider``.
+    A named endpoint supplies its format unless explicitly constrained.
 
     Env binding:
         EVEROS_RERANK__PROVIDER
@@ -1431,6 +1431,9 @@ class _NamedConnectionDefaults(TomlConfigSettingsSource):
         for section in self._sections:
             for name in ("api_key", "base_url"):
                 defaults.get(section, {}).pop(name, None)
+            if section == "rerank":
+                # Only an operator-supplied format constrains a named endpoint.
+                defaults[section].pop("provider", None)
         return defaults
 
 
