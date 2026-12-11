@@ -452,6 +452,7 @@ class MemoryService:
         started = get_utc_now()
         completed = 0
         timed_out_sessions = 0
+        failed_sessions = 0
         budget_exhausted = False
         error = None
         counts = None
@@ -469,6 +470,16 @@ class MemoryService:
                     except TimeoutError:
                         timed_out_sessions += 1
                         error = "Session resume timed out"
+                    except Exception as exc:
+                        failed_sessions += 1
+                        logger.warning(
+                            "startup_resume_session_failed",
+                            app_id=app_id,
+                            project_id=project_id,
+                            session_id=session_id,
+                            error=repr(exc)[:200],
+                        )
+                        error = f"Session resume failed: {type(exc).__name__}"
                     else:
                         completed += 1
                 pending = failed = 0
@@ -495,6 +506,7 @@ class MemoryService:
         self._resume_health = {
             "status": "incomplete" if error or counts != (0, 0) else "complete",
             "timed_out_sessions": timed_out_sessions,
+            "failed_sessions": failed_sessions,
             "budget_exhausted": budget_exhausted,
             "last_started_at": started,
             "last_finished_at": get_utc_now(),

@@ -5864,6 +5864,10 @@
             "type": "integer",
             "title": "Timed Out Sessions"
           },
+          "failed_sessions": {
+            "type": "integer",
+            "title": "Failed Sessions"
+          },
           "budget_exhausted": {
             "type": "boolean",
             "title": "Budget Exhausted"
@@ -5916,6 +5920,7 @@
         "required": [
           "status",
           "timed_out_sessions",
+          "failed_sessions",
           "budget_exhausted",
           "pending_memcells",
           "failed_memcells",

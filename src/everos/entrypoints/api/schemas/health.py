@@ -107,6 +107,7 @@ class MemorizeQueueHealthBlock(BaseModel):
 class ResumeHealthBlock(BaseModel):
     status: Literal["complete", "incomplete"]
     timed_out_sessions: int
+    failed_sessions: int
     budget_exhausted: bool
     pending_memcells: int | None
     """Null when the end-of-run count was not collected."""
