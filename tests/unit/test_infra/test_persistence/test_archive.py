@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import tarfile
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
@@ -1172,3 +1173,80 @@ def test_interrupted_import_marker_refuses_a_retry(tmp_path: Path) -> None:
         extract_archive(archive, target, force=True)
 
     assert marker.exists()
+
+
+def test_marker_is_removed_before_backup_on_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = _seed_root(tmp_path / "source")
+    archive = tmp_path / "archive.tar.gz"
+    export_archive(source, archive, everos_version="1.8.0")
+    target = MemoryRoot(tmp_path / "target")
+    for name in ("a", "b"):
+        _write(target.root / name / "keep.txt", name)
+    real_rmtree = shutil.rmtree
+
+    def checking_rmtree(path, *args, **kwargs):
+        if ".archive-backup-" in str(path):
+            assert not (target.tmp_dir / ".archive-import-in-progress").exists()
+        return real_rmtree(path, *args, **kwargs)
+
+    monkeypatch.setattr(shutil, "rmtree", checking_rmtree)
+    extract_archive(archive, target, force=True)
+
+
+def test_marker_is_removed_before_backup_on_rollback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    source = _seed_root(tmp_path / "source")
+    archive = tmp_path / "archive.tar.gz"
+    export_archive(source, archive, everos_version="1.8.0")
+    target = MemoryRoot(tmp_path / "target")
+    for name in ("a", "b", "c"):
+        _write(target.root / name / "keep.txt", name)
+    real_replace = os.replace
+    real_rmtree = shutil.rmtree
+    calls = 0
+
+    def fail_move(src, dst):
+        nonlocal calls
+        calls += 1
+        if calls == 3:
+            raise PermissionError("simulated backup move failure")
+        real_replace(src, dst)
+
+    def checking_rmtree(path, *args, **kwargs):
+        if ".archive-backup-" in str(path):
+            assert not (target.tmp_dir / ".archive-import-in-progress").exists()
+        return real_rmtree(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "replace", fail_move)
+    monkeypatch.setattr(shutil, "rmtree", checking_rmtree)
+    with pytest.raises(ArchiveIntegrityError, match="rolled back cleanly"):
+        extract_archive(archive, target, force=True)
+
+
+def test_marker_removal_failure_keeps_the_backup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = _seed_root(tmp_path / "source")
+    archive = tmp_path / "archive.tar.gz"
+    export_archive(source, archive, everos_version="1.8.0")
+    target = MemoryRoot(tmp_path / "target")
+    for name in ("a", "b"):
+        _write(target.root / name / "keep.txt", name)
+    real_unlink = Path.unlink
+
+    def fail_marker_unlink(self, *args, **kwargs):
+        if self.name == ".archive-import-in-progress":
+            raise OSError("cannot remove marker")
+        return real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", fail_marker_unlink)
+    with pytest.raises(OSError, match="cannot remove marker"):
+        extract_archive(archive, target, force=True)
+
+    (backup,) = target.tmp_dir.glob(".archive-backup-*")
+    assert backup.is_dir()
