@@ -17,6 +17,7 @@ import typer
 
 from everos.config import LLMTask
 from everos.config.settings import resolve_root
+from everos.core.errors import LLMNotConfiguredError
 from everos.core.utils.redact import redact_value
 from everos.entrypoints.cli._process import configure_interactive
 from everos.service import (
@@ -99,11 +100,12 @@ def show(
     from everos.config import load_settings
 
     load_settings.cache_clear()
-    settings = load_settings()
-    embedding = resolve_embedding_settings(settings)
     try:
+        settings = load_settings()
+        embedding = resolve_embedding_settings(settings)
         rerank = resolve_rerank_settings(settings)
-    except ValueError as exc:
+        llm_tasks = describe_llm_tasks(settings)
+    except (ValueError, LLMNotConfiguredError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=2) from None
     resolved_sections = {"embedding": embedding, "rerank": rerank}
@@ -140,7 +142,7 @@ def show(
             typer.echo(f"  {field_name}: {source}")
         typer.echo()
 
-    _echo_llm_tasks(describe_llm_tasks(settings))
+    _echo_llm_tasks(llm_tasks)
 
 
 def _display(field_name: str, value: object) -> str:

@@ -377,6 +377,13 @@ Do not add process-wide accessors for business services or providers.
 | `rerank` | `RerankProvider` | DeepInfra / vLLM / DashScope providers | `build_rerank_provider(resolve_rerank_settings(settings))` |
 | `parser` | everalgo parser entry | — | `aparse_file(raw, llm=...)` takes the multimodal LLM from its caller |
 
+Named connections resolve before client construction. The configuration
+layer expands an explicit preset into the same endpoint descriptions as a
+custom provider. The component layer filters by capability and protocol.
+The selected rerank endpoint supplies the adapter format unless an existing
+explicit format constrains the choice. Only operator sources can impose
+that constraint on a named route. Presets add no transport or startup I/O.
+
 Calling EverAlgo's parser from this component is normal integration. Reusing
 `RawFile` or `ParsedContent` does not introduce storage dependencies. Separate
 file acquisition and access policy from content conversion where independent
@@ -391,8 +398,9 @@ client per task in `LLMClients`, each `[llm]` with that task's `[llm.<task>]`
 laid over it): `build_providers` lets its `LLMNotConfiguredError` propagate, so
 neither the server nor a CLI command that builds the application gets past
 assembly without `[llm]`, and nothing downstream of the bootstrap types an LLM
-as optional. For embedding, rerank
-and multimodal the bootstrap turns the error into `None` with a warning, and
+as optional. Invalid named embedding and rerank routes also fail assembly.
+For missing inline embedding, rerank and multimodal settings the bootstrap
+turns the error into `None` with a warning, and
 the `None` is the whole "not configured" signal: search refuses with a 422,
 cascade writes rows without vectors, knowledge uploads refuse, and parsing a
 non-text upload refuses without a multimodal LLM. Why the bootstrap decides

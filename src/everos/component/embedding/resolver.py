@@ -32,7 +32,11 @@ def resolve_embedding_settings(settings: Settings) -> ResolvedEmbeddingSettings:
     if provider is None:
         raise ValueError(f"[embedding]: unknown provider {base.provider_ref!r}")
     connection = resolve_provider_connection(
-        provider, origin=origin, path="embedding", selected=base.endpoint
+        provider,
+        origin=origin,
+        path="embedding",
+        capability="embedding",
+        selected=base.endpoint,
     )
     auth = connection.auth
     url, url_source = connection.base_url, connection.source

@@ -283,3 +283,80 @@ def test_config_show_explains_incompatible_rerank_endpoint(tmp_path: Path) -> No
     assert "[rerank] requires vllm_rerank" in result.output
     assert "[providers.lab.endpoints.chat] uses openai" in result.output
     assert "private-path" not in result.output
+
+
+def test_config_show_identifies_presets_and_inferred_rerank_format(
+    tmp_path: Path,
+) -> None:
+    output = _show(
+        tmp_path,
+        """
+[providers.router]
+preset = "openrouter"
+api_key = "router-secret"
+[providers.hosted]
+preset = "dashscope"
+api_key = "ranking-secret"
+headers = { "X-Tenant" = "header-secret" }
+[llm]
+provider_ref = "router"
+[rerank]
+provider_ref = "hosted"
+model = "gte-rerank-v2"
+""",
+    )
+    assert "host = openrouter.ai" in output
+    assert "providers.router.preset: base_url=" in output
+    assert "provider = dashscope" in output
+    assert "api_type = dashscope_rerank" in output
+    assert "provider: providers.hosted.preset" in output
+    assert "base_url: providers.hosted.preset" in output
+    assert "api_key: providers.hosted" in output
+    assert "-secret" not in output
+
+
+@pytest.mark.parametrize(
+    ("section", "provider", "role"),
+    [
+        (
+            "llm.search",
+            'base_url = "https://private.test"\ncapabilities = ["embedding"]',
+            "chat",
+        ),
+        (
+            "embedding",
+            'base_url = "https://private.test"\ncapabilities = ["chat"]',
+            "embedding",
+        ),
+        ("rerank", 'preset = "openrouter"', "rerank"),
+    ],
+)
+def test_config_show_reports_unsupported_capabilities_safely(
+    tmp_path: Path, section: str, provider: str, role: str
+) -> None:
+    (tmp_path / "everos.toml").write_text(
+        f'[providers.lab]\n{provider}\napi_key = "provider-secret"\n'
+        f'[{section}]\nprovider_ref = "lab"\n',
+        encoding="utf-8",
+    )
+    result = CliRunner().invoke(app, ["config", "show", "--root", str(tmp_path)])
+    assert result.exit_code == 2
+    assert f"[{section}] requires {role}" in result.output
+    assert "[providers.lab]" in result.output
+    assert (
+        "private.test" not in result.output and "provider-secret" not in result.output
+    )
+
+
+def test_mixed_preset_and_url_is_a_safe_cli_configuration_error(tmp_path: Path) -> None:
+    (tmp_path / "everos.toml").write_text(
+        '[providers.lab]\npreset = "openrouter"\napi_key = "example-secret"\n'
+        'base_url = "https://internal.test/private"\n',
+        encoding="utf-8",
+    )
+    result = CliRunner().invoke(app, ["config", "show", "--root", str(tmp_path)])
+    assert result.exit_code == 2
+    assert "providers.lab" in result.output and "preset" in result.output
+    assert (
+        "example-secret" not in result.output and "internal.test" not in result.output
+    )
