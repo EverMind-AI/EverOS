@@ -320,6 +320,23 @@ class PurgeRunner:
         await self._drain(run)
         await afailpoint("purge.before_step8")
         await self._clear(run)
+        await afailpoint("purge.before_verify")
+        await self._verify_terminal(run)
+
+    async def _verify_terminal(self, run: _Run) -> None:
+        """Refuse success while the source, state, or projection still has rows."""
+        residual = {
+            self._index_store: await count_index(self._index, run.scope),
+            "markdown": sum((await self._markdown.count(run.scope)).values()),
+            "sqlite": sum((await self._scope_repo.count(run.scope)).values()),
+            "md_change_state": await self._scope_repo.count_change_state(run.scope),
+        }
+        dirty = {store: n for store, n in residual.items() if n}
+        if dirty:
+            raise InfrastructureError(
+                "purge incomplete after the final clear: "
+                + ", ".join(f"{store}={n}" for store, n in dirty.items())
+            )
 
     async def _clear(self, run: _Run) -> None:
         """Steps 1-6, each persisted as it ends.

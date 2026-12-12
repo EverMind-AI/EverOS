@@ -156,6 +156,17 @@ class ScopePurgeRepo(RepoBase[Memcell]):
             await s.commit()
             return result.rowcount
 
+    async def count_change_state(self, scope: PurgeScope) -> int:
+        """Remaining md change records for ``scope``."""
+        prefix = _change_state_prefix(scope)
+        statement = select(func.count()).select_from(MdChangeState)
+        if prefix is not None:
+            statement = statement.where(
+                func.substr(MdChangeState.md_path, 1, len(prefix)) == prefix
+            )
+        async with session_scope(self._factory) as s:
+            return int(await s.scalar(statement) or 0)
+
     async def delete_change_state(self, scope: PurgeScope) -> int:
         """Forget the scope's md change records (the scanner re-registers what
         is still on disk)."""
