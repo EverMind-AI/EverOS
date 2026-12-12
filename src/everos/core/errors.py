@@ -334,6 +334,15 @@ class ConfigurationError(AppError):
     """
 
 
+class SchemaMigrationIncompleteError(AppError):
+    """A schema migration was started but never marked applied.
+
+    The ledger is the authority for migration progress. The startup error names
+    the migration and its previous failure so an operator can inspect the
+    database instead of guessing from a raw SQLite exception.
+    """
+
+
 class IndexSchemaMismatchError(ConfigurationError):
     """Base for "the stored index does not match the current configuration".
 
