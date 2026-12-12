@@ -126,6 +126,10 @@ class Config:
         self.query_max_units: int = _int_or(
             values.get("query_max_units"), DEFAULTS["query_max_units"]
         )
+        rerank = values.get("agent_llm_rerank")
+        self.agent_llm_rerank = rerank is True or (
+            isinstance(rerank, str) and rerank.strip().lower() == "true"
+        )
         self.everos_dir: str | None = s("everos_dir")
         raw_cmd = s("start_cmd")
         self.start_cmd: list[str] | None = split_command(raw_cmd) if raw_cmd else None
@@ -538,7 +542,8 @@ class EverosMemoryProvider(MemoryProvider):
             threads.append(
                 threading.Thread(
                     target=_search,
-                    args=("agent", "agent_id", self._cfg.agent_id, {}),
+                    args=("agent", "agent_id", self._cfg.agent_id,
+                          {"enable_llm_rerank": True} if self._cfg.agent_llm_rerank else {}),
                     daemon=True,
                 )
             )
@@ -750,6 +755,11 @@ class EverosMemoryProvider(MemoryProvider):
                 "key": "query_max_units",
                 "description": "Weighted clip for the recall query (CJK char = 2 units)",
                 "default": str(DEFAULTS["query_max_units"]),
+            },
+            {
+                "key": "agent_llm_rerank",
+                "description": "Opt in to LLM reranking for agent search only",
+                "default": "false",
             },
             {
                 "key": "everos_dir",
