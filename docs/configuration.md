@@ -598,7 +598,8 @@ point. Both scores, and the reply format each config was measured with, are in
 
 After startup, `GET /health` reports the resume outcome. An incomplete run
 has `resume.status = "incomplete"`. The `timed_out_sessions` counter tracks
-per-session timeouts, and `budget_exhausted` indicates the overall deadline.
+per-session timeouts, `failed_sessions` tracks sessions whose resume raised and
+was skipped, and `budget_exhausted` indicates the overall deadline.
 The pending and failed memcell counts are `null` if the final count could
 not be collected within the budget. Zero is a measured count.
 

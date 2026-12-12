@@ -1028,7 +1028,40 @@ async def test_health_exposes_the_resume_result(storage: Storage) -> None:
     resume = response.json()["resume"]
     assert resume["status"] == "complete"
     assert resume["timed_out_sessions"] == 0
+    assert resume["failed_sessions"] == 0
     assert resume["budget_exhausted"] is False
     assert resume["pending_memcells"] == 0
     assert resume["failed_memcells"] == 0
     assert resume["last_error"] is None
+
+
+async def test_startup_resume_isolates_a_failing_session(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await storage.create_schema()
+    stores = build_stores(storage.root, storage.sqlite)
+    service = make_memory_service(stores=stores)
+    called: list[str] = []
+
+    async def sessions(self):
+        return [("a", "p", "bad"), ("a", "p", "good")]
+
+    async def resume(self, *, app_id, project_id, session_id):
+        called.append(session_id)
+        if session_id == "bad":
+            raise ValueError("broken payload")
+        return 1
+
+    monkeypatch.setattr(type(stores.memcell), "pending_sessions", sessions)
+    monkeypatch.setattr(type(service), "resume_session", resume)
+
+    assert await service.resume_pending() == 1
+    assert called == ["bad", "good"]
+    report = service.resume_health()
+    assert report is not None
+    assert report["status"] == "incomplete"
+    assert report["failed_sessions"] == 1
+    assert report["timed_out_sessions"] == 0
+    assert report["last_error"] == "Session resume failed: ValueError"
+    assert "broken payload" not in report["last_error"]
+    await service.aclose()
