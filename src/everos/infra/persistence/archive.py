@@ -1324,16 +1324,20 @@ def _commit_staged_root(
                 f"Rollback incomplete: {rollback_error}. "
                 f"Recovery backup retained at {backup_dir}"
             ) from exc
-        shutil.rmtree(backup_dir, ignore_errors=True)
+        # Remove the marker first: if this fails, the backup must remain so
+        # the recovery message still points at real material.
         marker.unlink(missing_ok=True)
+        shutil.rmtree(backup_dir, ignore_errors=True)
         if isinstance(exc, OSError) and not isinstance(exc, DomainError):
             raise ArchiveIntegrityError(
                 f"failed to replace target memory root (rolled back cleanly): {exc}"
             ) from exc
         raise
 
-    shutil.rmtree(backup_dir, ignore_errors=True)
+    # Remove the marker first: a crash before the backup cleanup leaves a
+    # stray backup, never a marker without its recovery material.
     marker.unlink(missing_ok=True)
+    shutil.rmtree(backup_dir, ignore_errors=True)
     # Keep recovery backups from earlier failed swaps.
     for tmp_entry in list(tmp_dir.iterdir()):
         if tmp_entry.name != staging_dir.name and not tmp_entry.name.startswith(

@@ -285,6 +285,9 @@ class Application:
             raise
 
     async def _start_components(self) -> None:
+        # A killed archive import leaves the old and new roots mixed together.
+        # Refuse before opening SQLite, the index, or the queue on that state.
+        await asyncio.to_thread(assert_no_interrupted_import, self._root)
         tracker = self._memtrace_tracker
         if tracker is not None:
             logger.info(

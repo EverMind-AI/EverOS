@@ -389,3 +389,17 @@ async def test_cancelling_close_keeps_the_lock_until_cleanup_finishes(
         proceed.set()
         await asyncio.gather(closing, return_exceptions=True)
         await application.aclose()
+
+
+async def test_start_refuses_an_interrupted_archive_import(
+    settings: Settings, tmp_path: Path
+) -> None:
+    from everos.core.errors import ArchiveIntegrityError
+
+    application = _build(settings)
+    tmp_dir = tmp_path / "root" / ".tmp"
+    tmp_dir.mkdir(parents=True)
+    (tmp_dir / ".archive-import-in-progress").write_text("{}", encoding="utf-8")
+
+    with pytest.raises(ArchiveIntegrityError, match="did not finish"):
+        await application.start()
