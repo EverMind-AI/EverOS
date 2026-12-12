@@ -10,8 +10,9 @@ updates:
       actions:
         patterns: ["*"]
 
-  # Python dependencies (pip/uv) at the project root
-  - package-ecosystem: pip
+  # Python dependencies at the project root: pyproject.toml and uv.lock.
+  # The "pip" ecosystem does not cover uv.lock; "uv" updates both.
+  - package-ecosystem: uv
     directory: /
     schedule:
       interval: weekly
