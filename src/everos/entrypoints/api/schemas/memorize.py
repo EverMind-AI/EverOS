@@ -78,6 +78,17 @@ class MessageItemDTO(BaseModel):
         return self
 
 
+def _contains_lone_surrogate(value: Any) -> bool:
+    """True when any string holds a UTF-16 surrogate that UTF-8 cannot encode."""
+    if isinstance(value, str):
+        return any(0xD800 <= ord(char) <= 0xDFFF for char in value)
+    if isinstance(value, dict):
+        return any(_contains_lone_surrogate(item) for item in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_contains_lone_surrogate(item) for item in value)
+    return False
+
+
 class MemorizeAddRequest(BaseModel):
     session_id: SessionId = Field(..., min_length=1, max_length=128)
     app_id: AppScopeId = Field(
@@ -110,6 +121,18 @@ class MemorizeAddRequest(BaseModel):
             "never run out of order."
         ),
     )
+
+    @model_validator(mode="after")
+    def _reject_lone_surrogates(self) -> MemorizeAddRequest:
+        # A lone surrogate is valid JSON but cannot be encoded as UTF-8. The
+        # input log would fail after the request was accepted and /add would
+        # surface a 500; reject it at the request boundary instead.
+        if _contains_lone_surrogate(self.model_dump()):
+            raise ValueError(
+                "message text must be valid UTF-8; lone UTF-16 surrogates are "
+                "not allowed"
+            )
+        return self
 
 
 class AddResponseData(BaseModel):

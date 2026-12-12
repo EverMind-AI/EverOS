@@ -102,3 +102,19 @@ async def test_accepted_202_has_one_input_log_line(
 
     assert resp.status_code == 202
     assert len(_lines(tmp_path)) == 1
+
+
+async def test_lone_surrogate_is_422_and_never_reaches_the_input_log(
+    client: AsyncClient, memory: _RecordingMemory, tmp_path: Path
+) -> None:
+    body = _body()
+    body["messages"][0]["content"] = "\ud800"
+
+    resp = await client.post(
+        "/api/v2/memory/add",
+        content=json.dumps(body, ensure_ascii=True),
+        headers={"content-type": "application/json"},
+    )
+
+    assert resp.status_code == 422
+    assert _lines(tmp_path) == []
