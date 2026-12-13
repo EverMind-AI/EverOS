@@ -292,6 +292,13 @@ def test_bool_for_timestamp_rejected() -> None:
         compile_filters(node, owner_id="alice", owner_type="user")
 
 
+@pytest.mark.parametrize("value", [10**20, -(10**20), 1e300])
+def test_out_of_range_timestamp_rejected(value: float) -> None:
+    node = FilterNode.model_validate({"timestamp": {"gte": value}})
+    with pytest.raises(FilterError, match="timestamp value"):
+        compile_filters(node, owner_id="alice", owner_type="user")
+
+
 def test_empty_operator_map_rejected() -> None:
     node = FilterNode.model_validate({"timestamp": {}})
     with pytest.raises(FilterError, match="empty operator map"):

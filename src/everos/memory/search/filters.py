@@ -231,7 +231,9 @@ def _normalize_timestamp(value: Any, field: str) -> dt.datetime:
             parsed = ensure_utc(value)
             assert parsed is not None
             return parsed
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError, OSError) as exc:
+        # An out-of-range number fails in the platform's fromtimestamp with
+        # OverflowError or OSError rather than ValueError.
         raise FilterError(
             f"timestamp value for {field!r} must be ms or ISO string"
         ) from exc
