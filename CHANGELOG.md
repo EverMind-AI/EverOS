@@ -61,6 +61,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A run stopped by `run_timeout_seconds` says so** (#727). The stored
+  run error used to be a bare `TimeoutError` with no hint at its cause. It
+  now starts with `run exceeded run_timeout_seconds=<n> and was cancelled`,
+  and the runner logs `ome_run_timed_out`. `extract_user_profile` logs
+  `user_profile_fold_started` with the episode entry ids of its batch before
+  the LLM call, so a profile fold that times out can be traced by its
+  `run_id` to the episodes it was folding.
+
 - **Owner deletion now waits for an in-progress memcell resume.** An
   owner-only deletion could land between resume loading a pending memcell's
   payload and writing it, recreating the deleted owner's episode. The delete

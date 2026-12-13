@@ -148,6 +148,61 @@ async def test_runner_dead_letter_after_exhaust(
 
 
 @pytest.mark.asyncio
+async def test_runner_timeout_names_the_run_budget(tmp_path: Path) -> None:
+    """A run killed by ``run_timeout_seconds`` says so in its stored error."""
+    storage = OMEStorage(db_path=tmp_path / "ome.db")
+    await storage.init()
+    rec_store = RunRecordStore(storage=storage, max_records_per_strategy=1000)
+    config = OMEConfig(jobstore_path=tmp_path / "ome.db", run_timeout_seconds=0.05)
+
+    @ome_strategy(name="hangs", trigger=Immediate(on=[_E]), emits=[])
+    async def s(event: _E, deps: MemoryDeps) -> list[Event]:
+        await asyncio.Event().wait()
+        return []
+
+    runner = Runner(
+        run_record_store=rec_store,
+        engine_sem=asyncio.Semaphore(1),
+        emit_hook=_no_emit,
+        config=config,
+    )
+    await runner.run(s, _E(), run_id="r1", max_retries_snapshot=0)
+
+    rec = await rec_store.get("r1")
+    assert rec.status == RunStatus.DEAD_LETTER
+    assert rec.error.startswith(
+        "run exceeded run_timeout_seconds=0.05 and was cancelled\nTimeoutError"
+    )
+
+
+@pytest.mark.asyncio
+async def test_runner_strategy_timeout_is_not_blamed_on_the_run_budget(
+    tmp_path: Path,
+) -> None:
+    """A ``TimeoutError`` the strategy raises itself is stored unchanged."""
+    storage = OMEStorage(db_path=tmp_path / "ome.db")
+    await storage.init()
+    rec_store = RunRecordStore(storage=storage, max_records_per_strategy=1000)
+    config = OMEConfig(jobstore_path=tmp_path / "ome.db", run_timeout_seconds=60)
+
+    @ome_strategy(name="own_timeout", trigger=Immediate(on=[_E]), emits=[])
+    async def s(event: _E, deps: MemoryDeps) -> list[Event]:
+        raise TimeoutError("upstream read timed out")
+
+    runner = Runner(
+        run_record_store=rec_store,
+        engine_sem=asyncio.Semaphore(1),
+        emit_hook=_no_emit,
+        config=config,
+    )
+    await runner.run(s, _E(), run_id="r1", max_retries_snapshot=0)
+
+    rec = await rec_store.get("r1")
+    assert rec.status == RunStatus.DEAD_LETTER
+    assert rec.error.startswith("TimeoutError: upstream read timed out")
+
+
+@pytest.mark.asyncio
 async def test_runner_emit_must_be_declared(setup) -> None:
     rec_store, sem, config = setup
 
