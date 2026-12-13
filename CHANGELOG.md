@@ -61,6 +61,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A throttled embedding batch is retried instead of failed permanently.**
+  SiliconFlow reports its per-minute token budget as HTTP 400 with
+  `{"code":20015,"message":"...the number of tokens in your batch exceeds the
+  TPM limit..."}` rather than 429, so the batch was classified as an input
+  rejection: the whole markdown file's projection aborted, and the cascade
+  reported itself healthy with zero rows for that kind. A 400 whose body names
+  the limit now stays on the retryable branch, while the same code carrying a
+  malformed-parameter message is still permanent.
+
 - **Owner deletion now waits for an in-progress memcell resume.** An
   owner-only deletion could land between resume loading a pending memcell's
   payload and writing it, recreating the deleted owner's episode. The delete

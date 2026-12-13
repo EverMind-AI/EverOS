@@ -13,10 +13,14 @@ permanent (408 and 429 are transient) and 5xx is not uniformly transient in name
 
 from __future__ import annotations
 
+import httpx
 import openai
 import pytest
 
-from everos.component.embedding.openai_provider import _classify
+from everos.component.embedding.openai_provider import (
+    OpenAIEmbeddingProvider,
+    _classify,
+)
 from everos.core.errors import (
     EmbeddingInputError,
     EmbeddingServiceError,
@@ -65,3 +69,81 @@ def test_permanent_branch_is_not_under_external_service_error() -> None:
 def test_status_is_named_in_the_message() -> None:
     """`cascade fix` shows this string; without the code it cannot be triaged."""
     assert "413" in str(_classify(_StatusError(413), message="input rejected"))
+
+
+# SiliconFlow signals its per-minute token budget with HTTP 400 and its own
+# error code, not with 429 (issue #726). The body is what separates that from
+# the same code used for a malformed request.
+_TPM_LIMIT_BODY = (
+    '{"code":20015,"message":"Request failed, the number of tokens in your '
+    'batch exceeds the TPM limit (500000 TPM). Please try again later."}'
+)
+_BAD_PARAMETER_BODY = (
+    '{"code":20015,"message":"Request failed, dimensions is not supported by '
+    'this model"}'
+)
+
+
+def test_throttling_400_is_retryable() -> None:
+    """A 400 that names a rate limit is throttling, and the batch succeeds later."""
+    err = _classify(
+        _StatusError(400),
+        message=f"Error code: 400 - {_TPM_LIMIT_BODY}",
+        upstream_message=_TPM_LIMIT_BODY,
+    )
+    assert isinstance(err, EmbeddingServiceError)
+    assert isinstance(err, ExternalServiceError)
+    assert err.upstream is not None
+    assert err.upstream.status == 400
+
+
+def test_throttling_400_is_detected_without_the_separate_body() -> None:
+    """Callers that only pass the exception message still get the retry."""
+    assert isinstance(
+        _classify(_StatusError(400), message=_TPM_LIMIT_BODY), EmbeddingServiceError
+    )
+
+
+def test_same_code_for_a_bad_parameter_stays_permanent() -> None:
+    """20015 also marks a malformed parameter; only the limit wording is retried."""
+    err = _classify(
+        _StatusError(400),
+        message=f"Error code: 400 - {_BAD_PARAMETER_BODY}",
+        upstream_message=_BAD_PARAMETER_BODY,
+    )
+    assert isinstance(err, EmbeddingInputError)
+
+
+async def test_provider_keeps_a_throttling_400_on_the_retryable_branch() -> None:
+    """The body reaches `_classify` through `_embed_chunk`, so pin the real path."""
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, text=_TPM_LIMIT_BODY)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        provider = OpenAIEmbeddingProvider(
+            model="BAAI/bge-m3",
+            api_key="test-key",
+            base_url="https://siliconflow.invalid/v1",
+            max_retries=0,
+            http_client=client,
+        )
+        with pytest.raises(EmbeddingServiceError) as caught:
+            await provider.embed("hello")
+    assert isinstance(caught.value, ExternalServiceError)
+
+
+async def test_provider_keeps_a_bad_parameter_400_permanent() -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, text=_BAD_PARAMETER_BODY)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        provider = OpenAIEmbeddingProvider(
+            model="BAAI/bge-m3",
+            api_key="test-key",
+            base_url="https://siliconflow.invalid/v1",
+            max_retries=0,
+            http_client=client,
+        )
+        with pytest.raises(EmbeddingInputError):
+            await provider.embed("hello")
