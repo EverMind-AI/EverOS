@@ -132,8 +132,9 @@ def test_to_iso_format_none_passthrough() -> None:
     assert to_iso_format(None) is None
 
 
-def test_to_iso_format_empty_string_returns_none() -> None:
-    assert to_iso_format("") is None
+@pytest.mark.parametrize("value", ["", " ", "\t\n"])
+def test_to_iso_format_empty_string_returns_none(value: str) -> None:
+    assert to_iso_format(value) is None
 
 
 def test_to_iso_format_int_seconds() -> None:

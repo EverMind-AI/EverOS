@@ -250,7 +250,8 @@ def to_iso_format(
     if isinstance(value, int | float):
         return from_timestamp(value).isoformat()
     if isinstance(value, str):
-        if not value:
+        # from_iso_format strips whitespace, so a blank string is empty too.
+        if not value.strip():
             return None
         return from_iso_format(value).isoformat()
     raise TypeError(
