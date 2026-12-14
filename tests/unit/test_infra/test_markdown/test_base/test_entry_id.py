@@ -70,6 +70,12 @@ def test_parse_rejects_invalid_date() -> None:
         EntryId.parse("umc_2026XX22_00000001")
 
 
+@pytest.mark.parametrize("date_part", ["202611", "2026112"])
+def test_parse_rejects_ambiguous_short_date(date_part: str) -> None:
+    with pytest.raises(ValueError, match="invalid date"):
+        EntryId.parse(f"umc_{date_part}_0001")
+
+
 def test_parse_rejects_non_numeric_seq() -> None:
     with pytest.raises(ValueError, match="invalid seq"):
         EntryId.parse("umc_20260422_xxxx")

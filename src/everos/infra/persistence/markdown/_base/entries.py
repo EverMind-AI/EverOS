@@ -101,6 +101,9 @@ class EntryId:
         prefix, date_str, seq_str = parts
         if not prefix:
             raise ValueError(f"empty prefix in entry id: {s!r}")
+        # strptime accepts unpadded months and days, making e.g. 2026112 ambiguous.
+        if len(date_str) != 8:
+            raise ValueError(f"invalid date in entry id: {s!r}")
         try:
             d = _dt.datetime.strptime(date_str, _DATE_FMT).date()
         except ValueError as exc:
