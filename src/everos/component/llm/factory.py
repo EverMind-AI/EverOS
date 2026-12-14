@@ -37,15 +37,17 @@ __all__ = [
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, Final
+from typing import Any, ClassVar, Final
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, SecretStr
 
 from everos.component.connection import resolve_provider_connection
+from everos.component.litellm_transport import LiteLLMTransport
 from everos.config import (
     LLM_TASK_DEFAULTS,
     DeciderSettings,
+    EndpointApiType,
     EndpointAuth,
     LLMClientSettings,
     LLMTask,
@@ -101,7 +103,7 @@ class LLMClientConfig:
 
     model: str
     api_key: str = field(repr=False)
-    base_url: str = field(repr=False)
+    base_url: str | None = field(repr=False)
     timeout: float = 60.0
     max_retries: int | None = None
     extra: dict[str, Any] = field(default_factory=dict, repr=False)
@@ -112,6 +114,14 @@ class LLMClientConfig:
     max_tokens: int | None = None
     headers: dict[str, str] | None = field(default=None, repr=False)
     auth: EndpointAuth = "bearer"
+    api_type: ClassVar[EndpointApiType] = "openai"
+
+
+@dataclass(frozen=True)
+class _LiteLLMClientConfig(LLMClientConfig):
+    """Use the same request settings with the optional SDK transport."""
+
+    api_type: ClassVar[EndpointApiType] = "litellm"
 
 
 @dataclass(frozen=True)
@@ -133,6 +143,7 @@ class LLMTaskResolution:
     sources: Mapping[str, str]
     headers: Mapping[str, SecretStr] | None = field(default=None, repr=False)
     auth: EndpointAuth = "bearer"
+    api_type: EndpointApiType = "openai"
 
     @property
     def host(self) -> str | None:
@@ -164,13 +175,16 @@ def resolve_llm_task(settings: Settings, task: LLMTask) -> LLMTaskResolution:
         sources[name], values[name] = next(
             (source, layer[name]) for source, layer in layers if name in layer
         )
-    headers, auth = _resolve_connection(settings, task, layers, values, sources)
+    headers, auth, api_type = _resolve_connection(
+        settings, task, layers, values, sources
+    )
     return LLMTaskResolution(
         task=task,
         settings=LLMClientSettings(**values),
         sources=MappingProxyType(sources),
         headers=headers,
         auth=auth,
+        api_type=api_type,
     )
 
 
@@ -180,7 +194,7 @@ def _resolve_connection(
     layers: list[tuple[str, Mapping[str, Any]]],
     values: dict[str, Any],
     sources: dict[str, str],
-) -> tuple[Mapping[str, SecretStr] | None, EndpointAuth]:
+) -> tuple[Mapping[str, SecretStr] | None, EndpointAuth, EndpointApiType]:
     """Apply a named connection to the two inline fields and retain their sources."""
     base = settings.llm
     section = getattr(base, task.value)
@@ -192,7 +206,7 @@ def _resolve_connection(
     if not ref:
         if selected:
             raise LLMNotConfiguredError(f"[{path}].endpoint needs a provider_ref")
-        return None, "bearer"
+        return None, "bearer", "openai"
 
     provider = settings.providers.get(ref)
     if provider is None:
@@ -230,7 +244,7 @@ def _resolve_connection(
             )
         # Other request options can cross a provider boundary.
         values["extra"] = {k: v for k, v in extra.items() if k != "extra_headers"}
-    return provider.headers, auth
+    return provider.headers, auth, connection.api_type
 
 
 def _connection_field(
@@ -294,7 +308,9 @@ def llm_client_config(resolution: LLMTaskResolution) -> LLMClientConfig:
     """
     cfg = resolution.settings
     api_key = cfg.api_key.get_secret_value() if cfg.api_key is not None else ""
-    if (not api_key and resolution.auth == "bearer") or not cfg.base_url:
+    if (not api_key and resolution.auth == "bearer") or (
+        not cfg.base_url and resolution.api_type == "openai"
+    ):
         source = resolution.sources.get("api_key", "llm")
         raise LLMNotConfiguredError(
             missing_config_error(
@@ -302,7 +318,10 @@ def llm_client_config(resolution: LLMTaskResolution) -> LLMClientConfig:
                 source if source.startswith("providers.") else "llm",
             )
         )
-    return LLMClientConfig(
+    config_type = (
+        _LiteLLMClientConfig if resolution.api_type == "litellm" else LLMClientConfig
+    )
+    return config_type(
         model=cfg.model,
         api_key=api_key,
         base_url=cfg.base_url,
@@ -338,6 +357,21 @@ def build_llm_provider(
     Returns:
         A provider that satisfies :class:`everalgo.llm.LLMClient`.
     """
+    transport = None
+    if config.api_type == "litellm":
+        try:
+            transport = LiteLLMTransport(
+                model=config.model,
+                api_key=config.api_key,
+                base_url=config.base_url,
+                headers=config.headers or {},
+                timeout=config.timeout,
+                max_retries=(
+                    config.max_retries if config.max_retries is not None else 2
+                ),
+            )
+        except ValueError as exc:
+            raise LLMNotConfiguredError(str(exc)) from None
     return OpenAIProvider(
         model=config.model,
         api_key=config.api_key,
@@ -353,6 +387,7 @@ def build_llm_provider(
         invalid_reply_retries=config.invalid_reply_retries,
         truncated_reply_retries=config.truncated_reply_retries,
         observer=observer,
+        **({"completion": transport.complete} if transport is not None else {}),
     )
 
 

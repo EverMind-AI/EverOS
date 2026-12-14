@@ -98,6 +98,16 @@ def embedding_endpoint_fingerprint(base_url: str | None) -> str | None:
     ).hexdigest()
 
 
+def embedding_route_fingerprint(settings: EmbeddingSettings) -> str | None:
+    """Identify explicit URLs or a LiteLLM provider's SDK-default route."""
+    if settings.base_url or getattr(settings, "api_type", None) != "litellm":
+        return embedding_endpoint_fingerprint(settings.base_url)
+    provider, separator, _ = (settings.model or "").partition("/")
+    if not provider or not separator:
+        return None
+    return hashlib.sha256(f"litellm-default:{provider}".encode()).hexdigest()
+
+
 def embedding_endpoint_warnings(recorded: str | None, current: str | None) -> list[str]:
     """Compare stored digests; missing history is distinct from a moved endpoint."""
     if not recorded:
@@ -148,7 +158,7 @@ class EmbeddingProvenance:
         if self._configured:
             await store.write_embedding_attestation(
                 self._settings.model or "",
-                embedding_endpoint_fingerprint(self._settings.base_url),
+                embedding_route_fingerprint(self._settings),
             )
 
     async def probe_dimension(self) -> int | None:
@@ -278,12 +288,9 @@ class EmbeddingProvenance:
                 f"    Recover with: everos cascade rebuild   (stop the server first)"
             )
 
+        current_endpoint = embedding_route_fingerprint(settings)
         if isinstance(endpoint, str) and endpoint:
-            warnings.extend(
-                embedding_endpoint_warnings(
-                    endpoint, embedding_endpoint_fingerprint(settings.base_url)
-                )
-            )
+            warnings.extend(embedding_endpoint_warnings(endpoint, current_endpoint))
         if length is None:
             warnings.append(
                 "Embedding probe unavailable; endpoint attestation deferred."
@@ -302,7 +309,6 @@ class EmbeddingProvenance:
                 + "\n".join(f"  - {error}" for error in errors)
             )
 
-        current_endpoint = embedding_endpoint_fingerprint(settings.base_url)
         if recorded is None or endpoint is None:
             if (
                 not may_attest

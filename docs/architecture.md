@@ -384,6 +384,13 @@ The selected rerank endpoint supplies the adapter format unless an existing
 explicit format constrains the choice. Only operator sources can impose
 that constraint on a named route. Presets add no transport or startup I/O.
 
+A chat or embedding endpoint can select the optional LiteLLM SDK. Provider
+factories load it at assembly for selected routes, with the bundled model
+map and SDK catalog fetches disabled. The existing chat reply pipeline and
+embedding batch workers consume its OpenAI-shaped replies. Transport retries
+are scoped to the resolved connection. Embedding provenance compares explicit
+URLs or the provider's SDK-default route when no URL is configured.
+
 Calling EverAlgo's parser from this component is normal integration. Reusing
 `RawFile` or `ParsedContent` does not introduce storage dependencies. Separate
 file acquisition and access policy from content conversion where independent

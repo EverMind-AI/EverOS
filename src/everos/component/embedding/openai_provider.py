@@ -7,6 +7,8 @@ API so MRL-capable models (OpenAI text-embedding-3-*, Qwen3-Embedding,
 …) can do server-side truncation with proper re-normalization.
 Client-side truncation to ``dim`` is always applied as a fallback for
 backends that ignore or don't support the parameter.
+An alternate transport can supply OpenAI-shaped embeddings and reuse these
+batch, concurrency, error and usage paths.
 
 Concurrency model:
 
@@ -25,8 +27,8 @@ Concurrency model:
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping, Sequence
-from typing import Any, Literal
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Literal
 
 import httpx
 import openai
@@ -42,6 +44,9 @@ from everos.core.utils.redact import (
 )
 
 from .protocol import EmbeddingServiceError
+
+if TYPE_CHECKING:
+    from openai.types import CreateEmbeddingResponse
 
 # Statuses that describe the input, not the service. Retrying sends the identical
 # bytes to the identical endpoint, so the answer is identical -- while the cascade
@@ -93,6 +98,7 @@ class OpenAIEmbeddingProvider:
         http_client: Optional SDK HTTP client; its lifecycle belongs to the caller.
         query_max_concurrent: Separate cap for interactive query embeds, so
             a search is not queued behind the cascade (issue #473).
+        embedding: Alternate transport for OpenAI-shaped embeddings.
     """
 
     def __init__(
@@ -100,7 +106,7 @@ class OpenAIEmbeddingProvider:
         *,
         model: str,
         api_key: str,
-        base_url: str,
+        base_url: str | None,
         headers: Mapping[str, str] | None = None,
         auth: Literal["bearer", "none"] = "bearer",
         dim: int = 1024,
@@ -111,6 +117,7 @@ class OpenAIEmbeddingProvider:
         max_concurrent: int = 5,
         query_max_concurrent: int = 16,
         http_client: httpx.AsyncClient | None = None,
+        embedding: Callable[..., Awaitable[CreateEmbeddingResponse]] | None = None,
     ) -> None:
         self._secrets = collect_secrets(
             {
@@ -135,13 +142,18 @@ class OpenAIEmbeddingProvider:
         self._batch_size = batch_size
         self._semaphore = asyncio.Semaphore(max_concurrent)
         self._query_semaphore = asyncio.Semaphore(query_max_concurrent)
-        self._client = openai.AsyncOpenAI(
-            api_key=api_key if auth == "bearer" else "unused",
-            base_url=base_url,
-            timeout=timeout,
-            max_retries=max_retries,
-            http_client=http_client,
-            **client_options,
+        self._embedding = embedding
+        self._client = (
+            openai.AsyncOpenAI(
+                api_key=api_key if auth == "bearer" else "unused",
+                base_url=base_url,
+                timeout=timeout,
+                max_retries=max_retries,
+                http_client=http_client,
+                **client_options,
+            )
+            if embedding is None
+            else None
         )
 
     async def embed(self, text: str) -> list[float]:
@@ -187,19 +199,7 @@ class OpenAIEmbeddingProvider:
         ):
             async with semaphore or self._semaphore:
                 try:
-                    request_options: dict[str, Any] = {}
-                    if self._auth == "none":
-                        from openai._types import Omit
-
-                        request_options["extra_headers"] = {"Authorization": Omit()}
-                    response = await self._client.embeddings.create(
-                        model=self._model,
-                        input=chunk,
-                        dimensions=self._dimensions
-                        if self._dimensions is not None
-                        else openai.NOT_GIVEN,
-                        **request_options,
-                    )
+                    response = await self._send(chunk)
                 except openai.OpenAIError as exc:
                     raise _classify(
                         exc,
@@ -226,3 +226,23 @@ class OpenAIEmbeddingProvider:
             )
             # Client-side truncation — always applied as fallback.
             return [list(item.embedding[: self.dim]) for item in response.data]
+
+    async def _send(self, chunk: list[str]) -> CreateEmbeddingResponse:
+        if self._embedding is not None:
+            return await self._embedding(
+                model=self._model, input=chunk, dimensions=self._dimensions
+            )
+        assert self._client is not None
+        request_options: dict[str, Any] = {}
+        if self._auth == "none":
+            from openai._types import Omit
+
+            request_options["extra_headers"] = {"Authorization": Omit()}
+        return await self._client.embeddings.create(
+            model=self._model,
+            input=chunk,
+            dimensions=self._dimensions
+            if self._dimensions is not None
+            else openai.NOT_GIVEN,
+            **request_options,
+        )

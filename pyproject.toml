@@ -113,6 +113,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Keep the SDK on the tested line. Its bundled wheels and metadata require Python <3.16.
+litellm = ["litellm==1.113.4; python_version < '3.16'"]
 multimodal = ["everalgo-parser[svg]==0.3.0"]  # [svg] bundles cairosvg → SVG works by default
 # MemTrace execution-graph tracer (infra/memtrace). Optional — the hooks are
 # no-ops without it. Install with: uv sync --extra memtrace

@@ -20,7 +20,7 @@ EndpointAuth = Literal["bearer", "none"]
 ProviderCapability = Literal["chat", "embedding", "rerank", "vision", "audio"]
 Capabilities = Annotated[frozenset[ProviderCapability], Field(min_length=1)]
 EndpointApiType = Literal[
-    "openai", "deepinfra_rerank", "vllm_rerank", "dashscope_rerank"
+    "openai", "litellm", "deepinfra_rerank", "vllm_rerank", "dashscope_rerank"
 ]
 
 
@@ -40,6 +40,8 @@ ProviderBaseUrl = Annotated[str, AfterValidator(_http_url)]
 def _native_capabilities(api_type: EndpointApiType) -> frozenset[ProviderCapability]:
     if api_type == "openai":
         return frozenset({"chat", "embedding", "vision", "audio"})
+    if api_type == "litellm":
+        return frozenset({"chat", "embedding"})
     return frozenset({"rerank"})
 
 
@@ -72,11 +74,16 @@ class ProviderEndpoint(BaseModel):
 
     api_type: EndpointApiType = "openai"
     capabilities: Capabilities | None = None
-    base_url: ProviderBaseUrl = Field(repr=False)
+    base_url: ProviderBaseUrl | None = Field(default=None, repr=False)
     auth: EndpointAuth = "bearer"
 
     @model_validator(mode="after")
     def _compatible_capabilities(self) -> Self:
+        if self.api_type == "litellm":
+            if self.auth != "bearer":
+                raise ValueError("LiteLLM endpoints require explicit API-key auth")
+        elif self.base_url is None:
+            raise ValueError("base_url is required for this endpoint type")
         if self.capabilities is not None:
             _validate_capabilities(self.api_type, self.capabilities)
         return self

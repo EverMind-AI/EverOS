@@ -6,7 +6,7 @@ import httpx
 from pydantic import Field, SecretStr
 
 from everos.component.connection import resolve_provider_connection
-from everos.config import EmbeddingSettings, EndpointAuth, Settings
+from everos.config import EmbeddingSettings, EndpointApiType, EndpointAuth, Settings
 
 
 class ResolvedEmbeddingSettings(EmbeddingSettings):
@@ -15,6 +15,7 @@ class ResolvedEmbeddingSettings(EmbeddingSettings):
     sources: dict[str, str] = Field(default_factory=dict)
     headers: dict[str, SecretStr] | None = Field(default=None, repr=False)
     auth: EndpointAuth = "bearer"
+    api_type: EndpointApiType = "openai"
 
 
 def resolve_embedding_settings(settings: Settings) -> ResolvedEmbeddingSettings:
@@ -49,19 +50,24 @@ def resolve_embedding_settings(settings: Settings) -> ResolvedEmbeddingSettings:
         if not raw or not raw.strip():
             values[name], sources[name] = fallback, source
     values["endpoint"] = connection.endpoint
-    try:
-        parsed = httpx.URL(values["base_url"])
-        if parsed.scheme not in {"http", "https"} or not parsed.is_absolute_url:
-            raise ValueError
-    except (httpx.InvalidURL, ValueError):
-        raise ValueError(
-            "[embedding].base_url requires an absolute HTTP or HTTPS URL"
-        ) from None
+    if values["base_url"] is not None or connection.api_type == "openai":
+        try:
+            parsed = httpx.URL(values["base_url"])
+            if parsed.scheme not in {"http", "https"} or not parsed.is_absolute_url:
+                raise ValueError
+        except (httpx.InvalidURL, ValueError):
+            raise ValueError(
+                "[embedding].base_url requires an absolute HTTP or HTTPS URL"
+            ) from None
     if not values["model"] or not values["model"].strip():
         raise ValueError("[embedding]: named route requires a model")
     key = values["api_key"]
     if auth == "bearer" and (not key or not key.get_secret_value().strip()):
         raise ValueError(f"[embedding]: bearer auth on [{origin}] requires api_key")
     return ResolvedEmbeddingSettings(
-        **values, sources=sources, headers=provider.headers, auth=auth
+        **values,
+        sources=sources,
+        headers=provider.headers,
+        auth=auth,
+        api_type=connection.api_type,
     )

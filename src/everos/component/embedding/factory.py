@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from everos.component.litellm_transport import LiteLLMTransport
 from everos.config import EmbeddingSettings, missing_config_error
 
 from .openai_provider import OpenAIEmbeddingProvider
@@ -48,7 +49,11 @@ def build_embedding_provider(
         not settings.api_key or not settings.api_key.get_secret_value()
     ):
         raise ValueError(missing_config_error("Embedding api_key", "embedding"))
-    if not settings.base_url:
+    use_litellm = (
+        isinstance(settings, ResolvedEmbeddingSettings)
+        and settings.api_type == "litellm"
+    )
+    if not settings.base_url and not use_litellm:
         raise ValueError(missing_config_error("Embedding base_url", "embedding"))
     connection: dict[str, Any] = {}
     if named:
@@ -56,9 +61,20 @@ def build_embedding_provider(
             "headers": {k: v.get_secret_value() for k, v in settings.headers.items()},
             "auth": settings.auth,
         }
+    api_key = settings.api_key.get_secret_value() if settings.api_key else ""
+    if use_litellm:
+        transport = LiteLLMTransport(
+            model=settings.model,
+            api_key=api_key,
+            base_url=settings.base_url,
+            headers=connection["headers"],
+            timeout=settings.timeout_seconds,
+            max_retries=settings.max_retries,
+        )
+        connection["embedding"] = transport.embed
     return OpenAIEmbeddingProvider(
         model=settings.model,
-        api_key=settings.api_key.get_secret_value() if settings.api_key else "",
+        api_key=api_key,
         base_url=settings.base_url,
         dim=settings.dim if dim is None else dim,
         dimensions=settings.dimensions,

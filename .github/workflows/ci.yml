@@ -137,6 +137,9 @@ jobs:
       - name: Integration tests
         run: make integration
 
+      - name: LiteLLM offline transport contract
+        run: uv run --frozen --extra litellm pytest tests/integration/test_litellm_routes.py -v
+
   integration-py313:
     name: integration tests (3.13)
     runs-on: ubuntu-latest

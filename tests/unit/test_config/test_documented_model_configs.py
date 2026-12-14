@@ -256,6 +256,8 @@ def _plain(value: Any) -> Any:
             assert dump.pop("auth") == "bearer"
             if role == "rerank":
                 assert dump.pop("api_type") == f"{dump['provider']}_rerank"
+            else:
+                assert dump.pop("api_type", "openai") == "openai"
         return _plain(dump)
     if isinstance(value, dict):
         return {key: _plain(item) for key, item in value.items()}
@@ -297,6 +299,7 @@ def _apply_delta(base: dict[str, Any], delta: dict[str, Any]) -> dict[str, Any]:
 
 
 def _legacy_client(config: Any) -> dict[str, Any]:
+    assert getattr(config, "api_type", "openai") == "openai"
     client = asdict(config)
     # New records make the formerly implicit bearer/no-header contract explicit.
     assert client.pop("auth", "bearer") == "bearer"
