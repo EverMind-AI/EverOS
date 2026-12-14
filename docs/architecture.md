@@ -386,10 +386,10 @@ that constraint on a named route. Presets add no transport or startup I/O.
 
 A chat or embedding endpoint can select the optional LiteLLM SDK. Provider
 factories load it at assembly for selected routes, with the bundled model
-map and SDK catalog fetches disabled. The existing chat reply pipeline and
-embedding batch workers consume its OpenAI-shaped replies. Transport retries
-are scoped to the resolved connection. Embedding provenance compares explicit
-URLs or the provider's SDK-default route when no URL is configured.
+map and SDK catalog fetches disabled. Each named route supplies an explicit
+destination and key. The existing chat reply pipeline and embedding batch
+workers consume the OpenAI-shaped replies, and transport retries stay scoped
+to the resolved connection.
 
 Calling EverAlgo's parser from this component is normal integration. Reusing
 `RawFile` or `ParsedContent` does not introduce storage dependencies. Separate

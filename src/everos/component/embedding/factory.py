@@ -53,7 +53,7 @@ def build_embedding_provider(
         isinstance(settings, ResolvedEmbeddingSettings)
         and settings.api_type == "litellm"
     )
-    if not settings.base_url and not use_litellm:
+    if not settings.base_url:
         raise ValueError(missing_config_error("Embedding base_url", "embedding"))
     connection: dict[str, Any] = {}
     if named:

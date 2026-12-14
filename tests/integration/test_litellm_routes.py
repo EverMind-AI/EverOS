@@ -42,6 +42,7 @@ api_key = "partner-secret"
 [providers.partner.endpoints.messages]
 api_type = "litellm"
 capabilities = ["chat"]
+base_url = "https://partner.example"
 
 [llm.search]
 provider_ref = "partner"
@@ -56,13 +57,32 @@ model = "anthropic/claude-test"
     assert "partner-secret" not in str(caught.value)
 
 
+def test_litellm_endpoint_cannot_use_an_ambient_vendor_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_BASE", "https://ambient-route.example")
+    with pytest.raises(ValueError, match="base_url"):
+        Settings(
+            providers={"partner": {"endpoints": {"native": {"api_type": "litellm"}}}}
+        )
+
+
 def test_native_route_starts_with_unused_litellm_endpoint(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setitem(sys.modules, "litellm", None)
     monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "False")
     settings = Settings(
-        providers={"parked": {"endpoints": {"chat": {"api_type": "litellm"}}}},
+        providers={
+            "parked": {
+                "endpoints": {
+                    "chat": {
+                        "api_type": "litellm",
+                        "base_url": "https://parked.example",
+                    }
+                }
+            }
+        },
         llm={"api_key": "native-test-secret"},
     )
     assert build_providers(settings).llms.search is not None
@@ -80,7 +100,11 @@ def _chat_settings() -> Settings:
                 "api_key": "partner-secret",
                 "headers": {"x-tenant": "partner-header"},
                 "endpoints": {
-                    "messages": {"api_type": "litellm", "capabilities": ["chat"]}
+                    "messages": {
+                        "api_type": "litellm",
+                        "capabilities": ["chat"],
+                        "base_url": "https://partner.example",
+                    }
                 },
             }
         },
@@ -99,7 +123,12 @@ def _chat_settings() -> Settings:
 @pytest.fixture
 def sdk(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     module = ModuleType("litellm")
-    monkeypatch.setattr(module, "provider_list", ["anthropic", "cohere"], raising=False)
+    monkeypatch.setattr(
+        module, "provider_list", ["anthropic", "cohere", "openai"], raising=False
+    )
+    monkeypatch.setattr(
+        module, "openai_compatible_providers", ["openai"], raising=False
+    )
     monkeypatch.setitem(sys.modules, "litellm", module)
     for name in (
         "LITELLM_LOCAL_MODEL_COST_MAP",
@@ -115,6 +144,7 @@ def sdk(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     [
         ({"model": "unknown/claude-test"}, "recognized provider prefix"),
         ({"base_url": "https://user:secret@chat.example"}, "without URL credentials"),
+        ({"model": "openai/gpt-test"}, 'api_type = "openai"'),
     ],
 )
 def test_invalid_litellm_connection_fails_assembly(
@@ -126,6 +156,15 @@ def test_invalid_litellm_connection_fails_assembly(
     with pytest.raises(LLMNotConfiguredError, match=reason) as caught:
         build_providers(settings)
     assert "secret@" not in str(caught.value)
+
+
+def test_litellm_routes_reject_the_sdk_global_proxy_override(
+    sdk: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("USE_LITELLM_PROXY", "true")
+    with pytest.raises(LLMNotConfiguredError, match="global proxy"):
+        build_providers(_chat_settings())
 
 
 @pytest.mark.parametrize(
@@ -186,7 +225,11 @@ async def test_named_embedding_route_keeps_batch_order_and_dimensions(
             "vectors": {
                 "api_key": "emb-secret",
                 "endpoints": {
-                    "vectors": {"api_type": "litellm", "capabilities": ["embedding"]}
+                    "vectors": {
+                        "api_type": "litellm",
+                        "capabilities": ["embedding"],
+                        "base_url": "https://vectors.example/embed",
+                    }
                 },
             }
         },
@@ -211,7 +254,8 @@ async def test_named_embedding_route_keeps_batch_order_and_dimensions(
     assert all(request["model"] == "cohere/embed-test" for request in requests)
     assert all(request["api_key"] == "emb-secret" for request in requests)
     assert all(
-        request["dimensions"] == 3 and request["api_base"] is None
+        request["dimensions"] == 3
+        and request["api_base"] == "https://vectors.example/embed"
         for request in requests
     )
 
@@ -302,6 +346,11 @@ async def test_chat_records_each_completion_and_retries_only_transient_failures(
 async def test_litellm_sdk_sends_native_requests_and_reports_usage_offline(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_BASE", "https://ambient-route.example")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "ambient-auth-test-token")
+    monkeypatch.setenv("OPENAI_ORG_ID", "ambient-org-test")
+    monkeypatch.setenv("OPENAI_PROJECT_ID", "ambient-project-test")
+
     def unexpected_network(*args: object, **kwargs: object) -> None:
         pytest.fail("All optional-SDK requests must be handled by the HTTP stub")
 
@@ -316,6 +365,9 @@ async def test_litellm_sdk_sends_native_requests_and_reports_usage_offline(
         if request.url.host == "chat.example":
             assert request.url.path == "/v1/messages"
             assert request.headers["x-api-key"] == "anthropic-test-secret"
+            assert "authorization" not in request.headers
+            assert "openai-organization" not in request.headers
+            assert "openai-project" not in request.headers
             assert json.loads(request.content)["model"] == "claude-sonnet-4-6"
             return httpx.Response(
                 200,
@@ -337,6 +389,8 @@ async def test_litellm_sdk_sends_native_requests_and_reports_usage_offline(
         assert request.url.host == "embed.example"
         assert request.url.path.endswith("/embed")
         assert request.headers["authorization"] == "Bearer cohere-test-secret"
+        assert "openai-organization" not in request.headers
+        assert "openai-project" not in request.headers
         assert json.loads(request.content)["texts"] == ["example"]
         return httpx.Response(
             200,

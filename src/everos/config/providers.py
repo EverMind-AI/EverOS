@@ -74,16 +74,13 @@ class ProviderEndpoint(BaseModel):
 
     api_type: EndpointApiType = "openai"
     capabilities: Capabilities | None = None
-    base_url: ProviderBaseUrl | None = Field(default=None, repr=False)
+    base_url: ProviderBaseUrl = Field(repr=False)
     auth: EndpointAuth = "bearer"
 
     @model_validator(mode="after")
     def _compatible_capabilities(self) -> Self:
-        if self.api_type == "litellm":
-            if self.auth != "bearer":
-                raise ValueError("LiteLLM endpoints require explicit API-key auth")
-        elif self.base_url is None:
-            raise ValueError("base_url is required for this endpoint type")
+        if self.api_type == "litellm" and self.auth != "bearer":
+            raise ValueError("LiteLLM endpoints require explicit API-key auth")
         if self.capabilities is not None:
             _validate_capabilities(self.api_type, self.capabilities)
         return self

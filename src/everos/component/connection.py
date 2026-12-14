@@ -23,7 +23,7 @@ except ImportError:  # OpenAI 1.x exposed the sentinel only internally.
 class ProviderConnection:
     """A selected endpoint with a safe configuration source label."""
 
-    base_url: str | None
+    base_url: str
     source: str
     auth: EndpointAuth
     endpoint: str | None

@@ -103,7 +103,7 @@ class LLMClientConfig:
 
     model: str
     api_key: str = field(repr=False)
-    base_url: str | None = field(repr=False)
+    base_url: str = field(repr=False)
     timeout: float = 60.0
     max_retries: int | None = None
     extra: dict[str, Any] = field(default_factory=dict, repr=False)
@@ -308,9 +308,7 @@ def llm_client_config(resolution: LLMTaskResolution) -> LLMClientConfig:
     """
     cfg = resolution.settings
     api_key = cfg.api_key.get_secret_value() if cfg.api_key is not None else ""
-    if (not api_key and resolution.auth == "bearer") or (
-        not cfg.base_url and resolution.api_type == "openai"
-    ):
+    if (not api_key and resolution.auth == "bearer") or not cfg.base_url:
         source = resolution.sources.get("api_key", "llm")
         raise LLMNotConfiguredError(
             missing_config_error(

@@ -914,14 +914,16 @@ omits the Authorization header on its requests.
 ### Optional LiteLLM routes
 
 Use the `everos[litellm]` extra (Python 3.12 through 3.15) for a provider's
-native chat or embedding API. Set `api_type = "litellm"` on its named endpoint,
-give the route a provider-prefixed model ID, and supply an explicit API key.
+native chat or embedding API. Set `api_type = "litellm"` and `base_url` on its
+named endpoint, give the route a provider-prefixed model ID, and supply an
+explicit API key.
 For local development, install the extra with `uv sync --extra litellm`.
 
 ```toml
 [providers.claude.endpoints.messages]
 api_type = "litellm"
 capabilities = ["chat"]
+base_url = "https://api.anthropic.com/v1/messages"
 
 [llm.search]
 provider_ref = "claude"
@@ -930,6 +932,7 @@ model = "anthropic/claude-sonnet-4-6"
 [providers.cohere.endpoints.vectors]
 api_type = "litellm"
 capabilities = ["embedding"]
+base_url = "https://api.cohere.ai/v1/embed"
 
 [embedding]
 provider_ref = "cohere"
@@ -943,9 +946,9 @@ for tasks that do not select the new provider. Remove old inline embedding
 credentials and URLs if the named connection should supply them. An embedding
 model change on an existing index still requires a rebuild.
 
-An omitted `base_url` uses the SDK's provider default. A custom URL follows
-the selected provider's SDK convention. For example, Cohere embedding expects
-a full URL ending in `/embed`. Explicit provider headers live under
+The explicit `base_url` fixes where the SDK sends the named provider's key.
+Use the SDK's URL convention for that provider. For example, Cohere embedding
+expects a full URL ending in `/embed`. Explicit provider headers live under
 `[providers.<name>].headers`. Select `endpoint` when both an OpenAI-compatible
 and a LiteLLM endpoint offer the same capability.
 
@@ -956,4 +959,5 @@ on the named endpoint or in the section's explicit connection overrides.
 `everos config show` reports the selected transport without loading the SDK.
 The server imports LiteLLM only when assembling a route that selects it and
 uses the bundled model map. Native OpenAI-compatible routes use EverOS's
-OpenAI client. LiteLLM endpoints support chat and embedding.
+OpenAI client. Use `api_type = "openai"` for OpenAI-compatible APIs and
+keep LiteLLM's global proxy disabled when using named LiteLLM endpoints.

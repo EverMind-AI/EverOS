@@ -106,7 +106,7 @@ class OpenAIEmbeddingProvider:
         *,
         model: str,
         api_key: str,
-        base_url: str | None,
+        base_url: str,
         headers: Mapping[str, str] | None = None,
         auth: Literal["bearer", "none"] = "bearer",
         dim: int = 1024,

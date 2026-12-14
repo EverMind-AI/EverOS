@@ -174,14 +174,11 @@ def _echo_llm_tasks(resolutions: Sequence[LLMTaskResolution]) -> None:
     typer.secho("[llm tasks]", bold=True)
     typer.echo("  # fields are grouped by the section that supplies them")
     for resolution in resolutions:
-        host = resolution.host or (
-            "(provider default)" if resolution.api_type == "litellm" else "(none)"
-        )
         transport = ", api_type = litellm" if resolution.api_type == "litellm" else ""
         typer.echo(
             f"  {resolution.task}: "
             f"model = {_display('model', resolution.settings.model)}, "
-            f"host = {_display('host', host)}{transport}"
+            f"host = {_display('host', resolution.host or '(none)')}{transport}"
         )
         by_source: dict[str, list[str]] = {}
         for field_name, source in resolution.sources.items():

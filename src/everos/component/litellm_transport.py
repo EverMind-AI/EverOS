@@ -42,6 +42,17 @@ _CHAT_FIELDS = frozenset(
     }
 )
 _Response = TypeVar("_Response")
+_OPENAI_SDK_ROUTES = frozenset(
+    {
+        "openai",
+        "custom_openai",
+        "text-completion-openai",
+        "aiohttp_openai",
+        "azure",
+        "openrouter",
+        "mistral",
+    }
+)
 _ROUTE_FIELDS = frozenset(
     {
         "api_base",
@@ -64,7 +75,7 @@ class LiteLLMTransport:
         *,
         model: str,
         api_key: str,
-        base_url: str | None,
+        base_url: str,
         headers: Mapping[str, str],
         timeout: float,
         max_retries: int,
@@ -74,8 +85,7 @@ class LiteLLMTransport:
             raise ValueError("A LiteLLM model needs a provider-prefixed model ID")
         if not api_key.strip():
             raise ValueError("A LiteLLM endpoint requires an explicit API key")
-        if base_url is not None:
-            _check_url(base_url)
+        _check_url(base_url)
         self._provider = provider
         self._max_retries = max_retries
         os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "True"
@@ -89,6 +99,13 @@ class LiteLLMTransport:
             ) from None
         if provider not in self._sdk.provider_list:
             raise ValueError("A LiteLLM model needs a recognized provider prefix")
+        if (
+            provider in _OPENAI_SDK_ROUTES
+            or provider in self._sdk.openai_compatible_providers
+        ):
+            raise ValueError('Use api_type = "openai" for OpenAI-compatible endpoints')
+        if self._global_proxy_enabled():
+            raise ValueError("The LiteLLM global proxy conflicts with a named endpoint")
         self._sdk.suppress_debug_info = True
         self._options = {
             "api_key": api_key,
@@ -148,6 +165,10 @@ class LiteLLMTransport:
         # local to this route and leave higher-level reply retries untouched.
         attempt = 0
         while True:
+            if self._global_proxy_enabled():
+                raise openai.OpenAIError(
+                    "The LiteLLM global proxy conflicts with a named endpoint"
+                )
             try:
                 return await invoke(**options)
             except openai.OpenAIError as exc:
@@ -161,6 +182,12 @@ class LiteLLMTransport:
                     raise
             await asyncio.sleep(0.5 * 2 ** min(attempt, 4))
             attempt += 1
+
+    def _global_proxy_enabled(self) -> bool:
+        enabled = os.environ.get("USE_LITELLM_PROXY", "").strip().lower()
+        return enabled in {"true", "yes", "1", "on"} or bool(
+            getattr(self._sdk, "use_litellm_proxy", False)
+        )
 
 
 def _safe_extra_body(body: object) -> bool:

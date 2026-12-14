@@ -18,8 +18,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from everos.component.embedding import resolve_embedding_settings
-from everos.config import Settings, load_settings
+from everos.config import load_settings
 from everos.core.errors import EmbeddingProvenanceError
 from everos.infra.persistence.index import EmbeddingProvenance, _provenance
 
@@ -65,29 +64,6 @@ class _Probe:
     def __init__(self) -> None:
         self.calls = 0
         self.returns: int | None = None
-
-
-async def test_attest_default_litellm_endpoint_records_a_stable_identity() -> None:
-    store = _Store()
-
-    async def attest(base_url: str) -> str | None:
-        settings = Settings(
-            providers={"vectors": {"endpoints": {"native": {"api_type": "litellm"}}}},
-            embedding={
-                "provider_ref": "vectors",
-                "model": "cohere/embed-test",
-                "api_key": "vector-secret",
-                "base_url": base_url,
-            },
-        )
-        resolved = resolve_embedding_settings(settings)
-        provenance = EmbeddingProvenance(resolved, configured=True)
-        await provenance.attest_rebuild(store)
-        return store.endpoint
-
-    default = await attest("")
-    assert default and await attest("") == default
-    assert await attest("https://custom.example/v1") != default
 
 
 class _ProbedProvenance(EmbeddingProvenance):

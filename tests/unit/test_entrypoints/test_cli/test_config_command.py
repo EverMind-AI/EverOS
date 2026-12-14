@@ -71,6 +71,7 @@ def test_config_show_describes_litellm_without_importing_the_sdk(
 api_key = "partner-test-secret"
 [providers.partner.endpoints.gateway]
 api_type = "litellm"
+base_url = "https://partner.test/private-path"
 [llm.search]
 provider_ref = "partner"
 model = "anthropic/claude-test"
@@ -81,10 +82,11 @@ model = "cohere/embed-test"
     )
     assert (
         "search: model = anthropic/claude-test, "
-        "host = (provider default), api_type = litellm" in output
+        "host = partner.test, api_type = litellm" in output
     )
     assert "[embedding resolution]\n  api_type = litellm" in output
     assert "partner-test-secret" not in output
+    assert "private-path" not in output
 
 
 def test_named_connection_shows_each_field_source_without_credentials(

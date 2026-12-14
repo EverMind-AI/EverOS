@@ -50,15 +50,14 @@ def resolve_embedding_settings(settings: Settings) -> ResolvedEmbeddingSettings:
         if not raw or not raw.strip():
             values[name], sources[name] = fallback, source
     values["endpoint"] = connection.endpoint
-    if values["base_url"] is not None or connection.api_type == "openai":
-        try:
-            parsed = httpx.URL(values["base_url"])
-            if parsed.scheme not in {"http", "https"} or not parsed.is_absolute_url:
-                raise ValueError
-        except (httpx.InvalidURL, ValueError):
-            raise ValueError(
-                "[embedding].base_url requires an absolute HTTP or HTTPS URL"
-            ) from None
+    try:
+        parsed = httpx.URL(values["base_url"])
+        if parsed.scheme not in {"http", "https"} or not parsed.is_absolute_url:
+            raise ValueError
+    except (httpx.InvalidURL, ValueError):
+        raise ValueError(
+            "[embedding].base_url requires an absolute HTTP or HTTPS URL"
+        ) from None
     if not values["model"] or not values["model"].strip():
         raise ValueError("[embedding]: named route requires a model")
     key = values["api_key"]

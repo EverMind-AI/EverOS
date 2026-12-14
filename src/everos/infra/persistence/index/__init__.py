@@ -16,7 +16,6 @@ from ._provenance import (
     embedding_endpoint_fingerprint as embedding_endpoint_fingerprint,
 )
 from ._provenance import embedding_endpoint_warnings as embedding_endpoint_warnings
-from ._provenance import embedding_route_fingerprint as embedding_route_fingerprint
 from .derived_index import DerivedIndex as DerivedIndex
 from .derived_index import check_primary_keys as check_primary_keys
 from .maintenance import IndexMaintenance as IndexMaintenance
@@ -101,7 +100,6 @@ __all__ = [
     "contains",
     "embedding_endpoint_fingerprint",
     "embedding_endpoint_warnings",
-    "embedding_route_fingerprint",
     "eq",
     "gt",
     "gte",

@@ -119,8 +119,8 @@ async def read_embedding_endpoint_warning(
     """
     from .index import (
         ENDPOINT_HISTORY_UNAVAILABLE,
+        embedding_endpoint_fingerprint,
         embedding_endpoint_warnings,
-        embedding_route_fingerprint,
     )
 
     anonymous = (
@@ -128,13 +128,14 @@ async def read_embedding_endpoint_warning(
         and getattr(embedding, "headers", None) is not None
     )
     has_key = bool(embedding.api_key and embedding.api_key.get_secret_value())
-    fingerprint = embedding_route_fingerprint(embedding)
-    if not embedding.model or not fingerprint or not (anonymous or has_key):
+    if not embedding.model or not embedding.base_url or not (anonymous or has_key):
         return None
     try:
         async with asyncio.timeout(_ENDPOINT_LOOKUP_TIMEOUT_SECONDS):
             recorded = await _read_embedding_endpoint(settings, root)
-        findings = embedding_endpoint_warnings(recorded, fingerprint)
+        findings = embedding_endpoint_warnings(
+            recorded, embedding_endpoint_fingerprint(embedding.base_url)
+        )
         return findings[0] if findings else None
     except Exception:
         return ENDPOINT_HISTORY_UNAVAILABLE
