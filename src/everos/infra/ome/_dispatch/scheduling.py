@@ -18,13 +18,15 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from apscheduler.executors.asyncio import AsyncIOExecutor
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+from sqlalchemy import create_engine
+from sqlalchemy import event as sa_event
 
 from everos.core.observability.logging import get_logger
 from everos.core.purge_marks import ORIGIN
@@ -122,25 +124,67 @@ async def idle_entry(engine_id: str, strategy_name: str) -> None:
     await engine.run_idle_scan(strategy_name)
 
 
-def launch_scheduler(aps_jobstore_path: Path) -> AsyncIOScheduler:
+def launch_scheduler(
+    aps_jobstore_path: Path,
+    *,
+    paused: bool = False,
+) -> AsyncIOScheduler:
     """Wire up AsyncIOScheduler + SQLAlchemyJobStore and start it.
 
     The APS jobstore lives in its own SQLite file (``aps_jobstore_path``) so
     APS's sync SQLAlchemy writes never contend with OME's async aiosqlite
     writes for the same file lock — both writers had previously raced on a
     single ``ome.db`` and manifested as flaky ``SQLITE_BUSY: database is
-    locked`` during concurrent strategy dispatch.
+    locked`` during concurrent strategy dispatch. Enabling WAL and a generous
+    ``busy_timeout`` on the jobstore engine prevents concurrent add/poll
+    writes from stalling on rollback-journal locks.
     """
+    aps_jobstore_path.parent.mkdir(parents=True, exist_ok=True)
+    sa_engine = create_engine(
+        f"sqlite:///{aps_jobstore_path}",
+        connect_args={"timeout": 30},
+    )
+
+    @sa_event.listens_for(sa_engine, "connect")
+    def _configure_sqlite(dbapi_conn: Any, _connection_record: Any) -> None:
+        cursor = dbapi_conn.cursor()
+        try:
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA synchronous=NORMAL")
+            cursor.execute("PRAGMA busy_timeout=30000")
+        finally:
+            cursor.close()
+
     scheduler = AsyncIOScheduler(
         jobstores={
-            "default": SQLAlchemyJobStore(
-                url=f"sqlite:///{aps_jobstore_path}",
-            ),
+            "default": SQLAlchemyJobStore(engine=sa_engine),
         },
         executors={"default": AsyncIOExecutor()},
     )
-    scheduler.start()
+    scheduler.start(paused=paused)
     return scheduler
+
+
+def prune_stale_run_jobs(scheduler: AsyncIOScheduler, *, engine_id: str) -> int:
+    """Remove persisted one-shot ``runner_entry`` jobs owned by dead engines.
+
+    Each engine instance gets a fresh ``engine_id`` on start; any one-shot job
+    left in ``ome.aps.db`` from an earlier process carries a dead ``engine_id``
+    that can never resolve in :data:`ENGINES`, while its work is recovered from
+    ``run_record`` by startup crash recovery.
+    """
+    removed = 0
+    for job in scheduler.get_jobs():
+        if job.func is runner_entry and job.args and job.args[0] != engine_id:
+            scheduler.remove_job(job.id)
+            removed += 1
+    if removed:
+        logger.info(
+            "ome_pruned_stale_aps_run_jobs",
+            engine_id=engine_id,
+            count=removed,
+        )
+    return removed
 
 
 def add_run_job(

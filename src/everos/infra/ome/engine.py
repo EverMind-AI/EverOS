@@ -16,10 +16,12 @@ from __future__ import annotations
 __all__ = ["OfflineEngine"]
 
 import asyncio
+import json
 from collections.abc import Callable
 from uuid import uuid4
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.schedulers.base import STATE_PAUSED
 
 from everos.core.observability.logging import get_logger
 from everos.core.observability.tracing import current_traceparent
@@ -198,14 +200,21 @@ class OfflineEngine:
             self._init_components()
             self._in_flight.arm()
             self._scheduler = scheduling.launch_scheduler(
-                self._config.aps_jobstore_path
+                self._config.aps_jobstore_path,
+                paused=self._config.crash_recovery_enabled,
             )
             scheduling.ENGINES[self._engine_id] = self
             if self._config.crash_recovery_enabled:
+                scheduling.prune_stale_run_jobs(
+                    self._scheduler,
+                    engine_id=self._engine_id,
+                )
                 await self._run_crash_recovery()
             scheduling.add_trigger_jobs(
                 self._scheduler, self._engine_id, self._registry.all()
             )
+            if self._scheduler.state == STATE_PAUSED:
+                self._scheduler.resume()
             self._start_config_reloader()
             self._started = True
         except BaseException:
@@ -273,6 +282,23 @@ class OfflineEngine:
         will reach :meth:`dispatch_run` like any other, so the +1/-1
         pair must wrap the ``add_job`` call here too.
         """
+        if not self._registry.has(name):
+            logger.warning(
+                "ome_run_dropped_unknown_strategy",
+                strategy_name=name,
+                run_id=run_id,
+                event_topic=event_topic,
+            )
+            return
+        await self._run_record_store.mark_running(
+            run_id=run_id,
+            strategy_name=name,
+            attempt=0,
+            event_topic=event_topic,
+            event_payload=event_payload,
+            max_retries_snapshot=max_retries,
+            event_id=_extract_event_id(event_payload),
+        )
         self._in_flight.enqueued()
         try:
             scheduling.add_run_job(
@@ -286,6 +312,7 @@ class OfflineEngine:
             )
         except Exception:
             self._in_flight.completed()
+            await self._run_record_store.delete_running(run_id)
             raise
 
     def _start_config_reloader(self) -> None:
@@ -319,7 +346,8 @@ class OfflineEngine:
                 self._config_reloader = None
         if self._scheduler is not None:
             try:
-                await self.wait_idle(timeout=5.0)
+                if self._scheduler.state != STATE_PAUSED:
+                    await self.wait_idle(timeout=5.0)
                 self._scheduler.shutdown(wait=False)
             finally:
                 self._scheduler = None
@@ -441,7 +469,7 @@ class OfflineEngine:
                         )
         routes = await self._dispatcher.dispatch(event)
         for meta, run_id in routes:
-            self._enqueue_run(meta, event, run_id)
+            await self._enqueue_run(meta, event, run_id)
 
     @refuse_inside_strategy
     async def trigger_manual(
@@ -481,22 +509,22 @@ class OfflineEngine:
             strategy_filter=name,
         )
         for meta, run_id in routes:
-            self._enqueue_run(meta, event, run_id)
+            await self._enqueue_run(meta, event, run_id)
         return event, routes
 
-    def _enqueue_run(self, meta: StrategyMeta, event: Event, run_id: str) -> None:
-        """Add a one-shot APScheduler job that hands the event to Runner.
+    async def _enqueue_run(self, meta: StrategyMeta, event: Event, run_id: str) -> None:
+        """Persist a RUNNING row and add a one-shot APScheduler job for Runner.
 
-        Computes ``max_retries_snapshot`` from meta or engine default and
-        packages a pickle-safe args tuple — the dispatch tail shared by
-        ``_dispatch_event``, ``trigger_manual``, and crash recovery.
+        Persisting ``run_record`` *before* submitting to APScheduler closes the
+        crash/shutdown loss window between APS job removal and semaphore
+        acquisition: a run queued behind a saturated ``engine_sem`` is already
+        durable and will be resumed by crash recovery on restart.
 
-        The in-flight count is bumped *before* ``add_job`` so a
-        caller that ``emit`` s then immediately ``wait_idle`` s observes a
-        non-zero count; the matching decrement lives in
-        :meth:`dispatch_run` (which is guaranteed to run for every job
-        APS dispatches). If ``add_job`` itself raises, the counter is
-        rolled back here.
+        The in-flight count is bumped *before* ``add_job`` so a caller that
+        ``emit`` s then immediately ``wait_idle`` s observes a non-zero count;
+        the matching decrement lives in :meth:`dispatch_run`. If ``add_job``
+        raises, both the counter and the pre-recorded RUNNING row are rolled
+        back here.
         """
         max_retries_snapshot = (
             meta.max_retries
@@ -504,10 +532,20 @@ class OfflineEngine:
             else self._config.max_retries
         )
         event_topic = type(event).topic()
+        event_payload = event.model_dump_json()
         # Capture the triggering request's trace context (if any) here — this
         # runs synchronously in the caller's task, so its span is still active.
         # Carried as a pickle-safe string across the APScheduler boundary.
         traceparent = current_traceparent() or ""
+        await self._run_record_store.mark_running(
+            run_id=run_id,
+            strategy_name=meta.name,
+            attempt=0,
+            event_topic=event_topic,
+            event_payload=event_payload,
+            max_retries_snapshot=max_retries_snapshot,
+            event_id=event.event_id,
+        )
         self._in_flight.enqueued()
         try:
             scheduling.add_run_job(
@@ -516,12 +554,13 @@ class OfflineEngine:
                 strategy_name=meta.name,
                 run_id=run_id,
                 event_topic=event_topic,
-                event_payload=event.model_dump_json(),
+                event_payload=event_payload,
                 max_retries=max_retries_snapshot,
                 traceparent=traceparent,
             )
         except Exception:
             self._in_flight.completed()
+            await self._run_record_store.delete_running(run_id)
             raise
 
     async def dispatch_run(
@@ -562,6 +601,7 @@ class OfflineEngine:
                     run_id=run_id,
                     event_topic=event_topic,
                 )
+                await self._run_record_store.delete_running(run_id)
                 return
             cls = resolve_topic(event_topic)
             event = cls.model_validate_json(event_payload)
@@ -572,6 +612,7 @@ class OfflineEngine:
                 run_id=run_id,
                 max_retries_snapshot=max_retries_snapshot,
                 traceparent=traceparent,
+                pre_recorded=True,
             )
         finally:
             self._in_flight.completed()
@@ -745,3 +786,14 @@ class OfflineEngine:
                     f"for event_id={event_id!r}"
                 )
             await asyncio.sleep(min(poll_interval, remaining))
+
+
+def _extract_event_id(event_payload: str) -> str:
+    """Read ``event_id`` from a JSON event payload, returning ``""`` on parse error."""
+    try:
+        parsed = json.loads(event_payload)
+    except ValueError:
+        return ""
+    if isinstance(parsed, dict) and isinstance(parsed.get("event_id"), str):
+        return parsed["event_id"]
+    return ""

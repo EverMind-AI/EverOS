@@ -70,6 +70,7 @@ class Runner:
         run_id: str,
         max_retries_snapshot: int,
         traceparent: str | None = None,
+        pre_recorded: bool = False,
     ) -> None:
         """Execute ``meta.func(event, ctx)`` with the attempt retry loop.
 
@@ -97,13 +98,13 @@ class Runner:
         event_topic = type(event).topic()
         event_payload = event.model_dump_json()
         current_run_id = run_id
+        already_recorded = pre_recorded
 
         for attempt in range(max_retries_snapshot + 1):
             if attempt > 0:
                 await self._sleep_backoff(attempt)
-                current_run_id = uuid4().hex
             async with ConcurrencySlot(self._sem) as slot:
-                terminated = await self._run_one_attempt(
+                terminated, next_run_id = await self._run_one_attempt(
                     meta=meta,
                     event=event,
                     current_run_id=current_run_id,
@@ -113,9 +114,13 @@ class Runner:
                     max_retries_snapshot=max_retries_snapshot,
                     traceparent=traceparent,
                     slot=slot,
+                    already_recorded=already_recorded,
                 )
             if terminated:
                 return
+            assert next_run_id is not None
+            current_run_id = next_run_id
+            already_recorded = True
 
     async def _sleep_backoff(self, attempt: int) -> None:
         """Sleep before retry ``attempt`` (1-indexed): ``base * 2**(attempt-1)``,
@@ -146,10 +151,13 @@ class Runner:
         max_retries_snapshot: int,
         traceparent: str | None = None,
         slot: ConcurrencySlot,
-    ) -> bool:
-        """Run one attempt; return ``True`` if a terminal state was
-        written (success / dead-letter or persistence failure), ``False``
-        if FAILED and the caller should loop into the next attempt.
+        already_recorded: bool = False,
+    ) -> tuple[bool, str | None]:
+        """Run one attempt; return ``(terminated, next_run_id)``.
+
+        ``terminated`` is ``True`` once a terminal state was written (success /
+        dead-letter or persistence failure), or ``False`` with the pre-recorded
+        ``next_run_id`` when a retry should follow after backoff.
         """
         ctx = RunContext(
             strategy_name=meta.name,
@@ -169,10 +177,11 @@ class Runner:
                 event_payload=event_payload,
                 max_retries_snapshot=max_retries_snapshot,
                 event_id=event.event_id,
+                already_recorded=already_recorded,
             ):
-                return True  # mark_running failed; abort run, no DB row exists
+                return True, None  # mark_running failed; abort run, no DB row exists
             if not await self._pass_gate(event, current_run_id):
-                return True
+                return True, None
             try:
                 token = _CURRENT_STRATEGY.set(meta)
                 try:
@@ -210,7 +219,7 @@ class Runner:
             except StrategyContractError as e:
                 await slot.acquire()
                 await self._terminate_dead_letter(current_run_id, _format_error(e))
-                return True
+                return True, None
             except Exception as e:
                 # A timeout can cancel a partition wait while its execution
                 # slot is returned. Reclaim capacity after all strategy locks
@@ -218,20 +227,36 @@ class Runner:
                 await slot.acquire()
                 err = _format_error(e)
                 if attempt < max_retries_snapshot:
+                    next_run_id = uuid4().hex
+                    # Persist the queued retry *before* marking the current
+                    # attempt FAILED so a crash during backoff or while
+                    # waiting on engine_sem still leaves a recoverable RUNNING
+                    # row (#724).
+                    recorded_retry = await self._record_start(
+                        run_id=next_run_id,
+                        strategy_name=meta.name,
+                        attempt=attempt + 1,
+                        event_topic=event_topic,
+                        event_payload=event_payload,
+                        max_retries_snapshot=max_retries_snapshot,
+                        event_id=event.event_id,
+                    )
                     await self._rec.mark_failed(
                         run_id=current_run_id,
                         finished_at=get_utc_now(),
                         error=err,
                     )
-                    return False  # caller will retry
+                    if not recorded_retry:
+                        return True, None
+                    return False, next_run_id  # caller will retry
                 await self._terminate_dead_letter(current_run_id, err)
-                return True
+                return True, None
             else:
                 await self._rec.mark_success(
                     run_id=current_run_id,
                     finished_at=get_utc_now(),
                 )
-                return True
+                return True, None
 
     async def _pass_gate(self, event: Event, run_id: str) -> bool:
         """``False`` once the gate drops the event (recorded as done)."""
@@ -253,6 +278,7 @@ class Runner:
         event_payload: str,
         max_retries_snapshot: int,
         event_id: str,
+        already_recorded: bool = False,
     ) -> bool:
         """Persist this attempt as RUNNING; return ``False`` on write failure.
 
@@ -262,7 +288,10 @@ class Runner:
         exception log emitted here is the only audit trail.
         """
         try:
-            await self._rec.mark_running(
+            record_fn = (
+                self._rec.ensure_running if already_recorded else self._rec.mark_running
+            )
+            await record_fn(
                 run_id=run_id,
                 strategy_name=strategy_name,
                 attempt=attempt,
