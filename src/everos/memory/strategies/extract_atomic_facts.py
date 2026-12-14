@@ -87,7 +87,10 @@ async def _write_for_copy(
     ]
 
     async def sources_alive() -> bool:
-        if not await deps.stores.episode.exists(scope, [copy.entry_id]):
+        # Reflection may have retired the episode while extraction was running.
+        if not await deps.stores.episode.exists(
+            scope, [copy.entry_id], active_only=True
+        ):
             return False
         if event.source == "reflection":
             return True

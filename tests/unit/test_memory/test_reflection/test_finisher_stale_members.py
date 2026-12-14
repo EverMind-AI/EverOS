@@ -36,10 +36,10 @@ from everos.memory.events import (
     ReflectionContext,
 )
 from everos.memory.models import Cluster, ClusterKind, Episode
-from everos.memory.ports import Scope
+from everos.memory.ports import NO_SOURCE_CHECK, Scope
 from everos.memory.reflection.orchestrator import ReflectionFinisher
 from everos.memory.strategies import trigger_profile_clustering
-from tests.fakes import make_deps, make_indexes, make_stores, seed_sources
+from tests.fakes import make_deps, make_stores, seed_sources
 
 _DIM = 8
 _T0 = 1_700_000_000_000
@@ -78,6 +78,20 @@ async def cluster_store(tmp_path: Path) -> AsyncIterator[SqliteClusterStore]:
 async def _scenario(cluster_store: SqliteClusterStore, *, joiner: bool) -> Cluster:
     stores = make_stores(cluster=cluster_store)
     deps = make_deps(embedding=_Embedder(), stores=stores)
+    refs = await stores.episode.append_many(
+        _SCOPE,
+        [
+            Episode(
+                owner_id=_OWNER,
+                episode=f"source {i}",
+                summary="source",
+                timestamp=_T0,
+                parent_id=f"mc_{i}",
+            )
+            for i in (1, 2)
+        ],
+        only_if=NO_SOURCE_CHECK,
+    )
     await cluster_store.upsert(
         _SCOPE,
         "user_memory",
@@ -87,7 +101,7 @@ async def _scenario(cluster_store: SqliteClusterStore, *, joiner: bool) -> Clust
             count=2,
             last_ts=_T0,
             preview=["p1", "p2"],
-            members=["ep1", "ep2"],
+            members=[ref.entry_id for ref in refs],
         ),
         member_type="episode",
     )
@@ -95,8 +109,13 @@ async def _scenario(cluster_store: SqliteClusterStore, *, joiner: bool) -> Clust
     context = ReflectionContext(
         cluster_id=_CLUSTER,
         mode="init",
-        source_members=[("ep1", "episode"), ("ep2", "episode")],
-        episodes=[],
+        source_members=[(ref.entry_id, "episode") for ref in refs],
+        episodes=[
+            ReflectedEpisode(
+                entry_id=ref.entry_id, md_path=ref.md_path, parent_id=f"mc_{i}"
+            )
+            for i, ref in enumerate(refs, 1)
+        ],
         merged_episode=_MERGED_TEXT,
         last_ts=_T0 + 1000,
     )
@@ -138,12 +157,10 @@ async def _scenario(cluster_store: SqliteClusterStore, *, joiner: bool) -> Clust
             parent_id=_CLUSTER,
         ),
     )
-    indexes = make_indexes()
     finisher = ReflectionFinisher(
         cluster_store=cluster_store,
         episode_store=stores.episode,
         atomic_fact_store=stores.atomic_fact,
-        atomic_fact_index=indexes.atomic_fact,
         report_store=stores.reflection_report,
         embedder=_Embedder(),
     )
@@ -239,7 +256,6 @@ async def test_reflection_waits_for_clustering_read_to_write(
         cluster_store=cluster_store,
         episode_store=stores.episode,
         atomic_fact_store=stores.atomic_fact,
-        atomic_fact_index=make_indexes().atomic_fact,
         report_store=stores.reflection_report,
         embedder=_Embedder(),
     )

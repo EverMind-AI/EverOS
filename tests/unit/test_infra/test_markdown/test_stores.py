@@ -262,6 +262,8 @@ async def test_episode_deprecate_patches_the_file_frontmatter(
 
     parsed = await MarkdownReader.read(root.root / ref.md_path)
     assert parsed.frontmatter["deprecated_entries"] == {ref.entry_id: "ep_merged"}
+    assert await store.exists(_user(), [ref.entry_id]) == {ref.entry_id}
+    assert await store.exists(_user(), [ref.entry_id], active_only=True) == set()
 
 
 async def test_atomic_facts_append_and_deprecate(root: MemoryRoot) -> None:
@@ -285,6 +287,65 @@ async def test_atomic_facts_append_and_deprecate(root: MemoryRoot) -> None:
     assert entries[refs[0].entry_id]["inline"]["parent_type"] == "episode"
     parsed = await MarkdownReader.read(root.root / refs[0].md_path)
     assert parsed.frontmatter["deprecated_entries"] == {refs[0].entry_id: "ep_m"}
+
+
+async def test_deprecate_facts_by_parent_across_daily_logs(
+    root: MemoryRoot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = MarkdownAtomicFactStore(root)
+    other = Scope(app_id="app", project_id="other", owner_id="u1", owner_type="user")
+    day = dt.date(2025, 5, 14)
+    monkeypatch.setattr(
+        "everos.infra.persistence.markdown._writers.base.today_with_timezone",
+        lambda: day,
+    )
+    facts = [
+        AtomicFact(owner_id="u1", content=f"fact {i}", timestamp=_TS, parent_id=parent)
+        for i, parent in enumerate(["ep_1", "ep_1", "ep_10"])
+    ]
+    first, retired, _ = await store.append_many(_user(), facts, only_if=NO_SOURCE_CHECK)
+    await store.deprecate(
+        _user(),
+        entries=[(retired.md_path, retired.entry_id)],
+        replaced_by="ep_old",
+        only_if=NO_SOURCE_CHECK,
+    )
+    (foreign,) = await store.append_many(other, facts[:1], only_if=NO_SOURCE_CHECK)
+    day += dt.timedelta(days=1)
+    (later,) = await store.append_many(_user(), facts[:1], only_if=NO_SOURCE_CHECK)
+    assert first.md_path != later.md_path
+
+    count = await store.deprecate_by_parents(
+        _user(), parent_ids=["ep_1"], replaced_by="ep_new", only_if=NO_SOURCE_CHECK
+    )
+
+    assert count == 2
+    for ref, expected in (
+        (first, {first.entry_id: "ep_new", retired.entry_id: "ep_old"}),
+        (later, {later.entry_id: "ep_new"}),
+        (foreign, {}),
+    ):
+        parsed = await MarkdownReader.read(root.root / ref.md_path)
+        assert (parsed.frontmatter.get("deprecated_entries") or {}) == expected
+
+
+async def test_deprecate_facts_skips_empty_parents_and_missing_replacement(
+    root: MemoryRoot,
+) -> None:
+    async def gone() -> bool:
+        return False
+
+    store = MarkdownAtomicFactStore(root)
+    fact = AtomicFact(owner_id="u1", content="tea", timestamp=_TS, parent_id="ep_1")
+    (ref,) = await store.append_many(_user(), [fact], only_if=NO_SOURCE_CHECK)
+    path = root.root / ref.md_path
+    before = path.read_bytes()
+    for parents, check in (([], NO_SOURCE_CHECK), (["ep_1"], gone)):
+        count = await store.deprecate_by_parents(
+            _user(), parent_ids=parents, replaced_by="ep_new", only_if=check
+        )
+        assert count == 0
+        assert path.read_bytes() == before
 
 
 async def test_agent_case_lands_in_its_log(root: MemoryRoot) -> None:
