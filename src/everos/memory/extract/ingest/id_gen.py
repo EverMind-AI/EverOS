@@ -22,6 +22,8 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from everos.core.errors import InvalidInputError
+
 _IDENTITY_FIELDS = ("sender_id", "role", "content", "tool_call_id", "tool_calls")
 
 
@@ -34,16 +36,27 @@ def _digest(message: Mapping[str, Any], repeat: int) -> str:
 
 
 def message_ids(session_id: str, messages: Sequence[Mapping[str, Any]]) -> list[str]:
-    """The id of each message of one request, in order."""
+    """The id of each message of one request, in order.
+
+    Raises:
+        InvalidInputError: A message holds a lone surrogate (not valid UTF-8),
+            so it cannot be hashed; the error names the message's index.
+    """
     seen: Counter[str] = Counter()
     ids = []
-    for message in messages:
+    for index, message in enumerate(messages):
         ts_ms = int(message["timestamp"])
-        first = f"m_{session_id}_{ts_ms}_{_digest(message, 0)}"
-        ids.append(
-            first
-            if not seen[first]
-            else f"m_{session_id}_{ts_ms}_{_digest(message, seen[first])}"
-        )
+        try:
+            first = f"m_{session_id}_{ts_ms}_{_digest(message, 0)}"
+            ids.append(
+                first
+                if not seen[first]
+                else f"m_{session_id}_{ts_ms}_{_digest(message, seen[first])}"
+            )
+        except UnicodeEncodeError as exc:
+            raise InvalidInputError(
+                f"messages[{index}] contains a lone surrogate character "
+                "(not valid UTF-8)"
+            ) from exc
         seen[first] += 1
     return ids
