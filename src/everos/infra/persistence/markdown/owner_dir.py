@@ -18,13 +18,14 @@ __all__ = ["MarkdownOwnerDirStore"]
 
 import json
 import shutil
+import stat
 import uuid
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
 import anyio
 
-from everos.core.errors import PathTraversalError
+from everos.core.errors import DeletionIncompleteError, PathTraversalError
 from everos.core.failpoints import afailpoint
 from everos.core.locks import LOCKS
 from everos.core.observability.logging import get_logger
@@ -125,7 +126,7 @@ class MarkdownOwnerDirStore:
         """Inventory the trash folders, then remove them."""
         # A purge of the scope may have taken a folder meanwhile: nothing
         # of it is left to count or remove.
-        left = [t for t in moved if (t / MOVED_DIR).is_dir()]
+        left = [t for t in moved if self._owner_moved(t)]
         try:
             parts = [await self._inventory(scope, t / MOVED_DIR) for t in left]
             for trash in left:
@@ -138,24 +139,70 @@ class MarkdownOwnerDirStore:
                 refs.setdefault(table, []).extend(found)
         return OwnerDirDeletion(refs=refs, count=sum(p.count for p in parts))
 
-    def _trash_folders(self) -> list[tuple[Path, Scope | None]]:
-        """Every trash folder with the owner it holds (``None``: nothing moved)."""
+    @staticmethod
+    def _owner_moved(trash: Path) -> bool:
+        """Whether the moved owner is a directory; an access error is not False."""
+        try:
+            info = (trash / MOVED_DIR).stat()
+        except FileNotFoundError:
+            return False
+        if not stat.S_ISDIR(info.st_mode):
+            raise DeletionIncompleteError(
+                f"owner deletion {trash.name} has an unexpected owner path; "
+                "recovery requires inspection and the trash is preserved"
+            )
+        return True
+
+    def _trash_folders(
+        self, *, strict: bool = False
+    ) -> list[tuple[Path, Scope | None]]:
+        """Every trash folder with the owner it holds (``None``: nothing moved).
+
+        ``strict`` is used by startup recovery. A moved owner directory is the
+        only carrier of its daily ID counters, so a missing or unreadable
+        manifest must stop that recovery instead of being mistaken for a
+        crash before the manifest was written.
+        """
         tmp = self._root.tmp_dir
-        if not tmp.is_dir():
+        try:
+            entries = list(tmp.iterdir())
+        except (FileNotFoundError, NotADirectoryError):
             return []
+        except OSError as exc:
+            if strict:
+                raise DeletionIncompleteError(
+                    "cannot inspect the deletion trash directory; the owner's "
+                    "ID counters are preserved"
+                ) from exc
+            raise
         found: list[tuple[Path, Scope | None]] = []
-        for trash in sorted(tmp.glob(f"{_TRASH_PREFIX}*")):
+        for trash in sorted(
+            path for path in entries if path.name.startswith(_TRASH_PREFIX)
+        ):
+            owner_moved = self._owner_moved(trash)
             try:
                 fields = json.loads((trash / _MANIFEST).read_text(encoding="utf-8"))
                 scope: Scope | None = Scope(**fields)
-            except (OSError, ValueError, TypeError):
-                scope = None  # died before the manifest was written: nothing moved
-            found.append((trash, scope if (trash / MOVED_DIR).is_dir() else None))
+            except FileNotFoundError:
+                scope = None
+                if strict and owner_moved:
+                    raise DeletionIncompleteError(
+                        f"owner deletion {trash.name} has a moved owner but no "
+                        f"{_MANIFEST}; the owner's ID counters are preserved"
+                    ) from None
+            except (OSError, ValueError, TypeError) as exc:
+                scope = None
+                if strict and owner_moved:
+                    raise DeletionIncompleteError(
+                        f"owner deletion {trash.name} has an unreadable "
+                        f"{_MANIFEST}; the owner's ID counters are preserved"
+                    ) from exc
+            found.append((trash, scope if owner_moved else None))
         return found
 
     async def sweep_trash(self, *, skip: Callable[[Scope], bool] | None = None) -> int:
         finished = 0
-        for trash, scope in self._trash_folders():
+        for trash, scope in self._trash_folders(strict=True):
             if scope is not None and skip is not None and skip(scope):
                 continue  # a running purge owns this one (it restores, then removes)
             if scope is not None:
