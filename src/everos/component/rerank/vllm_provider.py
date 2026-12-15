@@ -55,7 +55,7 @@ from ._errors import (
     transport_error,
     upstream_http_error,
 )
-from .protocol import RerankResult, RerankServiceError
+from .protocol import RerankResult, RerankServiceError, offset_chunk
 
 
 class VllmRerankProvider:
@@ -132,10 +132,8 @@ class VllmRerankProvider:
             *(self._score_chunk(query, docs) for _, docs in chunks)
         )
         scored: list[RerankResult] = []
-        for (offset, _), partial in zip(chunks, chunk_results, strict=True):
-            scored.extend(
-                RerankResult(index=offset + r.index, score=r.score) for r in partial
-            )
+        for (offset, docs), partial in zip(chunks, chunk_results, strict=True):
+            scored.extend(offset_chunk(partial, offset=offset, size=len(docs)))
         scored.sort(key=lambda r: r.score, reverse=True)
         return scored
 
