@@ -45,6 +45,11 @@ def test_parse_nested_frontmatter() -> None:
     assert body == "body"
 
 
+def test_bom_without_frontmatter_preserves_text() -> None:
+    text = "\ufeff---\ntitle: Hello\n# body without closing\n"
+    assert parse_frontmatter(text) == ({}, text)
+
+
 def test_parse_no_closing_delim() -> None:
     """Missing closing --- → treat as no frontmatter (return original text)."""
     text = "---\ntitle: Hello\n# body without closing\n"

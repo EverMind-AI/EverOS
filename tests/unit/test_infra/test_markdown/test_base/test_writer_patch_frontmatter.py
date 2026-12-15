@@ -31,6 +31,22 @@ async def test_patch_frontmatter_adds_new_field(tmp_path: Path) -> None:
     assert parsed.frontmatter["entry_count"] == 0
 
 
+async def test_patch_frontmatter_after_utf8_bom(tmp_path: Path) -> None:
+    """An editor's UTF-8 signature must not turn metadata into body text."""
+    target = tmp_path / "doc.md"
+    target.write_bytes(
+        "---\r\ntype: episode_daily\r\nentry_count: 1\r\n---\r\n# Existing\r\n".encode(
+            "utf-8-sig"
+        )
+    )
+
+    await _make_writer(tmp_path).patch_frontmatter(target, {"entry_count": 2})
+
+    parsed = await MarkdownReader.read(target)
+    assert parsed.frontmatter == {"type": "episode_daily", "entry_count": 2}
+    assert parsed.body == "# Existing\n"
+
+
 async def test_patch_frontmatter_updates_existing_field(tmp_path: Path) -> None:
     """Patching an existing scalar field overwrites it."""
     writer = _make_writer(tmp_path)
