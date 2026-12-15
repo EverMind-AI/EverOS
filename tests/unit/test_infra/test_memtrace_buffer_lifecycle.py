@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from smartcomment.runtime import ExecNetwork
@@ -13,6 +14,9 @@ from everos.infra.memtrace.tracker import (
     MemTraceTracker,
     _boundary_result_identity,
 )
+from everos.memory.extract.boundary.detection import _record_buffer_loaded
+from everos.memory.extract.ingest.service import process
+from everos.memory.extract.trace import collect_construction_trace
 from everos.memory.search.dto import SearchProfileItem, UnprocessedMessageDTO
 from everos.memory.search.trace import collect_search_trace, record_branch
 
@@ -37,6 +41,45 @@ def _memtrace_on(monkeypatch: pytest.MonkeyPatch) -> None:
 def tracker(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> MemTraceTracker:
     monkeypatch.setenv("EVEROS_MEMTRACE_DIR", str(tmp_path / "memtrace"))
     return MemTraceTracker()
+
+
+async def test_add_exports_ingest_ids_before_buffer_reordering(
+    tracker: MemTraceTracker,
+) -> None:
+    """A sorted buffer must reference the correct input nodes, including repeats."""
+    payload = _payload(
+        _message("later", _TS_MS + 1),
+        _message("first", _TS_MS),
+        _message("first", _TS_MS),
+    )
+    ingested = await process(
+        payload,
+        multimodal_llm=None,
+        raw_file_builder=AsyncMock(),
+        sender_names=AsyncMock(get_many=AsyncMock(return_value={})),
+    )
+    merged = sorted(ingested.messages, key=lambda msg: msg.timestamp)
+    with collect_construction_trace() as events:
+        _record_buffer_loaded(ingested, [], merged)
+    await tracker.on_memorize(
+        payload,
+        is_final=False,
+        defer_extraction=True,
+        result=None,
+        construction_events=events,
+    )
+
+    export = _load_export(tracker, ("default", "default", "alice", "sess_a"))
+    nodes = {node["name"]: node for node in export["data"]["nodes"]}
+    buffer = json.loads(nodes["buffer-sess_a-alice"]["value"])
+    assert buffer["message_ids"] == [msg.message_id for msg in merged]
+    assert [
+        json.loads(nodes[mid]["value"])["content"] for mid in buffer["message_ids"]
+    ] == [
+        "first",
+        "first",
+        "later",
+    ]
 
 
 @pytest.mark.parametrize("restart", [False, True])
