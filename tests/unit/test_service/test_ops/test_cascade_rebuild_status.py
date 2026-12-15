@@ -88,3 +88,21 @@ async def test_embedding_rebuild_keeps_the_provenance_error(
             embedding=True,
         )
     assert admin.attested is False
+
+
+async def test_scan_failure_aborts_rebuild(tmp_path: Path) -> None:
+    """A scanner access failure must not reach the rebuild success result."""
+
+    class _ScanFails:
+        async def drain_fully(self) -> int:
+            raise PermissionError(13, "Permission denied")
+
+    admin = _Admin()
+    with pytest.raises(PermissionError):
+        await _cascade.rebuild(
+            admin,  # type: ignore[arg-type]
+            _ScanFails(),  # type: ignore[arg-type]
+            root=MemoryRoot(tmp_path),
+            embedding=True,
+        )
+    assert admin.attested is False
