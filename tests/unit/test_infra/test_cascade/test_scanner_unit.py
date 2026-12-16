@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 from pathlib import Path
 
 import pytest
@@ -137,3 +138,69 @@ async def test_run_loop_swallows_scan_exception(
         await asyncio.wait_for(second_call.wait(), timeout=5.0)
     await scanner.stop()
     assert call_count["n"] >= 2  # second call ran despite first throwing
+
+
+def test_collect_scan_inputs_raises_on_unreadable_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unreadable owner directory must abort the scan, not vanish from it."""
+    base = tmp_path / "default_app" / "default_project" / "users"
+    for owner in ("u1", "u2"):
+        path = base / owner / "episodes"
+        path.mkdir(parents=True, exist_ok=True)
+        (path / "episode-2026-01-01.md").write_text("ok")
+
+    blocked = base / "u2"
+    real_scandir = os.scandir
+
+    def deny(path: object):  # type: ignore[no-untyped-def]
+        if Path(path) == blocked:
+            raise PermissionError(13, "Permission denied", blocked)
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", deny)
+
+    with pytest.raises(PermissionError):
+        _collect_scan_inputs(tmp_path)
+
+
+def test_collect_scan_inputs_raises_when_directory_classification_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DirEntry.is_dir() errors must not be swallowed by the walk."""
+    base = tmp_path / "default_app" / "default_project" / "users" / "u1"
+    episodes = base / "episodes"
+    episodes.mkdir(parents=True)
+    (episodes / "episode-2026-01-01.md").write_text("ok")
+    blocked = base
+    real_scandir = os.scandir
+
+    class FailingEntry:
+        name = "episodes"
+        path = str(episodes)
+
+        def is_dir(self, *, follow_symlinks: bool = True) -> bool:
+            raise OSError(5, "Input/output error")
+
+        def is_file(self, *, follow_symlinks: bool = True) -> bool:
+            return False
+
+    class FailingScan:
+        def __enter__(self):  # type: ignore[no-untyped-def]
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def __iter__(self):  # type: ignore[no-untyped-def]
+            yield FailingEntry()
+
+    def fake_scandir(path: object):  # type: ignore[no-untyped-def]
+        if Path(path) == blocked:
+            return FailingScan()
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", fake_scandir)
+
+    with pytest.raises(OSError):
+        _collect_scan_inputs(tmp_path)

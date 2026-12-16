@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -110,3 +111,54 @@ async def test_actually_missing_file_stays_deleted(
 
     assert len(decisions) == 1
     assert decisions[0].change_type == "deleted"
+
+
+async def test_recheck_does_not_tombstone_on_a_transient_stat_error(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """A permission/IO error during the recheck is not evidence of deletion."""
+    import pytest
+
+    from everos.infra.cascade.models import ReconcileDecision
+    from everos.infra.cascade.scanner import _recheck_deletions
+
+    path = _write_file(MemoryRoot(tmp_path), "episode-2026-01-01.md")
+    decision = ReconcileDecision(
+        md_path=path.relative_to(tmp_path).as_posix(),
+        kind="episode",
+        change_type="deleted",
+        mtime=1.0,
+    )
+    real_stat = os.stat
+
+    def deny(target: object, *args: Any, **kwargs: Any) -> Any:
+        if Path(target) == path:
+            raise PermissionError(13, "Permission denied", path)
+        return real_stat(target, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", deny)
+
+    with pytest.raises(PermissionError):
+        _recheck_deletions(MemoryRoot(tmp_path).root, [decision])
+
+
+async def test_recheck_keeps_deletion_when_file_becomes_directory(
+    tmp_path: Path,
+) -> None:
+    """A path that is no longer a regular file is not a live episode."""
+    from everos.infra.cascade.models import ReconcileDecision
+    from everos.infra.cascade.scanner import _recheck_deletions
+
+    path = _write_file(MemoryRoot(tmp_path), "episode-2026-01-01.md")
+    path.unlink()
+    path.mkdir()
+    decision = ReconcileDecision(
+        md_path=path.relative_to(tmp_path).as_posix(),
+        kind="episode",
+        change_type="deleted",
+        mtime=1.0,
+    )
+
+    checked = _recheck_deletions(MemoryRoot(tmp_path).root, [decision])
+
+    assert [d.change_type for d in checked] == ["deleted"]

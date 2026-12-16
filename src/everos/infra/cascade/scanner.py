@@ -20,8 +20,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import Iterable
-from pathlib import Path
+import fnmatch
+import os
+import stat
+from collections.abc import Iterable, Iterator, Sequence
+from pathlib import Path, PurePosixPath
 
 from sqlmodel import select
 
@@ -35,7 +38,7 @@ from everos.infra.persistence.sqlite import (
 
 from .models import ReconcileDecision, ScanInput
 from .reconciler import PriorState, reconcile
-from .registry import KIND_REGISTRY
+from .registry import KIND_REGISTRY, match_kind
 
 logger = get_logger(__name__)
 
@@ -168,25 +171,85 @@ def _collect_scan_inputs(root: Path, kinds: set[str] | None = None) -> list[Scan
     ``change_type=deleted, status=done`` with their LanceDB rows
     cleared — single-direction data loss until external intervention.
     """
+    patterns = [
+        spec.path_glob()
+        for spec in KIND_REGISTRY
+        if kinds is None or spec.name in kinds
+    ]
     inputs: list[ScanInput] = []
-    for spec in KIND_REGISTRY:
-        if kinds is not None and spec.name not in kinds:
+    for absolute in _walk_files(root, patterns):
+        try:
+            rel = absolute.relative_to(root).as_posix()
+        except ValueError:
             continue
-        for absolute in root.glob(spec.path_glob()):
-            try:
-                mtime = absolute.stat().st_mtime
-            except FileNotFoundError:
-                # Race between glob and stat; treat as a genuine deletion
-                # by leaving this path out of inputs.
-                continue
-            # Any other OSError (EMFILE / EACCES / EIO ...) — propagate.
-            # Partial inputs would trigger spurious deletes in reconcile().
-            try:
-                rel = absolute.relative_to(root).as_posix()
-            except ValueError:
-                continue
-            inputs.append(ScanInput(md_path=rel, mtime=mtime, kind=spec.name))
+        spec = match_kind(rel)
+        if spec is None or (kinds is not None and spec.name not in kinds):
+            continue
+        try:
+            mtime = absolute.stat().st_mtime
+        except FileNotFoundError:
+            # Race between the walk and stat; treat as a genuine deletion
+            # by leaving this path out of inputs.
+            continue
+        # Any other OSError (EMFILE / EACCES / EIO ...) — propagate.
+        # Partial inputs would trigger spurious deletes in reconcile().
+        inputs.append(ScanInput(md_path=rel, mtime=mtime, kind=spec.name))
     return inputs
+
+
+def _walk_files(root: Path, patterns: Sequence[str]) -> Iterator[Path]:
+    """Walk only directories a scan pattern can reach, raising on access errors.
+
+    ``Path.glob`` silences both directory enumeration failures and
+    ``DirEntry.is_dir()`` failures: an unreadable or unclassifiable directory
+    is simply absent from the result.  A partial scan then looks like a
+    complete one, and rebuild can report success after dropping the index.
+    This uses an explicit bounded-depth scandir walk so both errors propagate.
+
+    The registry patterns are fixed-depth.  Pruning directories that cannot be
+    a prefix of any pattern keeps the walk from descending into unrelated
+    trees; a future recursive pattern is rejected rather than silently losing
+    that safety.
+    """
+
+    pattern_parts = [PurePosixPath(pattern).parts for pattern in patterns]
+    if any("**" in parts for parts in pattern_parts):
+        raise ValueError("recursive scan patterns are not supported")
+    allowed_prefixes: set[tuple[str, ...]] = set()
+    for parts in pattern_parts:
+        for end in range(1, len(parts)):
+            allowed_prefixes.add(parts[:end])
+
+    def _could_match(parts: tuple[str, ...]) -> bool:
+        return any(
+            len(prefix) == len(parts)
+            and all(
+                fnmatch.fnmatchcase(part, pattern)
+                for part, pattern in zip(parts, prefix, strict=True)
+            )
+            for prefix in allowed_prefixes
+        )
+
+    def _walk(directory: Path, relative: tuple[str, ...]) -> Iterator[Path]:
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                try:
+                    is_dir = entry.is_dir(follow_symlinks=True)
+                except FileNotFoundError:
+                    continue
+                if is_dir:
+                    child_parts = (*relative, entry.name)
+                    if _could_match(child_parts):
+                        yield from _walk(Path(entry.path), child_parts)
+                    continue
+                try:
+                    is_file = entry.is_file(follow_symlinks=True)
+                except FileNotFoundError:
+                    continue
+                if is_file:
+                    yield Path(entry.path)
+
+    yield from _walk(root, ())
 
 
 def _recheck_deletions(
@@ -214,15 +277,16 @@ def _recheck_deletions(
             continue
         path = root / decision.md_path
         try:
-            if not path.is_file():
-                checked.append(decision)
-                continue
-            mtime = path.stat().st_mtime
+            info = path.stat()
         except FileNotFoundError:
             checked.append(decision)
             continue
         except OSError:
             raise
+        if not stat.S_ISREG(info.st_mode):
+            checked.append(decision)
+            continue
+        mtime = info.st_mtime
         checked.append(
             ReconcileDecision(
                 md_path=decision.md_path,
