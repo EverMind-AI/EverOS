@@ -14,11 +14,11 @@ from pathlib import Path
 
 
 def test_demo_plain_exits_zero_with_the_preview(tmp_path: Path) -> None:
-    env = {**os.environ, "EVEROS_ROOT": str(tmp_path)}
+    env = {**os.environ, "EVEROS_ROOT": str(tmp_path), "PYTHONIOENCODING": "cp1252"}
     done = subprocess.run(
         [sys.executable, "-m", "everos.entrypoints.cli.main", "demo", "--plain"],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         env=env,
         timeout=120,
         check=False,
