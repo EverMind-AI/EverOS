@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from everos.core.errors import PathTraversalError
+from everos.core.errors import DeletionIncompleteError, PathTraversalError
 from everos.infra.persistence import MemoryRoot
 from everos.infra.persistence.markdown import (
     MarkdownAgentCaseStore,
@@ -290,3 +290,120 @@ async def test_delete_trash_is_private(root: MemoryRoot) -> None:
     assert stat.S_IMODE(trash.stat().st_mode) == 0o700
     assert stat.S_IMODE((trash / "scope.json").stat().st_mode) == 0o600
     assert stat.S_IMODE((trash / "owner").stat().st_mode) == 0o700
+
+
+def _moved_owner_trash(root: MemoryRoot, manifest: str | None) -> tuple[Path, Path]:
+    owner_dir = root.users_dir("app", "p") / "u1"
+    trash = root.tmp_dir / "delete-test"
+    trash.mkdir(parents=True)
+    if manifest is not None:
+        (trash / "scope.json").write_text(manifest, encoding="utf-8")
+    owner_dir.rename(trash / "owner")
+    return trash, owner_dir
+
+
+async def test_sweep_preserves_moved_owner_on_corrupt_manifest(
+    root: MemoryRoot,
+) -> None:
+    old = await _seed_user(root, _user())
+    trash, _ = _moved_owner_trash(root, "{")
+
+    with pytest.raises(DeletionIncompleteError, match="unreadable"):
+        await MarkdownOwnerDirStore(root).sweep_trash()
+
+    assert trash.is_dir()
+    assert (trash / "owner").is_dir()
+    assert not (root.users_dir("app", "p") / "u1").exists()
+
+    # Operator repairs the manifest: the counters can still be restored.
+    (trash / "scope.json").write_text(
+        json.dumps(
+            {"app_id": "app", "project_id": "p", "owner_type": "user", "owner_id": "u1"}
+        ),
+        encoding="utf-8",
+    )
+    assert await MarkdownOwnerDirStore(root).sweep_trash() == 1
+    (new,) = await MarkdownEpisodeStore(root).append_many(
+        _user(), [_episode("after")], only_if=NO_SOURCE_CHECK
+    )
+    assert new.entry_id not in old
+    assert new.entry_id.endswith("04")
+
+
+async def test_sweep_preserves_moved_owner_on_unreadable_manifest(
+    root: MemoryRoot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _seed_user(root, _user())
+    trash, _ = _moved_owner_trash(
+        root,
+        json.dumps(
+            {"app_id": "app", "project_id": "p", "owner_type": "user", "owner_id": "u1"}
+        ),
+    )
+    real_read_text = Path.read_text
+
+    def deny(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self == trash / "scope.json":
+            raise PermissionError(13, "Permission denied", self)
+        return real_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", deny)
+
+    with pytest.raises(DeletionIncompleteError, match="unreadable"):
+        await MarkdownOwnerDirStore(root).sweep_trash()
+
+    assert trash.is_dir()
+    assert (trash / "owner").is_dir()
+
+
+async def test_sweep_preserves_moved_owner_on_missing_manifest(
+    root: MemoryRoot,
+) -> None:
+    await _seed_user(root, _user())
+    trash, _ = _moved_owner_trash(root, None)
+
+    with pytest.raises(DeletionIncompleteError, match=r"no scope\.json"):
+        await MarkdownOwnerDirStore(root).sweep_trash()
+
+    assert trash.is_dir()
+    assert (trash / "owner").is_dir()
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
+async def test_sweep_aborts_when_trash_root_is_unreadable(
+    root: MemoryRoot,
+) -> None:
+    await _seed_user(root, _user())
+    trash, _ = _moved_owner_trash(
+        root,
+        json.dumps(
+            {"app_id": "app", "project_id": "p", "owner_type": "user", "owner_id": "u1"}
+        ),
+    )
+    root.tmp_dir.chmod(0o300)
+    try:
+        with pytest.raises(DeletionIncompleteError, match="trash directory"):
+            await MarkdownOwnerDirStore(root).sweep_trash()
+    finally:
+        root.tmp_dir.chmod(0o700)
+
+    assert trash.is_dir()
+    assert (trash / "owner").is_dir()
+
+
+async def test_sweep_preserves_trash_when_owner_is_not_a_directory(
+    root: MemoryRoot,
+) -> None:
+    await _seed_user(root, _user())
+    trash = root.tmp_dir / "delete-owner-file"
+    trash.mkdir(parents=True)
+    (trash / "owner").write_text("not a directory", encoding="utf-8")
+
+    with pytest.raises(DeletionIncompleteError, match="unexpected owner path"):
+        await MarkdownOwnerDirStore(root).sweep_trash()
+
+    assert trash.is_dir()
+    assert (trash / "owner").is_file()

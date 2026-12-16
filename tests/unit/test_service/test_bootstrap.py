@@ -23,6 +23,7 @@ from everalgo.boundary import BoundaryDetector
 
 from everos.component.llm import LLMCaseJudge, LLMNotConfiguredError
 from everos.config import OmeSettings, Settings, load_settings
+from everos.core.errors import DeletionIncompleteError
 from everos.infra.ome import OmeEventBus
 from everos.memory.strategies import STRATEGY_SPECS
 from everos.service import (
@@ -268,6 +269,25 @@ async def test_start_warms_the_token_counter_before_opening_storage(
     await application.start()
 
     assert events == ["warmup", *_STARTED]
+    await application.aclose()
+
+
+async def test_start_aborts_when_interrupted_owner_deletion_cannot_recover(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Unreadable deletion trash stops startup before the index starts."""
+    events: list[str] = []
+    application = make_application(root=tmp_path, lifecycle=events)
+
+    async def refuse(*, skip=None):  # type: ignore[no-untyped-def]
+        raise DeletionIncompleteError("cannot recover interrupted owner deletion")
+
+    monkeypatch.setattr(application.memory, "finish_interrupted_deletions", refuse)
+
+    with pytest.raises(DeletionIncompleteError):
+        await application.start()
+
+    assert "index.start" not in events
     await application.aclose()
 
 
