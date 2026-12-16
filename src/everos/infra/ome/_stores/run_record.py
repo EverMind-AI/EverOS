@@ -61,6 +61,51 @@ class RunRecordStore:
                 ),
             )
 
+    async def ensure_running(
+        self,
+        *,
+        run_id: str,
+        strategy_name: str,
+        attempt: int,
+        event_topic: str,
+        event_payload: str,
+        max_retries_snapshot: int,
+        event_id: str,
+    ) -> None:
+        """Idempotently ensure a RUNNING row exists for ``run_id``.
+
+        Used when the engine already persisted the row at enqueue time so the
+        run survives a crash while queued behind ``engine_sem``; falls back to
+        inserting the row if a pre-existing APS job arrived without one.
+        """
+        async with self._storage.write() as conn:
+            await conn.execute(
+                "INSERT OR IGNORE INTO run_record "
+                "(run_id, strategy_name, status, attempt, started_at, "
+                " event_topic, event_payload, max_retries_snapshot, event_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    run_id,
+                    strategy_name,
+                    RunStatus.RUNNING.value,
+                    attempt,
+                    to_iso_format(get_utc_now()),
+                    event_topic,
+                    event_payload,
+                    max_retries_snapshot,
+                    event_id,
+                ),
+            )
+
+    async def delete_running(self, run_id: str) -> None:
+        """Remove a pre-recorded RUNNING row (rollback on failed enqueue or
+        drop of an unregistered strategy). Terminal rows are never touched."""
+        async with self._storage.write() as conn:
+            await conn.execute(
+                "DELETE FROM run_record WHERE run_id = ? AND status = ?",
+                (run_id, RunStatus.RUNNING.value),
+            )
+
     async def mark_success(self, *, run_id: str, finished_at: datetime) -> None:
         """Mark RUNNING → SUCCESS, dropping the event's text.
 
