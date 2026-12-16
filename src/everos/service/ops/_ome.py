@@ -4,9 +4,12 @@ from __future__ import annotations
 
 __all__ = ["trigger"]
 
-from typing import TYPE_CHECKING
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
 
-from everos.core.errors import NotFoundError
+from pydantic import ValidationError
+
+from everos.core.errors import InvalidInputError, NotFoundError
 from everos.core.observability.logging import get_logger
 
 from ._models import OmeRun, OmeTriggerResult
@@ -17,16 +20,48 @@ if TYPE_CHECKING:
 logger = get_logger("everos.service.ops")
 
 
+def _event_from_topic(
+    engine: OfflineEngine, topic: str, payload: Mapping[str, Any]
+) -> Any:
+    """Build the event a manual trigger dispatches from its request body."""
+    try:
+        return engine.build_event(topic, payload)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        loc = ".".join(str(part) for part in first.get("loc", ())) or "payload"
+        raise InvalidInputError(
+            f"invalid payload for event topic {topic!r}: "
+            f"{loc}: {first.get('msg', 'validation error')}"
+        ) from exc
+    except (ImportError, ValueError, TypeError) as exc:
+        raise InvalidInputError(f"unknown event topic: {topic!r}") from exc
+
+
 async def trigger(
-    engine: OfflineEngine, name: str, *, force: bool, wait_seconds: float
+    engine: OfflineEngine,
+    name: str,
+    *,
+    force: bool,
+    wait_seconds: float,
+    event_topic: str | None = None,
+    event_payload: Mapping[str, Any] | None = None,
 ) -> OmeTriggerResult:
     """Trigger a registered strategy and wait (bounded) for its runs.
 
+    With ``event_topic`` the strategy runs on that event instead of the
+    engine-emitted ``ManualTick``, which is how a strategy that listens to a
+    domain event (``Immediate(on=[EpisodeExtracted])``) is dispatched by hand.
+
     Raises:
         NotFoundError: No strategy is registered under ``name``.
+        InvalidInputError: ``event_topic`` does not name an event class, or
+            the payload does not validate against it.
     """
+    event: Any = None
+    if event_topic is not None:
+        event = _event_from_topic(engine, event_topic, event_payload or {})
     try:
-        event, routes = await engine.trigger_manual(name, force=force)
+        event, routes = await engine.trigger_manual(name, event=event, force=force)
     except KeyError:
         raise NotFoundError(f"strategy '{name}' not found") from None
 
