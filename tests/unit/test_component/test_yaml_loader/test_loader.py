@@ -45,6 +45,22 @@ def test_register_default_subdir(config_root: Path) -> None:
     }
 
 
+def test_remapping_only_invalidates_the_changed_category(config_root: Path) -> None:
+    loader = YamlConfigLoader(root=config_root)
+    loader.register_category("active", "prompt_slots")
+    loader.register_category("other", "prompt_slots")
+    original = loader.find("active", "episode")
+    other = loader.find("other", "episode")
+
+    loader.register_category("active", "prompt_slots")
+    assert loader.find("active", "episode") is original
+    loader.register_category("active", "custom_dir")
+    assert loader.list("active") == ["alpha"]
+    with pytest.raises(FileNotFoundError):
+        loader.find("active", "episode")
+    assert loader.find("other", "episode") is other
+
+
 def test_register_custom_subdir(config_root: Path) -> None:
     loader = YamlConfigLoader(root=config_root)
     loader.register_category("alphas", subdir="custom_dir")

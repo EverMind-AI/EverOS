@@ -62,7 +62,10 @@ class YamlConfigLoader:
 
     def register_category(self, name: str, subdir: str | None = None) -> None:
         """Register a category. ``subdir`` defaults to ``name``."""
-        self._subdirs[name] = subdir if subdir is not None else name
+        directory = subdir if subdir is not None else name
+        if name in self._subdirs and self._subdirs[name] != directory:
+            self.refresh(name)
+        self._subdirs[name] = directory
 
     def categories(self) -> list[str]:
         """Return registered category names (sorted)."""
