@@ -23,7 +23,7 @@ import json
 import shutil
 import tempfile
 from collections.abc import Sequence
-from datetime import UTC, timedelta, timezone, tzinfo
+from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from typing import Any, Literal
 
@@ -31,11 +31,14 @@ import pytest
 from everalgo.boundary import BoundaryDetector, Cuts
 from everalgo.testing import FakeLLMClient
 from everalgo.types import ChatMessage, ConversationItem
+from sqlalchemy import select
 from sqlmodel import SQLModel
 
 from everos.config import BoundaryDetectionSettings, SqliteSettings
 from everos.infra.persistence import MemoryRoot
 from everos.infra.persistence.sqlite import (
+    ConversationStatus,
+    Memcell,
     SqliteSessionBufferStore,
     create_session_factory,
     create_system_engine,
@@ -173,6 +176,29 @@ class _Stage:
 
 def _texts(outcome: BoundaryOutcome) -> list[list[str]]:
     return [[item.content for item in cell.items] for cell in outcome.cells]
+
+
+async def test_cut_preserves_historical_memcell_timestamps() -> None:
+    """A legacy seconds input becomes milliseconds exactly once at ingestion."""
+    async with _Stage() as stage:
+        outcome = await stage.add(
+            [],
+            extra=[
+                {
+                    "content": "Archived message",
+                    "timestamp": 946_684_800,
+                    "sender_id": "u",
+                    "role": "user",
+                }
+            ],
+            final=True,
+        )
+        assert outcome.cells[0].timestamp == 946_684_800_000
+        async with stage.factory() as session:
+            cell = (await session.execute(select(Memcell))).scalar_one()
+            status = (await session.execute(select(ConversationStatus))).scalar_one()
+            expected = datetime(2000, 1, 1, tzinfo=UTC)
+            assert cell.timestamp == status.last_memcell_ts == expected
 
 
 async def test_the_first_two_messages_never_reach_the_model() -> None:
