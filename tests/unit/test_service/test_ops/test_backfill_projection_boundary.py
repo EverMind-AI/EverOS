@@ -64,11 +64,11 @@ def _runtime_infra_imports(source: str) -> list[str]:
 
 def test_vectors_phase_has_no_runtime_infra_import() -> None:
     source = _ROOT / "src/everos/service/ops/backfill/_vectors.py"
-    assert _runtime_infra_imports(source.read_text()) == []
+    assert _runtime_infra_imports(source.read_text(encoding="utf-8")) == []
 
 
 def test_import_linter_carries_no_backfill_exception() -> None:
-    config = tomllib.loads((_ROOT / "pyproject.toml").read_text())
+    config = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     contract = next(
         item
         for item in config["tool"]["importlinter"]["contracts"]
