@@ -256,6 +256,9 @@ class Application:
     _lifecycle: _Lifecycle = dataclasses.field(default_factory=_Lifecycle, repr=False)
 
     async def __aenter__(self) -> Application:
+        # Offline CLI commands enter the application context without calling
+        # start(); they must not open a half-imported memory root either.
+        await asyncio.to_thread(assert_no_interrupted_import, self._root)
         return self
 
     async def __aexit__(

@@ -43,6 +43,7 @@ import typer
 
 from everos.config import Settings, load_settings
 from everos.core.errors import (
+    ArchiveIntegrityError,
     EmbeddingProvenanceError,
     IndexRebuildIncompleteError,
     IndexSchemaMismatchError,
@@ -171,6 +172,9 @@ async def _runtime(
             "  stop it first, then re-run.",
             err=True,
         )
+        raise typer.Exit(code=3) from None
+    except ArchiveIntegrityError as exc:
+        typer.secho(str(exc), err=True)
         raise typer.Exit(code=3) from None
     except (
         IndexSchemaMismatchError,
@@ -597,8 +601,12 @@ def _build_application(settings: Settings) -> Application:
 
 async def _root_is_free(settings: Settings) -> bool:
     """Whether no server (or exclusive CLI phase) holds this memory root."""
-    async with _build_application(settings) as application:
-        return application.ops.ome_lock_is_free()
+    try:
+        async with _build_application(settings) as application:
+            return application.ops.ome_lock_is_free()
+    except ArchiveIntegrityError as exc:
+        typer.secho(str(exc), err=True)
+        raise typer.Exit(code=3) from None
 
 
 def _resolve_relative(ops: OpsService, p: Path) -> str:

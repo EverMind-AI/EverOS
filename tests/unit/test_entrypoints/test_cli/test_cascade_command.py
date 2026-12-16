@@ -107,3 +107,56 @@ def test_print_failed_table_formats_rows(capsys: pytest.CaptureFixture[str]) -> 
     assert "FALSE" in out
     # Header row present
     assert "md_path" in out and "retries" in out
+
+
+def _forbid_index_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    from everos.service import OpsService
+
+    async def forbidden(*args: object, **kwargs: object) -> None:
+        raise AssertionError("index_session must not run for a half-imported root")
+
+    monkeypatch.setattr(OpsService, "index_session", forbidden)
+
+
+def test_status_refuses_an_interrupted_archive_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real CLI path must check the marker before opening storage."""
+    from everos.config import load_settings
+
+    root = tmp_path / "root"
+    (root / ".tmp").mkdir(parents=True)
+    (root / ".tmp" / ".archive-import-in-progress").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("EVEROS_ROOT", str(root))
+    monkeypatch.setenv("EVEROS_LLM__API_KEY", "test-key")
+    for section in ("DECIDER", "MULTIMODAL", "EMBEDDING", "RERANK"):
+        monkeypatch.setenv(f"EVEROS_{section}__API_KEY", "")
+    load_settings.cache_clear()
+    _forbid_index_session(monkeypatch)
+
+    result = CliRunner().invoke(cascade_mod.app, ["status"])
+
+    assert result.exit_code == 3
+    assert "did not finish" in result.output
+
+
+def test_rebuild_refuses_an_interrupted_archive_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`rebuild` checks the marker before its lock probe, so map it to exit 3."""
+    from everos.config import load_settings
+
+    root = tmp_path / "root"
+    (root / ".tmp").mkdir(parents=True)
+    (root / ".tmp" / ".archive-import-in-progress").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("EVEROS_ROOT", str(root))
+    monkeypatch.setenv("EVEROS_LLM__API_KEY", "test-key")
+    for section in ("DECIDER", "MULTIMODAL", "EMBEDDING", "RERANK"):
+        monkeypatch.setenv(f"EVEROS_{section}__API_KEY", "")
+    load_settings.cache_clear()
+    _forbid_index_session(monkeypatch)
+
+    result = CliRunner().invoke(cascade_mod.app, ["rebuild", "--yes"])
+
+    assert result.exit_code == 3
+    assert "did not finish" in result.output
