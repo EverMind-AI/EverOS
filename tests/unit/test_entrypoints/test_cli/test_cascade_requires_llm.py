@@ -33,7 +33,7 @@ def test_cascade_status_without_an_llm_exits_3_with_the_toml_hint(
             "status",
         ],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
         env=env,
     )

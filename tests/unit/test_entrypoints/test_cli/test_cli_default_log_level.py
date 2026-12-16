@@ -67,7 +67,7 @@ def _run_cascade_status(root: Path, *extra: str) -> subprocess.CompletedProcess[
             "status",
         ],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
         env=hermetic_env(),
     )

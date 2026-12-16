@@ -47,7 +47,7 @@ def _run(argv: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-m", "everos.entrypoints.cli.main", *argv],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
         env=hermetic_env(),
     )

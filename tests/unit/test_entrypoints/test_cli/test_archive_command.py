@@ -101,7 +101,7 @@ def test_archive_cli_prints_each_warning_once(tmp_path: Path) -> None:
             [sys.executable, "-m", "everos.entrypoints.cli.main", *args],
             env=hermetic_env(plain_output=True),
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
         output = result.stdout + result.stderr
