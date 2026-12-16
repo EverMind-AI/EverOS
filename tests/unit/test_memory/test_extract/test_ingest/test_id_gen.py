@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
+from everos.core.errors import InvalidInputError
 from everos.memory.extract.ingest import message_ids
 
 _TS = 1_700_000_000_000
@@ -35,6 +38,12 @@ def test_a_message_repeated_verbatim_in_one_request_is_kept_twice() -> None:
     ids = message_ids("s", [_m("ok"), _m("ok")])
     assert len(set(ids)) == 2
     assert ids[0] == message_ids("s", [_m("ok")])[0]
+
+
+def test_a_lone_surrogate_is_invalid_input_naming_the_message() -> None:
+    """Not a bare ``UnicodeEncodeError`` (an HTTP 500): a 4xx like the queue path."""
+    with pytest.raises(InvalidInputError, match=r"messages\[1\].*lone surrogate"):
+        message_ids("s", [_m("ok"), _m("bad \ud800")])
 
 
 def test_the_label_is_not_part_of_the_identity() -> None:
