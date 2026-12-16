@@ -1,9 +1,8 @@
 """EverOS's implementation of the everalgo ``LLMClient`` contract.
 
-:class:`OpenAIProvider` talks to any OpenAI-compatible Chat Completions
-endpoint through ``openai.AsyncOpenAI``. It is the only ``LLMClient``
-implementation in EverOS; everalgo's reference ``OpenAICompatClient`` is read,
-never used.
+:class:`OpenAIProvider` uses ``openai.AsyncOpenAI`` for OpenAI-compatible
+endpoints. An optional transport can supply completions with the same reply
+shape so SDK-backed routes share validation, retry budgets and observation.
 
 ``achat`` follows the recommended flow of ``llm-contract.md`` §7, one private
 method per step:
@@ -30,7 +29,7 @@ from __future__ import annotations
 
 __all__ = ["OpenAIProvider", "ResponseFormatMode"]
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Final, Literal
 
 import openai
@@ -138,6 +137,7 @@ class OpenAIProvider:
         observer: Notified of every completion received, failed ones included.
         http_client: Passed to ``openai.AsyncOpenAI``; tests inject an
             ``httpx.AsyncClient`` over ``httpx.MockTransport`` here.
+        completion: Alternate transport for OpenAI-shaped completion replies.
 
     Raises:
         ValueError: If ``invalid_reply_retries`` or ``truncated_reply_retries``
@@ -162,6 +162,7 @@ class OpenAIProvider:
         truncated_reply_retries: int = 1,
         observer: LLMCallObserver | None = None,
         http_client: httpx.AsyncClient | None = None,
+        completion: Callable[..., Awaitable[ChatCompletion]] | None = None,
     ) -> None:
         for name, retries in (
             ("invalid_reply_retries", invalid_reply_retries),
@@ -202,7 +203,10 @@ class OpenAIProvider:
             client_kwargs["max_retries"] = max_retries
         if http_client is not None:
             client_kwargs["http_client"] = http_client
-        self._client = openai.AsyncOpenAI(**client_kwargs)
+        self._completion = completion
+        self._client = (
+            openai.AsyncOpenAI(**client_kwargs) if completion is None else None
+        )
         self._secrets = collect_secrets(
             {
                 "api_key": api_key,
@@ -336,7 +340,7 @@ class OpenAIProvider:
             LLMCallError: The failure is final for the whole call.
         """
         completion = await self._send(request, secrets)
-        self._observe(completion, attempt)
+        self._observe(completion, attempt, secrets)
         try:
             text = _check_upstream(completion)
         except LLMCallError as exc:
@@ -354,7 +358,10 @@ class OpenAIProvider:
         Raises:
             LLMCallError: ``reason="transport"`` when the SDK gives up.
         """
-        if self._named_header_names is not None or self._auth == "none":
+        client = self._client
+        if client is not None and (
+            self._named_header_names is not None or self._auth == "none"
+        ):
             reserved = self._named_header_names or {"authorization"}
             headers = {
                 name: value
@@ -364,13 +371,16 @@ class OpenAIProvider:
             if self._auth == "none":
                 # The SDK validates anonymous auth via a per-request omission.
                 # Its dict may also carry another casing from the environment.
-                for name in self._client.default_headers:
+                for name in client.default_headers:
                     if name.lower() == "authorization":
                         headers[name] = Omit()
                 headers["Authorization"] = Omit()
             request = {**request, "extra_headers": headers}
         try:
-            return await self._client.chat.completions.create(**request)
+            if self._completion is not None:
+                return await self._completion(**request)
+            assert client is not None
+            return await client.chat.completions.create(**request)
         except openai.OpenAIError as exc:
             raise LLMCallError(
                 masked_exception_message(exc, secrets),
@@ -387,18 +397,23 @@ class OpenAIProvider:
                 ),
             ) from safe_exception_cause(exc, secrets)
 
-    def _observe(self, completion: ChatCompletion, attempt: int) -> None:
-        usage = completion.usage
+    def _observe(
+        self, completion: ChatCompletion, attempt: int, secrets: Sequence[str]
+    ) -> None:
+        usage = getattr(completion, "usage", None)
+        finish_reason = (
+            completion.choices[0].finish_reason if completion.choices else None
+        )
         self._observer.on_completion(
-            model=completion.model,
+            model=mask_secrets(completion.model or self._model, secrets),
             usage=(
                 TokenUsage(usage.prompt_tokens, usage.completion_tokens)
                 if usage is not None
                 else None
             ),
-            finish_reason=(
-                completion.choices[0].finish_reason if completion.choices else None
-            ),
+            finish_reason=mask_secrets(finish_reason, secrets)
+            if finish_reason
+            else None,
             attempt=attempt,
         )
 

@@ -93,6 +93,20 @@ def test_ceiling_is_inclusive_at_the_exact_limit(tmp_path: Path) -> None:
     assert [violation.path for violation in violations] == ["over.bin"]
 
 
+def test_generated_lockfile_has_a_bounded_root_only_ceiling(tmp_path: Path) -> None:
+    checker = _load_checker()
+    lockfile = _write(tmp_path, "uv.lock", 1024 * 1024)
+    sibling = _write(tmp_path, "uv.lock.backup", 640 * 1024 + 1)
+    nested = _write(tmp_path, "examples/uv.lock", 640 * 1024 + 1)
+
+    violations = checker.find_violations([lockfile, sibling, nested], root=tmp_path)
+    assert [violation.path for violation in violations] == [sibling, nested]
+
+    _write(tmp_path, lockfile, 1024 * 1024 + 1)
+    violations = checker.find_violations([lockfile], root=tmp_path)
+    assert [violation.path for violation in violations] == [lockfile]
+
+
 def test_missing_and_symlink_paths_are_skipped(tmp_path: Path) -> None:
     checker = _load_checker()
     real = _write(tmp_path, "real.bin", 9 * 1024)

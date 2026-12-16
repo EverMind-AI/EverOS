@@ -122,7 +122,7 @@ def show(
         typer.echo()
 
     typer.secho("[embedding resolution]", bold=True)
-    typer.echo("  api_type = openai")
+    typer.echo(f"  api_type = {embedding.api_type}")
     if embedding.provider_ref:
         typer.echo(f"  auth = {embedding.auth}")
         typer.echo(f"  headers = {'(configured)' if embedding.headers else '(none)'}")
@@ -174,10 +174,11 @@ def _echo_llm_tasks(resolutions: Sequence[LLMTaskResolution]) -> None:
     typer.secho("[llm tasks]", bold=True)
     typer.echo("  # fields are grouped by the section that supplies them")
     for resolution in resolutions:
+        transport = ", api_type = litellm" if resolution.api_type == "litellm" else ""
         typer.echo(
             f"  {resolution.task}: "
             f"model = {_display('model', resolution.settings.model)}, "
-            f"host = {_display('host', resolution.host or '(none)')}"
+            f"host = {_display('host', resolution.host or '(none)')}{transport}"
         )
         by_source: dict[str, list[str]] = {}
         for field_name, source in resolution.sources.items():

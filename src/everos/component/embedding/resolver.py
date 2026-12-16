@@ -6,7 +6,7 @@ import httpx
 from pydantic import Field, SecretStr
 
 from everos.component.connection import resolve_provider_connection
-from everos.config import EmbeddingSettings, EndpointAuth, Settings
+from everos.config import EmbeddingSettings, EndpointApiType, EndpointAuth, Settings
 
 
 class ResolvedEmbeddingSettings(EmbeddingSettings):
@@ -15,6 +15,7 @@ class ResolvedEmbeddingSettings(EmbeddingSettings):
     sources: dict[str, str] = Field(default_factory=dict)
     headers: dict[str, SecretStr] | None = Field(default=None, repr=False)
     auth: EndpointAuth = "bearer"
+    api_type: EndpointApiType = "openai"
 
 
 def resolve_embedding_settings(settings: Settings) -> ResolvedEmbeddingSettings:
@@ -63,5 +64,9 @@ def resolve_embedding_settings(settings: Settings) -> ResolvedEmbeddingSettings:
     if auth == "bearer" and (not key or not key.get_secret_value().strip()):
         raise ValueError(f"[embedding]: bearer auth on [{origin}] requires api_key")
     return ResolvedEmbeddingSettings(
-        **values, sources=sources, headers=provider.headers, auth=auth
+        **values,
+        sources=sources,
+        headers=provider.headers,
+        auth=auth,
+        api_type=connection.api_type,
     )

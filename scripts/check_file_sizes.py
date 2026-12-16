@@ -5,7 +5,7 @@ renamed or copied since the merge base. Files already committed above the
 ceiling are left alone, so the gate never fails a pull request for something
 it did not introduce.
 
-The same ceiling is enforced locally by the ``check-added-large-files``
+The default ceiling is enforced locally by the ``check-added-large-files``
 pre-commit hook. Keep ``MAX_KB`` and ``--maxkb`` in ``.pre-commit-config.yaml``
 in lockstep — a unit test pins them together, because a hook that only runs
 locally is not a gate. Note the local hook is weaker by construction: it only
@@ -33,6 +33,9 @@ from pathlib import Path
 # Kilobytes, matching the pre-commit hook's ``--maxkb`` semantics exactly:
 # a file is oversized when ``size_bytes > MAX_KB * 1024``.
 MAX_KB = 640
+# uv records hashes for every supported wheel, including optional extras.
+# Keep a separate bounded ceiling for the repository's generated lockfile.
+LOCKFILE_MAX_KB = 1024
 
 DEFAULT_BASE = "origin/main"
 
@@ -42,7 +45,7 @@ DEFAULT_BASE = "origin/main"
 # tests/fixtures/_dump_search_seed.py. Two of them already sit near 1 MB and
 # grew ~60% in a single release; a ceiling they have to clear would be raised
 # on every refresh, which teaches contributors to edit the gate instead of
-# their payload. Outside this directory the largest tracked file is ~300 KB.
+# their payload.
 EXEMPT_PREFIXES = ("tests/fixtures/search_seed/",)
 
 
@@ -66,6 +69,10 @@ def is_exempt(path: str, prefixes: Sequence[str] = EXEMPT_PREFIXES) -> bool:
     return any(normalised.startswith(prefix) for prefix in prefixes)
 
 
+def _path_limit_kb(path: str, default: int = MAX_KB) -> int:
+    return LOCKFILE_MAX_KB if path == "uv.lock" else default
+
+
 def find_violations(
     paths: Iterable[str],
     *,
@@ -79,7 +86,6 @@ def find_violations(
     regular files: a diff can name a path that no longer exists in the working
     tree, and a symlink would be measured by its target rather than itself.
     """
-    limit_bytes = max_kb * 1024
     violations: list[Violation] = []
     for path in paths:
         if is_exempt(path, exempt_prefixes):
@@ -88,7 +94,7 @@ def find_violations(
         if candidate.is_symlink() or not candidate.is_file():
             continue
         size_bytes = candidate.stat().st_size
-        if size_bytes > limit_bytes:
+        if size_bytes > _path_limit_kb(path, max_kb) * 1024:
             violations.append(Violation(path=path, size_bytes=size_bytes))
     return violations
 
@@ -181,13 +187,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not violations:
         print(
             f"Repository file size check passed "
-            f"({len(paths)} changed file(s) vs {base_ref}, ceiling {MAX_KB} KB)."
+            f"({len(paths)} changed file(s) vs {base_ref}, default ceiling {MAX_KB} KB)."
         )
         return 0
 
     print(
         f"Repository file size check failed: this change adds or grows files "
-        f"above {MAX_KB} KB.\n"
+        "above their size limits.\n"
         "Large payloads belong in release artifacts, external hosting, or "
         "another approved storage location, then linked from docs. If a "
         "generated corpus genuinely has to live in-tree, add its directory "
@@ -196,7 +202,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     for violation in sorted(violations, key=lambda item: -item.size_bytes):
         size_kb = violation.size_bytes / 1024
-        print(f"- {violation.path}: {size_kb:.1f} KB")
+        print(
+            f"- {violation.path}: {size_kb:.1f} KB "
+            f"(limit {_path_limit_kb(violation.path)} KB)"
+        )
     return 1
 
 

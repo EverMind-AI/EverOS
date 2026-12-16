@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Optional LiteLLM chat and embedding routes** (#666). Install
+  `everos[litellm]` and select a named endpoint with `api_type = "litellm"`.
+  The SDK loads only for selected routes and uses its bundled model map.
+  Chat reply validation, token reporting, embedding concurrency and index
+  checks use the same paths as the native clients.
+
 - **Named providers support capabilities and presets** (#666). Select
   `deepinfra`, `dashscope` or `openrouter` with `preset`, or restrict custom
   endpoints with `capabilities`. Named rerank routes infer their request
