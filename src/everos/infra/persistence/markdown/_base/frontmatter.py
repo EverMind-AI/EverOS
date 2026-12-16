@@ -53,19 +53,22 @@ def parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
         leading content as-is.
 
     Notes:
-        - If the document does not start with ``---``, returns ``({}, text)``
-          unchanged.
+        - An optional leading UTF-8 BOM may precede ``---``. Without an opening
+          delimiter, returns ``({}, text)`` unchanged.
         - If a closing ``---`` line is not found, returns ``({}, text)``.
         - If the YAML block is empty (``---\\n---\\n``), returns
           ``({}, remainder)``.
         - If the parsed YAML is not a mapping (e.g. a scalar list), returns
           ``({}, text)`` — frontmatter must be a mapping.
     """
-    if not text.startswith(_DELIM):
+    # Editors may prefix the opening delimiter with a UTF-8 signature.
+    # Keep the original text intact when there is no valid frontmatter.
+    candidate = text.removeprefix("\ufeff")
+    if not candidate.startswith(_DELIM):
         return {}, text
 
     # Skip the opening "---" and the newline that must follow it.
-    rest = text[len(_DELIM) :]
+    rest = candidate[len(_DELIM) :]
     if rest.startswith("\r\n"):
         rest = rest[2:]
     elif rest.startswith("\n"):
