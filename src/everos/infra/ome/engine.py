@@ -16,8 +16,9 @@ from __future__ import annotations
 __all__ = ["OfflineEngine"]
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import suppress
+from typing import Any
 from uuid import uuid4
 
 from apscheduler.jobstores.base import JobLookupError
@@ -447,6 +448,17 @@ class OfflineEngine:
         routes = await self._dispatcher.dispatch(event)
         for meta, run_id in routes:
             self._enqueue_run(meta, event, run_id)
+
+    def build_event(self, topic: str, payload: Mapping[str, Any]) -> Event:
+        """Build an event from a manual trigger's topic and payload.
+
+        The inverse of :meth:`Event.topic`: ``topic`` names the event class
+        and ``payload`` is validated against it. Raises ``ImportError`` /
+        ``ValueError`` / ``TypeError`` for a topic that does not name an
+        event class, and ``pydantic.ValidationError`` for a bad payload.
+        """
+        cls = resolve_topic(topic)
+        return cls.model_validate(dict(payload))
 
     @refuse_inside_strategy
     async def trigger_manual(
