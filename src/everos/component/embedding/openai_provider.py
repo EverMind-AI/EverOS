@@ -49,6 +49,28 @@ from .protocol import EmbeddingServiceError
 # 408 and 429 are excluded on purpose: both are 4xx and both are transient.
 _PERMANENT_STATUSES = frozenset({400, 401, 403, 404, 413, 414, 422})
 
+# Some gateways report throttling as 400 rather than 429. SiliconFlow answers
+# ``{"code": 20015, "message": "... the number of tokens in your batch exceeds
+# the TPM limit ..."}`` when a batch crosses the per-minute token budget, and
+# returns the same code for a malformed parameter, so the body has to name the
+# limit before the status is demoted to "the input is bad".
+_THROTTLING_MARKERS = (
+    "tpm limit",
+    "rpm limit",
+    "rate limit",
+    "too many requests",
+    "requests per minute",
+    "tokens per minute",
+)
+
+
+def _is_throttled_400(status: int | None, detail: str) -> bool:
+    """True for a 400 whose body says "slow down", not "this input is invalid"."""
+    if status != 400:
+        return False
+    text = detail.lower()
+    return any(marker in text for marker in _THROTTLING_MARKERS)
+
 
 def _classify(
     exc: openai.OpenAIError, message: str, *, upstream_message: str | None = None
@@ -58,6 +80,9 @@ def _classify(
     Everything used to become :class:`EmbeddingServiceError`, i.e. retryable. That is
     right for a timeout, a 429 or a 5xx, and wrong for the failure actually seen in
     production: episodes longer than the model's context come back 400 forever.
+    A 400 carrying a throttling message is the third case: the status names the
+    input, the body names the rate limit, and the same batch succeeds once the
+    budget window refills.
     """
     status = getattr(exc, "status_code", None)
     upstream = UpstreamErrorDetail(
@@ -65,7 +90,9 @@ def _classify(
         status=status,
         message=message if upstream_message is None else upstream_message,
     )
-    if status in _PERMANENT_STATUSES:
+    if status in _PERMANENT_STATUSES and not _is_throttled_400(
+        status, message if upstream_message is None else upstream_message
+    ):
         return EmbeddingInputError(
             f"embedding request rejected ({status}): {message}", upstream=upstream
         )
