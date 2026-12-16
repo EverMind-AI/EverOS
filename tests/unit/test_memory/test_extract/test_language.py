@@ -48,21 +48,21 @@ async def _decide(llm: FakeLLMClient, cell: MemCell) -> OutputLanguage | None:
 
 
 @pytest.mark.parametrize(
-    ("label", "expected"),
+    ("label", "source", "expected"),
     [
-        ("Chinese", OutputLanguage.CHINESE),
-        ("Japanese", OutputLanguage.JAPANESE),
-        ("English", OutputLanguage.ENGLISH),
-        ("Other", OutputLanguage.ENGLISH),
+        ("Chinese", "帮我订明天去杭州的票", OutputLanguage.CHINESE),
+        ("Japanese", "明日の杭州行きのチケットを予約して", OutputLanguage.JAPANESE),
+        ("English", "hello there", OutputLanguage.ENGLISH),
+        ("Other", "hello there", OutputLanguage.ENGLISH),
     ],
 )
 async def test_the_named_language_is_returned_and_logged(
-    label: str, expected: OutputLanguage
+    label: str, source: str, expected: OutputLanguage
 ) -> None:
     llm = _answering(f'{{"language": "{label}"}}')
 
     with structlog.testing.capture_logs() as logs:
-        language = await _decide(llm, _cell("帮我订明天去杭州的票"))
+        language = await _decide(llm, _cell(source))
 
     assert language is expected
     assert llm.call_count == 1
@@ -124,3 +124,81 @@ async def test_a_failed_call_degrades_to_none(
 def _lines(logs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """This module's lines; everalgo logs through the stdlib, not structlog."""
     return [line for line in logs if line["event"].startswith("episode_language")]
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("帮我订明天去杭州的票", OutputLanguage.CHINESE),
+        (
+            r"C:\EverOS\config.toml 里把 timeout_seconds 从 3 调到 20",
+            OutputLanguage.CHINESE,
+        ),
+        ("明日の杭州行きのチケットを予約して", OutputLanguage.JAPANESE),
+        ("请把requestTimeoutSeconds调到五秒", OutputLanguage.CHINESE),
+    ],
+)
+async def test_a_clear_cjk_source_overrides_an_english_model_answer(
+    source: str, expected: OutputLanguage
+) -> None:
+    """English identifiers cannot make a CJK conversation extract as English."""
+    llm = _answering('{"language": "English"}')
+
+    with structlog.testing.capture_logs() as logs:
+        language = await _decide(llm, _cell(source))
+
+    assert language is expected
+    (line,) = _lines(logs)
+    assert {
+        k: line[k] for k in ("event", "reason", "detector_language", "source_language")
+    } == {
+        "event": "episode_language_guardrail",
+        "reason": "script_majority",
+        "detector_language": "English",
+        "source_language": expected.value,
+    }
+
+
+async def test_a_failed_cjk_language_call_falls_back_to_the_source() -> None:
+    """A timeout must not leave a Chinese conversation to the episode model."""
+    llm = FakeLLMClient(responses=[TimeoutError("deadline")])
+
+    with structlog.testing.capture_logs() as logs:
+        language = await _decide(
+            llm, _cell("中文内容带着 config.toml 和 timeout_seconds")
+        )
+
+    assert language is OutputLanguage.CHINESE
+    (line,) = _lines(logs)
+    assert {
+        k: line[k] for k in ("event", "reason", "source_language", "error_type")
+    } == {
+        "event": "episode_language_guardrail",
+        "reason": "failed",
+        "source_language": "Chinese",
+        "error_type": "TimeoutError",
+    }
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "I like 東京",
+        "Play ピカチュウ on repeat",
+        "東京 is beautiful",
+        "東京 is beautiful.",
+        "Destination: 東京",
+        "Go 東京",
+    ],
+)
+async def test_a_cjk_proper_name_does_not_flip_an_english_sentence(
+    source: str,
+) -> None:
+    """A proper name is not enough evidence to override the model's English."""
+    llm = _answering('{"language": "English"}')
+
+    with structlog.testing.capture_logs() as logs:
+        language = await _decide(llm, _cell(source))
+
+    assert language is OutputLanguage.ENGLISH
+    assert [line["event"] for line in _lines(logs)] == ["episode_language_decided"]

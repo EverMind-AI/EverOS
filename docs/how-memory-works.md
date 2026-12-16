@@ -163,7 +163,8 @@ index catches up asynchronously.
   the profile takes the language of the first episode it is built from and
   keeps it, and a Reflection merge follows the profile's language (else the
   language most of the merged episodes share). When the language call fails
-  or times out, the episode model picks the language and the episode stores
+  or times out, a clearly Chinese or Japanese source still uses its source
+  script; otherwise the episode model picks the language and the episode stores
   the one its text is written in.
 - Everything else (atomic facts, profile, agent cases/skills)
   is produced **asynchronously** by the OME — see

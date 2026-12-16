@@ -126,8 +126,9 @@ base_url = "https://openrouter.ai/api/v1"
 # so the episode and everything extracted after it come out in that language. The
 # fields it leaves unset among temperature (0), max_tokens (64), timeout_seconds (3),
 # sdk_max_retries (0) and invalid_reply_retries (0) take these values of its own
-# instead of [llm]'s; a failed or slow call only leaves the language to the episode
-# model. 64 tokens leave no room to think first.
+# instead of [llm]'s. A failed or slow call falls back to the source script for a
+# clearly Chinese or Japanese conversation, and otherwise leaves the language to
+# the episode model. 64 tokens leave no room to think first.
 # [llm.language]
 # model = "<a fast model, thinking off>"
 #

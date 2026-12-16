@@ -322,7 +322,7 @@ values instead of `[llm]`'s:
 |---|---|---|
 | `temperature` | `0.0` | The same conversation is named the same way every time. |
 | `max_tokens` | `64` | The reply is one label; a model that thinks before it answers runs out, so give this task a model with thinking off. |
-| `timeout_seconds` | `3.0` | A synchronous `/add` waits for it. A call that runs out of time only leaves the language to the episode model. |
+| `timeout_seconds` | `3.0` | A synchronous `/add` waits for it. A call that runs out of time falls back to the source script for a clearly Chinese or Japanese conversation; otherwise it leaves the language to the episode model. |
 | `sdk_max_retries` | `0` | The timeout is the whole wait. |
 | `invalid_reply_retries` | `0` | An unusable reply is given up, as a timeout is. |
 

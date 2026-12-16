@@ -306,9 +306,10 @@ LLM_TASK_DEFAULTS: Final[Mapping[LLMTask, Mapping[str, Any]]] = MappingProxyType
 """Fields a task takes from its own default, not from ``[llm]``, when its section
 leaves them unset.
 
-The language decision runs in the write path, before every memcell's episode,
-and a failed one only leaves the episode's language to the episode model. So
-it gets one bounded attempt: the reply is a one-word label (64 tokens, no room
+The language decision runs in the write path, before every memcell's episode.
+A failed call falls back to the source script for a clearly Chinese or Japanese
+conversation, and otherwise leaves the episode's language to the episode model.
+So it gets one bounded attempt: the reply is a one-word label (64 tokens, no room
 for a model that thinks first), and a slow or unusable reply is given up after
 3 seconds rather than resent -- the SDK retries are 0 so the deadline is the
 whole wait. A reply cut off at the 64-token cap is still sent once more, as for
