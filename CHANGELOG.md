@@ -309,6 +309,11 @@ tokenizer should be rebuilt. See Upgrade below.
   only the unfinished rows, under the session lock. A memcell whose episode
   or agent case already names it as `parent_id` is skipped, so a crash after
   the write but before `done` does not duplicate it.
+- **The input log now states that it records validated, not admitted,
+  requests.** Validation and purge refusal happen before queue admission, so
+  a request later rejected with `429 QUEUE_SATURATED` can still have a raw
+  line. The docs previously said "accepted" without defining it; the write
+  order is unchanged.
 - **Two intermittently red tests now fail only on a real regression.** The
   real-SIGINT backfill test sent its Ctrl-C from a fixed 0.3s timer; on a
   loaded host the timer fired after the 5s mocked phase had finished, the
