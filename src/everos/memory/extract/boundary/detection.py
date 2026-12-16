@@ -473,6 +473,7 @@ def _record_buffer_loaded(
         project_id=ingested.project_id,
         session_id=ingested.session_id,
         snapshot_factory=lambda: {
+            "input_message_ids": [m.message_id for m in ingested.messages],
             "before_message_ids": [m.message_id for m in buffered],
             "message_ids": [m.message_id for m in merged],
             "sender_ids": list(dict.fromkeys(m.sender_id for m in merged)),

@@ -41,8 +41,8 @@ Configuration (environment variables, no settings-schema change):
 Identity / category vocabulary (aligned with MemTraceBench and the earlier
 inline-instrumentation experiment):
 
-* variables: ``message`` (identity ``m_<session>_<ts_ms>_<idx>`` — the
-  ingest-side ``gen_message_id`` format, so ``/add`` messages stitch onto
+* variables: ``message`` (identity supplied by ingest when available,
+  so ``/add`` messages stitch onto
   the in-flight buffer messages returned by ``/search``),
   ``message_buffer`` (``buffer-<session>-<owner>``), ``memory_entry``
   (memcell ``mc_*`` bare; entries ``{owner}_{entry_id}``; profile
@@ -1880,11 +1880,16 @@ class MemTraceTracker:
         """
         senders: dict[str, None] = {}
         snapshots: list[dict[str, Any]] = []
+        # The merged buffer can reorder or filter inputs. Only the original
+        # ingest order can pair the payload with its canonical message IDs.
+        input_ids = (buffer_loaded or {}).get("input_message_ids")
         for idx, message in enumerate(messages):
             sender = str(message.get("sender_id") or "unknown")
             snapshot = self._message_snapshot(
                 app_id, project_id, session_id, sender, message, idx
             )
+            if input_ids and len(input_ids) == len(messages):
+                snapshot["id"] = input_ids[idx]
             scoped_id = (app_id, project_id, snapshot["id"])
             self._messages[scoped_id] = snapshot
             known = self._session_messages.setdefault(
@@ -2060,15 +2065,10 @@ class MemTraceTracker:
     ) -> dict[str, Any]:
         """Build the deterministic snapshot dict for one input message.
 
-        The identity replicates ``gen_message_id(session_id, ts_ms, idx)``
-        from ``everos.memory.extract.ingest.id_gen`` — duplicated here
-        because the layered architecture forbids infra importing the memory
-        layer — so ``/add`` messages share the buffer-message nodes recorded
-        by the ``/search`` hook. ``idx`` is the message's position in the
-        request payload, matching ingest. Numeric timestamps auto-detect
-        seconds vs milliseconds and ISO-8601 strings are parsed, all
-        normalising onto the same millisecond identity. A message without a
-        parseable timestamp gets a stable fallback identity
+        The positional ID is a fallback for failed requests and traces
+        recorded without ingest IDs. Successful adds use the canonical
+        IDs from the buffer-loaded event when available. A message
+        without a parseable timestamp gets a stable fallback identity
         (``m_<session>_invalid_<idx>``) flagged with ``timestamp_invalid``
         and the raw value, instead of being silently dropped and breaking
         the memcell-membership chain.
