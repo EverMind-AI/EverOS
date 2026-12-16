@@ -22,6 +22,8 @@ implements the portable archive contract (issue #642):
   - Payloads are hashed in fixed-size chunks (never buffered whole in memory),
     and streamed directly into ``<target_root>/.tmp/`` during extraction so
     mount-point roots never cross filesystems.
+  - Export rehashes each payload as it writes it and refuses to publish when
+    the source no longer matches the manifest, preserving any previous archive.
   - Cross-platform portability hazards (Windows-reserved names, trailing dots
     or spaces, case/Unicode-folding collisions) emit warnings on ``export`` and
     ``verify`` so valid POSIX roots can always be backed up, while actual
@@ -623,6 +625,77 @@ def is_root_empty(
     )
 
 
+class _VerifiedSourceReader:
+    """Feed tarfile the source bytes while proving they match the manifest.
+
+    The export reads each source file twice: once to build the manifest and
+    once to stream it into the archive. Hashing the second read in flight
+    closes the gap between them without a third full pass over the root.
+    """
+
+    def __init__(self, fileobj: IO[bytes], entry: ArchiveFileEntry) -> None:
+        self._file = fileobj
+        self._entry = entry
+        self._hasher = hashlib.sha256()
+        self._seen = 0
+
+    def read(self, size: int = -1) -> bytes:
+        if size < 0:
+            chunk = self._file.read()
+        else:
+            parts: list[bytes] = []
+            remaining = size
+            while remaining > 0:
+                part = self._file.read(remaining)
+                if not part:
+                    break
+                parts.append(part)
+                remaining -= len(part)
+            chunk = b"".join(parts)
+        if not chunk:
+            if self._seen < self._entry.size:
+                raise ArchiveIntegrityError(
+                    f"source file {self._entry.path!r} changed during export: "
+                    f"expected {self._entry.size} bytes, read {self._seen}"
+                )
+            return b""
+        if (
+            size >= 0
+            and len(chunk) < size
+            and self._seen + len(chunk) < self._entry.size
+        ):
+            raise ArchiveIntegrityError(
+                f"source file {self._entry.path!r} changed during export: "
+                f"expected {self._entry.size} bytes, read {self._seen + len(chunk)}"
+            )
+        self._seen += len(chunk)
+        if self._seen > self._entry.size:
+            raise ArchiveIntegrityError(
+                f"source file {self._entry.path!r} changed during export: "
+                f"expected {self._entry.size} bytes, read at least {self._seen}"
+            )
+        self._hasher.update(chunk)
+        return chunk
+
+    def finish(self) -> None:
+        if self._seen != self._entry.size:
+            raise ArchiveIntegrityError(
+                f"source file {self._entry.path!r} changed during export: "
+                f"expected {self._entry.size} bytes, read {self._seen}"
+            )
+        if self._file.read(1):
+            raise ArchiveIntegrityError(
+                f"source file {self._entry.path!r} changed during export: "
+                f"grew past the manifest size ({self._entry.size} bytes)"
+            )
+        actual = self._hasher.hexdigest()
+        if actual != self._entry.sha256:
+            raise ArchiveIntegrityError(
+                f"source file {self._entry.path!r} changed during export: "
+                f"sha256 {actual} does not match manifest {self._entry.sha256}"
+            )
+
+
 def _add_tar_bytes(tar: tarfile.TarFile, arcname: str, payload: bytes) -> None:
     info = tarfile.TarInfo(name=arcname)
     info.size = len(payload)
@@ -831,7 +904,9 @@ def export_archive(
                 info.uname = ""
                 info.gname = ""
                 with src_file.open("rb") as fh:
-                    tar.addfile(info, fh)
+                    reader = _VerifiedSourceReader(fh, entry)
+                    tar.addfile(info, reader)
+                    reader.finish()
         os.replace(tmp_path, resolved_out)
     except BaseException:
         tmp_path.unlink(missing_ok=True)

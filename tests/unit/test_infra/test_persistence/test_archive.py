@@ -375,6 +375,107 @@ def test_export_includes_input_log_when_opted_in(tmp_path: Path) -> None:
     assert verified.manifest.includes_input_log is True
 
 
+def _drift_on_second_read(
+    monkeypatch: pytest.MonkeyPatch, target: Path, replacement: str
+) -> None:
+    """Replace ``target`` after the manifest pass and before the tar pass."""
+    real_open = Path.open
+    reads = 0
+
+    def tracking_open(self: Path, mode: str = "r", *args: object, **kwargs: object):
+        nonlocal reads
+        if self == target and "r" in mode:
+            reads += 1
+            if reads == 2:
+                target.write_text(replacement, encoding="utf-8")
+        return real_open(self, mode, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Path, "open", tracking_open)
+
+
+def test_export_rejects_same_size_source_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _seed_root(tmp_path / "src_root")
+    target = root.root / "everos.toml"
+    original = target.read_text(encoding="utf-8")
+    replacement = original.replace("'UTC'", "'GMT'")
+    assert len(replacement) == len(original)
+
+    out = tmp_path / "backup.tar.gz"
+    _drift_on_second_read(monkeypatch, target, replacement)
+
+    with pytest.raises(ArchiveIntegrityError, match="sha256"):
+        export_archive(root, out, everos_version="1.8.0")
+
+    assert not out.exists()
+    assert not list(tmp_path.glob(".everos-export-*.tmp"))
+
+
+def test_failed_export_preserves_existing_archive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _seed_root(tmp_path / "src_root")
+    target = root.root / "everos.toml"
+    original = target.read_text(encoding="utf-8")
+    out = tmp_path / "backup.tar.gz"
+    export_archive(root, out, everos_version="1.8.0")
+    before = out.read_bytes()
+
+    _drift_on_second_read(monkeypatch, target, original.replace("'UTC'", "'GMT'"))
+    with pytest.raises(ArchiveIntegrityError, match="sha256"):
+        export_archive(root, out, everos_version="1.8.0", force=True)
+    monkeypatch.undo()
+
+    assert out.read_bytes() == before
+    verify_archive(out)
+    assert not list(tmp_path.glob(".everos-export-*.tmp"))
+
+
+def test_export_rejects_source_truncation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _seed_root(tmp_path / "src_root")
+    target = root.root / "everos.toml"
+    out = tmp_path / "backup.tar.gz"
+
+    _drift_on_second_read(monkeypatch, target, "[memory]\n")
+
+    with pytest.raises(ArchiveIntegrityError, match="changed during export"):
+        export_archive(root, out, everos_version="1.8.0")
+
+    assert not out.exists()
+    assert not list(tmp_path.glob(".everos-export-*.tmp"))
+
+
+def test_export_rejects_source_growth(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _seed_root(tmp_path / "src_root")
+    target = root.root / "everos.toml"
+    original = target.read_text(encoding="utf-8")
+    out = tmp_path / "backup.tar.gz"
+
+    _drift_on_second_read(monkeypatch, target, original + "# grew\n")
+
+    with pytest.raises(ArchiveIntegrityError, match="changed during export"):
+        export_archive(root, out, everos_version="1.8.0")
+
+    assert not out.exists()
+    assert not list(tmp_path.glob(".everos-export-*.tmp"))
+
+
+def test_unchanged_export_still_verifies(tmp_path: Path) -> None:
+    root = _seed_root(tmp_path / "src_root")
+    out = tmp_path / "backup.tar.gz"
+
+    exported = export_archive(root, out, everos_version="1.8.0")
+
+    verified = verify_archive(out)
+    assert verified.manifest == exported.manifest
+    assert verified.file_count == exported.file_count
+
+
 def test_export_guards_conflict_missing_root_and_output_inside_root(
     tmp_path: Path,
 ) -> None:
