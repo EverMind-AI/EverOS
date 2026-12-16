@@ -204,6 +204,38 @@ async def test_sweep_trash_skip(root: MemoryRoot) -> None:
     assert not (root.tmp_dir / "delete-u2").exists()
 
 
+async def test_sweep_inactive_restores_today_counters(root: MemoryRoot) -> None:
+    before = await _episodes(root, "a1", "p1", 3)
+    purger = _purger(root)
+    await purger.move_out(S, "stale")
+    assert (root.tmp_dir / "purge-stale").is_dir()
+
+    assert await purger.sweep_inactive(None) == 1
+
+    assert not (root.tmp_dir / "purge-stale").exists()
+    after = await _episodes(root, "a1", "p1", 1)
+    assert not set(after) & set(before)
+
+
+async def test_sweep_inactive_keeps_trash_when_counter_restore_fails(
+    root: MemoryRoot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _episodes(root, "a1", "p1", 2)
+    owner_dirs = MarkdownOwnerDirStore(root)
+
+    async def fail(*args: object, **kwargs: object) -> None:
+        raise OSError("counter restore failed")
+
+    monkeypatch.setattr(owner_dirs, "restore_today_counters", fail)
+    purger = MarkdownScopePurger(root, owner_dirs)
+    await purger.move_out(S, "stale")
+
+    assert await purger.sweep_inactive(None) == 0
+
+    assert (root.tmp_dir / "purge-stale").is_dir()
+    assert not _today_file(root).exists()
+
+
 async def test_sweep_inactive_keeps_the_active_job(root: MemoryRoot) -> None:
     for job in ("old", "live"):
         (root.tmp_dir / f"purge-{job}" / "a1").mkdir(parents=True)

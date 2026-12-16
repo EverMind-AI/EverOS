@@ -14,8 +14,10 @@ from sqlalchemy import delete
 
 from everos.core import failpoints
 from everos.core.purge_marks import MARKS
-from everos.core.utils.datetime import get_utc_now
+from everos.core.utils.datetime import get_utc_now, today_with_timezone
 from everos.infra.memtrace import MemTraceTracker
+from everos.infra.persistence.markdown import MarkdownReader
+from everos.infra.persistence.markdown._writers import EpisodeWriter
 from everos.infra.persistence.sqlite import session_scope
 from everos.infra.persistence.sqlite._tables import Memcell
 from everos.service.purge import _runner
@@ -155,6 +157,44 @@ async def test_happy_path_steps_and_order(
     other = (await p.service.request("project", "a1", "p2")).summary
     assert (other.markdown_total, other.sqlite_total, other.index_total) == (2, 2, 2)
     assert p.marks.active_job_id is None
+
+
+async def _episode_ids(
+    storage: Storage, app: str = "a1", project: str = "p1"
+) -> list[str]:
+    writer = EpisodeWriter(storage.root)
+    path = writer.path_for("u1", today_with_timezone(), app_id=app, project_id=project)
+    parsed = await MarkdownReader.read(path)
+    return [entry.id for entry in parsed.entries]
+
+
+async def test_failed_purge_restart_does_not_reuse_episode_ids(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    p, job_id = await _confirmed(storage)
+    before = await _episode_ids(storage)
+    assert before
+
+    arm(monkeypatch, tmp_path, "purge.after_step2b=raise:domain:1")
+    assert await p.run_to_end(job_id) == "failed"
+    trash = storage.root.tmp_dir / f"purge-{job_id}"
+    assert trash.is_dir()
+
+    MARKS.reset()  # the process restarted before startup cleanup
+    again = make_purge(storage)
+    await again.service.restore()
+
+    assert not trash.exists()
+    writer = EpisodeWriter(storage.root)
+    new_id = await writer.append_entry(
+        "u1",
+        inline={"owner_id": "u1", "parent_type": "memcell", "parent_id": "mc"},
+        sections={"Subject": "s", "Summary": "s", "Content": "new"},
+        date=today_with_timezone(),
+        app_id="a1",
+        project_id="p1",
+    )
+    assert new_id.format() not in before
 
 
 async def test_retryable_error_reruns_from_step1(
