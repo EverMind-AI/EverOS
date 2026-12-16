@@ -18,6 +18,8 @@ from everos.core.utils.language import detect_output_language
         ("用户上周去了杭州，参观了西湖并品尝了龙井茶。", "Chinese"),
         ("The user visited Hangzhou last week and tried Longjing tea.", "English"),
         ("ユーザーは先週東京に行き、友人と寿司を食べました。", "Japanese"),
+        # Halfwidth katakana, as older systems and receipts still write it.
+        ("ﾕｰｻﾞｰﾊｾﾝｼｭｳﾄｳｷｮｳﾆｲｷﾏｼﾀ", "Japanese"),
     ],
 )
 def test_each_target_language_is_recognised(text: str, expected: str) -> None:

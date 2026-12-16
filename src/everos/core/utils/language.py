@@ -18,7 +18,8 @@ from collections.abc import Sequence
 
 type _Ranges = Sequence[tuple[int, int]]
 
-_KANA: _Ranges = ((0x3040, 0x30FF), (0x31F0, 0x31FF))
+# Hiragana, Katakana, Katakana Phonetic Extensions and halfwidth katakana.
+_KANA: _Ranges = ((0x3040, 0x30FF), (0x31F0, 0x31FF), (0xFF66, 0xFF9F))
 _HAN: _Ranges = ((0x4E00, 0x9FFF), (0x3400, 0x4DBF), (0xF900, 0xFAFF))
 
 _SCRIPT_SHARES: tuple[tuple[str, _Ranges, float], ...] = (
