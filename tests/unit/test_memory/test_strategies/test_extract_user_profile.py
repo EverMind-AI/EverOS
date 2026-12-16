@@ -425,6 +425,24 @@ async def test_a_failed_call_marks_nothing() -> None:
     assert not deps.profile_batcher.is_marked(_scope(), "ep_w1")
 
 
+async def test_a_call_that_never_returns_has_logged_its_batch() -> None:
+    """A run killed inside the LLM call can be traced to the episodes it held."""
+    deps = make_deps()
+    _seed(deps, _scope())
+    _seed_indexed(deps, _scope(), "ep_w1", timestamp=_TS + 1)
+    with (
+        _extractor(side_effect=TimeoutError()),
+        structlog.testing.capture_logs() as logs,
+        pytest.raises(TimeoutError),
+    ):
+        await extract_user_profile(_event(), deps)
+
+    started = [e for e in logs if e["event"] == "user_profile_fold_started"]
+    assert len(started) == 1
+    assert started[0]["episodes"] == 2
+    assert started[0]["episode_entry_ids"] == ["ep_20260101_0001", "ep_w1"]
+
+
 async def test_a_refused_batch_still_marks_its_waiting_episodes() -> None:
     """A retry would read the same narratives, so their runs need not call."""
     deps = make_deps()

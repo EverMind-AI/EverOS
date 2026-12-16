@@ -108,6 +108,15 @@ async def _fold(
     existing = await deps.stores.profile.read(scope)
     waiting = await _waiting_episodes(scope, existing, event, deps)
     batch = [*own, *waiting]
+    # Logged before the LLM call so a run that times out or crashes inside
+    # it can be traced (by its run_id) to the episodes it was folding.
+    logger.info(
+        "user_profile_fold_started",
+        owner_id=event.owner_id,
+        episode_entry_id=event.episode_entry_id,
+        episodes=len(batch),
+        episode_entry_ids=[entry_id for entry_id, _ in batch],
+    )
     language, language_from = _profile_language(existing, event)
     new_profile = await _extract(
         event, deps, episodes=batch, existing=existing, language=language

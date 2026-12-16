@@ -76,6 +76,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now holds the session lock of every unfinished memcell that names the
   owner, so resume finishes before the owner's memories are removed.
 
+- **A run stopped by `run_timeout_seconds` says so** (#727). The stored
+  run error used to be a bare `TimeoutError` with no hint at its cause. It
+  now starts with `run exceeded run_timeout_seconds=<n> and was cancelled`,
+  and the runner logs `ome_run_timed_out`. `extract_user_profile` logs
+  `user_profile_fold_started` with the episode entry ids of its batch before
+  the LLM call, so a profile fold that times out can be traced by its
+  `run_id` to the episodes it was folding.
+
 - **Keyword search no longer drops Japanese kana.** The jieba tokenizer
   segmented hiragana and katakana into single characters, and the
   minimum-length filter dropped every one of them, so only kanji compounds

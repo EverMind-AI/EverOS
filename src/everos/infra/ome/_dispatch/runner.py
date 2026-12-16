@@ -173,6 +173,7 @@ class Runner:
                 return True  # mark_running failed; abort run, no DB row exists
             if not await self._pass_gate(event, current_run_id):
                 return True
+            deadline: asyncio.Timeout | None = None
             try:
                 token = _CURRENT_STRATEGY.set(meta)
                 try:
@@ -203,7 +204,7 @@ class Runner:
                         if timeout is None:
                             await meta.func(event, ctx)
                         else:
-                            async with asyncio.timeout(timeout):
+                            async with asyncio.timeout(timeout) as deadline:
                                 await meta.func(event, ctx)
                 finally:
                     _CURRENT_STRATEGY.reset(token)
@@ -217,6 +218,18 @@ class Runner:
                 # have unwound, before opening a connection for failure state.
                 await slot.acquire()
                 err = _format_error(e)
+                if (
+                    isinstance(e, TimeoutError)
+                    and deadline is not None
+                    and deadline.expired()
+                ):
+                    # A bare ``TimeoutError`` says nothing about why the run
+                    # stopped; name the budget it ran out of.
+                    logger.warning("ome_run_timed_out", run_timeout_seconds=timeout)
+                    err = (
+                        f"run exceeded run_timeout_seconds={timeout:g} and was "
+                        f"cancelled\n{err}"
+                    )
                 if attempt < max_retries_snapshot:
                     await self._rec.mark_failed(
                         run_id=current_run_id,
