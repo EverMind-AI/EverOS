@@ -38,7 +38,7 @@ def raised_soft_limit(soft: int, hard: int, target: int = TARGET_SOFT_LIMIT) -> 
 def low_limit_warning(limits: tuple[int, int] | None) -> str | None:
     """A warning for the operator when the soft limit stayed below
     :data:`WARN_BELOW` (a hard limit too low to raise it), else ``None``."""
-    if limits is None or limits[1] >= WARN_BELOW:
+    if limits is None or limits[1] < 0 or limits[1] >= WARN_BELOW:
         return None
     return (
         f"open-file soft limit is {limits[1]}, below {WARN_BELOW}: a burst of "
@@ -59,6 +59,8 @@ def raise_open_file_limit(target: int = TARGET_SOFT_LIMIT) -> tuple[int, int] | 
     except ImportError:
         return None
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if soft == resource.RLIM_INFINITY:
+        return soft, soft
     # An unlimited hard limit caps nothing. RLIM_INFINITY is -1 on Linux, where
     # min(target, hard) would otherwise keep the soft limit where it is.
     cap = target if hard == resource.RLIM_INFINITY else hard

@@ -10,6 +10,7 @@ surface.
 from __future__ import annotations
 
 import sys
+from unittest.mock import Mock
 
 import pytest
 
@@ -21,6 +22,17 @@ from everos.core.utils.open_files import (
     raise_open_file_limit,
     raised_soft_limit,
 )
+
+
+def test_unlimited_soft_limit_is_not_lowered(monkeypatch: pytest.MonkeyPatch) -> None:
+    resource = Mock(RLIM_INFINITY=-1)
+    resource.getrlimit.return_value = (-1, -1)
+    monkeypatch.setitem(sys.modules, "resource", resource)
+
+    limits = raise_open_file_limit()
+
+    resource.setrlimit.assert_not_called()
+    assert low_limit_warning(limits) is None
 
 
 @pytest.mark.parametrize(
