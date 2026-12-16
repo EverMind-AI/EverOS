@@ -874,7 +874,9 @@ def test_verify_and_extract_bound_long_path_metadata(
     source = _seed_root(tmp_path / "source")
     original = tmp_path / "original.tar.gz"
     export_archive(source, original, everos_version="1.8.0")
-    path = f"default_app/default_project/{'memo-' * 22}.txt"
+    # Cross tar's name field without exhausting a Windows staging path under tmp_path.
+    path = f"default_app/default_project/{'memo-' * 15}.txt"
+    assert len(path.encode("utf-8")) > tarfile.LENGTH_NAME
     extended = tmp_path / "long-path.tar.gz"
     _rewrite_tar(
         original,
