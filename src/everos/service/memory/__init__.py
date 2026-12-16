@@ -130,6 +130,7 @@ class MemoryService:
         extractions: ExtractionSupervisor | None = None,
     ) -> None:
         self._memtrace_tracker = memtrace_tracker
+        self._delete_wait = settings.memorize.delete_wait_seconds
         self._search_manager = search_manager
         self._get_manager = get_manager
         self._input_log = input_log
@@ -227,16 +228,38 @@ class MemoryService:
 
         Runs to completion even if the caller goes away: a deletion cut in
         half would leave the scope half deleted.
+
+        An extraction that already holds a memcell would otherwise finish
+        after the deletion and recreate the deleted owner. Wait for the
+        in-flight extractions before deleting; if one outlives the deletion
+        budget, refuse without deleting anything.
+
+        Queue admission is guarded separately by the owner deletion fence
+        in EverOS #694. Once that guard is present, an add for the same owner
+        is refused with SessionBusyError (HTTP 503) before queue insertion.
+        The client can retry after deletion completes.
         """
 
+        async def fenced_delete() -> DeleteResult:
+            with self._extractions.fence_delete():
+                left = await self._extractions.drain(
+                    self._delete_wait, exclude_current=True
+                )
+                if left:
+                    raise SessionBusyError(
+                        "an extraction is still running; "
+                        "nothing was deleted, retry later"
+                    )
+                return await self._deleter.delete(
+                    app_id=app_id,
+                    project_id=project_id,
+                    user_id=user_id,
+                    agent_id=agent_id,
+                    session_id=session_id,
+                )
+
         task = self._extractions.supervise(
-            self._deleter.delete(
-                app_id=app_id,
-                project_id=project_id,
-                user_id=user_id,
-                agent_id=agent_id,
-                session_id=session_id,
-            ),
+            fenced_delete(),
             session_id=session_id,
             memcell_ids=[],
             label="memory_delete",

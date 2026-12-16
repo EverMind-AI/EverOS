@@ -21,7 +21,14 @@ from everos.core.locks import LOCKS
 from everos.infra.persistence.factories import build_stores
 from everos.infra.persistence.markdown import MarkdownReader
 from everos.memory.deps import Stores
-from everos.memory.models import AgentCase, AtomicFact, Episode, MemcellRecord, Profile
+from everos.memory.models import (
+    AgentCase,
+    AtomicFact,
+    CanonicalMessage,
+    Episode,
+    MemcellRecord,
+    Profile,
+)
 from everos.memory.ports import NO_SOURCE_CHECK, MemoryRef, Scope, SessionKey
 from everos.service.memory import InputLogWriter
 from everos.service.memory._delete import Deleter
@@ -429,3 +436,30 @@ async def test_only_a_whole_owner_deletion_forgets_the_name_it_went_by(
 
     await _delete(deleter, user_id="u1")
     assert await stores.sender_name.get_many("a", "p", ["u1", "u2"]) == {"u2": "Bob"}
+
+
+async def test_owner_delete_drops_its_buffered_messages(
+    stores: Stores, eraser: _RecordingEraser
+) -> None:
+    key = SessionKey(app_id="a", project_id="p", session_id="s1")
+    messages = [
+        CanonicalMessage(
+            message_id=f"bm_{sender}",
+            session_id="s1",
+            sender_id=sender,
+            role="user",
+            timestamp=_TS,
+            content_items=[{"type": "text", "text": sender}],
+            text=sender,
+        )
+        for sender in ("u1", "u2")
+    ]
+    await stores.session_buffer.keep(
+        key, messages, last_message_ts=messages[0].timestamp
+    )
+
+    await _deleter(stores, eraser).delete(
+        app_id="a", project_id="p", user_id="u1", agent_id=None, session_id=None
+    )
+
+    assert [m.sender_id for m in await stores.session_buffer.list(key)] == ["u2"]
