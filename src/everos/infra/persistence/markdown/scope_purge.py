@@ -189,7 +189,7 @@ class MarkdownScopePurger:
         return removed
 
     async def sweep_inactive(self, active_job_id: str | None) -> int:
-        """Remove ``.tmp/purge-*`` folders of jobs that no longer run (startup)."""
+        """Restore counters from, then remove, trash of jobs no longer running."""
         tmp = self._root.tmp_dir
         if not tmp.is_dir():
             return 0
@@ -207,7 +207,15 @@ class MarkdownScopePurger:
                     error=f"{type(exc).__name__}: {exc}"[:200],
                 )
                 continue
-            await anyio.to_thread.run_sync(shutil.rmtree, folder)
+            try:
+                await anyio.to_thread.run_sync(shutil.rmtree, folder)
+            except Exception as exc:
+                logger.error(
+                    "purge_trash_sweep_failed",
+                    trash=folder.name,
+                    error=f"{type(exc).__name__}: {exc}"[:200],
+                )
+                continue
             logger.info("purge_trash_swept", trash=folder.name)
             removed += 1
         return removed

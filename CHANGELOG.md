@@ -71,8 +71,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   purged ids after a restart.** The startup sweep removed leftover
   `.tmp/purge-*` folders without restoring the today counters those folders
   hold. It now restores the counters before removing a folder, and leaves the
-  folder in place if restoration fails. This closes the same id-reuse window
-  that owner deletion closed, on the purge recovery path.
+  folder in place if restoration fails; a failed removal is logged without
+  stopping the sweep. This closes the same id-reuse window that owner deletion
+  closed, on the purge recovery path.
 
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer

@@ -186,6 +186,10 @@ async def test_failed_purge_restart_does_not_reuse_episode_ids(
 
     assert not trash.exists()
     writer = EpisodeWriter(storage.root)
+    today = writer.path_for("u1", today_with_timezone(), app_id="a1", project_id="p1")
+    restored = await MarkdownReader.read(today)
+    assert restored.entries == []
+    assert restored.frontmatter["entry_count"] == len(before)
     new_id = await writer.append_entry(
         "u1",
         inline={"owner_id": "u1", "parent_type": "memcell", "parent_id": "mc"},
