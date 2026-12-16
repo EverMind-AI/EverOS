@@ -434,3 +434,24 @@ async def test_write_failure_is_visible_in_health(
     assert health.failures == 1
     assert health.last_request_id == "r1"
     assert health.reasons and "disk full" not in health.reasons[0]
+
+
+async def test_disabled_log_reports_healthy_without_writing(
+    tmp_path: Path,
+) -> None:
+    writer = InputLogWriter(
+        root=tmp_path,
+        settings=InputLogSettings(enabled=False),
+        app_dir=app_dir_name,
+        project_dir=project_dir_name,
+    )
+
+    await writer.log_add(_payload(), request_id="r1")
+
+    assert _lines(tmp_path) == []
+    health = writer.health()
+    assert health.healthy is True
+    assert health.failures == 0
+    assert health.last_failure_at is None
+    assert health.last_request_id is None
+    assert health.reasons == []

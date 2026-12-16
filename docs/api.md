@@ -956,7 +956,10 @@ means delivery is slower than arrival.
 configured: `healthy`, `failures` (write failures since start),
 `last_failure_at`, `last_request_id`, and `reasons`. A failed audit write never fails `/add`,
 so this block is the operator's signal that the audit trail is incomplete;
-the reason remains until restart.
+the reason remains until restart. The block is present even when
+`memorize.input_log.enabled = false`: it reports `healthy = true`,
+`failures = 0` and empty `reasons` because no writes are attempted. It is
+`null` only when a service instance has no input-log writer wired.
 
 **Retention.** Every queue row, whatever its status, is deleted seven days
 (`row_retention_hours`) after it was created. `GET /tasks/{task_id}` returns `404`
