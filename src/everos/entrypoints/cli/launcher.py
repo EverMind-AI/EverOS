@@ -18,6 +18,7 @@ last hour of an 8-hour write-and-search soak averaged 1125 MB against glibc's
 from __future__ import annotations
 
 import ctypes.util
+import io
 import os
 import sys
 
@@ -69,6 +70,12 @@ def main() -> None:
             [sys.executable, *sys.orig_argv[1:]],
             environment,
         )
+
+    # Redirected Windows streams can default to an ANSI code page. Keep the
+    # console and embedded streams untouched, and preserve error handlers.
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper) and not stream.isatty():
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
 
     from everos.entrypoints.cli.main import app
 

@@ -179,3 +179,21 @@ def test_an_operator_allocator_choice_is_not_replaced(
     assert result[variable] == "operator value"
     assert result["MALLOC_ARENA_MAX"] == "2"
     assert {"LD_PRELOAD", "MALLOC_CONF"} - {variable} - result.keys()
+
+
+def test_launcher_preserves_console_and_redirected_error_policy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import io
+
+    console = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    pipe = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="backslashreplace")
+    monkeypatch.setattr(console, "isatty", lambda: True)
+    monkeypatch.setattr(sys, "stdout", console)
+    monkeypatch.setattr(sys, "stderr", pipe)
+    monkeypatch.setenv("MALLOC_ARENA_MAX", "2")
+    monkeypatch.setattr(cli, "app", lambda: None)
+    launcher.main()
+    assert console.encoding == "cp1252"
+    assert pipe.encoding == "utf-8"
+    assert pipe.errors == "backslashreplace"
