@@ -67,6 +67,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A Chinese or Japanese conversation is no longer extracted as English just
+  because it carries many English identifiers.** The language task can answer
+  English for a mixed CJK conversation, and a failed or slow call previously
+  left the episode model to choose English. A clear Chinese or Japanese source
+  now guards the answer and survives a failed task, so the episode, summary,
+  atomic facts and profile keep the source language and the BM25 channel still
+  indexes the user's words. See issue #747.
+
 - **A throttled embedding batch is retried instead of failed permanently.**
   SiliconFlow reports its per-minute token budget as HTTP 400 with
   `{"code":20015,"message":"...the number of tokens in your batch exceeds the
