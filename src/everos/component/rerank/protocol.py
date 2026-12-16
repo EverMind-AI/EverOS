@@ -32,6 +32,18 @@ class RerankResult(NamedTuple):
     score: float
 
 
+def offset_chunk(
+    results: Sequence[RerankResult], *, offset: int, size: int
+) -> list[RerankResult]:
+    """Validate local indices before mapping a chunk back to its input documents."""
+    # An invalid local index can become a valid index in an adjacent batch.
+    if len(results) != size or {item.index for item in results} != set(range(size)):
+        raise RerankServiceError(
+            f"Invalid rerank indices for batch size {size}: expected one per document"
+        )
+    return [RerankResult(index=offset + r.index, score=r.score) for r in results]
+
+
 @runtime_checkable
 class RerankProvider(Protocol):
     """Async rerank provider contract."""

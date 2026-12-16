@@ -57,7 +57,7 @@ from ._connection import (
     prepare_rerank_headers,
 )
 from ._errors import backoff_sleep, transport_error
-from .protocol import RerankError, RerankResult
+from .protocol import RerankError, RerankResult, offset_chunk
 
 
 class DashScopeRerankProvider:
@@ -139,10 +139,8 @@ class DashScopeRerankProvider:
             *(self._score_chunk(query, docs) for _, docs in chunks)
         )
         scored: list[RerankResult] = []
-        for (offset, _), partial in zip(chunks, chunk_results, strict=True):
-            scored.extend(
-                RerankResult(index=offset + r.index, score=r.score) for r in partial
-            )
+        for (offset, docs), partial in zip(chunks, chunk_results, strict=True):
+            scored.extend(offset_chunk(partial, offset=offset, size=len(docs)))
         scored.sort(key=lambda r: r.score, reverse=True)
         return scored
 
