@@ -197,22 +197,19 @@ class _DailyLogStore[T]:
         ).parent
 
     async def _daily_files(self, scope: Scope) -> list[Path]:
-        folder = anyio.Path(self._folder(scope))
-        if not await folder.is_dir():
-            return []
-        return sorted([Path(str(f)) async for f in folder.glob("*.md")])
+        folder = self._folder(scope)
+
+        def list_files() -> list[Path]:
+            return sorted(folder.glob("*.md")) if folder.is_dir() else []
+
+        # Iterating anyio.Path.glob dispatches a worker call for every path.
+        return await anyio.to_thread.run_sync(list_files)
 
     async def _files_mentioning(self, scope: Scope, *needles: str) -> list[Path]:
         """The owner's files of this kind whose text contains any of ``needles``."""
-        hits: list[Path] = []
-        for path in await self._daily_files(scope):
-            try:
-                text = await MarkdownReader.read_text(path)
-            except FileNotFoundError:
-                continue
-            if any(needle in text for needle in needles):
-                hits.append(path)
-        return hits
+        return await MarkdownReader.files_mentioning(
+            await self._daily_files(scope), *needles
+        )
 
     def _path_of(self, scope: Scope, entry_id: str) -> Path | None:
         try:

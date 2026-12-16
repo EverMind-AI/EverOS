@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 from pathlib import Path
+from unittest.mock import patch
 
+import anyio
 import pytest
 import structlog.testing
 
@@ -287,6 +289,28 @@ async def test_atomic_facts_append_and_deprecate(root: MemoryRoot) -> None:
     assert entries[refs[0].entry_id]["inline"]["parent_type"] == "episode"
     parsed = await MarkdownReader.read(root.root / refs[0].md_path)
     assert parsed.frontmatter["deprecated_entries"] == {refs[0].entry_id: "ep_m"}
+
+
+async def test_daily_scan_batches_worker_calls_and_keeps_matches_in_order(
+    root: MemoryRoot,
+) -> None:
+    store = MarkdownAtomicFactStore(root)
+    folder = store._folder(_user())
+    folder.mkdir(parents=True, exist_ok=True)
+    paths = [folder / f"{i:03}.md" for i in range(130)]
+    expected = {paths[0]: "alpha", paths[65]: "beta", paths[-1]: "alpha"}
+    for path in reversed(paths):
+        path.write_text(expected.get(path, "other"), encoding="utf-8")
+    (folder / "skip.txt").write_text("alpha", encoding="utf-8")
+
+    with patch.object(
+        anyio.to_thread, "run_sync", wraps=anyio.to_thread.run_sync
+    ) as run:
+        matches = await store._files_mentioning(_user(), "beta", "alpha")
+
+    assert matches == list(expected)
+    # A per-file handoff in either enumeration or reading breaks this bound.
+    assert 0 < run.await_count < len(paths)
 
 
 async def test_deprecate_facts_by_parent_across_daily_logs(
