@@ -8,15 +8,19 @@ from pathlib import Path
 import pytest
 
 from everos.component.tokenizer import build_tokenizer
-from everos.component.utils.datetime import from_iso_format
 from everos.config import LanceDBSettings
-from everos.core.persistence import LanceRepoBase, MemoryRoot
-from everos.core.persistence.lancedb import open_lancedb_connection
-from everos.infra.persistence.index import Episode, eq
-from everos.infra.persistence.lancedb import LanceIndexContract
+from everos.core.utils.datetime import from_iso_format
+from everos.infra.cascade._projections.episode import EpisodeHandler
+from everos.infra.persistence import MemoryRoot
+from everos.infra.persistence.index import eq
+from everos.infra.persistence.lancedb import (
+    LanceIndexContract,
+    LanceRepoBase,
+    open_lancedb_connection,
+)
 from everos.infra.persistence.markdown import EpisodeWriter
-from everos.memory.cascade.handlers import HandlerDeps
-from everos.memory.cascade.handlers.episode import EpisodeHandler
+from everos.infra.persistence.records import Episode
+from tests.fakes import TEST_DIM, arrow_schema, handler_deps
 
 
 class _EpisodeRepo(LanceIndexContract[Episode], LanceRepoBase[Episode]):
@@ -29,8 +33,10 @@ async def test_empty_session_does_not_hide_timestamp_from_cascade(
     root = MemoryRoot(tmp_path)
     root.ensure()
     connection = await open_lancedb_connection(root.lancedb_dir, LanceDBSettings())
-    table = await connection.create_table(Episode.TABLE_NAME, schema=Episode)
-    repo = _EpisodeRepo(table=table)
+    table = await connection.create_table(
+        Episode.TABLE_NAME, schema=arrow_schema(Episode, dim=TEST_DIM)
+    )
+    repo = _EpisodeRepo(table=table, dim=TEST_DIM)
     monkeypatch.setattr(EpisodeHandler, "index_repo", repo)
     writer = EpisodeWriter(root)
     bucket = dt.date(2026, 4, 22)
@@ -48,7 +54,9 @@ async def test_empty_session_does_not_hide_timestamp_from_cascade(
         sections={"Content": "A memory without a session."},
     )
     md_path = writer.path_for("u1", bucket).relative_to(root.root).as_posix()
-    handler = EpisodeHandler(HandlerDeps(memory_root=root, tokenizer=build_tokenizer()))
+    handler = EpisodeHandler(
+        handler_deps(memory_root=root, tokenizer=build_tokenizer())
+    )
 
     outcome = await handler.handle_added_or_modified(md_path)
 
