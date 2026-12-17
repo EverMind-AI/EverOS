@@ -12,7 +12,14 @@ import re
 import subprocess
 import sys
 import textwrap
+from contextlib import asynccontextmanager
 from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from everos.entrypoints.cli.commands import cascade as cascade_mod
+from everos.infra.persistence.sqlite import QueueSummary
 
 from .conftest import hermetic_env
 
@@ -85,4 +92,96 @@ def test_sync_still_reports_complete_for_a_clean_queue(tmp_path: Path) -> None:
 
     assert result.returncode == 0, _plain(result.stderr)
     assert "sync complete — processed 0 row(s)" in out
+    assert "sync incomplete" not in out
+
+
+class _FakeOps:
+    def __init__(self, summary: QueueSummary) -> None:
+        self.summary = summary
+        self.synced = 0
+
+    async def cascade_sync(self) -> int:
+        self.synced += 1
+        return 7
+
+    async def cascade_queue_summary(self) -> QueueSummary:
+        return self.summary
+
+
+def _invoke_with_summary(
+    monkeypatch: pytest.MonkeyPatch, summary: QueueSummary
+) -> tuple[int, str]:
+    ops = _FakeOps(summary)
+
+    @asynccontextmanager
+    async def fake_runtime(settings: object, *, exclusive: bool = False):
+        yield ops
+
+    monkeypatch.setattr(
+        cascade_mod,
+        "_command_settings",
+        lambda ctx, *, root=None, verbose=None: object(),
+    )
+    monkeypatch.setattr(cascade_mod, "_runtime", fake_runtime)
+
+    result = CliRunner().invoke(cascade_mod.app, ["sync"])
+    return result.exit_code, re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+
+
+def test_pending_rows_exit_four_and_point_at_fix_apply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    summary = QueueSummary(
+        pending=2,
+        done=0,
+        failed_retryable=0,
+        failed_permanent=0,
+        max_lsn=2,
+        last_processed_lsn=0,
+    )
+
+    code, out = _invoke_with_summary(monkeypatch, summary)
+
+    assert code == 4
+    assert "sync incomplete" in out
+    assert "2 pending" in out
+    assert "sync complete" not in out
+    assert "cascade fix --apply" in out
+
+
+def test_retryable_failures_exit_four_and_point_at_fix_apply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    summary = QueueSummary(
+        pending=0,
+        done=0,
+        failed_retryable=1,
+        failed_permanent=0,
+        max_lsn=1,
+        last_processed_lsn=1,
+    )
+
+    code, out = _invoke_with_summary(monkeypatch, summary)
+
+    assert code == 4
+    assert "1 retryable failures" in out
+    assert "cascade fix --apply" in out
+
+
+def test_clean_summary_prints_complete_and_exits_zero(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    summary = QueueSummary(
+        pending=0,
+        done=0,
+        failed_retryable=0,
+        failed_permanent=0,
+        max_lsn=0,
+        last_processed_lsn=0,
+    )
+
+    code, out = _invoke_with_summary(monkeypatch, summary)
+
+    assert code == 0
+    assert "sync complete — processed 7 row(s)" in out
     assert "sync incomplete" not in out
