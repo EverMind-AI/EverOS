@@ -967,3 +967,19 @@ The server imports LiteLLM only when assembling a route that selects it and
 uses the bundled model map. Native OpenAI-compatible routes use EverOS's
 OpenAI client. Use `api_type = "openai"` for OpenAI-compatible APIs and
 keep LiteLLM's global proxy disabled when using named LiteLLM endpoints.
+
+#### LiteLLM coverage
+
+The offline tests use LiteLLM 1.113.4 with stub HTTP responses.
+
+| Provider | Model | Exercised behavior |
+|---|---|---|
+| Anthropic | `claude-sonnet-4-6` | Chat, explicit destination and key, cached input token accounting |
+| Cohere | `embed-english-v3.0` | Query and batch embeddings, authentication, response shape and dimension handling |
+
+Other SDK prefixes require provider-specific verification. The Cohere
+adapter currently sends `search_document` for both paths. Cohere recommends
+[`search_query` for retrieval queries](https://docs.cohere.com/v2/reference/embed).
+Evaluate retrieval quality on your own corpus before relying on an
+asymmetric model. The offline transport tests exercise the request contract
+with synthetic replies.
