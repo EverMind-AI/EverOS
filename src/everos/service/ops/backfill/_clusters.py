@@ -270,7 +270,9 @@ async def run_clusters_phase(
         await engine.stop()
 
     clusters_after = await _count_clusters(deps.clusters)
-    presenter.phase_2_complete(clusters_before, clusters_after, emitted)
+    presenter.phase_2_complete(
+        clusters_before, clusters_after, emitted, drained=drained
+    )
     return ClustersPhaseResult(
         events_emitted=emitted,
         clusters_before=clusters_before,

@@ -67,6 +67,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An undrained backfill replay is no longer reported as complete.**
+  `everos cascade backfill` phases 2 and 3 returned success when their replay
+  engine did not drain within the wait and still printed "phase complete".
+  They now stop with `INCOMPLETE` and exit code 5; the phase and summary mark
+  the incomplete replay, and the next phase does not run on partial output.
+
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer
   English for a mixed CJK conversation, and a failed or slow call previously

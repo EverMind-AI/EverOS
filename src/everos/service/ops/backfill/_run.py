@@ -83,6 +83,8 @@ def _stopping_outcome(result: PhaseResult) -> BackfillOutcome | None:
         return BackfillOutcome.BLOCKED_BY_SERVER
     if result.aborted:
         return BackfillOutcome.ABORTED
+    if not getattr(result, "drained", True):
+        return BackfillOutcome.INCOMPLETE
     return None
 
 
@@ -95,5 +97,11 @@ def _log_stop(phase: str, outcome: BackfillOutcome, result: PhaseResult) -> None
         )
     elif outcome is BackfillOutcome.BLOCKED_BY_SERVER:
         backfill_logger.warning("cascade_backfill_blocked_by_server", phase=phase)
+    elif outcome is BackfillOutcome.INCOMPLETE:
+        backfill_logger.warning(
+            "cascade_backfill_incomplete",
+            phase=phase,
+            events_emitted=getattr(result, "events_emitted", 0),
+        )
     else:
         backfill_logger.info("cascade_backfill_aborted", phase=phase)
