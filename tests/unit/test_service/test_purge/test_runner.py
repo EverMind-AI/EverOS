@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import delete
 
 from everos.core import failpoints
+from everos.core.errors import PurgeInProgressError
 from everos.core.purge_marks import MARKS
 from everos.core.utils.datetime import get_utc_now, today_with_timezone
 from everos.infra.memtrace import MemTraceTracker
@@ -190,6 +191,79 @@ async def test_failed_purge_restart_does_not_reuse_episode_ids(
     restored = await MarkdownReader.read(today)
     assert restored.entries == []
     assert restored.frontmatter["entry_count"] == len(before)
+    new_id = await writer.append_entry(
+        "u1",
+        inline={"owner_id": "u1", "parent_type": "memcell", "parent_id": "mc"},
+        sections={"Subject": "s", "Summary": "s", "Content": "new"},
+        date=today_with_timezone(),
+        app_id="a1",
+        project_id="p1",
+    )
+    assert new_id.format() not in before
+
+
+async def test_failed_purge_restores_counters_without_restart(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    p, job_id = await _confirmed(storage)
+    before = await _episode_ids(storage)
+    assert before
+
+    arm(monkeypatch, tmp_path, "purge.after_step2b=raise:domain:1")
+    assert await p.run_to_end(job_id) == "failed"
+    trash = storage.root.tmp_dir / f"purge-{job_id}"
+    assert trash.is_dir()
+
+    # No restart: the failed job must put today's counters back before
+    # lifting the fence, or the very next append reuses a purged id.
+    p.service.refuse_writes_to("a1", "p1")
+    writer = EpisodeWriter(storage.root)
+    new_id = await writer.append_entry(
+        "u1",
+        inline={"owner_id": "u1", "parent_type": "memcell", "parent_id": "mc"},
+        sections={"Subject": "s", "Summary": "s", "Content": "new"},
+        date=today_with_timezone(),
+        app_id="a1",
+        project_id="p1",
+    )
+    assert new_id.format() not in before
+
+
+async def test_failed_purge_fences_writes_until_counter_restore(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    p, job_id = await _confirmed(storage)
+    before = await _episode_ids(storage)
+    assert before
+
+    owner_dirs = p.service.markdown._owner_dirs
+
+    async def fail(*args: object, **kwargs: object) -> None:
+        raise OSError("counter restore failed")
+
+    monkeypatch.setattr(owner_dirs, "restore_today_counters", fail)
+    arm(monkeypatch, tmp_path, "purge.after_step2b=raise:domain:1")
+    runner = p.runner()
+    runner.start()
+    try:
+        async with asyncio.timeout(10):
+            while True:
+                row = await p.service.jobs.get(job_id)
+                if row is not None and row.status == "failed":
+                    break
+                await asyncio.sleep(0.02)
+    finally:
+        await runner.stop()
+
+    assert p.marks.active_job_id == job_id
+    with pytest.raises(PurgeInProgressError, match="clearing this app / project"):
+        p.service.refuse_writes_to("a1", "p1")
+
+    # A later startup restores the counters and clears the stale mark.
+    MARKS.reset()
+    again = make_purge(storage)
+    await again.service.restore()
+    writer = EpisodeWriter(storage.root)
     new_id = await writer.append_entry(
         "u1",
         inline={"owner_id": "u1", "parent_type": "memcell", "parent_id": "mc"},

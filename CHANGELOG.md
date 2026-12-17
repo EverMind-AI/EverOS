@@ -72,9 +72,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.tmp/purge-*` folders without restoring the today counters those folders
   hold. It now restores the counters before removing a folder and fails closed
   when restoration fails, keeping the trash for the next startup; a failed
-  removal after restoration is logged without stopping the sweep. This closes
-  the same id-reuse window that owner deletion closed, on the purge recovery
-  path.
+  removal after restoration is logged without stopping the sweep. A failed job
+  also puts the counters back before lifting its write fence, so a live append
+  in the same process cannot reuse a purged id either. This closes the same
+  id-reuse window that owner deletion closed, on the purge recovery path.
 
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer
