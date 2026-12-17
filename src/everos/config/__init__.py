@@ -28,6 +28,7 @@ from .settings import EmbeddingSettings as EmbeddingSettings
 from .settings import IndexSettings as IndexSettings
 from .settings import InputLogSettings as InputLogSettings
 from .settings import LanceDBSettings as LanceDBSettings
+from .settings import LLMClientOverrides as LLMClientOverrides
 from .settings import LLMClientSettings as LLMClientSettings
 from .settings import LLMSettings as LLMSettings
 from .settings import LLMTask as LLMTask
@@ -57,6 +58,7 @@ __all__ = [
     "EndpointAuth",
     "IndexSettings",
     "InputLogSettings",
+    "LLMClientOverrides",
     "LLMClientSettings",
     "LLMSettings",
     "LLMTask",

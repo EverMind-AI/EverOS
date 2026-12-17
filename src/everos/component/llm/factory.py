@@ -50,9 +50,9 @@ from everos.config import (
     DeciderSettings,
     EndpointApiType,
     EndpointAuth,
+    LLMClientOverrides,
     LLMClientSettings,
     LLMTask,
-    LLMTaskSettings,
     MultimodalSettings,
     ProviderCapability,
     Settings,
@@ -447,7 +447,7 @@ def resolve_multimodal_tasks(settings: Settings) -> dict[str, LLMTaskResolution]
         group = getattr(root, capability)
         for scenario in scenarios:
             task = f"{capability}.{scenario}" if scenario else capability
-            sections: list[tuple[str, MultimodalSettings | LLMTaskSettings]] = [
+            sections: list[tuple[str, MultimodalSettings | LLMClientOverrides]] = [
                 ("multimodal", root),
                 (f"multimodal.{capability}", group),
             ]
@@ -461,7 +461,7 @@ def _multimodal_route(
     settings: Settings,
     task: str,
     capability: ProviderCapability,
-    sections: list[tuple[str, MultimodalSettings | LLMTaskSettings]],
+    sections: list[tuple[str, MultimodalSettings | LLMClientOverrides]],
 ) -> LLMTaskResolution:
     names = LLMClientSettings.model_fields
     values = {name: getattr(settings.multimodal, name) for name in names}

@@ -209,3 +209,18 @@ def test_documented_configuration_matches_inline_routes(
         assert route.settings == inline[task].settings
         assert route.auth == "bearer"
         assert route.headers == {}
+
+
+def test_unknown_scenario_field_identifies_media_section_without_its_value() -> None:
+    with pytest.raises(ValueError) as caught:
+        Settings(multimodal={"vision": {"add_pdf": {"api_kye": "private-test"}}})
+    message = str(caught.value)
+    assert "multimodal.vision.add_pdf" in message
+    assert "api_kye" in message
+    assert "private-test" not in message
+    assert "[llm.<task>]" not in message
+
+
+def test_existing_flat_section_still_ignores_unrelated_fields() -> None:
+    settings = Settings(multimodal={"old_setting": "unused", "api_key": "legacy"})
+    assert resolve_multimodal_config(settings).api_key == "legacy"

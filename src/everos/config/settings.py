@@ -453,18 +453,10 @@ class LLMClientSettings(BaseModel):
     and any retry an operator layers on top."""
 
 
-class LLMTaskSettings(ProviderReference):
-    """One task's ``[llm.<task>]``: any of ``[llm]``'s fields, for that task only.
+class LLMClientOverrides(ProviderReference):
+    """Optional connection and request fields inherited by chat and parser tasks."""
 
-    Every field defaults to ``None``, meaning "inherit from ``[llm]``", and
-    each field is decided on its own: a section that names only ``model`` keeps
-    ``[llm]``'s endpoint, key and ``extra``. ``extra`` is one value -- written,
-    it replaces ``[llm].extra`` whole; it is never merged key by key. A blank
-    ``model``, ``api_key`` or ``base_url`` inherits too. Field meanings are
-    those of :class:`LLMClientSettings`.
-    """
-
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     model: str | None = None
     api_key: SecretStr | None = None
@@ -478,16 +470,28 @@ class LLMTaskSettings(ProviderReference):
     max_tokens: int | None = Field(default=None, ge=1)
     sdk_max_retries: int | None = Field(default=None, ge=0)
 
+    @field_validator("model", "api_key", "base_url", mode="before")
+    @classmethod
+    def _blank_inherits(cls, value: object) -> object:
+        return _blank_to_none(value)
+
+
+class LLMTaskSettings(LLMClientOverrides):
+    """One task's ``[llm.<task>]``: any of ``[llm]``'s fields, for that task only.
+
+    Every field defaults to ``None``, meaning "inherit from ``[llm]``", and
+    each field is decided on its own: a section that names only ``model`` keeps
+    ``[llm]``'s endpoint, key and ``extra``. ``extra`` is one value -- written,
+    it replaces ``[llm].extra`` whole; it is never merged key by key. A blank
+    ``model``, ``api_key`` or ``base_url`` inherits too. Field meanings are
+    those of :class:`LLMClientSettings`.
+    """
+
     @model_validator(mode="before")
     @classmethod
     def _known_keys_only(cls, data: object) -> object:
         _reject_unknown_keys(data, "llm.<task>", {"fields": cls.model_fields})
         return data
-
-    @field_validator("model", "api_key", "base_url", mode="before")
-    @classmethod
-    def _blank_inherits(cls, value: object) -> object:
-        return _blank_to_none(value)
 
 
 RETIRED_LLM_TASKS: Final[Mapping[str, str]] = MappingProxyType(
@@ -675,20 +679,20 @@ class ProfileSettings(BaseModel):
     means fewer, longer calls and a longer prompt; 1 folds each episode alone."""
 
 
-class VisionSettings(LLMTaskSettings):
+class VisionSettings(LLMClientOverrides):
     """Visual parsing defaults and per-ingress file overrides."""
 
-    add_image: LLMTaskSettings = LLMTaskSettings()
-    add_pdf: LLMTaskSettings = LLMTaskSettings()
-    knowledge_image: LLMTaskSettings = LLMTaskSettings()
-    knowledge_pdf: LLMTaskSettings = LLMTaskSettings()
+    add_image: LLMClientOverrides = LLMClientOverrides()
+    add_pdf: LLMClientOverrides = LLMClientOverrides()
+    knowledge_image: LLMClientOverrides = LLMClientOverrides()
+    knowledge_pdf: LLMClientOverrides = LLMClientOverrides()
 
 
-class AudioSettings(LLMTaskSettings):
+class AudioSettings(LLMClientOverrides):
     """Audio parsing defaults and per-ingress overrides."""
 
-    add: LLMTaskSettings = LLMTaskSettings()
-    knowledge: LLMTaskSettings = LLMTaskSettings()
+    add: LLMClientOverrides = LLMClientOverrides()
+    knowledge: LLMClientOverrides = LLMClientOverrides()
 
 
 class MultimodalSettings(LLMClientSettings, ProviderReference):
@@ -712,7 +716,7 @@ class MultimodalSettings(LLMClientSettings, ProviderReference):
     """
 
     # A rejected value is not echoed: api_key and uri_proxy carry credentials.
-    model_config = ConfigDict(hide_input_in_errors=True)
+    model_config = ConfigDict(extra="ignore", hide_input_in_errors=True)
 
     vision: VisionSettings = VisionSettings()
     audio: AudioSettings = AudioSettings()
