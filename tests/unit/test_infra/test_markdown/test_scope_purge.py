@@ -217,7 +217,7 @@ async def test_sweep_inactive_restores_today_counters(root: MemoryRoot) -> None:
     assert not set(after) & set(before)
 
 
-async def test_sweep_inactive_keeps_trash_when_counter_restore_fails(
+async def test_sweep_inactive_fails_closed_when_counter_restore_fails(
     root: MemoryRoot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     await _episodes(root, "a1", "p1", 2)
@@ -230,7 +230,8 @@ async def test_sweep_inactive_keeps_trash_when_counter_restore_fails(
     purger = MarkdownScopePurger(root, owner_dirs)
     await purger.move_out(S, "stale")
 
-    assert await purger.sweep_inactive(None) == 0
+    with pytest.raises(OSError, match="counter restore failed"):
+        await purger.sweep_inactive(None)
 
     assert (root.tmp_dir / "purge-stale").is_dir()
     assert not _today_file(root).exists()
@@ -255,7 +256,8 @@ async def test_sweep_inactive_retries_after_counter_restore_failure(
     purger = MarkdownScopePurger(root, owner_dirs)
     await purger.move_out(S, "stale")
 
-    assert await purger.sweep_inactive(None) == 0
+    with pytest.raises(OSError, match="transient restore failure"):
+        await purger.sweep_inactive(None)
     assert (root.tmp_dir / "purge-stale").is_dir()
 
     assert await purger.sweep_inactive(None) == 1

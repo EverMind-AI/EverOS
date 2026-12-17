@@ -201,6 +201,49 @@ async def test_failed_purge_restart_does_not_reuse_episode_ids(
     assert new_id.format() not in before
 
 
+async def test_restore_failure_aborts_startup_and_retries_next_start(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    p, job_id = await _confirmed(storage)
+    before = await _episode_ids(storage)
+    assert before
+
+    arm(monkeypatch, tmp_path, "purge.after_step2b=raise:domain:1")
+    assert await p.run_to_end(job_id) == "failed"
+    trash = storage.root.tmp_dir / f"purge-{job_id}"
+    assert trash.is_dir()
+
+    # First startup: counter restoration fails; startup must abort and the
+    # trash must stay on disk. No live write may proceed in that process.
+    MARKS.reset()
+    failing = make_purge(storage)
+    owner_dirs = failing.service.markdown._owner_dirs
+
+    async def fail(*args: object, **kwargs: object) -> None:
+        raise OSError("counter restore failed")
+
+    monkeypatch.setattr(owner_dirs, "restore_today_counters", fail)
+    with pytest.raises(OSError, match="counter restore failed"):
+        await failing.service.restore()
+    assert trash.is_dir()
+
+    # Next startup succeeds and puts the counters back before accepting writes.
+    MARKS.reset()
+    again = make_purge(storage)
+    await again.service.restore()
+    assert not trash.exists()
+    writer = EpisodeWriter(storage.root)
+    new_id = await writer.append_entry(
+        "u1",
+        inline={"owner_id": "u1", "parent_type": "memcell", "parent_id": "mc"},
+        sections={"Subject": "s", "Summary": "s", "Content": "new"},
+        date=today_with_timezone(),
+        app_id="a1",
+        project_id="p1",
+    )
+    assert new_id.format() not in before
+
+
 async def test_retryable_error_reruns_from_step1(
     storage: Storage, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

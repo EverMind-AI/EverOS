@@ -9,9 +9,9 @@ extra ``<app_dir>/<project_dir>`` level keeps the trash out of the cascade's
 ``<app>/<project>/...`` globs, which also match dot-named directories.
 
 A job that fails after the move leaves that trash for the next attempt or for
-startup. The startup sweep restores the counters before removing such a folder,
-and keeps the folder if that restore fails, so a failed purge never makes the
-next write reuse an id.
+startup. The startup sweep restores the counters before removing such a folder;
+if that restore fails, startup fails closed with the trash retained, so a live
+write cannot reuse an id until the next start restores it.
 """
 
 from __future__ import annotations
@@ -200,13 +200,17 @@ class MarkdownScopePurger:
             try:
                 for owner, moved in self._owners_in_trash(folder):
                     await self._owner_dirs.restore_today_counters(owner, moved)
-            except Exception as exc:  # keep the trash until counters are safe
+            except Exception as exc:
+                # Fail closed: the trash keeps the counters, but a live write
+                # in this process would reuse an id the purge removed. The
+                # caller (Application.start) must abort startup and retry on
+                # the next start; the same policy as owner_dir.sweep_trash.
                 logger.error(
                     "purge_trash_counter_restore_failed",
                     trash=folder.name,
                     error=f"{type(exc).__name__}: {exc}"[:200],
                 )
-                continue
+                raise
             try:
                 await anyio.to_thread.run_sync(shutil.rmtree, folder)
             except Exception as exc:
