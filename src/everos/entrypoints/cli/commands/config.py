@@ -22,6 +22,7 @@ from everos.core.utils.redact import redact_value
 from everos.entrypoints.cli._process import configure_interactive
 from everos.service import (
     describe_llm_tasks,
+    describe_multimodal_tasks,
     embedding_endpoint_warning,
     resolve_embedding_settings,
     resolve_rerank_settings,
@@ -105,6 +106,7 @@ def show(
         embedding = resolve_embedding_settings(settings)
         rerank = resolve_rerank_settings(settings)
         llm_tasks = describe_llm_tasks(settings)
+        media_tasks = describe_multimodal_tasks(settings)
     except (ValueError, LLMNotConfiguredError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=2) from None
@@ -142,7 +144,8 @@ def show(
             typer.echo(f"  {field_name}: {source}")
         typer.echo()
 
-    _echo_llm_tasks(llm_tasks)
+    _echo_llm_tasks(media_tasks, "multimodal")
+    _echo_llm_tasks(llm_tasks, "llm")
 
 
 def _display(field_name: str, value: object) -> str:
@@ -153,11 +156,13 @@ def _display(field_name: str, value: object) -> str:
 def _shown_fields(section_name: str, section: BaseModel) -> dict[str, Any]:
     """A section's fields as printed; ``[llm]``'s task sections print resolved."""
     exclude = {task.value for task in LLMTask} if section_name == "llm" else set()
+    if section_name == "multimodal":
+        exclude.update({"vision", "audio"})
     if section_name in {"embedding", "rerank"}:
         exclude.update({"sources", "headers", "auth", "api_type"})
     fields = section.model_dump(exclude=exclude)
     if fields.get("base_url") and (
-        section_name == "embedding"
+        section_name in {"embedding", "multimodal"}
         or (section_name in {"llm", "rerank"} and fields.get("provider_ref"))
     ):
         try:
@@ -169,12 +174,18 @@ def _shown_fields(section_name: str, section: BaseModel) -> dict[str, Any]:
     return fields
 
 
-def _echo_llm_tasks(resolutions: Sequence[LLMTaskResolution]) -> None:
+def _echo_llm_tasks(resolutions: Sequence[LLMTaskResolution], section: str) -> None:
     """Print each task's model and host, and its fields grouped by source."""
-    typer.secho("[llm tasks]", bold=True)
+    typer.secho(f"[{section} tasks]", bold=True)
     typer.echo("  # fields are grouped by the section that supplies them")
     for resolution in resolutions:
         transport = ", api_type = litellm" if resolution.api_type == "litellm" else ""
+        if section == "multimodal":
+            headers = "(configured)" if resolution.headers else "(none)"
+            transport = (
+                f", api_type = {resolution.api_type}, auth = {resolution.auth}, "
+                f"headers = {headers}"
+            )
         typer.echo(
             f"  {resolution.task}: "
             f"model = {_display('model', resolution.settings.model)}, "
@@ -183,7 +194,9 @@ def _echo_llm_tasks(resolutions: Sequence[LLMTaskResolution]) -> None:
         by_source: dict[str, list[str]] = {}
         for field_name, source in resolution.sources.items():
             value = getattr(resolution.settings, field_name)
-            if field_name == "base_url" and resolution.headers is not None:
+            if field_name == "base_url" and (
+                resolution.headers is not None or section == "multimodal"
+            ):
                 # A gateway URL can contain tenant tokens in its path or query.
                 value = resolution.host
             shown = f"{field_name}={_display(field_name, value)}"

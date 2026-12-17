@@ -675,10 +675,26 @@ class ProfileSettings(BaseModel):
     means fewer, longer calls and a longer prompt; 1 folds each episode alone."""
 
 
-class MultimodalSettings(BaseModel):
+class VisionSettings(LLMTaskSettings):
+    """Visual parsing defaults and per-ingress file overrides."""
+
+    add_image: LLMTaskSettings = LLMTaskSettings()
+    add_pdf: LLMTaskSettings = LLMTaskSettings()
+    knowledge_image: LLMTaskSettings = LLMTaskSettings()
+    knowledge_pdf: LLMTaskSettings = LLMTaskSettings()
+
+
+class AudioSettings(LLMTaskSettings):
+    """Audio parsing defaults and per-ingress overrides."""
+
+    add: LLMTaskSettings = LLMTaskSettings()
+    knowledge: LLMTaskSettings = LLMTaskSettings()
+
+
+class MultimodalSettings(LLMClientSettings, ProviderReference):
     """Multimodal parsing LLM config (everalgo-parser).
 
-    Flat section mirroring ``[llm]``. The model must accept multimodal
+    Default client mirroring ``[llm]``. The model must accept multimodal
     ``image_url`` parts (image / pdf / audio); it is kept independent from
     the main ``[llm]`` so parsing can target a vision/audio-capable
     endpoint without affecting boundary / extraction.
@@ -698,19 +714,10 @@ class MultimodalSettings(BaseModel):
     # A rejected value is not echoed: api_key and uri_proxy carry credentials.
     model_config = ConfigDict(hide_input_in_errors=True)
 
+    vision: VisionSettings = VisionSettings()
+    audio: AudioSettings = AudioSettings()
     model: str = "google/gemini-3.8-flash"
-    api_key: SecretStr | None = None
-    base_url: str | None = Field(default=None, repr=False)
     max_concurrency: int = 4
-    response_format_mode: ResponseFormatMode = "json_schema"
-    """How the reply format is requested. See
-    :attr:`LLMClientSettings.response_format_mode`."""
-    invalid_reply_retries: int = Field(default=1, ge=0)
-    """Extra attempts after an unusable reply. See
-    :attr:`LLMClientSettings.invalid_reply_retries`."""
-    truncated_reply_retries: int = Field(default=1, ge=0)
-    """Extra attempts after a reply that reached the output cap. See
-    :attr:`LLMClientSettings.truncated_reply_retries`."""
 
     # ``file://`` content-item support (read locally by EverOS, not everalgo).
     file_uri_allow_dirs: list[str] = []
@@ -1546,7 +1553,7 @@ class Settings(BaseSettings):
         # Only operator sources choose whether a named route replaces defaults.
         named_sections = [
             name
-            for name in ("llm", "embedding", "rerank")
+            for name in ("llm", "embedding", "rerank", "multimodal")
             if next(
                 (
                     section["provider_ref"]

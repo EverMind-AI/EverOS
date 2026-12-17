@@ -55,6 +55,19 @@ NAMED = "sweep"
 LLM_SECTIONS = ("llm", *(f"llm.{t.value}" for t in LLMTask), "decider")
 
 
+MEDIA_SECTIONS = (
+    "multimodal",
+    "multimodal.vision",
+    "multimodal.audio",
+    "multimodal.vision.add_image",
+    "multimodal.vision.add_pdf",
+    "multimodal.vision.knowledge_image",
+    "multimodal.vision.knowledge_pdf",
+    "multimodal.audio.add",
+    "multimodal.audio.knowledge",
+)
+
+
 def credential(path: str) -> str:
     return PREFIX + path.replace(".", "_") + "/+%:=end"
 
@@ -96,13 +109,13 @@ class Location:
 REGISTRY = tuple(
     [
         Location(f"{s}.api_key", "secret")
-        for s in (*LLM_SECTIONS, "embedding", "rerank", "multimodal")
+        for s in (*LLM_SECTIONS, "embedding", "rerank", *MEDIA_SECTIONS)
     ]
     + [
         Location(f"{s}.base_url", "url")
-        for s in (*LLM_SECTIONS, "embedding", "rerank", "multimodal")
+        for s in (*LLM_SECTIONS, "embedding", "rerank", *MEDIA_SECTIONS)
     ]
-    + [Location(f"{s}.extra", "extra") for s in LLM_SECTIONS]
+    + [Location(f"{s}.extra", "extra") for s in (*LLM_SECTIONS, *MEDIA_SECTIONS)]
     + [
         Location("multimodal.uri_proxy", "url"),
         Location("milvus.token", "secret"),

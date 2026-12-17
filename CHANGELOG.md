@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Multimodal routing by file type and scenario** (#666). Reuse named
+  OpenAI-compatible providers in `[multimodal]` and override image, PDF
+  and audio clients for memory attachments and knowledge uploads.
+  `everos config show` reports each route and its field sources.
+
 - **Optional LiteLLM chat and embedding routes** (#666). Install
   `everos[litellm]` and select a named endpoint with `api_type = "litellm"`.
   The SDK loads only for selected routes and uses its bundled model map.

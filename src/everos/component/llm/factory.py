@@ -32,6 +32,7 @@ __all__ = [
     "resolve_llm_task",
     "resolve_llm_tasks",
     "resolve_multimodal_config",
+    "resolve_multimodal_tasks",
 ]
 
 from collections.abc import Iterable, Mapping
@@ -51,6 +52,9 @@ from everos.config import (
     EndpointAuth,
     LLMClientSettings,
     LLMTask,
+    LLMTaskSettings,
+    MultimodalSettings,
+    ProviderCapability,
     Settings,
     missing_config_error,
 )
@@ -138,7 +142,7 @@ class LLMTaskResolution:
         auth: The selected endpoint's authentication mode.
     """
 
-    task: LLMTask
+    task: LLMTask | str
     settings: LLMClientSettings
     sources: Mapping[str, str]
     headers: Mapping[str, SecretStr] | None = field(default=None, repr=False)
@@ -309,6 +313,13 @@ def llm_client_config(resolution: LLMTaskResolution) -> LLMClientConfig:
     cfg = resolution.settings
     api_key = cfg.api_key.get_secret_value() if cfg.api_key is not None else ""
     if (not api_key and resolution.auth == "bearer") or not cfg.base_url:
+        if not isinstance(resolution.task, LLMTask):
+            raise LLMNotConfiguredError(
+                missing_config_error(
+                    "Multimodal LLM api_key and base_url",
+                    f"multimodal.{resolution.task}",
+                )
+            )
         source = resolution.sources.get("api_key", "llm")
         raise LLMNotConfiguredError(
             missing_config_error(
@@ -389,11 +400,11 @@ def build_llm_provider(
     )
 
 
-def build_llm_task_providers(
-    configs: Mapping[LLMTask, LLMClientConfig],
+def build_llm_task_providers[Task: str](
+    configs: Mapping[Task, LLMClientConfig],
     *,
     observer: LLMCallObserver | None = None,
-) -> dict[LLMTask, OpenAIProvider]:
+) -> dict[Task, OpenAIProvider]:
     """One provider per task; tasks with equal configurations share one.
 
     Sharing keeps a single-model deployment on one connection pool, as before
@@ -407,7 +418,7 @@ def build_llm_task_providers(
         The provider for each task in ``configs``.
     """
     shared: list[tuple[LLMClientConfig, OpenAIProvider]] = []
-    providers: dict[LLMTask, OpenAIProvider] = {}
+    providers: dict[Task, OpenAIProvider] = {}
     for task, config in configs.items():
         if task in _DEDICATED_TASKS:
             providers[task] = build_llm_provider(config, observer=observer)
@@ -421,20 +432,102 @@ def build_llm_task_providers(
 
 
 def resolve_multimodal_config(settings: Settings) -> LLMClientConfig:
-    """Resolve ``[multimodal]``; raise :class:`LLMNotConfiguredError` if unusable."""
-    cfg = settings.multimodal
-    api_key = cfg.api_key.get_secret_value() if cfg.api_key is not None else None
-    if not api_key or not cfg.base_url:
-        raise LLMNotConfiguredError(
-            missing_config_error("Multimodal LLM api_key and base_url", "multimodal")
+    """Return the default visual client for callers expecting one parser config."""
+    return llm_client_config(resolve_multimodal_tasks(settings)["vision"])
+
+
+def resolve_multimodal_tasks(settings: Settings) -> dict[str, LLMTaskResolution]:
+    """Resolve each parser destination, including the fallback for other documents."""
+    routes = {}
+    for capability, scenarios in (
+        ("vision", ("", "add_image", "add_pdf", "knowledge_image", "knowledge_pdf")),
+        ("audio", ("add", "knowledge")),
+    ):
+        root = settings.multimodal
+        group = getattr(root, capability)
+        for scenario in scenarios:
+            task = f"{capability}.{scenario}" if scenario else capability
+            sections: list[tuple[str, MultimodalSettings | LLMTaskSettings]] = [
+                ("multimodal", root),
+                (f"multimodal.{capability}", group),
+            ]
+            if scenario:
+                sections.append((f"multimodal.{task}", getattr(group, scenario)))
+            routes[task] = _multimodal_route(settings, task, capability, sections)
+    return routes
+
+
+def _multimodal_route(
+    settings: Settings,
+    task: str,
+    capability: ProviderCapability,
+    sections: list[tuple[str, MultimodalSettings | LLMTaskSettings]],
+) -> LLMTaskResolution:
+    names = LLMClientSettings.model_fields
+    values = {name: getattr(settings.multimodal, name) for name in names}
+    sources = dict.fromkeys(names, _DEFAULT_SOURCE)
+    ref = endpoint = url_endpoint = None
+    path = f"multimodal.{task}"
+    for source, section in sections:
+        if section.provider_ref and section.provider_ref != ref:
+            ref = section.provider_ref
+            endpoint = None
+            values["api_key"] = values["base_url"] = None
+            if values["extra"].get("extra_headers"):
+                values["extra"] = {
+                    k: v for k, v in values["extra"].items() if k != "extra_headers"
+                }
+        if section.endpoint:
+            if not ref:
+                raise LLMNotConfiguredError(f"[{source}].endpoint needs a provider_ref")
+            endpoint = section.endpoint
+        for name in names.keys() & section.model_fields_set:
+            value = getattr(section, name)
+            raw = value.get_secret_value() if isinstance(value, SecretStr) else value
+            if value is None or (ref and isinstance(raw, str) and not raw.strip()):
+                continue
+            if name == "base_url":
+                url_endpoint = endpoint
+            values[name] = value
+            sources[name] = source
+    headers = None
+    auth = "bearer"
+    if ref:
+        origin = f"providers.{ref}"
+        provider = settings.providers.get(ref)
+        if provider is None:
+            raise LLMNotConfiguredError(f"[{path}]: unknown provider {ref!r}")
+        connection = resolve_provider_connection(
+            provider,
+            origin=origin,
+            path=path,
+            capability=capability,
+            selected=endpoint,
+            error_type=LLMNotConfiguredError,
         )
-    return LLMClientConfig(
-        model=cfg.model,
-        api_key=api_key,
-        base_url=cfg.base_url,
-        response_format_mode=cfg.response_format_mode,
-        invalid_reply_retries=cfg.invalid_reply_retries,
-        truncated_reply_retries=cfg.truncated_reply_retries,
+        headers = provider.headers
+        auth = connection.auth
+        if not values["api_key"]:
+            values["api_key"], sources["api_key"] = provider.api_key, origin
+        if (
+            not values["base_url"]
+            or (url_endpoint or connection.implicit_endpoint) != connection.endpoint
+        ):
+            values["base_url"], sources["base_url"] = (
+                connection.base_url,
+                connection.source,
+            )
+        if values["extra"].get("extra_headers"):
+            raise LLMNotConfiguredError(
+                f"Set connection headers in [{origin}].headers instead of "
+                f"[{path}].extra.extra_headers"
+            )
+    return LLMTaskResolution(
+        task=task,
+        settings=LLMClientSettings(**values),
+        sources=MappingProxyType(sources),
+        headers=headers,
+        auth=auth,
     )
 
 

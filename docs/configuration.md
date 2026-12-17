@@ -215,9 +215,8 @@ Set `EVEROS_PROVIDERS__GATEWAY__API_KEY` for this example. Capability lists
 are nonempty. In the environment, use a JSON array such as `["chat"]` for
 `EVEROS_PROVIDERS__GATEWAY__ENDPOINTS__TEXT__CAPABILITIES`. Omitting the list
 preserves the roles supported by the endpoint format. OpenAI-compatible
-URLs accept `chat`, `embedding`, `vision` and `audio` declarations. Vision
-and audio declarations do not change the existing inline `[multimodal]`
-configuration. A rerank endpoint's `api_type` implies its sole capability,
+URLs accept `chat`, `embedding`, `vision` and `audio` declarations. Named multimodal
+routes select endpoints by `vision` or `audio` capability. A rerank endpoint's `api_type` implies its sole capability,
 `rerank`. A role with no compatible endpoint fails at startup, even with
 an explicit endpoint or inline URL override.
 
@@ -425,10 +424,59 @@ Episodes are folded one owner at a time. A run folds the episode that triggered 
 
 ### `[multimodal]`
 
+Select a shared OpenAI-compatible connection with `provider_ref`. Set
+`EVEROS_PROVIDERS__MEDIA__API_KEY` for this example. Replace the placeholder
+hosts and model IDs with ones that accept the corresponding file types.
+
+```toml
+[providers.media.endpoints.visual]
+base_url = "https://vision.example/v1"
+capabilities = ["vision"]
+
+[providers.media.endpoints.speech]
+base_url = "https://audio.example/v1"
+capabilities = ["audio"]
+
+[multimodal]
+provider_ref = "media"
+model = "visual-reader"
+
+[multimodal.vision.knowledge_pdf]
+model = "long-reader"
+timeout_seconds = 120
+
+[multimodal.audio]
+model = "transcriber"
+
+[multimodal.audio.add]
+max_tokens = 512
+```
+
+| Input | Memory attachments | Knowledge uploads |
+|---|---|---|
+| Image | `multimodal.vision.add_image` | `multimodal.vision.knowledge_image` |
+| PDF | `multimodal.vision.add_pdf` | `multimodal.vision.knowledge_pdf` |
+| Audio | `multimodal.audio.add` | `multimodal.audio.knowledge` |
+
+Each scenario inherits first from its modality and then from `[multimodal]`.
+Other documents use `[multimodal.vision]`. Each level accepts the chat
+client settings, including `timeout_seconds`, `sdk_max_retries`, reply
+budgets, `response_format_mode`, `temperature`, `max_tokens` and `extra`.
+An explicit `extra` replaces the inherited map. Parser-supplied call
+arguments take precedence over sampling and output defaults.
+
+A named route needs one matching endpoint for its capability. Select
+`endpoint` explicitly if several match. A nonblank inline key or URL
+overrides that field. Switching providers picks up the new connection,
+including its headers. Use `everos config show` to inspect the resolved
+hosts and sources. Keep access policies and concurrency on `[multimodal]`.
+
 | Field | Type | Default | Required | Description |
 |---|---|---|---|---|
 | `model` | string | `"google/gemini-3.8-flash"` | No | Multimodal parsing model. |
-| `api_key` | string | — | **Yes** | API key. |
+| `provider_ref` | string | — | No | Named OpenAI-compatible provider. |
+| `endpoint` | string | — | No | Endpoint name on that provider. |
+| `api_key` | string | — | For bearer auth | Inline key or named provider key. |
 | `base_url` | string | — | No | Custom endpoint URL. |
 | `max_concurrency` | int | `4` | No | Max parallel parsing requests. |
 | `file_uri_allow_dirs` | list[string] | `[]` | No | Base dirs `file://` URIs may be read from. Empty = `file://` URIs are refused. `["/"]` lets any caller read every file the server can, at your own risk; never combine it with a non-loopback `[api] host` such as `0.0.0.0`. |
