@@ -181,11 +181,24 @@
       "source_sha256": "9cffa0b6273b896e18361e0c2f44ac3ae10daae77a840a6b940108c41f9ba68a",
       "with-role-keys": {}
     },
-    "README.md:toml-4": {
-      "same_as": "QUICKSTART.md:toml-7",
-      "source_sha256": "9cffa0b6273b896e18361e0c2f44ac3ae10daae77a840a6b940108c41f9ba68a"
+    "README.zh-CN.md:toml-2": {
+      "as-written": {
+        "set": {
+          "llm.common/available": true,
+          "llm.common/effective/api_key": "example-llm-api-key",
+          "llm.common/effective/base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+          "llm.common/effective/model": "qwen-plus"
+        }
+      },
+      "source_sha256": "cdfa6509e0d9ddb89388860ef6fea4e0f3167c70b1cf7f1540cc982a02b73bc7",
+      "with-role-keys": {
+        "set": {
+          "llm.common/effective/base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+          "llm.common/effective/model": "qwen-plus"
+        }
+      }
     },
-    "README.zh-CN.md:toml-4": {
+    "README.zh-CN.md:toml-3": {
       "as-written": {
         "set": {
           "embedding/available": true,
@@ -193,10 +206,6 @@
           "embedding/effective/base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
           "embedding/effective/dimensions": 1024,
           "embedding/effective/model": "text-embedding-v4",
-          "llm.common/available": true,
-          "llm.common/effective/api_key": "example-llm-api-key",
-          "llm.common/effective/base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-          "llm.common/effective/model": "qwen-plus",
           "rerank/available": true,
           "rerank/effective/api_key": "example-rerank-api-key",
           "rerank/effective/base_url": "https://dashscope.aliyuncs.com",
@@ -204,14 +213,12 @@
           "rerank/effective/provider": "dashscope"
         }
       },
-      "source_sha256": "74e3794c67d8683e27936c6ddee40a923b03f10a1f09ca8ab30447f31b17e6e8",
+      "source_sha256": "85448a6037c8bbfbfd5934ea8eacfcb39da3f570b2507beaac2a3b6d8ca14ef3",
       "with-role-keys": {
         "set": {
           "embedding/effective/base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
           "embedding/effective/dimensions": 1024,
           "embedding/effective/model": "text-embedding-v4",
-          "llm.common/effective/base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-          "llm.common/effective/model": "qwen-plus",
           "rerank/effective/base_url": "https://dashscope.aliyuncs.com",
           "rerank/effective/model": "gte-rerank-v2",
           "rerank/effective/provider": "dashscope"

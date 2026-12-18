@@ -298,52 +298,43 @@ Explore open-source apps, workflows, and experiments built by the EverOS communi
 
 <table>
 <tr>
-<td width="50%" valign="top">
-
-[![AIUI Sports Agents for Smart Glasses](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-aiui-en.webp)](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
-
-#### AIUI Sports Agents
-
-Sports agents for smart glasses covering running, cycling, and indoor rowing, with an optional EverOS-compatible memory backend contract for post-run summaries.
-
-[Code](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
-
+<td width="240" valign="middle">
+<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-aiui.webp" alt="AIUI Sports Agents for Smart Glasses" width="224"></a>
 </td>
-<td width="50%" valign="top">
-
-[![Reunite - Find With EverOS](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-reunite-en.webp)](https://evermind.ai/usecase_reunite)
-
-#### Reunite - Find With EverOS
-
-Parents describe what they remember and children describe what they recall; Reunite uses semantic memory to surface potential matches.
-
-[Learn more](https://evermind.ai/usecase_reunite)
-
+<td width="760" valign="middle">
+<strong><a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">AIUI Sports Agents</a></strong> &nbsp;<code>Smart Glasses</code><br><br>
+Sports agents for smart glasses covering running, cycling, and indoor rowing, with an optional EverOS-compatible memory backend contract for post-run summaries.<br><br>
+<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">Code</a>
 </td>
 </tr>
-
 <tr>
-<td width="50%" valign="top">
-
-[![Hive Orchestrator](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-hive-en.webp)](https://github.com/tt-a1i/hive)
-
-#### Hive Orchestrator
-
-Browser-native hive-mind for CLI coding agents where Claude Code, Codex, Gemini, and OpenCode collaborate as real PTY processes.
-
-[Code](https://github.com/tt-a1i/hive)
-
+<td width="240" valign="middle">
+<a href="https://evermind.ai/usecase_reunite"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-reunite.webp" alt="Reunite - Find With EverOS" width="224"></a>
 </td>
-<td width="50%" valign="top">
-
-[![Earth Online Memory Game](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-earth-en.webp)](https://github.com/xunyud/Earth-Online)
-
-#### Earth Online Memory Game
-
-A memory-aware productivity game that turns everyday planning into a living quest log.
-
-[Code](https://github.com/xunyud/Earth-Online)
-
+<td width="760" valign="middle">
+<strong><a href="https://evermind.ai/usecase_reunite">Reunite - Find With EverOS</a></strong> &nbsp;<code>Public Good</code><br><br>
+Parents describe what they remember and children describe what they recall; Reunite uses semantic memory to surface potential matches.<br><br>
+<a href="https://evermind.ai/usecase_reunite">Learn more</a>
+</td>
+</tr>
+<tr>
+<td width="240" valign="middle">
+<a href="https://github.com/tt-a1i/hive"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-hive.webp" alt="Hive Orchestrator" width="224"></a>
+</td>
+<td width="760" valign="middle">
+<strong><a href="https://github.com/tt-a1i/hive">Hive Orchestrator</a></strong> &nbsp;<code>Coding Agents</code><br><br>
+Browser-native hive-mind for CLI coding agents where Claude Code, Codex, Gemini, and OpenCode collaborate as real PTY processes.<br><br>
+<a href="https://github.com/tt-a1i/hive">Code</a>
+</td>
+</tr>
+<tr>
+<td width="240" valign="middle">
+<a href="https://github.com/xunyud/Earth-Online"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-earth.webp" alt="Earth Online Memory Game" width="224"></a>
+</td>
+<td width="760" valign="middle">
+<strong><a href="https://github.com/xunyud/Earth-Online">Earth Online Memory Game</a></strong> &nbsp;<code>Memory Game</code><br><br>
+A memory-aware productivity game that turns everyday planning into a living quest log.<br><br>
+<a href="https://github.com/xunyud/Earth-Online">Code</a>
 </td>
 </tr>
 </table>
