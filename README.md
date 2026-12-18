@@ -238,13 +238,13 @@ Explore what developers and community builders are shipping with EverOS. For the
 <tr>
 <td width="50%" valign="top">
 
-[![AIUI Sports Agents for Smart Glasses](https://github.com/user-attachments/assets/7a8e6bca-6a12-4284-aa57-2f59fed7a6a2)](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
+[![EverOS Voiceprint + Memory: local speaker identification paired with per-user EverOS memory](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/voiceprint-room-en-v2.webp)](https://github.com/cyfyifanchen/EverOS-VoicePrint)
 
-#### AIUI Sports Agents
+#### EverOS Voiceprint + Memory
 
-Sports agents for smart glasses covering running, cycling, and indoor rowing, with an optional memory-backend contract for post-run summaries.
+One microphone, many speakers. Local 3D-Speaker voiceprints identify who is speaking and bind each turn to their EverOS ID, keeping personal memories isolated across shared rooms, meetings, and devices—on Windows, macOS, and Linux.
 
-[Code](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
+[Code](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Live Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [Release Handoff](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/handoff.html)
 
 </td>
 <td width="50%" valign="top">
@@ -290,26 +290,26 @@ A memory-aware productivity game that turns everyday planning into a living ques
 
 ### Multi-user Device Scenarios
 
-**One device, multiple users.** When a shared device matches a speaker via voiceprint and provides local context, EverOS stores and recalls memories per person (see [docs/device-assistant.md](docs/device-assistant.md) for the device write contract).
+**Same voiceprint + memory pattern across four shared devices.** When a device pairs local speaker identification with cabin, camera, screen, or gesture context, EverOS stores and recalls memories per person (see [docs/device-assistant.md](docs/device-assistant.md) for the device write contract).
 
 <table>
 <tr>
-<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-cockpit.png" alt="Shared vehicles" width="100%"></a></td>
+<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/device-cockpit.webp" alt="Shared vehicles" width="100%"></a></td>
 <td valign="middle"><p><strong>Shared vehicles</strong> · "That feels right."</p>
 Save the driver's 22°C cabin setting; ask whether to apply it again on their next trip.</td>
 </tr>
 <tr>
-<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-glasses.png" alt="Smart glasses" width="100%"></a></td>
+<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/device-glasses.webp" alt="Smart glasses" width="100%"></a></td>
 <td valign="middle"><p><strong>Smart glasses</strong> · "Remember where I parked."</p>
 Save the parking bay and photo, then surface both when the wearer returns.</td>
 </tr>
 <tr>
-<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-pc.png" alt="Laptops" width="100%"></a></td>
+<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/device-pc.webp" alt="Laptops" width="100%"></a></td>
 <td valign="middle"><p><strong>Laptops</strong> · "Let's pick up here tomorrow."</p>
 Save the active deck and slide number so the presenter can resume the next morning.</td>
 </tr>
 <tr>
-<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-robot.png" alt="Desktop robots" width="100%"></a></td>
+<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/device-robot.webp" alt="Desktop robots" width="100%"></a></td>
 <td valign="middle"><p><strong>Desktop robots</strong> · "Put my cup here."</p>
 Save the spot the user points to and preview it before setting down the cup.</td>
 </tr>

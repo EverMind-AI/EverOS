@@ -271,13 +271,13 @@ Kimi Code 有了共享记忆：一句提示词完成接入，直接复用其他 
 <tr>
 <td width="50%" valign="top">
 
-[![面向智能眼镜的 AIUI 运动助手](https://github.com/user-attachments/assets/7a8e6bca-6a12-4284-aa57-2f59fed7a6a2)](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
+[![EverOS Voiceprint + Memory：本地声纹识别结合 EverOS 按人隔离记忆](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/voiceprint-room-zh-v2.webp)](https://github.com/cyfyifanchen/EverOS-VoicePrint)
 
-#### AIUI Sports Agents
+#### EverOS Voiceprint + Memory
 
-面向智能眼镜的运动助手，覆盖跑步、骑行与室内划船，并提供用于运动总结的可选记忆后端接口。
+一支麦克风，分清谁说了什么。端侧免费 3D-Speaker 声纹在本地识别说话人并绑定 EverOS User ID，在家庭、会议室与共享设备中按人隔离存储和召回记忆，支持 Windows、macOS 与 Linux。
 
-[代码](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
+[代码](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [在线 3D 体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [多人发布交接](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/handoff.html)
 
 </td>
 <td width="50%" valign="top">
@@ -323,26 +323,26 @@ Kimi Code 有了共享记忆：一句提示词完成接入，直接复用其他 
 
 ### 端侧多用户场景
 
-**一台设备，多位用户。** 当共享设备通过声纹区分说话人并补充环境上下文时，EverOS 可按用户隔离保存与召回记忆（端侧写入协议见 [docs/device-assistant.md](docs/device-assistant.md)）。
+**同一套声纹 + 记忆组合延伸到四种共享设备。** 当设备把本地声纹识别与座舱、相机、屏幕或手势等现场上下文结合时，EverOS 可按人隔离保存与召回记忆（端侧写入协议见 [docs/device-assistant.md](docs/device-assistant.md)）。
 
 <table>
 <tr>
-<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-cockpit.png" alt="智能座舱" width="100%"></a></td>
+<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/device-cockpit.webp" alt="智能座舱" width="100%"></a></td>
 <td valign="middle"><p><strong>智能座舱</strong> · “这样就挺舒服。”</p>
 记住这位驾驶员刚调好的 22°C 空调温度，下次上车时询问是否沿用。</td>
 </tr>
 <tr>
-<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-glasses.png" alt="智能眼镜" width="100%"></a></td>
+<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/device-glasses.webp" alt="智能眼镜" width="100%"></a></td>
 <td valign="middle"><p><strong>智能眼镜</strong> · “车停这儿。”</p>
 保存车位号与照片，返回找车时一并调出。</td>
 </tr>
 <tr>
-<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-pc.png" alt="笔记本电脑" width="100%"></a></td>
+<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/device-pc.webp" alt="笔记本电脑" width="100%"></a></td>
 <td valign="middle"><p><strong>笔记本电脑</strong> · “明天接着看。”</p>
 记住正在浏览的演示文稿与页码，次日提示从原处继续。</td>
 </tr>
 <tr>
-<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-robot.png" alt="桌面机械臂" width="100%"></a></td>
+<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/device-robot.webp" alt="桌面机械臂" width="100%"></a></td>
 <td valign="middle"><p><strong>桌面机械臂</strong> · “杯子放这儿。”</p>
 记住手指所指的位置，下次放杯子前先预览落点。</td>
 </tr>
