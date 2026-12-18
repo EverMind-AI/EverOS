@@ -43,9 +43,7 @@ if TYPE_CHECKING:
     from collections.abc import Coroutine
     from datetime import datetime
 
-    from everalgo.llm import LLMClient
-
-    from everos.component.parser import RawFileBuilder
+    from everos.component.parser import ParserClient, RawFileBuilder
     from everos.config import Settings
     from everos.core.purge_marks import PurgeMarks
     from everos.memory import IngestResult
@@ -98,7 +96,7 @@ class Memorizer:
         *,
         settings: Settings,
         boundary: BoundaryDetection,
-        multimodal_llm: LLMClient | None,
+        multimodal_llm: ParserClient | None,
         user_pipeline: Pipeline,
         agent_pipeline: Pipeline,
         bus: EventBus,

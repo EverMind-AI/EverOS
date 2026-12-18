@@ -391,7 +391,9 @@ async def test_litellm_sdk_sends_native_requests_and_reports_usage_offline(
         assert request.headers["authorization"] == "Bearer cohere-test-secret"
         assert "openai-organization" not in request.headers
         assert "openai-project" not in request.headers
-        assert json.loads(request.content)["texts"] == ["example"]
+        payload = json.loads(request.content)
+        assert payload["texts"] == ["example"]
+        assert payload["input_type"] == "search_document"
         return httpx.Response(
             200,
             request=request,
@@ -452,4 +454,5 @@ async def test_litellm_sdk_sends_native_requests_and_reports_usage_offline(
     assert _Answer.model_validate_json(reply).answer == "done"
     assert observer.events == [("claude-sonnet-4-6", TokenUsage(12, 3), "stop", 1)]
     assert await embedding.embed_query("example") == [1.0, 2.0]
-    assert len(requests) == 2
+    assert await embedding.embed_batch(["example"]) == [[1.0, 2.0]]
+    assert len(requests) == 3

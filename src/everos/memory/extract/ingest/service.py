@@ -40,16 +40,14 @@ from .multimodal import coerce_items, derive_text
 from .sender_names import resolve_sender_names, sender_name_of
 
 if TYPE_CHECKING:
-    from everalgo.llm import LLMClient
-
-    from everos.component.parser import RawFileBuilder
+    from everos.component.parser import ParserClient, RawFileBuilder
     from everos.memory.ports import SenderNameStore
 
 
 async def process(
     payload: dict[str, Any],
     *,
-    multimodal_llm: LLMClient | None,
+    multimodal_llm: ParserClient | None,
     raw_file_builder: RawFileBuilder,
     sender_names: SenderNameStore,
 ) -> IngestResult:

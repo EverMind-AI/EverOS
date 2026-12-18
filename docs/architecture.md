@@ -372,7 +372,7 @@ Do not add process-wide accessors for business services or providers.
 
 | Package | Protocol | Implementations | Factory |
 |---|---|---|---|
-| `llm` | `everalgo.llm.LLMClient` | `OpenAIProvider` | per task: `build_llm_task_providers({t: llm_client_config(r) for t, r in resolve_llm_tasks(settings).items()}, observer=...)`; multimodal: `build_llm_provider(resolve_multimodal_config(settings), observer=...)` |
+| `llm` | `everalgo.llm.LLMClient` | `OpenAIProvider` | per task: `build_llm_task_providers({t: llm_client_config(r) for t, r in resolve_llm_tasks(settings).items()}, observer=...)`; multimodal: `resolve_multimodal_tasks(settings)` feeds the same client factory |
 | `embedding` | `EmbeddingProvider` | `OpenAIEmbeddingProvider` | `build_embedding_provider(resolve_embedding_settings(settings))` |
 | `rerank` | `RerankProvider` | DeepInfra / vLLM / DashScope providers | `build_rerank_provider(resolve_rerank_settings(settings))` |
 | `parser` | everalgo parser entry | — | `aparse_file(raw, llm=...)` takes the multimodal LLM from its caller |
@@ -390,6 +390,14 @@ map and SDK catalog fetches disabled. Each named route supplies an explicit
 destination and key. The existing chat reply pipeline and embedding batch
 workers consume the OpenAI-shaped replies, and transport retries stay scoped
 to the resolved connection.
+
+The bootstrap builds one OpenAI-compatible parser client per distinct
+configuration. It binds the knowledge upload path separately from memory
+attachments. The parser selects a client after hydration, using extension
+then MIME for files and the fetched Content-Type for HTTP inputs. Other
+documents use the vision default. Each ingest batch shares its existing
+semaphore across modalities. Missing inline routes are unavailable per file.
+An invalid named route fails assembly.
 
 Calling EverAlgo's parser from this component is normal integration. Reusing
 `RawFile` or `ParsedContent` does not introduce storage dependencies. Separate

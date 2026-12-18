@@ -453,18 +453,10 @@ class LLMClientSettings(BaseModel):
     and any retry an operator layers on top."""
 
 
-class LLMTaskSettings(ProviderReference):
-    """One task's ``[llm.<task>]``: any of ``[llm]``'s fields, for that task only.
+class LLMClientOverrides(ProviderReference):
+    """Optional connection and request fields inherited by chat and parser tasks."""
 
-    Every field defaults to ``None``, meaning "inherit from ``[llm]``", and
-    each field is decided on its own: a section that names only ``model`` keeps
-    ``[llm]``'s endpoint, key and ``extra``. ``extra`` is one value -- written,
-    it replaces ``[llm].extra`` whole; it is never merged key by key. A blank
-    ``model``, ``api_key`` or ``base_url`` inherits too. Field meanings are
-    those of :class:`LLMClientSettings`.
-    """
-
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     model: str | None = None
     api_key: SecretStr | None = None
@@ -478,16 +470,28 @@ class LLMTaskSettings(ProviderReference):
     max_tokens: int | None = Field(default=None, ge=1)
     sdk_max_retries: int | None = Field(default=None, ge=0)
 
+    @field_validator("model", "api_key", "base_url", mode="before")
+    @classmethod
+    def _blank_inherits(cls, value: object) -> object:
+        return _blank_to_none(value)
+
+
+class LLMTaskSettings(LLMClientOverrides):
+    """One task's ``[llm.<task>]``: any of ``[llm]``'s fields, for that task only.
+
+    Every field defaults to ``None``, meaning "inherit from ``[llm]``", and
+    each field is decided on its own: a section that names only ``model`` keeps
+    ``[llm]``'s endpoint, key and ``extra``. ``extra`` is one value -- written,
+    it replaces ``[llm].extra`` whole; it is never merged key by key. A blank
+    ``model``, ``api_key`` or ``base_url`` inherits too. Field meanings are
+    those of :class:`LLMClientSettings`.
+    """
+
     @model_validator(mode="before")
     @classmethod
     def _known_keys_only(cls, data: object) -> object:
         _reject_unknown_keys(data, "llm.<task>", {"fields": cls.model_fields})
         return data
-
-    @field_validator("model", "api_key", "base_url", mode="before")
-    @classmethod
-    def _blank_inherits(cls, value: object) -> object:
-        return _blank_to_none(value)
 
 
 RETIRED_LLM_TASKS: Final[Mapping[str, str]] = MappingProxyType(
@@ -675,10 +679,26 @@ class ProfileSettings(BaseModel):
     means fewer, longer calls and a longer prompt; 1 folds each episode alone."""
 
 
-class MultimodalSettings(BaseModel):
+class VisionSettings(LLMClientOverrides):
+    """Visual parsing defaults and per-ingress file overrides."""
+
+    add_image: LLMClientOverrides = LLMClientOverrides()
+    add_pdf: LLMClientOverrides = LLMClientOverrides()
+    knowledge_image: LLMClientOverrides = LLMClientOverrides()
+    knowledge_pdf: LLMClientOverrides = LLMClientOverrides()
+
+
+class AudioSettings(LLMClientOverrides):
+    """Audio parsing defaults and per-ingress overrides."""
+
+    add: LLMClientOverrides = LLMClientOverrides()
+    knowledge: LLMClientOverrides = LLMClientOverrides()
+
+
+class MultimodalSettings(LLMClientSettings, ProviderReference):
     """Multimodal parsing LLM config (everalgo-parser).
 
-    Flat section mirroring ``[llm]``. The model must accept multimodal
+    Default client mirroring ``[llm]``. The model must accept multimodal
     ``image_url`` parts (image / pdf / audio); it is kept independent from
     the main ``[llm]`` so parsing can target a vision/audio-capable
     endpoint without affecting boundary / extraction.
@@ -696,21 +716,12 @@ class MultimodalSettings(BaseModel):
     """
 
     # A rejected value is not echoed: api_key and uri_proxy carry credentials.
-    model_config = ConfigDict(hide_input_in_errors=True)
+    model_config = ConfigDict(extra="ignore", hide_input_in_errors=True)
 
+    vision: VisionSettings = VisionSettings()
+    audio: AudioSettings = AudioSettings()
     model: str = "google/gemini-3.8-flash"
-    api_key: SecretStr | None = None
-    base_url: str | None = Field(default=None, repr=False)
     max_concurrency: int = 4
-    response_format_mode: ResponseFormatMode = "json_schema"
-    """How the reply format is requested. See
-    :attr:`LLMClientSettings.response_format_mode`."""
-    invalid_reply_retries: int = Field(default=1, ge=0)
-    """Extra attempts after an unusable reply. See
-    :attr:`LLMClientSettings.invalid_reply_retries`."""
-    truncated_reply_retries: int = Field(default=1, ge=0)
-    """Extra attempts after a reply that reached the output cap. See
-    :attr:`LLMClientSettings.truncated_reply_retries`."""
 
     # ``file://`` content-item support (read locally by EverOS, not everalgo).
     file_uri_allow_dirs: list[str] = []
@@ -1546,7 +1557,7 @@ class Settings(BaseSettings):
         # Only operator sources choose whether a named route replaces defaults.
         named_sections = [
             name
-            for name in ("llm", "embedding", "rerank")
+            for name in ("llm", "embedding", "rerank", "multimodal")
             if next(
                 (
                     section["provider_ref"]
