@@ -1,6 +1,6 @@
 <div align="center" id="readme-top">
 
-![EverOS：给每个 AI Agent 的可移植记忆层，LoCoMo SOTA 94.61%](https://github.com/user-attachments/assets/cd7583ae-af6a-4347-b6c4-47848e136a9b)
+![EverOS 让 AI Agent 跨会话保留记忆](https://github.com/user-attachments/assets/cd7583ae-af6a-4347-b6c4-47848e136a9b)
 
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
@@ -17,6 +17,13 @@
 
 </div>
 
+**EverOS 是面向 AI Agent 和智能设备的开源记忆系统。**
+
+驾驶员把空调调到 22°C，说了句“这样就挺舒服”。下次他上车，助手可以问“还调到 22°C 吗？”换个人开车，助手就查另一份偏好。
+
+开发者可以通过同一套 API 写入和检索记忆，在本地用 Markdown 查看、纠正和迁移数据。
+
+[快速开始](#快速开始) · [企业场景](#企业场景) · [LoCoMo 94.61% · 重判](#评测)
 
 <br>
 
@@ -25,12 +32,13 @@
 
 <br>
 
-- [为什么选择 EverOS](#为什么选择-everos)
+- [企业场景](#企业场景)
+- [开发者体验](#开发者体验)
+- [快速开始](#快速开始)
 - [评测](#评测)
 - [生态](#生态)
   - [接入你的 Agent](#接入你的-agent)
   - [发布伙伴](#发布伙伴)
-- [快速开始](#快速开始)
 - [使用场景](#使用场景)
 - [文档](#文档)
 - [EverMind 更多项目](#evermind-更多项目)
@@ -41,58 +49,173 @@
 </details>
 
 
-## 为什么选择 EverOS
+## 企业场景
 
-EverOS 是面向 agents 和 makers 的 Python library 与 local-first memory
-runtime。它从 day one 开始就提供一层可携带的记忆层，让记忆穿过 coding
-assistants、apps、devices 和 workflows。它会把 conversations、files 和
-agent trajectories 保存为可读 Markdown，并同步本地 SQLite 与 LanceDB
-索引，用于快速检索和自进化复用。
+### 语音、声纹与 EverOS
+
+“这里”可能是桌面上的位置，也可能是文稿中的某一页。**语音**表达意图，**声纹**帮助区分说话人，**设备**提供当时的状态。应用把这些信息整理成一条带用户 ID 的记忆，交给 **EverOS** 保存，下一次再按用户检索。
+
+[体验四种设备](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [观看 42 秒演示](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 <table>
 <tr>
-<th width="28%">Title</th>
-<th width="36%">EverOS</th>
-<th width="36%">Other Agent Memory Libraries</th>
+<td width="50%" valign="top">
+<strong>具身智能 · 桌面机械臂</strong><br>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-robot.png" alt="具身智能 · 桌面机械臂" width="100%"></a><br>
+<em>“我的杯子放这儿。”</em> 把手指指向的桌面区域和说话人关联。下次放杯子前，先预览这个人选的位置。
+</td>
+<td width="50%" valign="top">
+<strong>穿戴设备 · 智能眼镜</strong><br>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-glasses.png" alt="穿戴设备 · 智能眼镜" width="100%"></a><br>
+<em>“记一下车停在哪儿。”</em> 保存楼层、车位号和可选照片。回来找车时，一起调出位置和现场照片。
+</td>
 </tr>
 <tr>
-<td><strong>Markdown source of truth</strong></td>
-<td>✅ 标准 <code>.md</code> 文件：可读、可编辑、可 diff、可 Git 版本化</td>
-<td>❌ 通常是 API、vector、graph、dashboard 或 database state</td>
-</tr>
-<tr>
-<td><strong>直接文件编辑</strong></td>
-<td>✅ 编辑 <code>.md</code>；cascade watcher 同步</td>
-<td>❌ 通常需要 SDK、API、dashboard 或 backend update path</td>
-</tr>
-<tr>
-<td><strong>本地三件套</strong></td>
-<td>✅ Markdown + SQLite + LanceDB；不需要 MongoDB、Elasticsearch 或 Redis</td>
-<td>❌ 常依赖 managed service、vector DB、graph DB 或 server stack</td>
-</tr>
-<tr>
-<td><strong>用户 + Agent 双轨</strong></td>
-<td>✅ 用户 <code>episodes/profile</code> 与 Agent <code>cases/skills</code> 是分离的一等记忆表面</td>
-<td>❌ 通常围绕 chat history、profiles、entities、facts 或 retrieval records</td>
-</tr>
-<tr>
-<td><strong>正交检索作用域</strong></td>
-<td>✅ 按 <code>user_id</code>、<code>agent_id</code>、<code>app_id</code>、<code>project_id</code> 和 <code>session_id</code> 检索</td>
-<td>❌ 通常按 app、namespace、tenant、thread 或 graph 来组织</td>
-</tr>
-<tr>
-<td><strong>Knowledge Wiki</strong></td>
-<td>✅ 可编辑、可溯源的 Markdown 知识页，支持 taxonomy、CRUD APIs 和 topic search</td>
-<td>❌ 通常和 memory 分离，被锁在 dashboard 里，或者无法回溯到源文件</td>
-</tr>
-<tr>
-<td><strong>Reflection</strong></td>
-<td>✅ 离线记忆进化：在 session 之间合并 episode clusters，并持续改进 profiles 和 skills</td>
-<td>❌ 通常只是 retrieval-only memory，缺少后台 consolidation 和长周期改进</td>
+<td width="50%" valign="top">
+<strong>智能座舱</strong><br>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-cockpit.png" alt="智能座舱" width="100%"></a><br>
+<em>“这样就挺舒服。”</em> 读取这句话说出口时的空调设定值。下次按驾驶员查找偏好，再确认是否调温。
+</td>
+<td width="50%" valign="top">
+<strong>笔记本电脑</strong><br>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-pc.png" alt="笔记本电脑" width="100%"></a><br>
+<em>“明天从这儿接着看。”</em> 记录当前演示文稿和页码。第二天打开电脑时，提示从哪份文件的哪一页继续。
+</td>
 </tr>
 </table>
 
+四个设备演示在浏览器标签页内模拟记忆，刷新后清空，不写入 EverOS，也不控制硬件。要验证真实读写，可在本机运行 [EverOS Voiceprint](https://github.com/cyfyifanchen/EverOS-VoicePrint) 并连接 EverOS。这个参考应用在本地匹配声纹，无法确定说话人时跳过读写。企业接入时还需独立完成身份认证和访问授权。
+
+## 开发者体验
+
+先用一个已知用户 ID 验证记忆读写，再接入语音和设备。下面的示例从座舱应用已经知道 Alice 偏好 22°C 开始。
+
+1. **写入**。用 `sender_id` 标记发言人，调用 `/api/v2/memory/add` 写入带温度的对话。
+2. **结束会话**。调用 `/api/v2/memory/flush` 处理剩余消息。
+3. **跨会话检索**。调用 `/api/v2/memory/search`，把同一 ID 传给 `user_id`，保持应用和项目范围一致。
+
+### 本地开发与调试
+
+- **看得见，也能改。** EverOS 将对话、文件和 Agent 执行记录整理成 Markdown。你可以查看差异、用 Git 管理版本，或直接修正过时的信息。
+- **本地检索。** EverOS 用 SQLite 和 LanceDB 维护索引。修改文件后，后台监听器会同步索引。关键词搜索无需配置嵌入模型。
+- **区分个人偏好和任务经验。** 应用可以分别检索用户偏好和 Agent 过去的操作经验，并按项目限定检索范围。
+- **持续整理。** 后台反思任务可以合并相关经历、更新用户画像和技能。知识库页面保留来源，方便追溯。
+
+记忆文件和索引保存在本机。下方示例使用云端模型，处理内容时会向配置的模型服务发送数据。
+
+## 快速开始
+
+安装后可先运行 `everos demo --plain` 体验示例，无需 API Key。要写入和检索自己的消息，请按下面的步骤配置模型。
+
+需要 Python 3.12+ 和一个[阿里云百炼 DashScope API Key](https://bailian.console.aliyun.com/)（华北 2 北京地域）。
+
+### 1. 安装与配置
+
+```bash
+pip install everos        # 或：uv pip install everos
+everos init               # 创建 ~/.everos/everos.toml 和 ome.toml
+```
+
+在 `~/.everos/everos.toml` 里把同一个百炼 Key 填进下列三个配置段：
+
+```toml
+[llm]
+model = "qwen-plus"
+api_key = "<DASHSCOPE_API_KEY>"
+base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+
+[embedding]
+model = "text-embedding-v4"
+api_key = "<DASHSCOPE_API_KEY>"
+base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+dimensions = 1024
+
+[rerank]
+provider = "dashscope"
+model = "gte-rerank-v2"
+api_key = "<DASHSCOPE_API_KEY>"
+base_url = "https://dashscope.aliyuncs.com"
+```
+
+下表列出各配置段的用途。百炼配置和初始化模板是两套可选方案。
+
+| 配置段 | 解锁能力 | 百炼推荐 | 初始化默认值 |
+| --- | --- | --- | --- |
+| `[llm]` | 写入、flush、Markdown 存储、keyword 检索 | `qwen-plus` | `openai/gpt-4.1-mini` |
+| `[llm.decider]`（可选） | `llm_multiround` 检索的决策模型；留空时由 `[llm]` 决策 | — | 默认未启用独立配置，继承 `[llm]` |
+| `+ [embedding]` | vector / user-hybrid 检索、reflection、skill extraction | `text-embedding-v4` | `Qwen/Qwen3-Embedding-4B` |
+| `+ [rerank]` | agentic search、agent-hybrid 检索、Knowledge Wiki | `gte-rerank-v2` | `Qwen/Qwen3-Reranker-4B` |
+| `+ [multimodal]` | 图片、PDF、音频、Office 文件（见[下文](#多模态文件)） | — | `google/gemini-3.8-flash` |
+
+评测使用独立的配置文件。各数据集使用的抽取、决策和回答模型见[评测配置](benchmarks/README.zh.md)。
+
+[LoCoMo 结果总表](benchmarks/locomo.zh.md#各模型和检索方式的分数与耗时)对比了其他模型。共享
+DashScope host 支持北京地域的 Key，生产环境可换成对应地域与业务空间的专属 host。更换 memory root 用
+`everos init --root <path>`，后续命令传入同一个 `--root`。
+
+### 2. 启动服务
+
+```bash
+everos server start
+curl http://127.0.0.1:8000/health   # 在第二个 terminal 执行，确认 "status":"ok"
+```
+
+`/health` 会列出已配置的能力，上面的百炼配置下 `llm`、`embed`、`rerank` 都可用；请求未配置的能力会返回 HTTP 422。
+
+### 3. 写入并搜索第一条记忆
+
+业务接口位于 `/api/v2`；`/api/v1` 是兼容用的 legacy alias，未来可能移除。
+
+```bash
+TS=$(($(date +%s)*1000))
+
+# 写入一段很小的 conversation
+curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: application/json' -d "{
+  \"session_id\": \"demo-001\", \"app_id\": \"default\", \"project_id\": \"default\",
+  \"messages\": [
+    {\"sender_id\": \"alice\", \"role\": \"user\", \"timestamp\": $TS, \"content\": \"I prefer a cabin temperature of 22 degrees Celsius.\"},
+    {\"sender_id\": \"alice\", \"role\": \"user\", \"timestamp\": $((TS+10000)), \"content\": \"Please remember that temperature for my next drive.\"}
+  ]}"
+
+# session 结束时 flush
+curl -X POST http://127.0.0.1:8000/api/v2/memory/flush -H 'Content-Type: application/json' \
+  -d '{"session_id":"demo-001","app_id":"default","project_id":"default"}'
+
+# 搜索回来；完整百炼配置可直接用 hybrid（也是默认值）
+curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: application/json' \
+  -d '{"user_id":"alice","app_id":"default","project_id":"default",
+       "query":"cabin temperature","method":"hybrid","top_k":5}'
+```
+
+搜索结果应提到 Alice 偏好的座舱温度为 22°C。如果索引尚未更新，请稍等几秒再搜索。打开 `~/.everos` 可以查看生成的 Markdown 文件。详见[快速入门](QUICKSTART.md)。
+
+### 多模态文件
+
+```bash
+pip install 'everos[multimodal]'             # 增加通过 cairosvg 的 SVG 支持
+brew install --cask libreoffice              # macOS；Debian/Ubuntu：sudo apt-get install -y libreoffice
+```
+
+然后配置 `[multimodal]`。LibreOffice 只用于 Office 文件：`soffice` 会先把 `.doc` / `.docx` /
+`.ppt` / `.pptx` / `.xls` / `.xlsx` 转成 PDF。没有它时 Office 上传返回 HTTP 415，PDF、图片、音频、
+HTML、email 不受影响。
+
+### 贡献者开发
+
+```bash
+git clone https://github.com/EverMind-AI/EverOS.git && cd EverOS
+uv sync                   # creates ./.venv and installs deps
+uv run everos init        # 把一个百炼 DashScope Key 配置到 ~/.everos/everos.toml
+uv run everos --help
+make test
+```
+
 <br>
+<div align="right">
+
+[![](https://img.shields.io/badge/-Back_to_top-gray?style=flat-square)](#readme-top)
+
+</div>
 
 ## 评测
 
@@ -103,17 +226,11 @@ agent trajectories 保存为可读 Markdown，并同步本地 SQLite 与 LanceDB
 | EverMemBench | 2,400 | **66.67%** | `google/gemini-3-flash-preview` |
 | SubtleMemory | 1,522 | **71.75%** | `openai/gpt-5.4` |
 
-\* 重判口径：LoCoMo 审计认为标准答案有误的 99 道题，按审计修正后的答案判分。
+\* **LoCoMo 准确率**采用 `gpt-4.1-mini` 配置下三次 `agentic` 运行的最佳成绩。审计发现的 99 道争议题按修正后的参考答案重新判分。不同模型组合的结果见[逐项结果](benchmarks/locomo.zh.md)。
 
-在 LoCoMo 上，不调用 LLM 的 `hybrid` 检索中位数 0.27 秒。不同模型、不同检索方式的分数和检索耗时见
-[benchmarks/locomo.zh.md](benchmarks/locomo.zh.md)，每个数字怎么复现见
-[benchmarks/README.zh.md](benchmarks/README.zh.md)。
+**检索耗时**单独测量。`hybrid` 检索的中位耗时为 **0.27 秒**，表中 94.61% 对应的 `agentic` 检索中位耗时为 **6.7 秒**。两者均不含生成最终答案的时间。
 
-加压下，在一台存着 16.9 万条记忆的 4 核 8 GB 服务器上，1.8.0（发版前的 main）的 `hybrid` 检索每秒撑得住 14 到 16 次（1.7.1：不到 4 次），
-`keyword` 检索 120 到 140 次（1.7.1：70 次）；环境、延迟、内存和复现方法见
-[benchmarks/throughput.zh.md](benchmarks/throughput.zh.md)。
-
-<br>
+[评测复现指南](benchmarks/README.zh.md) · [吞吐量测试](benchmarks/throughput.zh.md)
 
 ## 生态
 
@@ -225,118 +342,6 @@ Kimi Code 有了共享记忆：一句提示词完成配置，就能复用其他 
 </table>
 
 <br>
-
-## 快速开始
-
-需要 Python 3.12+ 和一个[阿里云百炼 DashScope API Key](https://bailian.console.aliyun.com/)（华北 2 北京地域）。
-
-### 1. 安装与配置
-
-```bash
-pip install everos        # 或：uv pip install everos
-everos init               # 创建 ~/.everos/everos.toml 和 ome.toml
-```
-
-在 `~/.everos/everos.toml` 里把同一个百炼 Key 填进三个文本 provider：
-
-```toml
-[llm]
-model = "qwen-plus"
-api_key = "<DASHSCOPE_API_KEY>"
-base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-
-[embedding]
-model = "text-embedding-v4"
-api_key = "<DASHSCOPE_API_KEY>"
-base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-dimensions = 1024
-
-[rerank]
-provider = "dashscope"
-model = "gte-rerank-v2"
-api_key = "<DASHSCOPE_API_KEY>"
-base_url = "https://dashscope.aliyuncs.com"
-```
-
-每个配置段解锁的能力和推荐模型如下，都可以换成任意 OpenAI 兼容模型：
-
-| 配置段 | 解锁能力 | 百炼推荐 | `everos init` 预填 |
-| --- | --- | --- | --- |
-| `[llm]` | 写入、flush、Markdown 存储、keyword 检索 | `qwen-plus` | `openai/gpt-4.1-mini` |
-| `[llm.decider]`（可选） | `llm_multiround` 检索的决策模型；留空时由 `[llm]` 决策 | — | `qwen3.6-27B` 或 `deepseek/deepseek-v4-flash-0731` |
-| `+ [embedding]` | vector / user-hybrid 检索、reflection、skill extraction | `text-embedding-v4` | `Qwen/Qwen3-Embedding-4B` |
-| `+ [rerank]` | agentic search、agent-hybrid 检索、Knowledge Wiki | `gte-rerank-v2` | `Qwen/Qwen3-Reranker-4B` |
-| `+ [multimodal]` | 图片、PDF、音频、Office 文件（见[下文](#多模态文件)） | — | `google/gemini-3.8-flash` |
-
-预填的抽取模型和 decider 就是已发表 benchmark 所用的模型（[各角色用哪个模型](benchmarks/README.zh.md)）；
-[LoCoMo 结果总表](benchmarks/locomo.zh.md#各模型和检索方式的分数与耗时)对比了其他模型。共享
-DashScope host 支持北京地域的 Key，生产环境可换成对应地域与业务空间的专属 host。更换 memory root 用
-`everos init --root <path>`，后续命令传入同一个 `--root`。
-
-### 2. 启动服务
-
-```bash
-everos server start
-curl http://127.0.0.1:8000/health   # 在第二个 terminal 执行，确认 "status":"ok"
-```
-
-`/health` 会列出已配置的能力，上面的百炼配置下 `llm`、`embed`、`rerank` 都可用；请求未配置的能力会返回 HTTP 422。
-
-### 3. 写入并搜索第一条记忆
-
-业务接口位于 `/api/v2`；`/api/v1` 是兼容用的 legacy alias，未来可能移除。
-
-```bash
-TS=$(($(date +%s)*1000))
-
-# 写入一段很小的 conversation
-curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: application/json' -d "{
-  \"session_id\": \"demo-001\", \"app_id\": \"default\", \"project_id\": \"default\",
-  \"messages\": [
-    {\"sender_id\": \"alice\", \"role\": \"user\", \"timestamp\": $TS, \"content\": \"I love climbing in Yosemite every spring.\"},
-    {\"sender_id\": \"alice\", \"role\": \"user\", \"timestamp\": $((TS+10000)), \"content\": \"My favorite coffee shop is Blue Bottle in SOMA.\"}
-  ]}"
-
-# session 结束时 flush
-curl -X POST http://127.0.0.1:8000/api/v2/memory/flush -H 'Content-Type: application/json' \
-  -d '{"session_id":"demo-001","app_id":"default","project_id":"default"}'
-
-# 搜索回来；完整百炼配置可直接用 hybrid（也是默认值）
-curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: application/json' \
-  -d '{"user_id":"alice","app_id":"default","project_id":"default",
-       "query":"Where do I like to climb?","method":"hybrid","top_k":5}'
-```
-
-响应里能看到 Yosemite 相关记忆，它同时已经是 `~/.everos` 下的一个 Markdown 文件，也就是 source of truth。
-每一步响应的详细说明见 [QUICKSTART.md](QUICKSTART.md)。
-
-### 多模态文件
-
-```bash
-pip install 'everos[multimodal]'             # 增加通过 cairosvg 的 SVG 支持
-brew install --cask libreoffice              # macOS；Debian/Ubuntu：sudo apt-get install -y libreoffice
-```
-
-然后配置 `[multimodal]`。LibreOffice 只用于 Office 文件：`soffice` 会先把 `.doc` / `.docx` /
-`.ppt` / `.pptx` / `.xls` / `.xlsx` 转成 PDF。没有它时 Office 上传返回 HTTP 415，PDF、图片、音频、
-HTML、email 不受影响。
-
-### 贡献者开发
-
-```bash
-git clone https://github.com/EverMind-AI/EverOS.git && cd EverOS
-uv sync                   # creates ./.venv and installs deps
-uv run everos init        # 把一个百炼 DashScope Key 配置到 ~/.everos/everos.toml
-uv run everos --help
-make test
-```
-
-<br>
-<div align="right">
-
-[![](https://img.shields.io/badge/-Back_to_top-gray?style=flat-square)](#readme-top)
-
-</div>
 
 ## 使用场景
 

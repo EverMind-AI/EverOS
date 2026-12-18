@@ -1,6 +1,6 @@
 <div align="center" id="readme-top">
 
-![EverOS: one portable memory layer for every AI agent. SOTA on LoCoMo, 94.61%](https://github.com/user-attachments/assets/cd7583ae-af6a-4347-b6c4-47848e136a9b)
+![EverOS brings persistent memory to AI agents](https://github.com/user-attachments/assets/cd7583ae-af6a-4347-b6c4-47848e136a9b)
 
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
@@ -17,6 +17,13 @@
 
 </div>
 
+**EverOS is open-source memory for AI agents and devices.**
+
+A driver sets the cabin to 22°C and says, “That feels right.” Next time, the assistant can ask, “Would you like 22°C again?” When someone else takes the wheel, it can look up their preferences instead.
+
+Use one API to store and retrieve memories across sessions. Inspect, edit, and move them as local Markdown files.
+
+[Quick Start](#quick-start) · [Enterprise scenarios](#enterprise-scenarios) · [94.61% on LoCoMo · re-judged](#benchmarks)
 
 <br>
 
@@ -25,12 +32,13 @@
 
 <br>
 
-- [Why EverOS](#why-everos)
+- [Enterprise scenarios](#enterprise-scenarios)
+- [Developer experience](#developer-experience)
+- [Quick Start](#quick-start)
 - [Benchmarks](#benchmarks)
 - [Ecosystem](#ecosystem)
   - [Works With Your Agents](#works-with-your-agents)
   - [Launch Partners](#launch-partners)
-- [Quick Start](#quick-start)
 - [Use Cases](#use-cases)
 - [Documentation](#documentation)
 - [More from EverMind](#more-from-evermind)
@@ -41,58 +49,152 @@
 </details>
 
 
-## Why EverOS
+## Enterprise scenarios
 
-EverOS is a Python library and local-first memory runtime for agents and
-makers. It gives one portable memory layer across coding assistants, apps,
-devices, and workflows from day one. It stores conversations, files, and agent
-trajectories as readable Markdown, then syncs local SQLite and LanceDB indexes
-for fast retrieval and self-evolving reuse.
+### Voice, voiceprints, and EverOS
+
+“Here” might mean a spot on a desk or a slide in a deck. **Voice** conveys intent, a **voiceprint** helps identify the speaker, and the **device** supplies the context. Your application combines them into a memory that **EverOS** can store and retrieve by user ID.
+
+[Try all four devices](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [Watch the 42-second demo](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 <table>
 <tr>
-<th width="28%">Title</th>
-<th width="36%">EverOS</th>
-<th width="36%">Other Agent Memory Libraries</th>
+<td width="50%" valign="top">
+<strong>Robotics · desktop arm</strong><br>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-robot.png" alt="Robotics · desktop arm" width="100%"></a><br>
+<em>“Put my cup here.”</em> Pair the gesture with a desk zone. Preview the preferred spot before the next placement.
+</td>
+<td width="50%" valign="top">
+<strong>Wearables · smart glasses</strong><br>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-glasses.png" alt="Wearables · smart glasses" width="100%"></a><br>
+<em>“Remember where I parked.”</em> Save the level, bay number, and an optional photo. Retrieve them together on the way back.
+</td>
 </tr>
 <tr>
-<td><strong>Markdown source of truth</strong></td>
-<td>✅ Canonical <code>.md</code> files that are readable, editable, diffable, and Git-versioned</td>
-<td>❌ Usually API, vector, graph, dashboard, or database state</td>
-</tr>
-<tr>
-<td><strong>Direct file editing</strong></td>
-<td>✅ Edit <code>.md</code> files; cascade watcher syncs</td>
-<td>❌ Usually SDK, API, dashboard, or backend update paths</td>
-</tr>
-<tr>
-<td><strong>Local three-part stack</strong></td>
-<td>✅ Markdown + SQLite + LanceDB; no MongoDB, Elasticsearch, or Redis required</td>
-<td>❌ Often depends on managed services, vector DBs, graph DBs, or server stacks</td>
-</tr>
-<tr>
-<td><strong>User + agent tracks</strong></td>
-<td>✅ User <code>episodes/profile</code> and agent <code>cases/skills</code> are separate first-class surfaces</td>
-<td>❌ Usually centered on chat history, profiles, entities, facts, or retrieval records</td>
-</tr>
-<tr>
-<td><strong>Orthogonal retrieval</strong></td>
-<td>✅ Search by <code>user_id</code>, <code>agent_id</code>, <code>app_id</code>, <code>project_id</code>, and <code>session_id</code></td>
-<td>❌ Usually app, namespace, tenant, thread, or graph scoped</td>
-</tr>
-<tr>
-<td><strong>Knowledge Wiki</strong></td>
-<td>✅ Editable, source-backed Markdown knowledge pages with taxonomy, CRUD APIs, and topic search</td>
-<td>❌ Usually separate from memory, trapped in a dashboard, or not tied back to source files</td>
-</tr>
-<tr>
-<td><strong>Reflection</strong></td>
-<td>✅ Offline memory evolution that merges episode clusters and refines profiles and skills between sessions</td>
-<td>❌ Usually retrieval-only memory with little background consolidation or long-horizon improvement</td>
+<td width="50%" valign="top">
+<strong>Automotive · shared cockpit</strong><br>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-cockpit.png" alt="Automotive · shared cockpit" width="100%"></a><br>
+<em>“That feels right.”</em> Capture the temperature at that moment. On the next trip, look up the driver’s preference and ask before applying it.
+</td>
+<td width="50%" valign="top">
+<strong>Laptops · work assistants</strong><br>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-pc.png" alt="Laptops · work assistants" width="100%"></a><br>
+<em>“Let’s pick up here tomorrow.”</em> Save the presentation name and slide number. The next morning, tell the user which deck and slide to reopen.
+</td>
 </tr>
 </table>
 
+The four simulations keep state in the browser tab until refresh. They do not write to EverOS or control hardware. To test persistent storage, run [EverOS Voiceprint](https://github.com/cyfyifanchen/EverOS-VoicePrint) locally against EverOS. This reference app matches speakers locally and skips reads and writes on uncertain matches. Production applications must authenticate users and enforce access permissions separately.
+
+## Developer experience
+
+Start with a known user ID. Test storage and recall before adding speech recognition or hardware. The example below starts after the cabin app has associated Alice with a 22°C setting.
+
+1. **Write** the conversation to `/api/v2/memory/add` with the speaker’s `sender_id` and the temperature.
+2. **End the session** with `/api/v2/memory/flush` to process pending messages.
+3. **Recall** the preference with `/api/v2/memory/search`. Pass the same ID as `user_id` and keep the app and project scope consistent.
+
+### Local development and debugging
+
+- **Inspect and edit memories.** EverOS turns conversations, files, and agent traces into Markdown. Review diffs, track changes in Git, or correct a stale preference in your editor.
+- **Search locally.** A file watcher keeps SQLite and LanceDB indexes in sync with edits. Keyword search works without an embedding model.
+- **Separate user preferences from agent experience.** Retrieve what a user prefers or how an agent solved a similar task, scoped to the project.
+- **Consolidate between sessions.** Background reflection can merge related episodes and refine profiles and skills. Knowledge pages link back to their sources.
+
+Memory files and indexes stay on your machine. The quick start uses hosted models, so content sent for model processing goes to the configured provider.
+
+## Quick Start
+
+After installing EverOS, run `everos demo --plain` for a guided example without an API key. To store and retrieve your own messages, follow the steps below.
+
+You need Python 3.12+ and one [OpenRouter API key](https://openrouter.ai/keys).
+
+### 1. Install and configure
+
+```bash
+pip install everos        # or: uv pip install everos
+everos init               # creates ~/.everos/everos.toml and ome.toml
+```
+
+Open `~/.everos/everos.toml` and set `api_key` under `[llm]`. That is all you need for the keyword search below. The other sections are optional for this example.
+
+| Section | Unlocks | Template default |
+| --- | --- | --- |
+| `[llm]` | Add, flush, Markdown storage, keyword search | `openai/gpt-4.1-mini` |
+| `[llm.decider]` *(optional)* | Decider for `llm_multiround` search | Inherits `[llm]` unless overridden |
+| `+ [embedding]` | Vector/user hybrid search, reflection, skill extraction | `Qwen/Qwen3-Embedding-4B` |
+| `+ [rerank]` | Agentic search, agent hybrid search, Knowledge Wiki | `Qwen/Qwen3-Reranker-4B` |
+| `+ [multimodal]` | Image, PDF, audio, and office files ([below](#multimodal-files)) | `google/gemini-3.8-flash` |
+
+Benchmark runs use [dataset-specific model settings](benchmarks/README.md#results). The [LoCoMo table](benchmarks/locomo.md#results-by-model-and-retrieval-method) compares
+others. Use `everos init --root <path>` for a different memory root, and pass the
+same `--root` to later commands.
+
+### 2. Start the server
+
+```bash
+everos server start
+curl http://127.0.0.1:8000/health   # second terminal: look for "status":"ok"
+```
+
+`/health` lists what is configured; with one key, `embed` and `rerank` stay
+`false`, and a request that needs them returns HTTP 422.
+
+### 3. Add and search your first memory
+
+Endpoints live under `/api/v2`; `/api/v1` is a legacy alias that may be removed.
+
+```bash
+TS=$(($(date +%s)*1000))
+
+# add a tiny conversation
+curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: application/json' -d "{
+  \"session_id\": \"demo-001\", \"app_id\": \"default\", \"project_id\": \"default\",
+  \"messages\": [
+    {\"sender_id\": \"alice\", \"role\": \"user\", \"timestamp\": $TS, \"content\": \"I prefer a cabin temperature of 22 degrees Celsius.\"},
+    {\"sender_id\": \"alice\", \"role\": \"user\", \"timestamp\": $((TS+10000)), \"content\": \"Please remember that temperature for my next drive.\"}
+  ]}"
+
+# flush at the end of the session
+curl -X POST http://127.0.0.1:8000/api/v2/memory/flush -H 'Content-Type: application/json' \
+  -d '{"session_id":"demo-001","app_id":"default","project_id":"default"}'
+
+# search it back; keyword, because the default hybrid search needs [embedding]
+curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: application/json' \
+  -d '{"user_id":"alice","app_id":"default","project_id":"default",
+       "query":"cabin temperature","method":"keyword","top_k":5}'
+```
+
+Look for Alice’s 22-degree cabin preference in the results. If the index is still updating, wait a few seconds and repeat the search. Open `~/.everos` to inspect the Markdown files. See the [full walkthrough](QUICKSTART.md) for example responses.
+
+### Multimodal files
+
+```bash
+pip install 'everos[multimodal]'             # adds SVG support via cairosvg
+brew install --cask libreoffice              # macOS; Debian/Ubuntu: sudo apt-get install -y libreoffice
+```
+
+Then configure `[multimodal]`. LibreOffice is only for office files: `soffice`
+converts `.doc` / `.docx` / `.ppt` / `.pptx` / `.xls` / `.xlsx` to PDF first.
+Without it, office uploads return HTTP 415; PDF, image, audio, HTML, and email are
+unaffected.
+
+### For Contributors
+
+```bash
+git clone https://github.com/EverMind-AI/EverOS.git && cd EverOS
+uv sync                   # creates ./.venv and installs deps
+uv run everos init        # add one OpenRouter key to ~/.everos/everos.toml
+uv run everos --help
+make test
+```
+
 <br>
+<div align="right">
+
+[![](https://img.shields.io/badge/-Back_to_top-gray?style=flat-square)](#readme-top)
+
+</div>
 
 ## Benchmarks
 
@@ -103,20 +205,11 @@ for fast retrieval and self-evolving reuse.
 | EverMemBench | 2,400 | **66.67%** | `google/gemini-3-flash-preview` |
 | SubtleMemory | 1,522 | **71.75%** | `openai/gpt-5.4` |
 
-\* Re-judged: the 99 questions whose gold answer the LoCoMo audit disputes are graded
-against its corrected answers.
+\* **LoCoMo accuracy** is the best of three `agentic` runs with the published `gpt-4.1-mini` configuration. The 99 disputed questions were re-judged against corrected reference answers. [Compare model configurations](benchmarks/locomo.md).
 
-On LoCoMo, `hybrid` search, which calls no LLM, returns in 0.27 s at the median.
-Accuracy and search time across models and retrieval methods are in
-[benchmarks/locomo.md](benchmarks/locomo.md); how to reproduce every number is in
-[benchmarks/README.md](benchmarks/README.md).
+**Search latency** was measured separately. Median retrieval took **0.27 s** with `hybrid` and **6.7 s** with the `agentic` configuration that scored 94.61%. Both timings exclude final answer generation.
 
-Under load, on a 4-core, 8 GB server with 169k memories, 1.8.0 (pre-release main)
-sustains 14 to 16 `hybrid` searches per second (1.7.1: under 4) and 120 to 140
-`keyword` searches (1.7.1: 70); setup, latency, memory and how to reproduce are in
-[benchmarks/throughput.md](benchmarks/throughput.md).
-
-<br>
+[Reproduce the benchmarks](benchmarks/README.md) · [Throughput tests](benchmarks/throughput.md)
 
 ## Ecosystem
 
@@ -230,102 +323,6 @@ Kimi Code now has shared memory: one prompt sets it up, then it reuses the conte
 </table>
 
 <br>
-
-## Quick Start
-
-You need Python 3.12+ and one [OpenRouter API key](https://openrouter.ai/keys).
-
-### 1. Install and configure
-
-```bash
-pip install everos        # or: uv pip install everos
-everos init               # creates ~/.everos/everos.toml and ome.toml
-```
-
-`everos.toml` comes pre-filled with the recommended models and the OpenRouter URL;
-fill in only `api_key` under `[llm]`. Each extra section unlocks more, and any
-OpenAI-compatible model can replace the defaults:
-
-| Section | Unlocks | Recommended model |
-| --- | --- | --- |
-| `[llm]` | Add, flush, Markdown storage, keyword search | `openai/gpt-4.1-mini` |
-| `[llm.decider]` *(optional)* | Decider for `llm_multiround` search; empty, `[llm]` decides | `qwen3.6-27B` or `deepseek/deepseek-v4-flash-0731` |
-| `+ [embedding]` | Vector/user hybrid search, reflection, skill extraction | `Qwen/Qwen3-Embedding-4B` |
-| `+ [rerank]` | Agentic search, agent hybrid search, Knowledge Wiki | `Qwen/Qwen3-Reranker-4B` |
-| `+ [multimodal]` | Image, PDF, audio, and office files ([below](#multimodal-files)) | `google/gemini-3.8-flash` |
-
-The extraction and decider models produced our published results
-([which model ran where](benchmarks/README.md#results)); the
-[LoCoMo table](benchmarks/locomo.md#results-by-model-and-retrieval-method) compares
-others. Use `everos init --root <path>` for a different memory root, and pass the
-same `--root` to later commands.
-
-### 2. Start the server
-
-```bash
-everos server start
-curl http://127.0.0.1:8000/health   # second terminal: look for "status":"ok"
-```
-
-`/health` lists what is configured; with one key, `embed` and `rerank` stay
-`false`, and a request that needs them returns HTTP 422.
-
-### 3. Add and search your first memory
-
-Endpoints live under `/api/v2`; `/api/v1` is a legacy alias that may be removed.
-
-```bash
-TS=$(($(date +%s)*1000))
-
-# add a tiny conversation
-curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: application/json' -d "{
-  \"session_id\": \"demo-001\", \"app_id\": \"default\", \"project_id\": \"default\",
-  \"messages\": [
-    {\"sender_id\": \"alice\", \"role\": \"user\", \"timestamp\": $TS, \"content\": \"I love climbing in Yosemite every spring.\"},
-    {\"sender_id\": \"alice\", \"role\": \"user\", \"timestamp\": $((TS+10000)), \"content\": \"My favorite coffee shop is Blue Bottle in SOMA.\"}
-  ]}"
-
-# flush at the end of the session
-curl -X POST http://127.0.0.1:8000/api/v2/memory/flush -H 'Content-Type: application/json' \
-  -d '{"session_id":"demo-001","app_id":"default","project_id":"default"}'
-
-# search it back; keyword, because the default hybrid search needs [embedding]
-curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: application/json' \
-  -d '{"user_id":"alice","app_id":"default","project_id":"default",
-       "query":"Where do I like to climb?","method":"keyword","top_k":5}'
-```
-
-The response holds the Yosemite memory, now also a Markdown file under `~/.everos`,
-the source of truth. [QUICKSTART.md](QUICKSTART.md) walks through each response.
-
-### Multimodal files
-
-```bash
-pip install 'everos[multimodal]'             # adds SVG support via cairosvg
-brew install --cask libreoffice              # macOS; Debian/Ubuntu: sudo apt-get install -y libreoffice
-```
-
-Then configure `[multimodal]`. LibreOffice is only for office files: `soffice`
-converts `.doc` / `.docx` / `.ppt` / `.pptx` / `.xls` / `.xlsx` to PDF first.
-Without it, office uploads return HTTP 415; PDF, image, audio, HTML, and email are
-unaffected.
-
-### For Contributors
-
-```bash
-git clone https://github.com/EverMind-AI/EverOS.git && cd EverOS
-uv sync                   # creates ./.venv and installs deps
-uv run everos init        # add one OpenRouter key to ~/.everos/everos.toml
-uv run everos --help
-make test
-```
-
-<br>
-<div align="right">
-
-[![](https://img.shields.io/badge/-Back_to_top-gray?style=flat-square)](#readme-top)
-
-</div>
 
 ## Use Cases
 
