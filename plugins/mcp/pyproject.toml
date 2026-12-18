@@ -7,7 +7,7 @@ license = { text = "MIT" }
 authors = [{ name = "EverMind AI", email = "service@evermind.ai" }]
 requires-python = ">=3.10"
 dependencies = [
-    "mcp>=1.14.0,<2",  # floor tested in CI; 1.7-1.13 cannot register these tools
+    "mcp>=1.14.0,<3",  # floor tested in CI; 1.7-1.13 cannot register these tools
     "httpx>=0.27.0,<1",
 ]
 keywords = ["mcp", "model-context-protocol", "memory", "long-term-memory", "ai-agents", "claude", "everos", "evermind"]
