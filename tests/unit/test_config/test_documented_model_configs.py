@@ -68,7 +68,6 @@ def _public_files(root: Path) -> list[Path]:
     for directory in (
         "docs",
         "examples",
-        "use-cases",
         "benchmarks",
         "deploy",
         "scripts",
@@ -192,9 +191,6 @@ def _examples(root: Path) -> dict[str, tuple[str, dict[str, str]]]:
         ".env.example",
         "src/everos/templates/env.template",
         "benchmarks/.env.example",
-        "use-cases/openher/.env.example",
-        "use-cases/game-of-throne-demo/backend/.env.example",
-        "use-cases/game-of-throne-demo/frontend/.env.example",
     ):
         path = root / name
         body = path.read_text(encoding="utf-8")

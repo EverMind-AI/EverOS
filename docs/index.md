@@ -54,7 +54,6 @@ specific thing (drain a queue, recover from a stuck row, etc.).
 | [cascade_runbook.md](cascade_runbook.md) | Cascade subsystem ops — drain queue, recover stuck rows |
 | [windows.md](windows.md) | Install and run EverOS on Windows — natively or via WSL2 |
 | [windows.zh.md](windows.zh.md) | Chinese mirror of the Windows / WSL2 guide |
-| [github-sync.md](github-sync.md) | Guardrails for refreshing GitHub from internal exports without overwriting GitHub-only workflow files |
 | [memtrace-graphs.md](memtrace-graphs.md) | Export MemTrace execution graphs with the default black/white, per-query, top-2 layout |
 | [benchmarks/README.md](../benchmarks/README.md) | Benchmarks (LoCoMo, LongMemEval, EverMemBench, SubtleMemory) — get the data, configure, smoke-test, reproduce |
 | [benchmarks/locomo.md](../benchmarks/locomo.md) | LoCoMo results in detail — accuracy and search time across models and retrieval methods, batch or step boundary detection, write latency |
@@ -76,7 +75,6 @@ Top-level project files live next to the repo root:
 - [QUICKSTART.md](../QUICKSTART.md) — 5-minute walkthrough (install → service → search)
 - [CONTRIBUTING.md](../CONTRIBUTING.md) — how to contribute (issue-only model)
 - [CHANGELOG.md](../CHANGELOG.md) — release notes
-- [release-notes-1.1.0.md](release-notes-1.1.0.md) — EverOS 1.1.0 highlights (Knowledge, Reflection, OME)
 - [migration-to-1.0.0.md](migration-to-1.0.0.md) — migrate off pre-1.0.0 APIs / infrastructure
 - [SECURITY.md](../SECURITY.md) — security policy & private vulnerability reporting
 - [CITATION.md](../CITATION.md) — academic citation info
