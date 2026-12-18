@@ -213,6 +213,26 @@ def _unset_provider_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     load_settings.cache_clear()
 
 
+async def test_import_rebuild_ignores_invalid_settings_in_the_process_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A broken config in the process root must not block a different root."""
+    from everos.service.bootstrap import export_memory_root, import_memory_archive
+
+    _unset_provider_keys(monkeypatch)
+    monkeypatch.delenv("EVEROS_CASCADE__SCAN_INTERVAL_SECONDS", raising=False)
+    source = tmp_path / "source"
+    _write(source / "everos.toml", "[cascade]\nscan_interval_seconds = 1\n")
+    archive = tmp_path / "backup.tar.gz"
+    export_memory_root(archive, root=source)
+
+    process = tmp_path / "process"
+    _write(process / "everos.toml", "[cascade]\nscan_interval_seconds = -1\n")
+    monkeypatch.setenv("EVEROS_ROOT", str(process))
+    restored = await import_memory_archive(archive, root=tmp_path / "restored")
+    assert restored.rebuilt
+
+
 def test_export_verify_import_roundtrip_and_keyword_search(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
