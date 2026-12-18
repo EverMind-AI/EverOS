@@ -271,24 +271,53 @@ A memory-aware productivity game that turns everyday planning into a living ques
 
 <table>
 <tr>
-<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/device-cockpit.webp" alt="Shared vehicles" width="100%"></a></td>
-<td valign="middle"><p><strong>Shared vehicles</strong> · "That feels right."</p>
-Save the driver's 22°C cabin setting; ask whether to apply it again on their next trip.</td>
+<td width="50%" valign="top">
+
+[![Shared vehicles: smart cockpit voiceprint memory demo](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-cockpit.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+
+#### Shared vehicles · "I like it like this."
+
+Save the driver's cabin temperature setting; recall their preferred temperature on the next trip when they take the wheel.
+
+[Try demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+
+</td>
+<td width="50%" valign="top">
+
+[![Smart glasses: parking location voiceprint memory demo](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-glasses.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+
+#### Smart glasses · "Remember where I parked."
+
+Save the parking bay and photo in view, then surface both when the wearer heads back to the garage.
+
+[Try demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+
+</td>
 </tr>
+
 <tr>
-<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/device-glasses.webp" alt="Smart glasses" width="100%"></a></td>
-<td valign="middle"><p><strong>Smart glasses</strong> · "Remember where I parked."</p>
-Save the parking bay and photo, then surface both when the wearer returns.</td>
-</tr>
-<tr>
-<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/device-pc.webp" alt="Laptops" width="100%"></a></td>
-<td valign="middle"><p><strong>Laptops</strong> · "Let's pick up here tomorrow."</p>
-Save the active deck and slide number so the presenter can resume the next morning.</td>
-</tr>
-<tr>
-<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/device-robot.webp" alt="Desktop robots" width="100%"></a></td>
-<td valign="middle"><p><strong>Desktop robots</strong> · "Put my cup here."</p>
-Save the spot the user points to and preview it before setting down the cup.</td>
+<td width="50%" valign="top">
+
+[![Laptops: slide deck continuation voiceprint memory demo](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-pc.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+
+#### Laptops · "Let's pick this up tomorrow."
+
+Save the active deck and slide number so the presenter can resume from the exact slide the next morning.
+
+[Try demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+
+</td>
+<td width="50%" valign="top">
+
+[![Desktop robots: mug placement voiceprint memory demo](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-robot.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+
+#### Desktop robots · "My mug goes here."
+
+Save the desk spot the speaker points to and preview the placement before setting down their mug.
+
+[Try demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+
+</td>
 </tr>
 </table>
 

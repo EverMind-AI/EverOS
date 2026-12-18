@@ -304,24 +304,53 @@ brew install --cask libreoffice              # macOS；Debian/Ubuntu：sudo apt-
 
 <table>
 <tr>
-<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/device-cockpit.webp" alt="智能座舱" width="100%"></a></td>
-<td valign="middle"><p><strong>智能座舱</strong> · “这样就挺舒服。”</p>
-记住这位驾驶员刚调好的 22°C 空调温度，下次上车时询问是否沿用。</td>
+<td width="50%" valign="top">
+
+[![智能座舱：多人声纹与空调记忆演示](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-cockpit.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+
+#### 智能座舱 · “这样就挺舒服。”
+
+记住这位驾驶员刚调好的空调温度，下次上车时自动询问是否沿用。
+
+[在线体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+
+</td>
+<td width="50%" valign="top">
+
+[![智能眼镜：停车位置与照片记忆演示](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-glasses.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+
+#### 智能眼镜 · “车停这儿。”
+
+保存视野中的车位号与照片，返回车库找车时一并调出。
+
+[在线体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+
+</td>
 </tr>
+
 <tr>
-<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/device-glasses.webp" alt="智能眼镜" width="100%"></a></td>
-<td valign="middle"><p><strong>智能眼镜</strong> · “车停这儿。”</p>
-保存车位号与照片，返回找车时一并调出。</td>
-</tr>
-<tr>
-<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/device-pc.webp" alt="笔记本电脑" width="100%"></a></td>
-<td valign="middle"><p><strong>笔记本电脑</strong> · “明天接着看。”</p>
-记住正在浏览的演示文稿与页码，次日提示从原处继续。</td>
-</tr>
-<tr>
-<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/device-robot.webp" alt="桌面机械臂" width="100%"></a></td>
-<td valign="middle"><p><strong>桌面机械臂</strong> · “杯子放这儿。”</p>
-记住手指所指的位置，下次放杯子前先预览落点。</td>
+<td width="50%" valign="top">
+
+[![笔记本电脑：演示文稿续读记忆演示](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-pc.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+
+#### 笔记本电脑 · “明天接着看。”
+
+记住正在浏览的演示文稿与页码，次日提示从原处无缝继续。
+
+[在线体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+
+</td>
+<td width="50%" valign="top">
+
+[![桌面机械臂：水杯落点记忆演示](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-robot.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+
+#### 桌面机械臂 · “杯子放这儿。”
+
+记住说话人手指所指的桌面位置，下次放杯子前先预览落点。
+
+[在线体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+
+</td>
 </tr>
 </table>
 
