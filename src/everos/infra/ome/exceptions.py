@@ -34,6 +34,18 @@ class StrategyContractError(OMEError):
     """
 
 
+class RunRecordStartError(OMEError):
+    """A run could not be made recoverable before its strategy started."""
+
+    def __init__(self, run_id: str, strategy_name: str) -> None:
+        self.run_id = run_id
+        self.strategy_name = strategy_name
+        super().__init__(
+            f"run {run_id!r} for strategy {strategy_name!r} could not create "
+            "its RUNNING record"
+        )
+
+
 class EngineCallFromStrategyError(StrategyContractError):
     """A strategy called a public OfflineEngine method directly.
 
