@@ -1,0 +1,150 @@
+# Automatically keeps the unified 44px contributor avatar wall in README.md and
+# README.zh-CN.md in sync with GitHub contributors + merged PR authors while
+# preserving early contributors recovered from pre-cleanup PR history.
+#
+# By default, runs with `--only-on-new` so existing contributors merging PRs
+# never create noisy rank-swap PRs; a refresh PR is opened only when at least
+# one new contributor appears (or when manually triggered with `reorder=true`).
+#
+# One-time repository setting required for `GITHUB_TOKEN` to open PRs:
+#   Settings -> Actions -> General -> Workflow permissions ->
+#   enable "Allow GitHub Actions to create and approve pull requests".
+# Optional: set a `CONTRIBUTORS_PAT` repository secret if you also want CI
+# checks to trigger automatically on the bot-opened PR.
+name: Update contributors
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Weekly fallback in case GitHub updates the contributor graph asynchronously.
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      reorder:
+        description: "Also refresh ranking order even if no new contributors joined"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-contributors
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: sync contributors wall
+    if: github.event_name == 'workflow_dispatch' || github.repository == 'EverMind-AI/EverOS'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          token: ${{ secrets.CONTRIBUTORS_PAT || github.token }}
+
+      - name: Refresh contributor avatar wall
+        env:
+          GH_TOKEN: ${{ secrets.CONTRIBUTORS_PAT || github.token }}
+          REORDER: ${{ github.event.inputs.reorder || 'false' }}
+        run: |
+          flags="--only-on-new"
+          if [ "$REORDER" = "true" ]; then
+            flags=""
+          fi
+          # $flags is intentionally unquoted (either one flag or empty).
+          python3 scripts/update_contributors.py \
+            --repo "$GITHUB_REPOSITORY" \
+            $flags \
+            --new-logins-out "$RUNNER_TEMP/new_logins.txt"
+
+      - name: Validate updated READMEs and open or update PR
+        env:
+          GH_TOKEN: ${{ secrets.CONTRIBUTORS_PAT || github.token }}
+          BRANCH: docs/update-contributors
+          PR_TITLE: "docs(readme): refresh contributors wall"
+        run: |
+          if git diff --quiet README.md README.zh-CN.md; then
+            echo "Contributor wall already up to date; nothing to open." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          python3 scripts/check_docs.py
+          python3 scripts/check_cjk.py README.md
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add README.md README.zh-CN.md
+          git commit -m "$PR_TITLE"
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+
+          added_md=""
+          if [ -s "$RUNNER_TEMP/new_logins.txt" ]; then
+            added_md="$(awk '{ printf "- @%s\n", $0 }' "$RUNNER_TEMP/new_logins.txt")"
+          fi
+
+          {
+            echo "## Summary"
+            echo ""
+            echo "Refreshes the unified contributor avatar wall in \`README.md\` and \`README.zh-CN.md\` via \`scripts/update_contributors.py\`."
+            if [ -n "$added_md" ]; then
+              echo ""
+              echo "Newly added contributors:"
+              echo "$added_md"
+            fi
+            echo ""
+            echo "## Area"
+            echo ""
+            echo "- [x] Documentation"
+            echo ""
+            echo "## Verification"
+            echo ""
+            echo '```text'
+            echo "python3 scripts/check_docs.py          # passed"
+            echo "python3 scripts/check_cjk.py README.md # clean"
+            echo '```'
+            echo ""
+            echo "By submitting this pull request, I agree that my contribution is licensed under"
+            echo "the Apache License 2.0."
+          } > "$RUNNER_TEMP/pr_body.md"
+
+          existing_pr="$(gh pr list \
+            --repo "$GITHUB_REPOSITORY" \
+            --head "$BRANCH" \
+            --base main \
+            --state open \
+            --json url \
+            --jq '.[0].url // empty')"
+
+          if [ -n "$existing_pr" ]; then
+            gh pr edit "$existing_pr" --body-file "$RUNNER_TEMP/pr_body.md"
+            echo "Updated contributor sync PR: $existing_pr" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if pr_url="$(gh pr create \
+            --repo "$GITHUB_REPOSITORY" \
+            --base main \
+            --head "$BRANCH" \
+            --title "$PR_TITLE" \
+            --body-file "$RUNNER_TEMP/pr_body.md")"; then
+            echo "Opened contributor sync PR: $pr_url" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          compare_url="https://github.com/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1"
+          {
+            echo "### Could not open PR automatically"
+            echo ""
+            echo "Branch \`$BRANCH\` was pushed with the updated READMEs, but \`gh pr create\` was rejected."
+            echo "Enable **Settings -> Actions -> General -> Allow GitHub Actions to create and approve pull requests** (or configure \`CONTRIBUTORS_PAT\`)."
+            echo ""
+            echo "- Manual PR link: $compare_url"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::Failed to create PR automatically; see job summary for compare link and settings hint."
+          exit 1
