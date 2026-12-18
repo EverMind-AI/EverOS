@@ -116,6 +116,7 @@ from everos.core.purge_marks import MARKS, PurgeMarks
 from everos.infra.cascade import (
     DEFAULT_OPTIMIZE_PRUNE_RETENTION_SECONDS,
     CascadeAdmin,
+    CascadeConfig,
     CascadeOrchestrator,
     DeleteFence,
     FencedIndexEraser,
@@ -525,6 +526,7 @@ async def _rebuild_restored_index(
         embedding=effective_embedding,
         index=index,
         sqlite=sqlite,
+        config=CascadeConfig.from_settings(settings.cascade),
         watcher_enabled=False,
         fence=fence,
     )
@@ -746,6 +748,7 @@ def build_application(
         embedding=providers.embedding,
         index=index,
         sqlite=sqlite,
+        config=CascadeConfig.from_settings(settings.cascade),
         watcher_enabled=settings.cascade.watcher_enabled,
         fence=fence,
         on_md_change=memtrace_tracker.note_md_change

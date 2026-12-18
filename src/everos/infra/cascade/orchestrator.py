@@ -20,7 +20,7 @@ from collections.abc import Callable
 
 from everos.component.embedding import EmbeddingProvider
 from everos.component.tokenizer import Tokenizer
-from everos.config import load_settings
+from everos.config import CascadeSettings, load_settings
 from everos.core.observability.logging import get_logger
 from everos.infra.persistence import MemoryRoot
 from everos.infra.persistence.index import DerivedIndex
@@ -191,9 +191,10 @@ class CascadeConfig:
     drain_idle_limit_seconds: float = _DRAIN_IDLE_LIMIT_SECONDS
 
     @classmethod
-    def from_settings(cls) -> CascadeConfig:
-        """Build with maintenance cadences taken from ``[cascade]`` settings."""
-        cascade = load_settings().cascade
+    def from_settings(cls, cascade: CascadeSettings | None = None) -> CascadeConfig:
+        """Use the caller's cadences, falling back to the process settings."""
+        if cascade is None:
+            cascade = load_settings().cascade
         return cls(
             optimize_heartbeat_seconds=cascade.optimize_heartbeat_seconds,
             optimize_prune_interval_seconds=cascade.optimize_prune_interval_seconds,

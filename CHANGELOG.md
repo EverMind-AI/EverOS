@@ -67,6 +67,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Cascade honors the application's scan and maintenance intervals.**
+  `build_application(settings)` previously read these intervals from the
+  process configuration even when passed different settings. Archive
+  imports now use the settings selected for the restored root as well.
+
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer
   English for a mixed CJK conversation, and a failed or slow call previously
