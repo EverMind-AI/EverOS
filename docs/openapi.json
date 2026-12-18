@@ -7125,6 +7125,25 @@
         "title": "TopicOverviewDTO",
         "description": "Minimal topic summary inside a document detail."
       },
+      "TriggerEvent": {
+        "properties": {
+          "topic": {
+            "type": "string",
+            "title": "Topic"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Payload"
+          }
+        },
+        "type": "object",
+        "required": [
+          "topic"
+        ],
+        "title": "TriggerEvent",
+        "description": "An event to dispatch to the strategy instead of a ``ManualTick``.\n\nEvent-driven strategies (``Immediate(on=[EpisodeExtracted])`` and the\nlike) only match their declared event class, so a manual trigger for\nthem needs the event itself. ``topic`` is the event class's\n:meth:`Event.topic` value (``\"<module>:<class>\"``) and ``payload`` is\nthe event's JSON body."
+      },
       "TriggerRequest": {
         "properties": {
           "name": {
@@ -7140,6 +7159,16 @@
             "type": "boolean",
             "title": "Force",
             "default": false
+          },
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TriggerEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
