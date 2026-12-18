@@ -242,19 +242,104 @@ brew install --cask libreoffice              # macOS；Debian/Ubuntu：sudo apt-
 
 ## 使用场景
 
-看看开发者与社区正在用 EverOS 构建哪些真实应用、在线演示与开源项目。完整案例列表及仓库内置示例见 [docs/use-cases.md](docs/use-cases.md)。
+### 企业级落地场景
+
+EverOS 面向真实的企业级多用户硬件与生产环境落地，而非单轮玩具演示。在智能座舱、可穿戴设备、笔记本电脑与具身机器人等共享终端上，设备将本地身份识别与环境上下文结合，通过 EverOS 为每位用户维护独立、可持续演进的长期记忆（端侧写入协议见 [docs/device-assistant.md](docs/device-assistant.md)）。
+
+#### 端到端参考实现：EverOS Voiceprint + Memory
+
+我们已基于 EverOS 完成并开源了端到端的**声纹识别 + 长期记忆**参考实现，其余硬件方向的完整参考实现也将陆续推出。一支麦克风应对同一空间内的多位说话人：端侧免费的 3D-Speaker 声纹在本地识别说话人并绑定 EverOS User ID，支持 Windows、macOS 与 Linux。
+
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/voiceprint-room-zh-v2.webp" alt="EverOS Voiceprint + Memory：本地声纹识别结合 EverOS 按人隔离记忆" width="100%"></a>
+
+[代码](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [在线 3D 体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [多人发布交接](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/handoff.html) · [端侧助手写入规范](docs/device-assistant.md)
+
+<br>
+
+#### 四大重点端侧落地方向
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
-[![EverOS Voiceprint + Memory：本地声纹识别结合 EverOS 按人隔离记忆](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/voiceprint-room-zh-v2.webp)](https://github.com/cyfyifanchen/EverOS-VoicePrint)
+[![智能座舱：多人声纹与空调记忆演示](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-cockpit.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
 
-#### EverOS Voiceprint + Memory
+#### 智能座舱 · “这样就挺舒服。”
 
-一支麦克风，分清谁说了什么。端侧免费 3D-Speaker 声纹在本地识别说话人并绑定 EverOS User ID，在家庭、会议室与共享设备中按人隔离存储和召回记忆，支持 Windows、macOS 与 Linux。
+声纹身份结合座舱空调状态，记住每位驾驶员偏好的温度，下次上车自动询问是否沿用。
 
-[代码](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [在线 3D 体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [多人发布交接](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/handoff.html)
+[在线体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+
+</td>
+<td width="50%" valign="top">
+
+[![智能穿戴与眼镜：停车位置与照片记忆演示](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-glasses.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+
+#### 智能穿戴与眼镜 · “车停这儿。”
+
+语音指令结合相机画面与位置上下文，保存车位号与照片，返回车库找车时一并调出。
+
+[在线体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+
+</td>
+</tr>
+
+<tr>
+<td width="50%" valign="top">
+
+[![AI PC 与笔记本电脑：演示文稿续读记忆演示](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-pc.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+
+#### AI PC 与笔记本电脑 · “明天接着看。”
+
+语音意图结合当前屏幕上下文，记住正在浏览的演示文稿与页码，次日从原处无缝继续。
+
+[在线体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+
+</td>
+<td width="50%" valign="top">
+
+[![具身智能与桌面机械臂：水杯落点记忆演示](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-robot.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+
+#### 具身智能与桌面机械臂 · “杯子放这儿。”
+
+说话人身份结合手势指向与空间坐标，记住每个人的习惯落点，放杯子前自动预览位置。
+
+[在线体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+
+</td>
+</tr>
+</table>
+
+[浏览器交互体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [观看 42 秒演示](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4) · [端侧助手写入规范](docs/device-assistant.md)
+
+*注：浏览器演示刷新即重置，不会向 EverOS 写入数据，也不会控制真实硬件。*
+
+<details>
+<summary>在本地接麦克风测试真实的语音持久化记忆</summary>
+
+<br>
+
+可在本地运行参考应用 [EverOS Voiceprint](https://github.com/cyfyifanchen/EverOS-VoicePrint) 并连接 EverOS 进行持久化读写测试。该应用在本地完成声纹匹配，并在匹配不明确时跳过读写；生产环境仍需独立完成身份认证与权限控制。
+
+</details>
+
+<br>
+
+### 社区案例
+
+看看开源社区正在用 EverOS 构建哪些应用、工作流与创意项目。完整案例列表及仓库内置示例见 [docs/use-cases.md](docs/use-cases.md)。
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+[![面向智能眼镜的 AIUI 运动助手](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/usecase-aiui-zh.webp)](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
+
+#### AIUI Sports Agents
+
+面向智能眼镜的运动助手，覆盖跑步、骑行与室内划船，并提供面向 EverOS 的可选记忆后端接口用于跑后总结。
+
+[代码](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
 
 </td>
 <td width="50%" valign="top">
@@ -295,77 +380,6 @@ brew install --cask libreoffice              # macOS；Debian/Ubuntu：sudo apt-
 </td>
 </tr>
 </table>
-
-<br>
-
-### 端侧多用户场景
-
-**同一套声纹 + 记忆组合延伸到四种共享设备。** 当设备把本地声纹识别与座舱、相机、屏幕或手势等现场上下文结合时，EverOS 可按人隔离保存与召回记忆（端侧写入协议见 [docs/device-assistant.md](docs/device-assistant.md)）。
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-[![智能座舱：多人声纹与空调记忆演示](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-cockpit.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
-
-#### 智能座舱 · “这样就挺舒服。”
-
-记住这位驾驶员刚调好的空调温度，下次上车时自动询问是否沿用。
-
-[在线体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
-
-</td>
-<td width="50%" valign="top">
-
-[![智能眼镜：停车位置与照片记忆演示](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-glasses.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
-
-#### 智能眼镜 · “车停这儿。”
-
-保存视野中的车位号与照片，返回车库找车时一并调出。
-
-[在线体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
-
-</td>
-</tr>
-
-<tr>
-<td width="50%" valign="top">
-
-[![笔记本电脑：演示文稿续读记忆演示](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-pc.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
-
-#### 笔记本电脑 · “明天接着看。”
-
-记住正在浏览的演示文稿与页码，次日提示从原处无缝继续。
-
-[在线体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
-
-</td>
-<td width="50%" valign="top">
-
-[![桌面机械臂：水杯落点记忆演示](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-robot.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
-
-#### 桌面机械臂 · “杯子放这儿。”
-
-记住说话人手指所指的桌面位置，下次放杯子前先预览落点。
-
-[在线体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
-
-</td>
-</tr>
-</table>
-
-[浏览器交互体验](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [观看 42 秒演示](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4) · [端侧助手写入规范](docs/device-assistant.md)
-
-*注：浏览器演示刷新即重置，不会向 EverOS 写入数据，也不会控制真实硬件。*
-
-<details>
-<summary>在本地接麦克风测试真实的语音持久化记忆</summary>
-
-<br>
-
-可在本地运行参考应用 [EverOS Voiceprint](https://github.com/cyfyifanchen/EverOS-VoicePrint) 并连接 EverOS 进行持久化读写测试。该应用在本地完成声纹匹配，并在匹配不明确时跳过读写；生产环境仍需独立完成身份认证与权限控制。
-
-</details>
 
 <br>
 

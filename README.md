@@ -209,19 +209,104 @@ Then configure `[multimodal]` in `~/.everos/everos.toml`. LibreOffice is only re
 
 ## Use Cases
 
-Explore real-world apps, interactive demos, and open-source integrations built on EverOS. For the full gallery—including examples packaged in this repository—see [docs/use-cases.md](docs/use-cases.md).
+### Enterprise Scenarios
+
+EverOS is built for production multi-user hardware and enterprise deployments—not toy single-turn demos. Across shared vehicles, wearables, laptops, and embodied robots, a device pairs local identity and sensor context with EverOS so every person keeps their own isolated, persistent memory (see [docs/device-assistant.md](docs/device-assistant.md)).
+
+#### Reference implementation: EverOS Voiceprint + Memory
+
+We have built and open-sourced a full end-to-end **Voiceprint + Memory** reference stack on top of EverOS, with dedicated reference implementations for the remaining hardware tracks to follow. One microphone handles multiple speakers in the same room: local, free 3D-Speaker voiceprints identify who is speaking and bind each turn to their EverOS ID across Windows, macOS, and Linux.
+
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/voiceprint-room-en-v2.webp" alt="EverOS Voiceprint + Memory: local speaker identification paired with per-user EverOS memory" width="100%"></a>
+
+[Code](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Live 3D Room](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [Release Handoff](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/handoff.html) · [Device assistant API](docs/device-assistant.md)
+
+<br>
+
+#### Four target hardware deployments
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
-[![EverOS Voiceprint + Memory: local speaker identification paired with per-user EverOS memory](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/voiceprint-room-en-v2.webp)](https://github.com/cyfyifanchen/EverOS-VoicePrint)
+[![Smart Cockpit: shared-vehicle voiceprint memory demo](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-cockpit.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
 
-#### EverOS Voiceprint + Memory
+#### Smart Cockpit · "I like it like this."
 
-One microphone, many speakers. Local 3D-Speaker voiceprints identify who is speaking and bind each turn to their EverOS ID, keeping personal memories isolated across shared rooms, meetings, and devices—on Windows, macOS, and Linux.
+Pair voiceprint identity with cabin climate state so each driver's preferred temperature is recalled automatically on their next trip.
 
-[Code](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Live Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [Release Handoff](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/handoff.html)
+[Live Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+
+</td>
+<td width="50%" valign="top">
+
+[![Wearables & Smart Glasses: parking location voiceprint memory demo](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-glasses.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+
+#### Wearables & Smart Glasses · "Remember where I parked."
+
+Pair voice cues with camera frames and location context—save the parking bay and photo, then surface both when the wearer returns.
+
+[Live Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+
+</td>
+</tr>
+
+<tr>
+<td width="50%" valign="top">
+
+[![AI PC & Laptops: slide deck continuation voiceprint memory demo](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-pc.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+
+#### AI PC & Laptops · "Let's pick this up tomorrow."
+
+Pair voice intent with active screen context—save the deck and exact slide number so work resumes seamlessly the next morning.
+
+[Live Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+
+</td>
+<td width="50%" valign="top">
+
+[![Embodied AI & Robots: mug placement voiceprint memory demo](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-robot.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+
+#### Embodied AI & Robots · "My mug goes here."
+
+Pair speaker identity with pointing gestures and spatial coordinates—remember each person's preferred spot before placing their mug.
+
+[Live Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+
+</td>
+</tr>
+</table>
+
+[Interactive browser preview](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42-second demo video](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4) · [Device assistant API](docs/device-assistant.md)
+
+*Note: the browser simulations reset on refresh and do not write to EverOS or control hardware.*
+
+<details>
+<summary>Test persistent voice memory locally with a microphone</summary>
+
+<br>
+
+Run the [EverOS Voiceprint](https://github.com/cyfyifanchen/EverOS-VoicePrint) reference app locally against EverOS. It matches speakers on-device and skips reads and writes on uncertain matches; production deployments must authenticate users and enforce permissions separately.
+
+</details>
+
+<br>
+
+### Community Projects
+
+Explore open-source apps, workflows, and experiments built by the EverOS community. For the full gallery—including examples packaged in this repository—see [docs/use-cases.md](docs/use-cases.md).
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+[![AIUI Sports Agents for Smart Glasses](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/usecase-aiui-en.webp)](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
+
+#### AIUI Sports Agents
+
+Sports agents for smart glasses covering running, cycling, and indoor rowing, with an optional EverOS-compatible memory backend contract for post-run summaries.
+
+[Code](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
 
 </td>
 <td width="50%" valign="top">
@@ -262,77 +347,6 @@ A memory-aware productivity game that turns everyday planning into a living ques
 </td>
 </tr>
 </table>
-
-<br>
-
-### Multi-user Device Scenarios
-
-**Same voiceprint + memory pattern across four shared devices.** When a device pairs local speaker identification with cabin, camera, screen, or gesture context, EverOS stores and recalls memories per person (see [docs/device-assistant.md](docs/device-assistant.md) for the device write contract).
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-[![Shared vehicles: smart cockpit voiceprint memory demo](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-cockpit.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
-
-#### Shared vehicles · "I like it like this."
-
-Save the driver's cabin temperature setting; recall their preferred temperature on the next trip when they take the wheel.
-
-[Try demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
-
-</td>
-<td width="50%" valign="top">
-
-[![Smart glasses: parking location voiceprint memory demo](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-glasses.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
-
-#### Smart glasses · "Remember where I parked."
-
-Save the parking bay and photo in view, then surface both when the wearer heads back to the garage.
-
-[Try demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
-
-</td>
-</tr>
-
-<tr>
-<td width="50%" valign="top">
-
-[![Laptops: slide deck continuation voiceprint memory demo](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-pc.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
-
-#### Laptops · "Let's pick this up tomorrow."
-
-Save the active deck and slide number so the presenter can resume from the exact slide the next morning.
-
-[Try demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
-
-</td>
-<td width="50%" valign="top">
-
-[![Desktop robots: mug placement voiceprint memory demo](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-robot.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
-
-#### Desktop robots · "My mug goes here."
-
-Save the desk spot the speaker points to and preview the placement before setting down their mug.
-
-[Try demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
-
-</td>
-</tr>
-</table>
-
-[Interactive browser preview](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42-second demo video](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4) · [Device assistant API](docs/device-assistant.md)
-
-*Note: the browser simulations reset on refresh and do not write to EverOS or control hardware.*
-
-<details>
-<summary>Test persistent voice memory locally with a microphone</summary>
-
-<br>
-
-Run the [EverOS Voiceprint](https://github.com/cyfyifanchen/EverOS-VoicePrint) reference app locally against EverOS. It matches speakers on-device and skips reads and writes on uncertain matches; production deployments must authenticate users and enforce permissions separately.
-
-</details>
 
 <br>
 
