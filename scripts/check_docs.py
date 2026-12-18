@@ -8,7 +8,7 @@ from pathlib import Path
 
 USE_CASE_TABLES = {
     Path("README.md"): "## Use Cases",
-    Path("use-cases/README.md"): "## Use Cases",
+    Path("docs/use-cases.md"): "# EverOS Use Cases",
 }
 PRIMARY_LINK_RE = re.compile(
     r"^\[(?:Code|Plugin|Live Demo|Learn more)\]\(([^)]+)\)",

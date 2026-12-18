@@ -283,29 +283,15 @@ Run screenshot-based analysis with computer-use and store the results in memory.
 <tr>
 <td width="50%" valign="top">
 
-[![banner-gif](https://github.com/user-attachments/assets/54a7cf8f-62c4-4fbc-9d50-b214d034e051)](../use-cases/game-of-throne-demo)
-
-#### Game of Thrones Memories
-
-A demonstration of AI memory infrastructure through an interactive Q&A experience with *A Game of Thrones*.
-
-[Code](../use-cases/game-of-throne-demo)
-
-</td>
-<td width="50%" valign="top">
-
-[![banner-gif](https://github.com/user-attachments/assets/af37c1f6-7ba5-430c-b99d-2a7e7eac618f)](../use-cases/claude-code-plugin)
+[![banner-gif](https://github.com/user-attachments/assets/af37c1f6-7ba5-430c-b99d-2a7e7eac618f)](https://github.com/EverMind-AI/Plugins/tree/main/claude-code)
 
 #### Claude Code Plugin
 
 Persistent memory for Claude Code. Automatically saves and recalls context from past coding sessions.
 
-[Code](../use-cases/claude-code-plugin)
+[Plugin](https://github.com/EverMind-AI/Plugins/tree/main/claude-code)
 
 </td>
-</tr>
-
-<tr>
 <td width="50%" valign="top">
 
 [![banner-gif](https://github.com/user-attachments/assets/d521d28c-0ccd-44ff-aecc-828245e2f973)](https://main.d2j21qxnymu6wl.amplifyapp.com/graph.html)
@@ -317,7 +303,6 @@ Explore stored entities and relationships in a graph interface. Frontend demo; b
 [Live Demo](https://main.d2j21qxnymu6wl.amplifyapp.com/graph.html)
 
 </td>
-<td width="50%" valign="top"></td>
 </tr>
 </table>
 

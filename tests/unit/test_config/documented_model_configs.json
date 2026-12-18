@@ -852,18 +852,6 @@
     "src/everos/templates/env.template:commented-EVEROS_RERANK__TIMEOUT_SECONDS": {
       "same_as": "defaults",
       "source_sha256": "196398c0e2dd7071b2d0440f4b6d34a51c03b6bb156b1da963619a0716e9b0d0"
-    },
-    "use-cases/game-of-throne-demo/backend/.env.example": {
-      "same_as": "defaults",
-      "source_sha256": "ca8ee45c32298f41458252c057b660b413c0ac60e47b863cb6f26afb66cdc710"
-    },
-    "use-cases/game-of-throne-demo/frontend/.env.example": {
-      "same_as": "defaults",
-      "source_sha256": "ca8ee45c32298f41458252c057b660b413c0ac60e47b863cb6f26afb66cdc710"
-    },
-    "use-cases/openher/.env.example": {
-      "same_as": "defaults",
-      "source_sha256": "ca8ee45c32298f41458252c057b660b413c0ac60e47b863cb6f26afb66cdc710"
     }
   },
   "with_role_keys": {
