@@ -5,8 +5,7 @@ self-contained ``.tar.gz`` archive with a SHA-256 manifest, verify archive
 integrity without touching any live root, and restore into a target root with
 automatic derived-index rebuild and before/after entry-count verification.
 
-Mounted as top-level leaf commands on the root CLI app (matching ``everos init``
-and ``everos demo``).
+Mounted as top-level leaf commands on the root CLI app (matching ``everos init``).
 """
 
 from __future__ import annotations

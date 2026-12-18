@@ -8,7 +8,7 @@ entrypoints  →  service  →  memory  ←  infra
 cross-cutting, usable by every layer: core / component / config
 ```
 
-- `entrypoints/` — CLI + HTTP API + TUI: protocol translation only (request →
+- `entrypoints/` — CLI + HTTP API: protocol translation only (request →
   facade call → response, exception → status / exit code). No business
   judgement, no construction. The HTTP middleware lives in
   `entrypoints/api/middleware/`.

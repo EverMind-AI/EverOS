@@ -199,7 +199,7 @@ process -- building the application calls it -- and every in-process log
 (CLI command bodies + service / infra layers) flows through the same
 handler. `server start --log-level` (or `EVEROS_LOG_LEVEL`) overrides the
 configured level for the server; interactive commands (`cascade`, `init`,
-`config`, `demo`) log `WARNING`, or `INFO` with `--verbose`.
+`config`) log `WARNING`, or `INFO` with `--verbose`.
 
 ```bash
 everos server start --log-level debug   # see all sql / lance traffic
