@@ -1848,7 +1848,7 @@ Manually trigger a registered OME strategy.
 | `name` | `string` | yes | — | Strategy name (e.g. `reflect_episodes`) |
 | `timeout` | `float` | no | `120.0` | Max seconds to wait for completion |
 | `force` | `bool` | no | `false` | Bypass the `enabled` gate in `ome.toml` |
-| `event` | `object` | no | — | `{topic, payload}` to dispatch instead of a `ManualTick`; `topic` is the event class's `Event.topic()` (e.g. `everos.memory.events:EpisodeExtracted`) and `payload` is validated against that class |
+| `event` | `object` | no | — | `{topic, payload}` to dispatch instead of a `ManualTick`; `topic` is the event class's `Event.topic()` (e.g. `everos.memory.events:EpisodeExtracted`), which the strategy's trigger must declare, and `payload` is validated against that class |
 
 Strategies that listen on a domain event (for example `extract_atomic_facts`
 on `EpisodeExtracted`) do not subscribe to `ManualTick`, so a request without
@@ -1894,7 +1894,7 @@ See [docs/openapi.json](openapi.json) for the exact generated schema
 #### Errors
 
 - `404` — strategy name not found in the OME registry.
-- `422` — `event.topic` does not name an event class, or `event.payload` does not validate against it (`INVALID_INPUT`, message names the field).
+- `422` — `event.topic` is not an event class the strategy declares, or `event.payload` does not validate against it (`INVALID_INPUT`, message names the field).
 
 #### cURL example
 
