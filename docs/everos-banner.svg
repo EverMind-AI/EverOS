@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 330" width="1280" height="330">
+<title>EverOS — Long-term memory for AI agents and devices</title>
+<defs>
+<radialGradient id="sky" cx="78%" cy="58%" r="68%"><stop stop-color="#343344"/><stop offset="1" stop-color="#101119"/></radialGradient>
+<linearGradient id="light" x2=".9" y2=".35"><stop stop-color="#7368cc"/><stop offset=".42" stop-color="#d8c9fc"/><stop offset=".65" stop-color="#fff0b1"/><stop offset="1" stop-color="#fabe38"/></linearGradient>
+</defs>
+<rect width="1280" height="330" rx="18" fill="url(#sky)"/>
+<g fill="none" stroke="url(#light)" stroke-width="1.5">
+<ellipse cx="900.0" cy="195.0" rx="203" ry="70.0" transform="rotate(-42.0 900.0 195.0)" opacity="0.34"/>
+<ellipse cx="902.0" cy="194.2" rx="203" ry="71.2" transform="rotate(-40.9 902.0 194.2)" opacity="0.35"/>
+<ellipse cx="903.9" cy="193.4" rx="203" ry="72.5" transform="rotate(-39.9 903.9 193.4)" opacity="0.35"/>
+<ellipse cx="905.9" cy="192.6" rx="203" ry="73.7" transform="rotate(-38.8 905.9 192.6)" opacity="0.36"/>
+<ellipse cx="907.9" cy="191.8" rx="203" ry="74.9" transform="rotate(-37.8 907.9 191.8)" opacity="0.36"/>
+<ellipse cx="909.9" cy="190.9" rx="203" ry="76.1" transform="rotate(-36.7 909.9 190.9)" opacity="0.37"/>
+<ellipse cx="911.8" cy="190.1" rx="203" ry="77.3" transform="rotate(-35.7 911.8 190.1)" opacity="0.37"/>
+<ellipse cx="913.8" cy="189.3" rx="203" ry="78.5" transform="rotate(-34.6 913.8 189.3)" opacity="0.38"/>
+<ellipse cx="915.8" cy="188.5" rx="203" ry="79.7" transform="rotate(-33.6 915.8 188.5)" opacity="0.38"/>
+<ellipse cx="917.8" cy="187.7" rx="203" ry="80.9" transform="rotate(-32.5 917.8 187.7)" opacity="0.39"/>
+<ellipse cx="919.7" cy="186.9" rx="203" ry="82.0" transform="rotate(-31.5 919.7 186.9)" opacity="0.39"/>
+<ellipse cx="921.7" cy="186.1" rx="203" ry="83.1" transform="rotate(-30.4 921.7 186.1)" opacity="0.40"/>
+<ellipse cx="923.7" cy="185.3" rx="203" ry="84.2" transform="rotate(-29.4 923.7 185.3)" opacity="0.40"/>
+<ellipse cx="925.7" cy="184.5" rx="203" ry="85.3" transform="rotate(-28.3 925.7 184.5)" opacity="0.41"/>
+<ellipse cx="927.6" cy="183.7" rx="203" ry="86.4" transform="rotate(-27.3 927.6 183.7)" opacity="0.41"/>
+<ellipse cx="929.6" cy="182.8" rx="203" ry="87.4" transform="rotate(-26.2 929.6 182.8)" opacity="0.42"/>
+<ellipse cx="931.6" cy="182.0" rx="203" ry="88.4" transform="rotate(-25.2 931.6 182.0)" opacity="0.42"/>
+<ellipse cx="933.6" cy="181.2" rx="203" ry="89.4" transform="rotate(-24.1 933.6 181.2)" opacity="0.43"/>
+<ellipse cx="935.5" cy="180.4" rx="203" ry="90.3" transform="rotate(-23.1 935.5 180.4)" opacity="0.43"/>
+<ellipse cx="937.5" cy="179.6" rx="203" ry="91.3" transform="rotate(-22.0 937.5 179.6)" opacity="0.44"/>
+<ellipse cx="939.5" cy="178.8" rx="203" ry="92.1" transform="rotate(-21.0 939.5 178.8)" opacity="0.44"/>
+<ellipse cx="941.5" cy="178.0" rx="203" ry="93.0" transform="rotate(-19.9 941.5 178.0)" opacity="0.45"/>
+<ellipse cx="943.4" cy="177.2" rx="203" ry="93.8" transform="rotate(-18.9 943.4 177.2)" opacity="0.45"/>
+<ellipse cx="945.4" cy="176.4" rx="203" ry="94.6" transform="rotate(-17.8 945.4 176.4)" opacity="0.46"/>
+<ellipse cx="947.4" cy="175.6" rx="203" ry="95.3" transform="rotate(-16.8 947.4 175.6)" opacity="0.46"/>
+<ellipse cx="949.4" cy="174.7" rx="203" ry="96.0" transform="rotate(-15.7 949.4 174.7)" opacity="0.47"/>
+<ellipse cx="951.3" cy="173.9" rx="203" ry="96.6" transform="rotate(-14.7 951.3 173.9)" opacity="0.47"/>
+<ellipse cx="953.3" cy="173.1" rx="203" ry="97.2" transform="rotate(-13.6 953.3 173.1)" opacity="0.48"/>
+<ellipse cx="955.3" cy="172.3" rx="203" ry="97.8" transform="rotate(-12.6 955.3 172.3)" opacity="0.48"/>
+<ellipse cx="957.3" cy="171.5" rx="203" ry="98.3" transform="rotate(-11.5 957.3 171.5)" opacity="0.49"/>
+<ellipse cx="959.2" cy="170.7" rx="203" ry="98.8" transform="rotate(-10.5 959.2 170.7)" opacity="0.49"/>
+<ellipse cx="961.2" cy="169.9" rx="203" ry="99.2" transform="rotate(-9.4 961.2 169.9)" opacity="0.50"/>
+<ellipse cx="963.2" cy="169.1" rx="203" ry="99.6" transform="rotate(-8.4 963.2 169.1)" opacity="0.50"/>
+<ellipse cx="965.2" cy="168.3" rx="203" ry="100.0" transform="rotate(-7.3 965.2 168.3)" opacity="0.51"/>
+<ellipse cx="967.1" cy="167.5" rx="203" ry="100.3" transform="rotate(-6.3 967.1 167.5)" opacity="0.51"/>
+<ellipse cx="969.1" cy="166.6" rx="203" ry="100.5" transform="rotate(-5.2 969.1 166.6)" opacity="0.52"/>
+<ellipse cx="971.1" cy="165.8" rx="203" ry="100.7" transform="rotate(-4.2 971.1 165.8)" opacity="0.52"/>
+<ellipse cx="973.1" cy="165.0" rx="203" ry="100.8" transform="rotate(-3.1 973.1 165.0)" opacity="0.53"/>
+<ellipse cx="975.0" cy="164.2" rx="203" ry="100.9" transform="rotate(-2.1 975.0 164.2)" opacity="0.53"/>
+<ellipse cx="977.0" cy="163.4" rx="203" ry="101.0" transform="rotate(-1.0 977.0 163.4)" opacity="0.54"/>
+<ellipse cx="979.0" cy="162.6" rx="203" ry="101.0" transform="rotate(0.0 979.0 162.6)" opacity="0.54"/>
+<ellipse cx="981.0" cy="161.8" rx="203" ry="100.9" transform="rotate(1.1 981.0 161.8)" opacity="0.55"/>
+<ellipse cx="982.9" cy="161.0" rx="203" ry="100.8" transform="rotate(2.1 982.9 161.0)" opacity="0.55"/>
+<ellipse cx="984.9" cy="160.2" rx="203" ry="100.7" transform="rotate(3.2 984.9 160.2)" opacity="0.56"/>
+<ellipse cx="986.9" cy="159.4" rx="203" ry="100.5" transform="rotate(4.2 986.9 159.4)" opacity="0.56"/>
+<ellipse cx="988.9" cy="158.5" rx="203" ry="100.3" transform="rotate(5.3 988.9 158.5)" opacity="0.57"/>
+<ellipse cx="990.8" cy="157.7" rx="203" ry="100.0" transform="rotate(6.3 990.8 157.7)" opacity="0.57"/>
+<ellipse cx="992.8" cy="156.9" rx="203" ry="99.6" transform="rotate(7.4 992.8 156.9)" opacity="0.58"/>
+<ellipse cx="994.8" cy="156.1" rx="203" ry="99.2" transform="rotate(8.4 994.8 156.1)" opacity="0.58"/>
+<ellipse cx="996.8" cy="155.3" rx="203" ry="98.8" transform="rotate(9.5 996.8 155.3)" opacity="0.59"/>
+<ellipse cx="998.7" cy="154.5" rx="203" ry="98.3" transform="rotate(10.5 998.7 154.5)" opacity="0.59"/>
+<ellipse cx="1000.7" cy="153.7" rx="203" ry="97.8" transform="rotate(11.6 1000.7 153.7)" opacity="0.60"/>
+<ellipse cx="1002.7" cy="152.9" rx="203" ry="97.2" transform="rotate(12.6 1002.7 152.9)" opacity="0.60"/>
+<ellipse cx="1004.7" cy="152.1" rx="203" ry="96.6" transform="rotate(13.7 1004.7 152.1)" opacity="0.61"/>
+<ellipse cx="1006.6" cy="151.3" rx="203" ry="96.0" transform="rotate(14.7 1006.6 151.3)" opacity="0.61"/>
+<ellipse cx="1008.6" cy="150.4" rx="203" ry="95.3" transform="rotate(15.8 1008.6 150.4)" opacity="0.62"/>
+<ellipse cx="1010.6" cy="149.6" rx="203" ry="94.6" transform="rotate(16.8 1010.6 149.6)" opacity="0.62"/>
+<ellipse cx="1012.6" cy="148.8" rx="203" ry="93.8" transform="rotate(17.9 1012.6 148.8)" opacity="0.63"/>
+<ellipse cx="1014.5" cy="148.0" rx="203" ry="93.0" transform="rotate(18.9 1014.5 148.0)" opacity="0.63"/>
+<ellipse cx="1016.5" cy="147.2" rx="203" ry="92.1" transform="rotate(20.0 1016.5 147.2)" opacity="0.64"/>
+<ellipse cx="1018.5" cy="146.4" rx="203" ry="91.3" transform="rotate(21.0 1018.5 146.4)" opacity="0.64"/>
+<ellipse cx="1020.5" cy="145.6" rx="203" ry="90.3" transform="rotate(22.1 1020.5 145.6)" opacity="0.65"/>
+<ellipse cx="1022.4" cy="144.8" rx="203" ry="89.4" transform="rotate(23.1 1022.4 144.8)" opacity="0.65"/>
+<ellipse cx="1024.4" cy="144.0" rx="203" ry="88.4" transform="rotate(24.2 1024.4 144.0)" opacity="0.66"/>
+<ellipse cx="1026.4" cy="143.2" rx="203" ry="87.4" transform="rotate(25.2 1026.4 143.2)" opacity="0.66"/>
+<ellipse cx="1028.4" cy="142.3" rx="203" ry="86.4" transform="rotate(26.3 1028.4 142.3)" opacity="0.67"/>
+<ellipse cx="1030.3" cy="141.5" rx="203" ry="85.3" transform="rotate(27.3 1030.3 141.5)" opacity="0.67"/>
+<ellipse cx="1032.3" cy="140.7" rx="203" ry="84.2" transform="rotate(28.4 1032.3 140.7)" opacity="0.68"/>
+<ellipse cx="1034.3" cy="139.9" rx="203" ry="83.1" transform="rotate(29.4 1034.3 139.9)" opacity="0.68"/>
+<ellipse cx="1036.3" cy="139.1" rx="203" ry="82.0" transform="rotate(30.5 1036.3 139.1)" opacity="0.69"/>
+<ellipse cx="1038.2" cy="138.3" rx="203" ry="80.9" transform="rotate(31.5 1038.2 138.3)" opacity="0.69"/>
+<ellipse cx="1040.2" cy="137.5" rx="203" ry="79.7" transform="rotate(32.6 1040.2 137.5)" opacity="0.70"/>
+<ellipse cx="1042.2" cy="136.7" rx="203" ry="78.5" transform="rotate(33.6 1042.2 136.7)" opacity="0.70"/>
+<ellipse cx="1044.2" cy="135.9" rx="203" ry="77.3" transform="rotate(34.7 1044.2 135.9)" opacity="0.71"/>
+<ellipse cx="1046.1" cy="135.1" rx="203" ry="76.1" transform="rotate(35.7 1046.1 135.1)" opacity="0.71"/>
+<ellipse cx="1048.1" cy="134.2" rx="203" ry="74.9" transform="rotate(36.8 1048.1 134.2)" opacity="0.72"/>
+<ellipse cx="1050.1" cy="133.4" rx="203" ry="73.7" transform="rotate(37.8 1050.1 133.4)" opacity="0.72"/>
+<ellipse cx="1052.1" cy="132.6" rx="203" ry="72.5" transform="rotate(38.9 1052.1 132.6)" opacity="0.73"/>
+<ellipse cx="1054.0" cy="131.8" rx="203" ry="71.2" transform="rotate(39.9 1054.0 131.8)" opacity="0.73"/>
+<ellipse cx="1056.0" cy="131.0" rx="203" ry="70.0" transform="rotate(41.0 1056.0 131.0)" opacity="0.74"/>
+</g>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="70" y="79" font-size="21" font-weight="700" letter-spacing="5" fill="#ffd36a">EVERMIND</text>
+<text x="64" y="197" font-size="118" font-weight="700" letter-spacing="-6" fill="#fff">Ever<tspan fill="#ffd36a">OS</tspan></text>
+<text x="70" y="263" font-size="30" fill="#edeefa">Long-term memory for AI agents and devices</text>
+</g></svg>
