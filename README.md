@@ -190,13 +190,6 @@ uv run everos --help
 make test
 ```
 
-<br>
-<div align="right">
-
-[![](https://img.shields.io/badge/-Back_to_top-gray?style=flat-square)](#readme-top)
-
-</div>
-
 ## Benchmarks
 
 | Benchmark | Questions | Accuracy | Answer model |
@@ -386,13 +379,6 @@ Earth Online is a memory-aware productivity game that turns everyday planning in
 More use cases, including the examples packaged in this repository, are in
 [docs/use-cases.md](docs/use-cases.md).
 
-<br>
-<div align="right">
-
-[![](https://img.shields.io/badge/-Back_to_top-gray?style=flat-square)](#readme-top)
-
-</div>
-
 ## Documentation
 
 - [docs/how-memory-works.md](docs/how-memory-works.md) — Markdown, SQLite, LanceDB, and recall flow
@@ -402,13 +388,6 @@ More use cases, including the examples packaged in this repository, are in
 - [docs/migration-to-1.0.0.md](docs/migration-to-1.0.0.md) — Legacy API migration notes
 - [CHANGELOG.md](CHANGELOG.md) — Release notes
 - [CONTRIBUTING.md](CONTRIBUTING.md) — How to contribute
-
-<br>
-<div align="right">
-
-[![](https://img.shields.io/badge/-Back_to_top-gray?style=flat-square)](#readme-top)
-
-</div>
 
 ## More from EverMind
 
@@ -461,13 +440,6 @@ and benchmarks become reusable memory infrastructure, products, and agent
 integrations.
 
 <br>
-<div align="right">
-
-[![](https://img.shields.io/badge/-Back_to_top-gray?style=flat-square)](#readme-top)
-
-</div>
-
-<br>
 
 ## Contributing
 
@@ -500,11 +472,3 @@ Contributions are welcome across the whole repository: memory methods, benchmark
 ### Citation
 
 If you use EverOS in research, see [CITATION.md](CITATION.md).
-
-<br>
-
-<div align="right">
-
-[![](https://img.shields.io/badge/-Back_to_top-gray?style=flat-square)](#readme-top)
-
-</div>

@@ -211,13 +211,6 @@ uv run everos --help
 make test
 ```
 
-<br>
-<div align="right">
-
-[![](https://img.shields.io/badge/-Back_to_top-gray?style=flat-square)](#readme-top)
-
-</div>
-
 ## 评测
 
 | 评测 | 题量 | 准确率 | 答题模型 |
@@ -403,13 +396,6 @@ Earth Online 是一款 memory-aware productivity game，把日常计划变成一
 
 更多使用场景（包括本仓库内置的示例）见 [docs/use-cases.md](docs/use-cases.md)。
 
-<br>
-<div align="right">
-
-[![](https://img.shields.io/badge/-Back_to_top-gray?style=flat-square)](#readme-top)
-
-</div>
-
 ## 文档
 
 - [docs/how-memory-works.md](docs/how-memory-works.md) - Markdown、SQLite、LanceDB 与 recall flow
@@ -419,13 +405,6 @@ Earth Online 是一款 memory-aware productivity game，把日常计划变成一
 - [docs/migration-to-1.0.0.md](docs/migration-to-1.0.0.md) - Legacy API 迁移说明
 - [CHANGELOG.md](CHANGELOG.md) - 发布记录
 - [CONTRIBUTING.md](CONTRIBUTING.md) - 如何贡献
-
-<br>
-<div align="right">
-
-[![](https://img.shields.io/badge/-Back_to_top-gray?style=flat-square)](#readme-top)
-
-</div>
 
 ## EverMind 更多项目
 
@@ -476,13 +455,6 @@ EverMind 将记忆研究、可直接使用的产品与实际集成连接为一�
 可复用的记忆基础设施、产品和 Agent 集成。
 
 <br>
-<div align="right">
-
-[![](https://img.shields.io/badge/-Back_to_top-gray?style=flat-square)](#readme-top)
-
-</div>
-
-<br>
 
 ## 参与贡献
 
@@ -520,11 +492,3 @@ EverMind 将记忆研究、可直接使用的产品与实际集成连接为一�
 ### 引用
 
 如果你在研究中使用 EverOS，请参考 [CITATION.md](CITATION.md)。
-
-<br>
-
-<div align="right">
-
-[![](https://img.shields.io/badge/-Back_to_top-gray?style=flat-square)](#readme-top)
-
-</div>
