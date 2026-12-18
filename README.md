@@ -300,7 +300,7 @@ Explore open-source apps, workflows, and experiments built by the EverOS communi
 <tr>
 <td width="50%" valign="top">
 
-[![AIUI Sports Agents for Smart Glasses](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/usecase-aiui-en.webp)](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
+[![AIUI Sports Agents for Smart Glasses](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-aiui-en.webp)](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
 
 #### AIUI Sports Agents
 
@@ -311,7 +311,7 @@ Sports agents for smart glasses covering running, cycling, and indoor rowing, wi
 </td>
 <td width="50%" valign="top">
 
-[![Reunite - Find With EverOS](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/usecase-reunite-en.webp)](https://evermind.ai/usecase_reunite)
+[![Reunite - Find With EverOS](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-reunite-en.webp)](https://evermind.ai/usecase_reunite)
 
 #### Reunite - Find With EverOS
 
@@ -325,7 +325,7 @@ Parents describe what they remember and children describe what they recall; Reun
 <tr>
 <td width="50%" valign="top">
 
-[![Hive Orchestrator](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/usecase-hive-en.webp)](https://github.com/tt-a1i/hive)
+[![Hive Orchestrator](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-hive-en.webp)](https://github.com/tt-a1i/hive)
 
 #### Hive Orchestrator
 
@@ -336,7 +336,7 @@ Browser-native hive-mind for CLI coding agents where Claude Code, Codex, Gemini,
 </td>
 <td width="50%" valign="top">
 
-[![Earth Online Memory Game](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/usecase-earth-en.webp)](https://github.com/xunyud/Earth-Online)
+[![Earth Online Memory Game](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-earth-en.webp)](https://github.com/xunyud/Earth-Online)
 
 #### Earth Online Memory Game
 

@@ -333,7 +333,7 @@ EverOS 面向真实的企业级多用户硬件与生产环境落地，而非单�
 <tr>
 <td width="50%" valign="top">
 
-[![面向智能眼镜的 AIUI 运动助手](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/usecase-aiui-zh.webp)](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
+[![面向智能眼镜的 AIUI 运动助手](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-aiui-zh.webp)](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
 
 #### AIUI Sports Agents
 
@@ -344,7 +344,7 @@ EverOS 面向真实的企业级多用户硬件与生产环境落地，而非单�
 </td>
 <td width="50%" valign="top">
 
-[![Reunite：用 EverOS 寻找失散亲人线索](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/usecase-reunite-zh.webp)](https://evermind.ai/usecase_reunite)
+[![Reunite：用 EverOS 寻找失散亲人线索](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-reunite-zh.webp)](https://evermind.ai/usecase_reunite)
 
 #### Reunite —— 用 EverOS 找回连接
 
@@ -358,7 +358,7 @@ EverOS 面向真实的企业级多用户硬件与生产环境落地，而非单�
 <tr>
 <td width="50%" valign="top">
 
-[![Hive Orchestrator](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/usecase-hive-zh.webp)](https://github.com/tt-a1i/hive)
+[![Hive Orchestrator](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-hive-zh.webp)](https://github.com/tt-a1i/hive)
 
 #### Hive Orchestrator
 
@@ -369,7 +369,7 @@ EverOS 面向真实的企业级多用户硬件与生产环境落地，而非单�
 </td>
 <td width="50%" valign="top">
 
-[![Earth Online 记忆游戏](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/usecase-earth-zh.webp)](https://github.com/xunyud/Earth-Online)
+[![Earth Online 记忆游戏](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-earth-zh.webp)](https://github.com/xunyud/Earth-Online)
 
 #### Earth Online 记忆游戏
 
