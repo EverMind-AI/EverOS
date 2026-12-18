@@ -1,0 +1,5 @@
+# Default maintainers for official monorepo plugins and their workflows.
+/plugins/ @cyfyifanchen
+/plugins/mcp/ @cyfyifanchen @dani1005
+/.github/workflows/plugin-*.yml @cyfyifanchen
+/.github/workflows/release-mcp.yml @cyfyifanchen @dani1005

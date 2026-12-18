@@ -356,7 +356,7 @@ EverOS is not a standalone utility—it is the core runtime of the **EverMind op
 <td>Local-first, Markdown-native long-term memory runtime for agents and devices.</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverOS-MCP">EverOS-MCP</a></strong></td>
+<td width="26%"><strong><a href="plugins/mcp/README.md">plugins/mcp</a></strong> <em>(in this repo)</em></td>
 <td>Official MCP server (<code>uvx everos-mcp</code>) connecting Claude Code, Codex, Claude Desktop, and Cursor to EverOS.</td>
 </tr>
 <tr>
@@ -404,12 +404,12 @@ EverOS is not a standalone utility—it is the core runtime of the **EverMind op
 
 <br>
 
-EverOS connects to coding agents, MCP hosts, and workflow platforms through official and open-source integrations. Pick a setup guide below or browse [EverMind-AI/plugins](https://github.com/EverMind-AI/plugins).
+EverOS connects to coding agents, MCP hosts, and workflow platforms through official and open-source integrations. Pick a setup guide below, inspect [`plugins/`](plugins/README.md), or browse [EverMind-AI/plugins](https://github.com/EverMind-AI/plugins).
 
 <table>
 <tr>
 <td width="28%"><strong>MCP Clients</strong><br><sub>Claude Code, Codex, Claude Desktop, Cursor</sub></td>
-<td>Official <a href="https://github.com/EverMind-AI/EverOS-MCP"><code>everos-mcp</code></a> server over stdio (<code>uvx everos-mcp</code>). See the <a href="docs/mcp.md">MCP setup guide</a>.</td>
+<td>Official <a href="plugins/mcp/README.md"><code>everos-mcp</code></a> server over stdio (<code>uvx everos-mcp</code>). See the <a href="docs/mcp.md">MCP setup guide</a>.</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>

@@ -1,0 +1,56 @@
+# Path-filtered CI for the official MCP server plugin (`plugins/mcp`).
+# Runs only when `plugins/mcp/**` or this workflow changes so core EverOS PRs
+# pay zero extra CI time.
+name: Plugin — MCP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "plugins/mcp/**"
+      - ".github/workflows/plugin-mcp.yml"
+  pull_request:
+    paths:
+      - "plugins/mcp/**"
+      - ".github/workflows/plugin-mcp.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-mcp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: everos-mcp (${{ matrix.python }})
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/mcp
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+          cache-dependency-glob: plugins/mcp/uv.lock
+
+      - name: Sync locked dev dependencies
+        run: uv sync --dev --locked
+
+      - name: Lint and test
+        run: |
+          uv run ruff check .
+          uv run pytest -q
+
+      - name: Test against minimum supported mcp floor
+        if: matrix.python == '3.10'
+        run: uv run --isolated --with "mcp==1.14.0" --with pytest --with-editable . pytest -q

@@ -37,3 +37,12 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "watchdog"
         update-types: ["version-update:semver-major"]
+
+  # Official MCP server plugin dependencies under plugins/mcp.
+  - package-ecosystem: uv
+    directory: /plugins/mcp
+    schedule:
+      interval: weekly
+    groups:
+      mcp-deps:
+        patterns: ["*"]

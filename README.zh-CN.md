@@ -389,7 +389,7 @@ EverOS 不是一个孤立的工具库，而是 **EverMind 开源记忆生态** �
 <td>本地优先、Markdown 原生的 Agent 与设备长期记忆运行时。</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverOS-MCP">EverOS-MCP</a></strong></td>
+<td width="26%"><strong><a href="plugins/mcp/README.md">plugins/mcp</a></strong>（本仓库）</td>
 <td>官方 MCP 服务（<code>uvx everos-mcp</code>），让 Claude Code、Codex、Claude Desktop 与 Cursor 直连 EverOS。</td>
 </tr>
 <tr>
@@ -437,12 +437,12 @@ EverOS 不是一个孤立的工具库，而是 **EverMind 开源记忆生态** �
 
 <br>
 
-EverOS 通过官方与开源集成接入主流编程 Agent、MCP 客户端与工作流平台。从下方选择接入指南，或浏览 [EverMind-AI/plugins](https://github.com/EverMind-AI/plugins)。
+EverOS 通过官方与开源集成接入主流编程 Agent、MCP 客户端与工作流平台。从下方选择接入指南、查看 [`plugins/`](plugins/README.md)，或浏览 [EverMind-AI/plugins](https://github.com/EverMind-AI/plugins)。
 
 <table>
 <tr>
 <td width="28%"><strong>MCP 客户端</strong><br><sub>Claude Code、Codex、Claude Desktop、Cursor</sub></td>
-<td>官方 <a href="https://github.com/EverMind-AI/EverOS-MCP"><code>everos-mcp</code></a> 服务（通过 <code>uvx everos-mcp</code> 以 stdio 接入）。详见 <a href="docs/mcp.md">MCP 接入指南</a>。</td>
+<td>官方 <a href="plugins/mcp/README.md"><code>everos-mcp</code></a> 服务（通过 <code>uvx everos-mcp</code> 以 stdio 接入）。详见 <a href="docs/mcp.md">MCP 接入指南</a>。</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>

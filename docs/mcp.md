@@ -3,7 +3,7 @@
 EverOS exposes its memory to MCP (Model Context Protocol) clients — Claude Code, Codex,
 Claude Desktop, Cursor and any other MCP host — through the official **everos-mcp**
 server: [PyPI `everos-mcp`](https://pypi.org/project/everos-mcp/) ·
-[source](https://github.com/EverMind-AI/EverOS-MCP).
+[source](../plugins/mcp/README.md).
 
 `everos-mcp` is a separate process that runs next to your EverOS server. It speaks MCP to
 the host over stdio and calls this server's `/api/v2/memory/*` endpoints. It does not start
@@ -51,7 +51,7 @@ Claude Desktop, Cursor and other JSON-configured clients:
 
 Optional environment variables: `EVEROS_USER_ID` (memory owner, default `default-user`),
 `EVEROS_APP_ID` / `EVEROS_PROJECT_ID` (scope, default `default`). The full list is in the
-[everos-mcp README](https://github.com/EverMind-AI/EverOS-MCP#configuration).
+[everos-mcp README](../plugins/mcp/README.md#configuration).
 
 ## What the assistant gets
 
@@ -60,7 +60,7 @@ Eight tools use EverOS's `/api/v2/memory/*` endpoints. They include `get_profile
 `recall_agent_experience`, `delete_session`, and `delete_memories`. Hosts that
 follow the server's MCP instructions can read the profile when it helps answer
 a request, save new facts, and recall relevant context. See the
-[everos-mcp README](https://github.com/EverMind-AI/EverOS-MCP#tools) for each tool's purpose.
+[everos-mcp README](../plugins/mcp/README.md#tools) for each tool's purpose.
 
 ## Behaviour on a self-hosted server
 
@@ -85,4 +85,4 @@ a request, save new facts, and recall relevant context. See the
 To serve MCP over HTTP instead of stdio (hosts on another machine, or OAuth-only hosts),
 run `everos-mcp --transport http` on the machine that can reach your EverOS server and put
 it behind your gateway. Configuration is described in the
-[everos-mcp README](https://github.com/EverMind-AI/EverOS-MCP#configuration).
+[everos-mcp README](../plugins/mcp/README.md#configuration).

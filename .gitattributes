@@ -1,0 +1,5 @@
+# Collapse generated lockfiles in pull request diffs and exclude them from
+# GitHub's repository language statistics so core Python remains primary.
+uv.lock linguist-generated=true
+plugins/**/uv.lock linguist-generated=true
+plugins/**/package-lock.json linguist-generated=true

@@ -9,6 +9,7 @@
 - [ ] Architecture method
 - [ ] Benchmark
 - [ ] Use case
+- [ ] Plugin
 - [ ] Documentation
 - [ ] Developer experience
 - [ ] CI, build, or release
