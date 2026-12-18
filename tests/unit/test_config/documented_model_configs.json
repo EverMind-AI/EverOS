@@ -171,7 +171,7 @@
       "same_as": "defaults",
       "source_sha256": "196398c0e2dd7071b2d0440f4b6d34a51c03b6bb156b1da963619a0716e9b0d0"
     },
-    "QUICKSTART.md:toml-7": {
+    "QUICKSTART.md:toml-5": {
       "as-written": {
         "set": {
           "llm.common/available": true,
@@ -369,10 +369,6 @@
       "source_sha256": "ca8ee45c32298f41458252c057b660b413c0ac60e47b863cb6f26afb66cdc710",
       "with-role-keys": {}
     },
-    "deploy/netlify_relay/README.md:inline-env-3": {
-      "same_as": "defaults",
-      "source_sha256": "5591a3c6335747fed04a13a0689f6a368338bfb039f1b0ba41120ca408d4ad70"
-    },
     "docs/api.md:inline-env-4": {
       "same_as": "defaults",
       "source_sha256": "bd84696c14940fadfb9c3bc3c2b66aa1234e0b331fc2a55f1188e7baf6e5d48e"
@@ -522,7 +518,7 @@
       }
     },
     "docs/configuration.md:toml-6": {
-      "same_as": "QUICKSTART.md:toml-7",
+      "same_as": "QUICKSTART.md:toml-5",
       "source_sha256": "c37a4fce7574b3a9c798ad3e05e010674485badcc41ac0e10a9b4c683ae3d3f7"
     },
     "docs/configuration.md:toml-7": {
@@ -603,10 +599,6 @@
     "docs/datetime.md:inline-env-3": {
       "same_as": "defaults",
       "source_sha256": "2d361eca7734c3dc96bfebcb8608ade3acdd64904ad49f570ceadda985d80706"
-    },
-    "docs/everos-demo.md:env-2": {
-      "same_as": "defaults",
-      "source_sha256": "8f33a2eb479bacd5ce6b5d9c3c5cb9f9741f36176bd17d028fb0768c03a02118"
     },
     "docs/how-memory-works.md:toml-3": {
       "same_as": "defaults",

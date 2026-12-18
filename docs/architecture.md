@@ -9,7 +9,7 @@ idempotency, or upgrade guarantees; those require separate evidence.
 
 ## DDD layered architecture
 
-- `entrypoints/` (Presentation) — cli + api + tui; translates protocols to
+- `entrypoints/` (Presentation) — cli + api; translates protocols to
   service calls and results / errors back, nothing else.
 - `service/` (Application) — `bootstrap` (assembly) + the `MemoryService` /
   `KnowledgeService` / `OpsService` facades.

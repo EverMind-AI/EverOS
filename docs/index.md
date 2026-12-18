@@ -11,7 +11,7 @@ before wiring it into a real workflow.
 
 | Doc | Purpose |
 |---|---|
-| [everos-demo.md](everos-demo.md) | `everos demo` — local educational TUI to feel the memory lifecycle before configuring keys |
+| [QUICKSTART.md](../QUICKSTART.md) | Five-minute walkthrough from one API key to durable Markdown memory and search |
 
 ## Reference
 
