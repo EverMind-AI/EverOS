@@ -268,3 +268,38 @@ async def test_trigger_rejects_invalid_event_payload(
     error = resp.json()["error"]
     assert error["code"] == "INVALID_INPUT"
     assert "memcell_id" in error["message"]
+
+
+async def test_trigger_rejects_topic_outside_strategy_declaration(
+    episode_engine: OfflineEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Request input cannot import an arbitrary module: only classes the
+    strategy declares in its trigger can be resolved."""
+    import importlib
+
+    def _forbidden(name: str, package: str | None = None) -> Any:
+        raise AssertionError(f"unexpected import of {name}")
+
+    monkeypatch.setattr(importlib, "import_module", _forbidden)
+    async with await _client_for(episode_engine, monkeypatch) as client:
+        resp = await client.post(
+            "/api/v1/ome/trigger",
+            json={
+                "name": "on_episode",
+                "force": True,
+                "event": {"topic": "venv.__main__:X", "payload": {}},
+            },
+        )
+    assert resp.status_code == 422
+    assert resp.json()["error"]["code"] == "INVALID_INPUT"
+
+
+async def test_trigger_event_unknown_strategy_is_not_found(
+    episode_engine: OfflineEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with await _client_for(episode_engine, monkeypatch) as client:
+        resp = await client.post(
+            "/api/v1/ome/trigger",
+            json={"name": "missing", "force": True, "event": _episode_event()},
+        )
+    assert resp.status_code == 404

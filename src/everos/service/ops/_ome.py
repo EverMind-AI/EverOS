@@ -21,11 +21,13 @@ logger = get_logger("everos.service.ops")
 
 
 def _event_from_topic(
-    engine: OfflineEngine, topic: str, payload: Mapping[str, Any]
+    engine: OfflineEngine, name: str, topic: str, payload: Mapping[str, Any]
 ) -> Any:
     """Build the event a manual trigger dispatches from its request body."""
     try:
-        return engine.build_event(topic, payload)
+        return engine.build_event(name, topic, payload)
+    except KeyError:
+        raise NotFoundError(f"strategy '{name}' not found") from None
     except ValidationError as exc:
         first = exc.errors()[0]
         loc = ".".join(str(part) for part in first.get("loc", ())) or "payload"
@@ -33,8 +35,10 @@ def _event_from_topic(
             f"invalid payload for event topic {topic!r}: "
             f"{loc}: {first.get('msg', 'validation error')}"
         ) from exc
-    except (ImportError, ValueError, TypeError) as exc:
-        raise InvalidInputError(f"unknown event topic: {topic!r}") from exc
+    except ValueError as exc:
+        raise InvalidInputError(
+            f"event topic {topic!r} is not declared by strategy '{name}'"
+        ) from exc
 
 
 async def trigger(
@@ -59,7 +63,7 @@ async def trigger(
     """
     event: Any = None
     if event_topic is not None:
-        event = _event_from_topic(engine, event_topic, event_payload or {})
+        event = _event_from_topic(engine, name, event_topic, event_payload or {})
     try:
         event, routes = await engine.trigger_manual(name, event=event, force=force)
     except KeyError:
