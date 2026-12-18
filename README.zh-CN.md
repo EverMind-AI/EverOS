@@ -331,52 +331,43 @@ EverOS 面向真实的企业级多用户硬件与生产环境落地，而非单�
 
 <table>
 <tr>
-<td width="50%" valign="top">
-
-[![面向智能眼镜的 AIUI 运动助手](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-aiui-zh.webp)](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
-
-#### AIUI Sports Agents
-
-面向智能眼镜的运动助手，覆盖跑步、骑行与室内划船，并提供面向 EverOS 的可选记忆后端接口用于跑后总结。
-
-[代码](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
-
+<td width="240" valign="middle">
+<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-studio-aiui.webp" alt="面向智能眼镜的 AIUI 运动助手" width="224"></a>
 </td>
-<td width="50%" valign="top">
-
-[![Reunite：用 EverOS 寻找失散亲人线索](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-reunite-zh.webp)](https://evermind.ai/usecase_reunite)
-
-#### Reunite —— 用 EverOS 找回连接
-
-父母描述记忆中的线索，孩子描述残留的回忆；Reunite 利用语义记忆发掘跨时空关联。
-
-[了解更多](https://evermind.ai/usecase_reunite)
-
+<td width="760" valign="middle">
+<strong><a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">AIUI Sports Agents</a></strong> &nbsp;<code>智能眼镜</code><br><br>
+面向智能眼镜的运动助手，覆盖跑步、骑行与室内划船，并提供面向 EverOS 的可选记忆后端接口用于跑后总结。<br><br>
+<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">代码</a>
 </td>
 </tr>
-
 <tr>
-<td width="50%" valign="top">
-
-[![Hive Orchestrator](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-hive-zh.webp)](https://github.com/tt-a1i/hive)
-
-#### Hive Orchestrator
-
-面向命令行编程 Agent 的浏览器原生编排平台，让 Claude Code、Codex、Gemini 与 OpenCode 以真实 PTY 进程协作。
-
-[代码](https://github.com/tt-a1i/hive)
-
+<td width="240" valign="middle">
+<a href="https://evermind.ai/usecase_reunite"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-studio-reunite.webp" alt="Reunite：用 EverOS 寻找失散亲人线索" width="224"></a>
 </td>
-<td width="50%" valign="top">
-
-[![Earth Online 记忆游戏](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-earth-zh.webp)](https://github.com/xunyud/Earth-Online)
-
-#### Earth Online 记忆游戏
-
-具备长期记忆的效率游戏，将日常计划转化为持续成长的任务日志。
-
-[代码](https://github.com/xunyud/Earth-Online)
-
+<td width="760" valign="middle">
+<strong><a href="https://evermind.ai/usecase_reunite">Reunite —— 用 EverOS 找回连接</a></strong> &nbsp;<code>公益寻亲</code><br><br>
+父母描述记忆中的线索，孩子描述残留的回忆；Reunite 利用语义记忆发掘跨时空关联。<br><br>
+<a href="https://evermind.ai/usecase_reunite">了解更多</a>
+</td>
+</tr>
+<tr>
+<td width="240" valign="middle">
+<a href="https://github.com/tt-a1i/hive"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-studio-hive.webp" alt="Hive Orchestrator" width="224"></a>
+</td>
+<td width="760" valign="middle">
+<strong><a href="https://github.com/tt-a1i/hive">Hive Orchestrator</a></strong> &nbsp;<code>编程 Agent</code><br><br>
+面向命令行编程 Agent 的浏览器原生编排平台，让 Claude Code、Codex、Gemini 与 OpenCode 以真实 PTY 进程协作。<br><br>
+<a href="https://github.com/tt-a1i/hive">代码</a>
+</td>
+</tr>
+<tr>
+<td width="240" valign="middle">
+<a href="https://github.com/xunyud/Earth-Online"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-studio-earth.webp" alt="Earth Online 记忆游戏" width="224"></a>
+</td>
+<td width="760" valign="middle">
+<strong><a href="https://github.com/xunyud/Earth-Online">Earth Online 记忆游戏</a></strong> &nbsp;<code>记忆游戏</code><br><br>
+具备长期记忆的效率游戏，将日常计划转化为持续成长的任务日志。<br><br>
+<a href="https://github.com/xunyud/Earth-Online">代码</a>
 </td>
 </tr>
 </table>
