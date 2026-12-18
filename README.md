@@ -2,6 +2,8 @@
 
 ![EverOS brings persistent memory to AI agents](https://github.com/user-attachments/assets/cd7583ae-af6a-4347-b6c4-47848e136a9b)
 
+<br>
+
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
   <a href="https://huggingface.co/EverMind-AI"><img src="https://img.shields.io/badge/🤗_HuggingFace-EverMind-F5C842?labelColor=gray&style=for-the-badge" alt="HuggingFace"></a>
@@ -13,6 +15,8 @@
 
 </div>
 
+<br>
+
 **EverOS is an open-source, local-first memory runtime for AI agents and devices.**
 
 Store and retrieve conversations, files, and agent trajectories across sessions through one HTTP API. Everything stays readable, editable, and versionable on disk as plain Markdown.
@@ -21,46 +25,31 @@ Store and retrieve conversations, files, and agent trajectories across sessions 
 
 <br>
 
-<details>
-  <summary><kbd>Table of Contents</kbd></summary>
-
-<br>
-
-- [Why EverOS](#why-everos)
-- [Quick Start](#quick-start)
-- [Benchmarks](#benchmarks)
-- [Ecosystem](#ecosystem)
-  - [Works With Your Agents](#works-with-your-agents)
-  - [Launch Partners](#launch-partners)
-- [Use Cases](#use-cases)
-  - [Multi-user Device Scenarios](#multi-user-device-scenarios)
-- [Documentation](#documentation)
-- [More from EverMind](#more-from-evermind)
-- [Contributing](#contributing)
-
-<br>
-
-</details>
-
 ## Why EverOS
 
 - **Markdown as the source of truth.** EverOS turns conversations, files, and agent traces into plain `.md` files. Review diffs, track history in Git, or edit a stale preference directly in your editor.
+
 - **Local-first retrieval.** A lightweight stack (Markdown + SQLite + LanceDB) keeps local indexes in sync as files change. Keyword search works out of the box with no embedding model or external database.
+
 - **User preferences and agent experience, separated.** Retrieve what a user prefers or how an agent solved a similar task, cleanly scoped by `app_id` and `project_id`.
+
 - **Background consolidation with provenance.** Reflection merges related episodes and refines profiles and skills between sessions, while knowledge pages link back to their sources.
 
 Memory files and indexes stay on your machine. When you configure hosted models, only content sent for model processing reaches your configured provider.
 
+<br>
+
 ## Quick Start
 
-Want a guided preview with no API key? Install `everos` and run `everos demo --plain`. To store and search your own memories locally, you need Python 3.12+ and one [OpenRouter API key](https://openrouter.ai/keys).
+Want a guided preview with no API key? Install `everos` and run `everos demo --plain`.
+
+To store and search your own memories locally, you need Python 3.12+ and one [OpenRouter API key](https://openrouter.ai/keys).
 
 ### 1. Install and configure
 
 ```bash
 pip install everos        # or: uv pip install everos
 everos init               # creates ~/.everos/everos.toml and ome.toml
-# Optional: run `everos demo --plain` to try the scripted preview without a key
 ```
 
 Open `~/.everos/everos.toml` and set `api_key` under `[llm]`. That single key is enough for the keyword search below; the remaining sections are optional.
@@ -73,7 +62,9 @@ Open `~/.everos/everos.toml` and set `api_key` under `[llm]`. That single key is
 | `+ [rerank]` | Agentic search, agent hybrid search, Knowledge Wiki | `Qwen/Qwen3-Reranker-4B` (DeepInfra) |
 | `+ [multimodal]` | Images, PDFs, audio, and Office documents | `google/gemini-3.8-flash` (OpenRouter) |
 
-Note that `[embedding]` and `[rerank]` default to DeepInfra in the template, so enabling them requires a DeepInfra key (or pointing `base_url` to another compatible provider). Benchmark runs use [dataset-specific model settings](benchmarks/README.md#results); see the [LoCoMo comparison table](benchmarks/locomo.md#results-by-model-and-retrieval-method) for alternatives. Use `everos init --root <path>` for a custom memory root, and pass the same `--root` to later commands.
+- `[embedding]` and `[rerank]` default to DeepInfra in the template, so enabling them requires a DeepInfra key (or pointing `base_url` to another compatible provider).
+- Benchmark runs use [dataset-specific model settings](benchmarks/README.md#results); see the [LoCoMo comparison table](benchmarks/locomo.md#results-by-model-and-retrieval-method) for alternatives.
+- Use `everos init --root <path>` for a custom memory root, and pass the same `--root` to later commands.
 
 ### 2. Start the server
 
@@ -111,8 +102,12 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 Look for Alice's 22°C cabin preference in the results (if the index is still updating, wait a few seconds and retry). Open `~/.everos` to inspect the generated Markdown files, or see [QUICKSTART.md](QUICKSTART.md) for full responses.
 
+<br>
+
 <details>
 <summary>Optional: Multimodal files (images, PDFs, audio, and Office documents)</summary>
+
+<br>
 
 ```bash
 pip install 'everos[multimodal]'             # adds SVG support via cairosvg
@@ -122,6 +117,8 @@ brew install --cask libreoffice              # macOS; Debian/Ubuntu: sudo apt-ge
 Then configure `[multimodal]` in `~/.everos/everos.toml`. LibreOffice is only required for Office documents (`.doc`/`.docx`/`.ppt`/`.pptx`/`.xls`/`.xlsx`), which `soffice` converts to PDF first; without it, Office uploads return HTTP 415 while PDF, image, audio, HTML, and email uploads remain unaffected. See [docs/multimodal.md](docs/multimodal.md) for details.
 
 </details>
+
+<br>
 
 ## Benchmarks
 
@@ -138,113 +135,100 @@ Then configure `[multimodal]` in `~/.everos/everos.toml`. LibreOffice is only re
 
 [Reproduce the benchmarks](benchmarks/README.md) · [Throughput tests](benchmarks/throughput.md)
 
+<br>
+
 ## Ecosystem
 
 ### Works With Your Agents
 
-<img src="https://github.com/user-attachments/assets/b8ce998a-b3ef-4fc9-a788-b69f956f212e" alt="One memory for every agent: Claude Code, Claude Desktop, Codex, Cursor, Devin, OpenCode, Kimi Code, DeepSeek Harness, Hermes, OpenClaw, Dify, Raven, WorkBuddy, Lody, and MiniMax Code share one EverOS memory layer" width="100%">
+<img src="https://github.com/user-attachments/assets/b8ce998a-b3ef-4fc9-a788-b69f956f212e" alt="One memory for every agent: Claude Code, Claude Desktop, Codex, Cursor, Devin, OpenCode, Kimi Code, DeepSeek Harness, Hermes, OpenClaw, Dify, WorkBuddy, Lody, and MiniMax Code share one EverOS memory layer" width="100%">
 
-EverOS connects to coding agents, MCP hosts, and workflow platforms—and ships built into [Raven](https://github.com/EverMind-AI/Raven). Pick an integration below or browse [EverMind-AI/plugins](https://github.com/EverMind-AI/plugins).
+<br>
+
+EverOS connects to coding agents, MCP hosts, and workflow platforms through official and open-source integrations. Pick a setup guide below or browse [EverMind-AI/plugins](https://github.com/EverMind-AI/plugins).
 
 <table>
 <tr>
-<td><strong>MCP Clients</strong><br><sub>Claude Code, Codex, Claude Desktop, Cursor</sub></td>
+<td width="28%"><strong>MCP Clients</strong><br><sub>Claude Code, Codex, Claude Desktop, Cursor</sub></td>
 <td>Official <a href="https://github.com/EverMind-AI/EverOS-MCP"><code>everos-mcp</code></a> server over stdio (<code>uvx everos-mcp</code>). See the <a href="docs/mcp.md">MCP setup guide</a>.</td>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
+<td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
 <td><a href="https://github.com/EverMind-AI/plugins/tree/main/dsh">DSH plugin</a> for memory-aware DeepSeek Harness agents.</td>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
+<td width="28%"><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
 <td><a href="https://github.com/EverMind-AI/plugins/tree/main/hermes">Hermes plugin</a> for persistent memory across Hermes sessions.</td>
 </tr>
 <tr>
-<td><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
+<td width="28%"><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
 <td><a href="https://github.com/EverMind-AI/plugins/tree/main/openclaw">OpenClaw plugin</a> for automatic recall, capture, and session-memory lifecycle management.</td>
 </tr>
 <tr>
-<td><strong><a href="https://dify.ai">Dify</a></strong></td>
+<td width="28%"><strong><a href="https://dify.ai">Dify</a></strong></td>
 <td><a href="https://github.com/EverMind-AI/plugins/tree/main/dify">Self-hosted</a> and <a href="https://github.com/EverMind-AI/plugins/tree/main/dify_cloud">cloud</a> tools for explicit memory search and storage in workflows and agents.</td>
 </tr>
 </table>
 
+<br>
+
 ### Launch Partners
 
-Co-launches across EverOS and [Raven](https://github.com/EverMind-AI/Raven) (our memory-first agent harness powered by EverOS). Click any poster to view the announcement on X.
+Official and open-source ecosystem partners pairing with EverMind and EverOS to bring shared, persistent memory to agents and workflows. Click any poster to view the announcement on X.
 
 <table>
 <tr>
-<td width="33%" valign="top">
+<td width="50%" valign="top">
 
 [![EverMind × Lody: Switch agents. Keep your memory.](https://github.com/user-attachments/assets/c63caf2b-128b-4025-9f8a-2977e0bb1d47)](https://x.com/evermind/status/2125079899857989769)
 
-**EverMind × Lody**
+#### EverMind × Lody
 
-Carry context seamlessly across coding agents in Lody.
+Switch agents, keep your memory: context now follows you seamlessly across the coding agents in Lody.
 
-[Post](https://x.com/evermind/status/2125079899857989769) · [Lody](https://github.com/LodyAI/Lody)
+[Announcement](https://x.com/evermind/status/2125079899857989769) · [Lody](https://github.com/LodyAI/Lody)
 
 </td>
-<td width="33%" valign="top">
+<td width="50%" valign="top">
 
 [![EverOS memory, ready for OpenClaw 2.0](https://github.com/user-attachments/assets/a0a654c9-8cdd-46a7-80a5-6eaf3fd580b6)](https://x.com/evermind/status/2094693219695255703)
 
-**EverOS × OpenClaw 2.0**
+#### EverOS × OpenClaw 2.0
 
-Day-zero recall before every reply and capture after every turn.
+Day-zero EverOS memory for OpenClaw 2.0: automatic recall before every reply and capture after every turn.
 
-[Post](https://x.com/evermind/status/2094693219695255703) · [Setup](https://github.com/EverMind-AI/plugins/tree/main/openclaw)
-
-</td>
-<td width="33%" valign="top">
-
-[![EverMind × Dify: Long-term memory for every Dify workflow](https://github.com/user-attachments/assets/df85be9a-bdc5-4a0c-9c05-a1c39a9f0c72)](https://x.com/evermind/status/2092916532045394307)
-
-**EverMind × Dify**
-
-Long-term memory for self-hosted and cloud Dify workflows.
-
-[Post](https://x.com/evermind/status/2092916532045394307) · [Self-hosted](https://github.com/EverMind-AI/plugins/tree/main/dify) · [Cloud](https://github.com/EverMind-AI/plugins/tree/main/dify_cloud)
+[Announcement](https://x.com/evermind/status/2094693219695255703) · [Setup guide](https://github.com/EverMind-AI/plugins/tree/main/openclaw)
 
 </td>
 </tr>
+
 <tr>
-<td width="33%" valign="top">
+<td width="50%" valign="top">
+
+[![EverMind × Dify: Long-term memory for every Dify workflow](https://github.com/user-attachments/assets/df85be9a-bdc5-4a0c-9c05-a1c39a9f0c72)](https://x.com/evermind/status/2092916532045394307)
+
+#### EverMind × Dify
+
+Long-term memory for every Dify workflow, available for both self-hosted and cloud deployments.
+
+[Announcement](https://x.com/evermind/status/2092916532045394307) · [Self-hosted plugin](https://github.com/EverMind-AI/plugins/tree/main/dify) · [Cloud plugin](https://github.com/EverMind-AI/plugins/tree/main/dify_cloud)
+
+</td>
+<td width="50%" valign="top">
 
 [![EverMind × Kimi Code: Kimi Code now has shared memory](https://github.com/user-attachments/assets/fbb6dc12-8010-48d6-afc6-fae778b0b06c)](https://x.com/evermind/status/2075084561558671838)
 
-**EverMind × Kimi Code**
+#### EverMind × Kimi Code
 
-One-prompt setup so Kimi Code reuses context from your other agents.
+Shared memory for Kimi Code: one-prompt setup lets it reuse the context your other agents already know.
 
-[Post](https://x.com/evermind/status/2075084561558671838) · [Kimi Code](https://github.com/MoonshotAI/kimi-code)
-
-</td>
-<td width="33%" valign="top">
-
-[![Raven × MiroMind: What it learns, it keeps. What it doesn't know, it pursues.](https://github.com/user-attachments/assets/7f07c24b-c506-4683-bb05-3803b816d576)](https://x.com/evermind/status/2079915753260888445)
-
-**Raven × MiroMind**
-
-Pairs EverOS memory inside Raven with MiroThinker deep research.
-
-[Post](https://x.com/evermind/status/2079915753260888445) · [Raven](https://github.com/EverMind-AI/Raven)
-
-</td>
-<td width="33%" valign="top">
-
-[![Raven × MiniMax: MiniMax powers the model, Raven remembers and improves](https://github.com/user-attachments/assets/8628cccf-ff9e-4978-9822-d2ee1893708d)](https://x.com/evermind/status/2078090621123002384)
-
-**Raven × MiniMax**
-
-MiniMax M3 running in Raven for long-horizon agent workflows.
-
-[Post](https://x.com/evermind/status/2078090621123002384) · [Raven](https://github.com/EverMind-AI/Raven)
+[Announcement](https://x.com/evermind/status/2075084561558671838) · [Kimi Code](https://github.com/MoonshotAI/kimi-code)
 
 </td>
 </tr>
 </table>
+
+<br>
 
 ## Use Cases
 
@@ -302,28 +286,30 @@ A memory-aware productivity game that turns everyday planning into a living ques
 </tr>
 </table>
 
+<br>
+
 ### Multi-user Device Scenarios
 
 **One device, multiple users.** When a shared device matches a speaker via voiceprint and provides local context, EverOS stores and recalls memories per person (see [docs/device-assistant.md](docs/device-assistant.md) for the device write contract).
 
 <table>
 <tr>
-<td width="28%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-cockpit.png" alt="Shared vehicles" width="100%"></a></td>
+<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-cockpit.png" alt="Shared vehicles" width="100%"></a></td>
 <td valign="middle"><p><strong>Shared vehicles</strong> · "That feels right."</p>
 Save the driver's 22°C cabin setting; ask whether to apply it again on their next trip.</td>
 </tr>
 <tr>
-<td width="28%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-glasses.png" alt="Smart glasses" width="100%"></a></td>
+<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-glasses.png" alt="Smart glasses" width="100%"></a></td>
 <td valign="middle"><p><strong>Smart glasses</strong> · "Remember where I parked."</p>
 Save the parking bay and photo, then surface both when the wearer returns.</td>
 </tr>
 <tr>
-<td width="28%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-pc.png" alt="Laptops" width="100%"></a></td>
+<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-pc.png" alt="Laptops" width="100%"></a></td>
 <td valign="middle"><p><strong>Laptops</strong> · "Let's pick up here tomorrow."</p>
 Save the active deck and slide number so the presenter can resume the next morning.</td>
 </tr>
 <tr>
-<td width="28%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-robot.png" alt="Desktop robots" width="100%"></a></td>
+<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-robot.png" alt="Desktop robots" width="100%"></a></td>
 <td valign="middle"><p><strong>Desktop robots</strong> · "Put my cup here."</p>
 Save the spot the user points to and preview it before setting down the cup.</td>
 </tr>
@@ -336,9 +322,13 @@ Save the spot the user points to and preview it before setting down the cup.</td
 <details>
 <summary>Test persistent voice memory locally with a microphone</summary>
 
+<br>
+
 Run the [EverOS Voiceprint](https://github.com/cyfyifanchen/EverOS-VoicePrint) reference app locally against EverOS. It matches speakers on-device and skips reads and writes on uncertain matches; production deployments must authenticate users and enforce permissions separately.
 
 </details>
+
+<br>
 
 ## Documentation
 
@@ -354,50 +344,54 @@ Run the [EverOS Voiceprint](https://github.com/cyfyifanchen/EverOS-VoicePrint) r
 - [CHANGELOG.md](CHANGELOG.md) — Release notes
 - [CONTRIBUTING.md](CONTRIBUTING.md) — How to contribute
 
+<br>
+
 ## More from EverMind
 
-EverMind connects memory research, benchmarks, and production-ready runtimes into one open-source stack.
+EverMind connects memory research, benchmarks, and production-ready infrastructure into one open-source stack.
 
 <table>
 <tr>
 <th colspan="2">Products</th>
 </tr>
 <tr>
-<td><strong>EverOS</strong> <em>(this repo)</em></td>
+<td width="26%"><strong>EverOS</strong> <em>(this repo)</em></td>
 <td>A local-first, Markdown-native long-term memory runtime for agents and devices.</td>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
-<td>A memory-first, self-improving agent harness with proactivity, context control, and skill evolution.</td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
+<td>Open-source agent harness exploring memory-first proactivity and skill evolution.</td>
 </tr>
 <tr>
 <th colspan="2">Research &amp; Evaluation</th>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/EverMind-AI/SkillCorpus">SkillCorpus</a></strong></td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/SkillCorpus">SkillCorpus</a></strong></td>
 <td>Curated, retrieval-ready agent skill corpora with retrieval and evaluation tooling.</td>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/EverMind-AI/EverAlgo">EverAlgo</a></strong></td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverAlgo">EverAlgo</a></strong></td>
 <td>Stateless extraction, ranking, parsing, and memory operators that power EverOS.</td>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/EverMind-AI/HyperMem">HyperMem</a></strong></td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/HyperMem">HyperMem</a></strong></td>
 <td>Hypergraph-based hierarchical memory for coarse-to-fine long-term conversation retrieval.</td>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/EverMind-AI/MSA">MSA</a></strong></td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/MSA">MSA</a></strong></td>
 <td>Memory Sparse Attention for scalable latent memory and 100M-token contexts.</td>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/EverMind-AI/EverMemBench">EverMemBench</a></strong></td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMemBench">EverMemBench</a></strong></td>
 <td>Evaluation of factual recall, applied reasoning, and personalized generalization in memory systems.</td>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/EverMind-AI/EvoAgentBench">EvoAgentBench</a></strong></td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/EvoAgentBench">EvoAgentBench</a></strong></td>
 <td>Longitudinal evaluation of agent self-evolution, transfer efficiency, error avoidance, and skill use.</td>
 </tr>
 </table>
+
+<br>
 
 ## Contributing
 

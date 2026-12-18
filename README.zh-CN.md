@@ -2,6 +2,8 @@
 
 ![EverOS 让 AI Agent 跨会话保留记忆](https://github.com/user-attachments/assets/cd7583ae-af6a-4347-b6c4-47848e136a9b)
 
+<br>
+
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
   <a href="https://huggingface.co/EverMind-AI"><img src="https://img.shields.io/badge/🤗_HuggingFace-EverMind-F5C842?labelColor=gray&style=for-the-badge" alt="HuggingFace"></a>
@@ -13,6 +15,8 @@
 
 </div>
 
+<br>
+
 **EverOS 是面向 AI Agent 与智能设备的开源本地优先记忆运行时。**
 
 通过统一的 HTTP API 跨会话写入和检索对话、文件与 Agent 轨迹；所有记忆以可读的 Markdown 文件保存在本地，可直接查看、编辑并用 Git 管理版本。
@@ -21,46 +25,31 @@
 
 <br>
 
-<details>
-  <summary><kbd>目录</kbd></summary>
-
-<br>
-
-- [为什么选择 EverOS](#为什么选择-everos)
-- [快速开始](#快速开始)
-- [评测](#评测)
-- [生态](#生态)
-  - [接入你的 Agent](#接入你的-agent)
-  - [发布伙伴](#发布伙伴)
-- [使用场景](#使用场景)
-  - [端侧多用户场景](#端侧多用户场景)
-- [文档](#文档)
-- [EverMind 更多项目](#evermind-更多项目)
-- [参与贡献](#参与贡献)
-
-<br>
-
-</details>
-
 ## 为什么选择 EverOS
 
 - **Markdown 即真相源。** EverOS 将对话、文件和 Agent 执行轨迹整理成纯文本 `.md` 文件。你可以查看 diff、用 Git 管理历史，或直接在编辑器里修正过时的记忆。
+
 - **本地优先检索。** 基于 Markdown + SQLite + LanceDB 的轻量三件套，文件监听器会在你修改文件后自动同步索引；仅配置 LLM 即可使用关键词检索，无需部署外部数据库或嵌入服务。
+
 - **区分用户偏好与 Agent 经验。** 按 `app_id` 与 `project_id` 隔离范围，分别检索用户个人偏好和 Agent 解决同类任务的经验。
+
 - **后台持续整理且可追溯。** 反思任务会在会话间隙合并相关经历、提炼用户画像和技能，知识库页面保留原始来源链接。
 
 记忆文件和索引均保存在本机。配置云端模型时，仅需模型处理的内容会发送到你所配置的模型服务商。
 
+<br>
+
 ## 快速开始
 
-想先不填 API Key 体验？安装后直接运行 `everos demo --plain` 即可查看本地引导示例。要写入并检索自己的记忆，需要 Python 3.12+ 和一个[阿里云百炼 DashScope API Key](https://bailian.console.aliyun.com/)（华北 2 北京地域）。
+想先不填 API Key 体验？安装后直接运行 `everos demo --plain` 即可查看本地引导示例。
+
+要写入并检索自己的记忆，需要 Python 3.12+ 和一个[阿里云百炼 DashScope API Key](https://bailian.console.aliyun.com/)（华北 2 北京地域）。
 
 ### 1. 安装与配置
 
 ```bash
 pip install everos        # 或：uv pip install everos
 everos init               # 创建 ~/.everos/everos.toml 和 ome.toml
-# 可选：运行 `everos demo --plain` 无需 API Key 即可体验脚本演示
 ```
 
 在 `~/.everos/everos.toml` 中配置 `[llm]` 即可跑通下方的写入与关键词检索：
@@ -74,6 +63,8 @@ base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 
 <details>
 <summary>进阶：补全百炼 <code>[embedding]</code> 与 <code>[rerank]</code>（解锁 hybrid 混合检索与知识库）</summary>
+
+<br>
 
 把同一个百炼 API Key 填进下面两段即可启用完整检索能力（共享 DashScope Host 对应北京地域 Key，生产环境可替换为对应地域与业务空间的专属 Host）：
 
@@ -93,6 +84,8 @@ base_url = "https://dashscope.aliyuncs.com"
 
 </details>
 
+<br>
+
 下表列出各配置段解锁的能力（百炼方案与初始化模板为两套可选配置）：
 
 | 配置段 | 解锁能力 | 百炼推荐 | 模板默认值（服务商） |
@@ -103,7 +96,8 @@ base_url = "https://dashscope.aliyuncs.com"
 | `+ [rerank]` | agentic 检索、agent-hybrid 检索、知识库 | `gte-rerank-v2` | `Qwen/Qwen3-Reranker-4B`（DeepInfra） |
 | `+ [multimodal]` | 图片、PDF、音频与 Office 文件 | — | `google/gemini-3.8-flash`（OpenRouter） |
 
-评测使用独立的模型配置，详见[评测配置](benchmarks/README.zh.md)与 [LoCoMo 结果总表](benchmarks/locomo.zh.md#各模型和检索方式的分数与耗时)。如需更换记忆根目录，使用 `everos init --root <path>` 并在后续命令中传入同一个 `--root`。
+- 评测使用独立的模型配置，详见[评测配置](benchmarks/README.zh.md)与 [LoCoMo 结果总表](benchmarks/locomo.zh.md#各模型和检索方式的分数与耗时)。
+- 如需更换记忆根目录，使用 `everos init --root <path>`，并在后续命令中传入同一个 `--root`。
 
 ### 2. 启动服务
 
@@ -141,8 +135,12 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 返回结果应包含 Alice 偏好 22°C 空调温度的记忆（若索引仍在后台更新，稍等几秒重试即可）。打开 `~/.everos` 可以直接查看生成的 Markdown 文件；完整响应示例见 [QUICKSTART.md](QUICKSTART.md)（英文）。
 
+<br>
+
 <details>
 <summary>可选：处理多模态文件（图片、PDF、音频与 Office 文档）</summary>
+
+<br>
 
 ```bash
 pip install 'everos[multimodal]'             # 通过 cairosvg 增加 SVG 支持
@@ -152,6 +150,8 @@ brew install --cask libreoffice              # macOS；Debian/Ubuntu：sudo apt-
 然后在 `~/.everos/everos.toml` 中配置 `[multimodal]`。LibreOffice 仅用于 Office 文档（`.doc`/`.docx`/`.ppt`/`.pptx`/`.xls`/`.xlsx`），`soffice` 会先将其转为 PDF；未安装时上传 Office 文件会返回 HTTP 415，PDF、图片、音频、HTML 与邮件不受影响。详见 [docs/multimodal.md](docs/multimodal.md)（英文）。
 
 </details>
+
+<br>
 
 ## 评测
 
@@ -168,113 +168,100 @@ brew install --cask libreoffice              # macOS；Debian/Ubuntu：sudo apt-
 
 [评测复现指南](benchmarks/README.zh.md) · [吞吐量测试](benchmarks/throughput.zh.md)
 
+<br>
+
 ## 生态
 
 ### 接入你的 Agent
 
-<img src="https://github.com/user-attachments/assets/b8ce998a-b3ef-4fc9-a788-b69f956f212e" alt="一份记忆，接入所有 Agent：Claude Code、Claude Desktop、Codex、Cursor、Devin、OpenCode、Kimi Code、DeepSeek Harness、Hermes、OpenClaw、Dify、Raven、WorkBuddy、Lody、MiniMax Code 共享同一个 EverOS 记忆层" width="100%">
+<img src="https://github.com/user-attachments/assets/b8ce998a-b3ef-4fc9-a788-b69f956f212e" alt="一份记忆，接入所有 Agent：Claude Code、Claude Desktop、Codex、Cursor、Devin、OpenCode、Kimi Code、DeepSeek Harness、Hermes、OpenClaw、Dify、WorkBuddy、Lody、MiniMax Code 共享同一个 EverOS 记忆层" width="100%">
 
-EverOS 可接入主流编程 Agent、MCP 客户端与工作流平台，并已内置于 [Raven](https://github.com/EverMind-AI/Raven)。从下方选择集成指南，或浏览 [EverMind-AI/plugins](https://github.com/EverMind-AI/plugins)。
+<br>
+
+EverOS 通过官方与开源集成接入主流编程 Agent、MCP 客户端与工作流平台。从下方选择接入指南，或浏览 [EverMind-AI/plugins](https://github.com/EverMind-AI/plugins)。
 
 <table>
 <tr>
-<td><strong>MCP 客户端</strong><br><sub>Claude Code、Codex、Claude Desktop、Cursor</sub></td>
+<td width="28%"><strong>MCP 客户端</strong><br><sub>Claude Code、Codex、Claude Desktop、Cursor</sub></td>
 <td>官方 <a href="https://github.com/EverMind-AI/EverOS-MCP"><code>everos-mcp</code></a> 服务（通过 <code>uvx everos-mcp</code> 以 stdio 接入）。详见 <a href="docs/mcp.md">MCP 接入指南</a>。</td>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
+<td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
 <td><a href="https://github.com/EverMind-AI/plugins/tree/main/dsh">DSH 插件</a>，让 DeepSeek Harness Agent 具备长期记忆能力。</td>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
+<td width="28%"><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
 <td><a href="https://github.com/EverMind-AI/plugins/tree/main/hermes">Hermes 插件</a>，为 Hermes 会话提供跨轮次持久记忆。</td>
 </tr>
 <tr>
-<td><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
+<td width="28%"><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
 <td><a href="https://github.com/EverMind-AI/plugins/tree/main/openclaw">OpenClaw 插件</a>，自动管理召回、写入与会话记忆生命周期。</td>
 </tr>
 <tr>
-<td><strong><a href="https://dify.ai">Dify</a></strong></td>
+<td width="28%"><strong><a href="https://dify.ai">Dify</a></strong></td>
 <td><a href="https://github.com/EverMind-AI/plugins/tree/main/dify">自托管版</a>与<a href="https://github.com/EverMind-AI/plugins/tree/main/dify_cloud">云端版</a>工具，在工作流和 Agent 中显式检索与写入记忆。</td>
 </tr>
 </table>
 
+<br>
+
 ### 发布伙伴
 
-EverOS 与内置 EverOS 记忆的 Agent Harness [Raven](https://github.com/EverMind-AI/Raven) 已与以下伙伴在 X 联合发布。点击海报查看发布公告。
+与 EverMind、EverOS 打配合的官方与开源生态伙伴，共同为 Agent 与工作流带来跨会话持久记忆。点击海报查看 X 发布公告。
 
 <table>
 <tr>
-<td width="33%" valign="top">
+<td width="50%" valign="top">
 
 [![EverMind × Lody：换 Agent，记忆不丢](https://github.com/user-attachments/assets/c63caf2b-128b-4025-9f8a-2977e0bb1d47)](https://x.com/evermind/status/2125079899857989769)
 
-**EverMind × Lody**
+#### EverMind × Lody
 
-在 Lody 中切换不同编程 Agent，上下文始终跟随。
+换 Agent，记忆不丢：在 Lody 中切换不同编程 Agent，上下文始终无缝跟随。
 
-[公告](https://x.com/evermind/status/2125079899857989769) · [Lody](https://github.com/LodyAI/Lody)
+[发布公告](https://x.com/evermind/status/2125079899857989769) · [Lody](https://github.com/LodyAI/Lody)
 
 </td>
-<td width="33%" valign="top">
+<td width="50%" valign="top">
 
 [![EverOS 记忆已支持 OpenClaw 2.0](https://github.com/user-attachments/assets/a0a654c9-8cdd-46a7-80a5-6eaf3fd580b6)](https://x.com/evermind/status/2094693219695255703)
 
-**EverOS × OpenClaw 2.0**
+#### EverOS × OpenClaw 2.0
 
-首日支持：每次回复前自动召回，每轮对话后自动写入。
+OpenClaw 2.0 首日接入 EverOS 记忆：每次回复前自动召回，每轮对话后自动写入。
 
-[公告](https://x.com/evermind/status/2094693219695255703) · [安装指南](https://github.com/EverMind-AI/plugins/tree/main/openclaw)
-
-</td>
-<td width="33%" valign="top">
-
-[![EverMind × Dify：为每个 Dify 工作流提供长期记忆](https://github.com/user-attachments/assets/df85be9a-bdc5-4a0c-9c05-a1c39a9f0c72)](https://x.com/evermind/status/2092916532045394307)
-
-**EverMind × Dify**
-
-为自托管与云端 Dify 工作流提供长期记忆。
-
-[公告](https://x.com/evermind/status/2092916532045394307) · [自托管](https://github.com/EverMind-AI/plugins/tree/main/dify) · [云端](https://github.com/EverMind-AI/plugins/tree/main/dify_cloud)
+[发布公告](https://x.com/evermind/status/2094693219695255703) · [安装指南](https://github.com/EverMind-AI/plugins/tree/main/openclaw)
 
 </td>
 </tr>
+
 <tr>
-<td width="33%" valign="top">
+<td width="50%" valign="top">
+
+[![EverMind × Dify：为每个 Dify 工作流提供长期记忆](https://github.com/user-attachments/assets/df85be9a-bdc5-4a0c-9c05-a1c39a9f0c72)](https://x.com/evermind/status/2092916532045394307)
+
+#### EverMind × Dify
+
+为每个 Dify 工作流提供长期记忆，同时支持自托管与云端部署。
+
+[发布公告](https://x.com/evermind/status/2092916532045394307) · [自托管插件](https://github.com/EverMind-AI/plugins/tree/main/dify) · [云端插件](https://github.com/EverMind-AI/plugins/tree/main/dify_cloud)
+
+</td>
+<td width="50%" valign="top">
 
 [![EverMind × Kimi Code：Kimi Code 有了共享记忆](https://github.com/user-attachments/assets/fbb6dc12-8010-48d6-afc6-fae778b0b06c)](https://x.com/evermind/status/2075084561558671838)
 
-**EverMind × Kimi Code**
+#### EverMind × Kimi Code
 
-一句提示词完成接入，直接复用其他 Agent 沉淀的上下文。
+Kimi Code 有了共享记忆：一句提示词完成接入，直接复用其他 Agent 已经掌握的上下文。
 
-[公告](https://x.com/evermind/status/2075084561558671838) · [Kimi Code](https://github.com/MoonshotAI/kimi-code)
-
-</td>
-<td width="33%" valign="top">
-
-[![Raven × MiroMind：学到的会记住，不知道的会去追问](https://github.com/user-attachments/assets/7f07c24b-c506-4683-bb05-3803b816d576)](https://x.com/evermind/status/2079915753260888445)
-
-**Raven × MiroMind**
-
-在 Raven 中结合 EverOS 持久记忆与 MiroThinker 深度研究。
-
-[公告](https://x.com/evermind/status/2079915753260888445) · [Raven](https://github.com/EverMind-AI/Raven)
-
-</td>
-<td width="33%" valign="top">
-
-[![Raven × MiniMax：MiniMax 提供模型能力，Raven 负责记忆与进化](https://github.com/user-attachments/assets/8628cccf-ff9e-4978-9822-d2ee1893708d)](https://x.com/evermind/status/2078090621123002384)
-
-**Raven × MiniMax**
-
-MiniMax M3 已接入 Raven，面向长程 Agent 任务。
-
-[公告](https://x.com/evermind/status/2078090621123002384) · [Raven](https://github.com/EverMind-AI/Raven)
+[发布公告](https://x.com/evermind/status/2075084561558671838) · [Kimi Code](https://github.com/MoonshotAI/kimi-code)
 
 </td>
 </tr>
 </table>
+
+<br>
 
 ## 使用场景
 
@@ -332,28 +319,30 @@ MiniMax M3 已接入 Raven，面向长程 Agent 任务。
 </tr>
 </table>
 
+<br>
+
 ### 端侧多用户场景
 
 **一台设备，多位用户。** 当共享设备通过声纹区分说话人并补充环境上下文时，EverOS 可按用户隔离保存与召回记忆（端侧写入协议见 [docs/device-assistant.md](docs/device-assistant.md)）。
 
 <table>
 <tr>
-<td width="28%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-cockpit.png" alt="智能座舱" width="100%"></a></td>
+<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-cockpit.png" alt="智能座舱" width="100%"></a></td>
 <td valign="middle"><p><strong>智能座舱</strong> · “这样就挺舒服。”</p>
 记住这位驾驶员刚调好的 22°C 空调温度，下次上车时询问是否沿用。</td>
 </tr>
 <tr>
-<td width="28%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-glasses.png" alt="智能眼镜" width="100%"></a></td>
+<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-glasses.png" alt="智能眼镜" width="100%"></a></td>
 <td valign="middle"><p><strong>智能眼镜</strong> · “车停这儿。”</p>
 保存车位号与照片，返回找车时一并调出。</td>
 </tr>
 <tr>
-<td width="28%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-pc.png" alt="笔记本电脑" width="100%"></a></td>
+<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-pc.png" alt="笔记本电脑" width="100%"></a></td>
 <td valign="middle"><p><strong>笔记本电脑</strong> · “明天接着看。”</p>
 记住正在浏览的演示文稿与页码，次日提示从原处继续。</td>
 </tr>
 <tr>
-<td width="28%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-robot.png" alt="桌面机械臂" width="100%"></a></td>
+<td width="32%"><a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/device-robot.png" alt="桌面机械臂" width="100%"></a></td>
 <td valign="middle"><p><strong>桌面机械臂</strong> · “杯子放这儿。”</p>
 记住手指所指的位置，下次放杯子前先预览落点。</td>
 </tr>
@@ -366,9 +355,13 @@ MiniMax M3 已接入 Raven，面向长程 Agent 任务。
 <details>
 <summary>在本地接麦克风测试真实的语音持久化记忆</summary>
 
+<br>
+
 可在本地运行参考应用 [EverOS Voiceprint](https://github.com/cyfyifanchen/EverOS-VoicePrint) 并连接 EverOS 进行持久化读写测试。该应用在本地完成声纹匹配，并在匹配不明确时跳过读写；生产环境仍需独立完成身份认证与权限控制。
 
 </details>
+
+<br>
 
 ## 文档
 
@@ -384,50 +377,54 @@ MiniMax M3 已接入 Raven，面向长程 Agent 任务。
 - [CHANGELOG.md](CHANGELOG.md) — 版本发布记录
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 如何参与贡献
 
+<br>
+
 ## EverMind 更多项目
 
-EverMind 将记忆研究、评测基准与生产级运行时连接为完整的开源技术栈。
+EverMind 将记忆研究、评测基准与生产级基础设施连接为完整的开源技术栈。
 
 <table>
 <tr>
 <th colspan="2">产品</th>
 </tr>
 <tr>
-<td><strong>EverOS</strong>（本仓库）</td>
+<td width="26%"><strong>EverOS</strong>（本仓库）</td>
 <td>本地优先、Markdown 原生的 Agent 与设备长期记忆运行时。</td>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
-<td>以记忆为核心的自进化 Agent Harness，具备主动性、上下文控制与技能进化能力。</td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
+<td>探索记忆优先主动性与技能进化的开源 Agent Harness。</td>
 </tr>
 <tr>
 <th colspan="2">研究与评测</th>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/EverMind-AI/SkillCorpus">SkillCorpus</a></strong></td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/SkillCorpus">SkillCorpus</a></strong></td>
 <td>将分散的 Agent Skill 整理为可检索语料库，并提供检索与评测工具。</td>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/EverMind-AI/EverAlgo">EverAlgo</a></strong></td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverAlgo">EverAlgo</a></strong></td>
 <td>为 EverOS 提供无状态的提取、排序、解析与记忆算法。</td>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/EverMind-AI/HyperMem">HyperMem</a></strong></td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/HyperMem">HyperMem</a></strong></td>
 <td>基于超图的分层记忆架构，用于由粗到细的长期对话检索。</td>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/EverMind-AI/MSA">MSA</a></strong></td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/MSA">MSA</a></strong></td>
 <td>面向可扩展潜在记忆与一亿 Token 上下文的 Memory Sparse Attention。</td>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/EverMind-AI/EverMemBench">EverMemBench</a></strong></td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMemBench">EverMemBench</a></strong></td>
 <td>从事实召回、应用推理和个性化泛化三个层面评测记忆系统。</td>
 </tr>
 <tr>
-<td><strong><a href="https://github.com/EverMind-AI/EvoAgentBench">EvoAgentBench</a></strong></td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/EvoAgentBench">EvoAgentBench</a></strong></td>
 <td>纵向评测 Agent 自进化、迁移效率、错误规避和技能使用能力。</td>
 </tr>
 </table>
+
+<br>
 
 ## 参与贡献
 
