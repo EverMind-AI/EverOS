@@ -894,6 +894,7 @@ class BoundaryDetectionSettings(BaseModel):
         EVEROS_BOUNDARY_DETECTION__STRATEGY
         EVEROS_BOUNDARY_DETECTION__HARD_TOKEN_LIMIT
         EVEROS_BOUNDARY_DETECTION__HARD_MSG_LIMIT
+        EVEROS_BOUNDARY_DETECTION__PER_DOCUMENT_EPISODES
     """
 
     hard_token_limit: int = Field(default=65536, ge=1)
@@ -907,6 +908,10 @@ class BoundaryDetectionSettings(BaseModel):
     whether it starts a new episode (``BoundaryDetector.adetect_step``), as the
     EverAlgo LoCoMo reference run does. ``step`` handles chat messages only; a
     tool row fails the call, so it suits ``[memorize] mode = "chat"``."""
+    per_document_episodes: bool = False
+    """When ``True``, cut every ingested message into its own memcell without
+    calling the boundary LLM, so multi-document sessions produce one episode
+    per document instead of collapsing into a single merged narrative."""
 
 
 class AsyncQueueSettings(BaseModel):
