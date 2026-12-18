@@ -15,7 +15,7 @@ from everos.entrypoints.api.schemas import (
     HealthResponse,
     MemorizeQueueHealthBlock,
 )
-from everos.entrypoints.api.schemas.health import ResumeHealthBlock
+from everos.entrypoints.api.schemas.health import InputLogHealthBlock, ResumeHealthBlock
 
 router = APIRouter(tags=["health"])
 
@@ -52,5 +52,10 @@ async def health(app: ApplicationDep) -> HealthResponse:
             None
             if report.memorize_queue is None
             else MemorizeQueueHealthBlock(**report.memorize_queue.model_dump())
+        ),
+        input_log=(
+            None
+            if report.input_log is None
+            else InputLogHealthBlock(**dataclasses.asdict(report.input_log))
         ),
     )
