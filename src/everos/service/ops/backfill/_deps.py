@@ -173,9 +173,16 @@ class BackfillPresenter(Protocol):
     def emit_progress(self, done: int, total: int) -> None: ...
     def row_progress(self, table_name: str, done: int, total: int) -> None: ...
     def phase_1_complete(self, rows_processed: int, rows_failed: int) -> None: ...
-    def phase_2_complete(self, before: int, after: int, emitted: int) -> None: ...
+    def phase_2_complete(
+        self, before: int, after: int, emitted: int, *, drained: bool = True
+    ) -> None: ...
     def phase_3_complete(
-        self, skills_before: int, skills_after: int, emitted: int
+        self,
+        skills_before: int,
+        skills_after: int,
+        emitted: int,
+        *,
+        drained: bool = True,
     ) -> None: ...
 
 
@@ -215,11 +222,18 @@ class NullBackfillPresenter:
     def phase_1_complete(self, rows_processed: int, rows_failed: int) -> None:
         return None
 
-    def phase_2_complete(self, before: int, after: int, emitted: int) -> None:
+    def phase_2_complete(
+        self, before: int, after: int, emitted: int, *, drained: bool = True
+    ) -> None:
         return None
 
     def phase_3_complete(
-        self, skills_before: int, skills_after: int, emitted: int
+        self,
+        skills_before: int,
+        skills_after: int,
+        emitted: int,
+        *,
+        drained: bool = True,
     ) -> None:
         return None
 
@@ -289,6 +303,8 @@ class BackfillOutcome(enum.StrEnum):
     COMPLETED = "completed"
     COMPLETED_WITH_FAILURES = "completed_with_failures"
     """Every phase ran, but some rows failed embedding even row by row."""
+    INCOMPLETE = "incomplete"
+    """The last phase's replay did not drain within the wait."""
     ABORTED = "aborted"
     BLOCKED_BY_CAPABILITY = "blocked_by_capability"
     BLOCKED_BY_SERVER = "blocked_by_server"
@@ -310,6 +326,15 @@ class BackfillSummary:
     def rows_failed(self) -> int:
         """Rows that failed embedding; only the vectors phase counts rows."""
         return self.vectors.rows_failed if self.vectors else 0
+
+    @property
+    def undrained_phases(self) -> tuple[str, ...]:
+        """Phases whose replay did not drain within their wait."""
+        return tuple(
+            name
+            for name in ("clusters", "skills")
+            if (result := getattr(self, name)) is not None and not result.drained
+        )
 
     def record(self, phase: str, result: PhaseResult) -> None:
         setattr(self, phase, result)
