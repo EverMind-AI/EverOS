@@ -249,7 +249,7 @@ One microphone, many speakers. Local 3D-Speaker voiceprints identify who is spea
 </td>
 <td width="50%" valign="top">
 
-[![Reunite - Find With EverOS](https://github.com/user-attachments/assets/840470d7-a838-4c05-8685-dd797d4e9cdf)](https://evermind.ai/usecase_reunite)
+[![Reunite - Find With EverOS](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/usecase-reunite-en.webp)](https://evermind.ai/usecase_reunite)
 
 #### Reunite - Find With EverOS
 
@@ -263,7 +263,7 @@ Parents describe what they remember and children describe what they recall; Reun
 <tr>
 <td width="50%" valign="top">
 
-[![Hive Orchestrator](https://github.com/user-attachments/assets/7282b38b-56bf-4356-aa7b-06a845e7683d)](https://github.com/tt-a1i/hive)
+[![Hive Orchestrator](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/usecase-hive-en.webp)](https://github.com/tt-a1i/hive)
 
 #### Hive Orchestrator
 
@@ -274,7 +274,7 @@ Browser-native hive-mind for CLI coding agents where Claude Code, Codex, Gemini,
 </td>
 <td width="50%" valign="top">
 
-[![Earth Online Memory Game](https://github.com/user-attachments/assets/f30617a1-adc0-4271-bc0e-c3a0b28cb903)](https://github.com/xunyud/Earth-Online)
+[![Earth Online Memory Game](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/usecase-earth-en.webp)](https://github.com/xunyud/Earth-Online)
 
 #### Earth Online Memory Game
 

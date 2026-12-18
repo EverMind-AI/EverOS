@@ -282,7 +282,7 @@ Kimi Code 有了共享记忆：一句提示词完成接入，直接复用其他 
 </td>
 <td width="50%" valign="top">
 
-[![Reunite：用 EverOS 寻找失散亲人线索](https://github.com/user-attachments/assets/840470d7-a838-4c05-8685-dd797d4e9cdf)](https://evermind.ai/usecase_reunite)
+[![Reunite：用 EverOS 寻找失散亲人线索](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/usecase-reunite-zh.webp)](https://evermind.ai/usecase_reunite)
 
 #### Reunite —— 用 EverOS 找回连接
 
@@ -296,7 +296,7 @@ Kimi Code 有了共享记忆：一句提示词完成接入，直接复用其他 
 <tr>
 <td width="50%" valign="top">
 
-[![Hive Orchestrator](https://github.com/user-attachments/assets/7282b38b-56bf-4356-aa7b-06a845e7683d)](https://github.com/tt-a1i/hive)
+[![Hive Orchestrator](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/usecase-hive-zh.webp)](https://github.com/tt-a1i/hive)
 
 #### Hive Orchestrator
 
@@ -307,7 +307,7 @@ Kimi Code 有了共享记忆：一句提示词完成接入，直接复用其他 
 </td>
 <td width="50%" valign="top">
 
-[![Earth Online 记忆游戏](https://github.com/user-attachments/assets/f30617a1-adc0-4271-bc0e-c3a0b28cb903)](https://github.com/xunyud/Earth-Online)
+[![Earth Online 记忆游戏](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/usecase-earth-zh.webp)](https://github.com/xunyud/Earth-Online)
 
 #### Earth Online 记忆游戏
 
