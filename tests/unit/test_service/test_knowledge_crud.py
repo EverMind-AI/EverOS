@@ -10,6 +10,7 @@ White-box surfaces mocked:
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -278,6 +279,104 @@ async def test_delete_document_removes_dir_before_the_index_has_the_row(
     assert not doc_dir.exists()
     assert sibling.is_dir()
     assert (kdir / ".taxonomy.md").exists()
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
+async def test_delete_document_rejects_unreadable_category(tmp_path: Path) -> None:
+    """An unreadable category cannot make delete report that the doc is gone."""
+    mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
+    mock_doc_repo.get_by_doc_id = AsyncMock(return_value=None)
+    root = MemoryRoot(tmp_path)
+    doc_dir = _lay_out_doc(root, "Technology")
+    category = doc_dir.parent
+    category.chmod(0o000)
+    try:
+        with pytest.raises(PermissionError):
+            await make_knowledge_service(
+                documents=mock_doc_repo, root=root
+            ).delete_document("d_testdoc00001", "app1", "proj1")
+    finally:
+        category.chmod(0o755)
+
+    assert doc_dir.is_dir()
+    assert (doc_dir / "index.md").is_file()
+    assert (doc_dir / "1_intro.md").is_file()
+    mock_doc_repo.forget_document.assert_not_awaited()
+
+
+async def test_delete_document_does_not_forget_catalog_on_scan_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A category enumeration error aborts before the catalog is cleared."""
+    from everos.infra.persistence.markdown import knowledge_store as store_mod
+
+    mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
+    root = MemoryRoot(tmp_path)
+    doc_dir = _lay_out_doc(root, "Technology")
+    mock_doc_repo.get_by_doc_id = AsyncMock(
+        return_value=_doc_row(
+            md_path=str((doc_dir / "index.md").relative_to(root.root))
+        )
+    )
+    mock_topic_repo = MagicMock()
+    mock_topic_repo.count_by_doc_id = AsyncMock(return_value=2)
+
+    real_scandir = os.scandir
+
+    def deny(path: object):  # type: ignore[no-untyped-def]
+        if Path(path) == doc_dir.parent:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(store_mod.os, "scandir", deny)
+
+    with pytest.raises(PermissionError):
+        await make_knowledge_service(
+            documents=mock_doc_repo, topics=mock_topic_repo, root=root
+        ).delete_document("d_testdoc00001", "app1", "proj1")
+
+    assert doc_dir.is_dir()
+    mock_doc_repo.forget_document.assert_not_awaited()
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
+async def test_delete_document_retries_after_permissions_recover(
+    tmp_path: Path,
+) -> None:
+    """After read access returns, the same delete call removes the document."""
+    mock_doc_repo = MagicMock()
+    mock_doc_repo.forget_document = AsyncMock(return_value=None)
+    mock_doc_repo.get_by_doc_id = AsyncMock(return_value=None)
+    root = MemoryRoot(tmp_path)
+    doc_dir = _lay_out_doc(root, "Technology")
+    category = doc_dir.parent
+    service = make_knowledge_service(documents=mock_doc_repo, root=root)
+
+    category.chmod(0o000)
+    try:
+        with pytest.raises(PermissionError):
+            await service.delete_document("d_testdoc00001", "app1", "proj1")
+    finally:
+        category.chmod(0o755)
+
+    assert doc_dir.is_dir()
+    assert mock_doc_repo.forget_document.await_count == 0
+
+    result = await service.delete_document("d_testdoc00001", "app1", "proj1")
+
+    assert result.deleted_topics == 1
+    assert not doc_dir.exists()
+    mock_doc_repo.forget_document.assert_awaited_once_with(
+        app_id="app1", project_id="proj1", doc_id="d_testdoc00001"
+    )
 
 
 @pytest.mark.parametrize("doc_id", ["d_absent0000001", "*", "*/_original"])
