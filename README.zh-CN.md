@@ -17,33 +17,52 @@
 
 <br>
 
-**EverOS 是面向 AI Agent 与智能设备的开源本地优先记忆运行时。**
+**EverOS 是面向 AI Agent 与智能设备的领先开源、本地优先长期记忆库。**
 
-通过统一的 HTTP API 跨会话写入和检索对话、文件与 Agent 轨迹；所有记忆以可读的 Markdown 文件保存在本地，可直接查看、编辑并用 Git 管理版本。
+在长期记忆评测中表现领先——LoCoMo 公开配置达 **94.61%**（多模型配置最高 **95.78%**）、LongMemEval 达 **94.00%**——同时将所有记忆以可读、可编辑、可用 Git 管理版本的本地 Markdown 文件保存。
 
-[快速开始](#快速开始) · [评测（LoCoMo 94.61%）](#评测) · [生态](#生态) · [使用场景](#使用场景)
+[评测成绩](#评测成绩) · [核心能力](#为什么选择-everos) · [快速开始](#快速开始) · [使用场景](#使用场景) · [开源生态](#开源生态) · [社区与贡献](#社区与贡献)
+
+<br>
+
+## 评测成绩
+
+EverOS 在多项长期记忆评测基准中保持领先，同时在本地轻量架构下实现亚秒级混合检索。
+
+| 评测 | 题量 | 准确率 | 答题模型 |
+| --- | --- | --- | --- |
+| [LoCoMo](benchmarks/locomo.zh.md) | 1,540 | **94.61%**\* | `openai/gpt-4.1-mini` |
+| LongMemEval | 500 | **94.00%** | `google/gemini-3.6-flash` |
+| EverMemBench | 2,400 | **66.67%** | `google/gemini-3-flash-preview` |
+| SubtleMemory | 1,522 | **71.75%** | `openai/gpt-5.4` |
+
+\* **LoCoMo 准确率**为已发表 `gpt-4.1-mini` 配置下三次 `agentic` 运行的最佳成绩，其中审计确认存在争议的 99 道题按修正后的参考答案重新判分；在多模型配置对比中，`hybrid` 最高达 **94.94%**，`agentic` 最高达 **95.78%**（[查看全部配置对比](benchmarks/locomo.zh.md)）。LongMemEval、EverMemBench 与 SubtleMemory 使用的抽取和决策模型配置见 [benchmarks/README.zh.md](benchmarks/README.zh.md)。
+
+**检索耗时**（单独测量，不含最终答题生成时间）：`hybrid` 中位耗时 **0.27 秒**，表中 94.61% 对应的 `agentic` 配置中位耗时 **6.7 秒**。
+
+[评测复现指南](benchmarks/README.zh.md) · [吞吐量测试](benchmarks/throughput.zh.md)
 
 <br>
 
 ## 为什么选择 EverOS
 
-- **Markdown 即真相源。** EverOS 将对话、文件和 Agent 执行轨迹整理成纯文本 `.md` 文件。你可以查看 diff、用 Git 管理历史，或直接在编辑器里修正过时的记忆。
+除了领先的记忆召回准确率，EverOS 还为 Agent 与端侧设备提供可观测、可调试、完全由你掌控的本地记忆层。
 
-- **本地优先检索。** 基于 Markdown + SQLite + LanceDB 的轻量三件套，文件监听器会在你修改文件后自动同步索引；仅配置 LLM 即可使用关键词检索，无需部署外部数据库或嵌入服务。
+- **Markdown 即真相源。** 对话、文件和 Agent 执行轨迹均以纯文本 `.md` 文件落盘。你可以直接查看 diff、用 Git 管理历史，或在编辑器里随时修正过时的记忆。
 
-- **区分用户偏好与 Agent 经验。** 按 `app_id` 与 `project_id` 隔离范围，分别检索用户个人偏好和 Agent 解决同类任务的经验。
+- **轻量本地栈，零外部数据库依赖。** Markdown + SQLite + LanceDB 通过文件监听器自动保持索引同步，无需部署 MongoDB、Redis 或独立向量集群；仅配一个 LLM Key 即可使用关键词检索。
 
-- **后台持续整理且可追溯。** 反思任务会在会话间隙合并相关经历、提炼用户画像和技能，知识库页面保留原始来源链接。
+- **区分用户偏好与 Agent 经验。** 按 `app_id` 与 `project_id` 清晰隔离范围，分别检索用户个人偏好和 Agent 解决同类任务的实战经验。
 
-记忆文件和索引均保存在本机。配置云端模型时，仅需模型处理的内容会发送到你所配置的模型服务商。
+- **多模态接入与后台持续整理。** 图片、PDF、音频与 Office 文档均可进入同一套可检索记忆；后台反思任务在会话间隙合并相关经历、提炼用户画像和技能，并保留原始来源链接。
+
+记忆文件和本地索引均保存在本机。配置云端模型时，仅需模型处理的内容会发送到你所配置的模型服务商。
 
 <br>
 
 ## 快速开始
 
-想先不填 API Key 体验？安装后直接运行 `everos demo --plain` 即可查看本地引导示例。
-
-要写入并检索自己的记忆，需要 Python 3.12+ 和一个[阿里云百炼 DashScope API Key](https://bailian.console.aliyun.com/)（华北 2 北京地域）。
+需要 **Python 3.12+** 和一个[阿里云百炼 DashScope API Key](https://bailian.console.aliyun.com/)（华北 2 北京地域）。
 
 ### 1. 安装与配置
 
@@ -52,7 +71,7 @@ pip install everos        # 或：uv pip install everos
 everos init               # 创建 ~/.everos/everos.toml 和 ome.toml
 ```
 
-在 `~/.everos/everos.toml` 中配置 `[llm]` 即可跑通下方的写入与关键词检索：
+在 `~/.everos/everos.toml` 中配置 `[llm]` 即可跑通下方的写入、Markdown 存储与关键词检索：
 
 ```toml
 [llm]
@@ -110,12 +129,52 @@ curl http://127.0.0.1:8000/health   # 在第二个终端执行，确认返回 "s
 
 ### 3. 写入并检索第一条记忆
 
-业务接口位于 `/api/v2`（`/api/v1` 为兼容旧路径，后续可能移除）。
+业务接口位于 `/api/v2`（完整接口说明见 [docs/api.md](docs/api.md)；`/api/v1` 为兼容旧路径）。
+
+```python
+import time
+import httpx
+
+BASE = "http://127.0.0.1:8000/api/v2/memory"
+ts = int(time.time() * 1000)
+
+with httpx.Client(timeout=60) as client:
+    # 1. 写入一段简短对话
+    client.post(f"{BASE}/add", json={
+        "session_id": "demo-001", "app_id": "default", "project_id": "default",
+        "messages": [
+            {"sender_id": "alice", "role": "user", "timestamp": ts,
+             "content": "我习惯把车内空调调到 22 度。"},
+            {"sender_id": "alice", "role": "user", "timestamp": ts + 10_000,
+             "content": "请记住这个温度，下次开车提醒我。"},
+        ],
+    }).raise_for_status()
+
+    # 2. 会话结束时 flush，抽取并落盘为 Markdown 记忆
+    client.post(f"{BASE}/flush", json={
+        "session_id": "demo-001", "app_id": "default", "project_id": "default",
+    }).raise_for_status()
+
+    # 3. 检索记忆（仅配 [llm] 时用 keyword；配齐 [embedding] 可改用默认的 hybrid）
+    res = client.post(f"{BASE}/search", json={
+        "user_id": "alice", "app_id": "default", "project_id": "default",
+        "query": "空调温度", "method": "keyword", "top_k": 5,
+    }).raise_for_status().json()
+
+for ep in res["data"]["episodes"]:
+    print(f"[{ep['score']:.2f}] {ep['subject']}: {ep['summary']}")
+```
+
+打开 `~/.everos` 可以直接查看生成的 Markdown 文件（若索引仍在后台更新，稍等几秒重试检索即可）。完整接口响应示例见 [QUICKSTART.md](QUICKSTART.md)（英文）。
+
+<details>
+<summary>更习惯使用 curl？在终端运行同一套写入、flush 与检索流程</summary>
+
+<br>
 
 ```bash
 TS=$(($(date +%s)*1000))
 
-# 1. 写入一段简短对话
 curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: application/json' -d "{
   \"session_id\": \"demo-001\", \"app_id\": \"default\", \"project_id\": \"default\",
   \"messages\": [
@@ -123,17 +182,15 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: applicati
     {\"sender_id\": \"alice\", \"role\": \"user\", \"timestamp\": $((TS+10000)), \"content\": \"请记住这个温度，下次开车提醒我。\"}
   ]}"
 
-# 2. 会话结束时 flush，处理待抽取消息
 curl -X POST http://127.0.0.1:8000/api/v2/memory/flush -H 'Content-Type: application/json' \
   -d '{"session_id":"demo-001","app_id":"default","project_id":"default"}'
 
-# 3. 检索记忆（仅配 [llm] 时用 keyword；已配置 [embedding] 可改用默认的 hybrid）
 curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: application/json' \
   -d '{"user_id":"alice","app_id":"default","project_id":"default",
        "query":"空调温度","method":"keyword","top_k":5}'
 ```
 
-返回结果应包含 Alice 偏好 22°C 空调温度的记忆（若索引仍在后台更新，稍等几秒重试即可）。打开 `~/.everos` 可以直接查看生成的 Markdown 文件；完整响应示例见 [QUICKSTART.md](QUICKSTART.md)（英文）。
+</details>
 
 <br>
 
@@ -153,119 +210,9 @@ brew install --cask libreoffice              # macOS；Debian/Ubuntu：sudo apt-
 
 <br>
 
-## 评测
-
-| 评测 | 题量 | 准确率 | 答题模型 |
-| --- | --- | --- | --- |
-| [LoCoMo](benchmarks/locomo.zh.md) | 1,540 | **94.61%**\* | `openai/gpt-4.1-mini` |
-| LongMemEval | 500 | **94.00%** | `google/gemini-3.6-flash` |
-| EverMemBench | 2,400 | **66.67%** | `google/gemini-3-flash-preview` |
-| SubtleMemory | 1,522 | **71.75%** | `openai/gpt-5.4` |
-
-\* **LoCoMo 准确率**为已发表 `gpt-4.1-mini` 配置下三次 `agentic` 运行的最佳成绩，其中审计确认存在争议的 99 道题按修正后的参考答案重新判分（[查看各模型配置对比](benchmarks/locomo.zh.md)）。LongMemEval、EverMemBench 与 SubtleMemory 使用的抽取和决策模型配置见 [benchmarks/README.zh.md](benchmarks/README.zh.md)。
-
-**检索耗时**（单独测量，不含最终答题生成时间）：`hybrid` 中位耗时 **0.27 秒**，表中 94.61% 对应的 `agentic` 配置中位耗时 **6.7 秒**。
-
-[评测复现指南](benchmarks/README.zh.md) · [吞吐量测试](benchmarks/throughput.zh.md)
-
-<br>
-
-## 生态
-
-### 接入你的 Agent
-
-<img src="https://github.com/user-attachments/assets/b8ce998a-b3ef-4fc9-a788-b69f956f212e" alt="一份记忆，接入所有 Agent：Claude Code、Claude Desktop、Codex、Cursor、Devin、OpenCode、Kimi Code、DeepSeek Harness、Hermes、OpenClaw、Dify、WorkBuddy、Lody、MiniMax Code 共享同一个 EverOS 记忆层" width="100%">
-
-<br>
-
-EverOS 通过官方与开源集成接入主流编程 Agent、MCP 客户端与工作流平台。从下方选择接入指南，或浏览 [EverMind-AI/plugins](https://github.com/EverMind-AI/plugins)。
-
-<table>
-<tr>
-<td width="28%"><strong>MCP 客户端</strong><br><sub>Claude Code、Codex、Claude Desktop、Cursor</sub></td>
-<td>官方 <a href="https://github.com/EverMind-AI/EverOS-MCP"><code>everos-mcp</code></a> 服务（通过 <code>uvx everos-mcp</code> 以 stdio 接入）。详见 <a href="docs/mcp.md">MCP 接入指南</a>。</td>
-</tr>
-<tr>
-<td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/dsh">DSH 插件</a>，让 DeepSeek Harness Agent 具备长期记忆能力。</td>
-</tr>
-<tr>
-<td width="28%"><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/hermes">Hermes 插件</a>，为 Hermes 会话提供跨轮次持久记忆。</td>
-</tr>
-<tr>
-<td width="28%"><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/openclaw">OpenClaw 插件</a>，自动管理召回、写入与会话记忆生命周期。</td>
-</tr>
-<tr>
-<td width="28%"><strong><a href="https://dify.ai">Dify</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/dify">自托管版</a>与<a href="https://github.com/EverMind-AI/plugins/tree/main/dify_cloud">云端版</a>工具，在工作流和 Agent 中显式检索与写入记忆。</td>
-</tr>
-</table>
-
-<br>
-
-### 发布伙伴
-
-与 EverMind、EverOS 打配合的官方与开源生态伙伴，共同为 Agent 与工作流带来跨会话持久记忆。点击海报查看 X 发布公告。
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-[![EverMind × Lody：换 Agent，记忆不丢](https://github.com/user-attachments/assets/c63caf2b-128b-4025-9f8a-2977e0bb1d47)](https://x.com/evermind/status/2125079899857989769)
-
-#### EverMind × Lody
-
-换 Agent，记忆不丢：在 Lody 中切换不同编程 Agent，上下文始终无缝跟随。
-
-[发布公告](https://x.com/evermind/status/2125079899857989769) · [Lody](https://github.com/LodyAI/Lody)
-
-</td>
-<td width="50%" valign="top">
-
-[![EverOS 记忆已支持 OpenClaw 2.0](https://github.com/user-attachments/assets/a0a654c9-8cdd-46a7-80a5-6eaf3fd580b6)](https://x.com/evermind/status/2094693219695255703)
-
-#### EverOS × OpenClaw 2.0
-
-OpenClaw 2.0 首日接入 EverOS 记忆：每次回复前自动召回，每轮对话后自动写入。
-
-[发布公告](https://x.com/evermind/status/2094693219695255703) · [安装指南](https://github.com/EverMind-AI/plugins/tree/main/openclaw)
-
-</td>
-</tr>
-
-<tr>
-<td width="50%" valign="top">
-
-[![EverMind × Dify：为每个 Dify 工作流提供长期记忆](https://github.com/user-attachments/assets/df85be9a-bdc5-4a0c-9c05-a1c39a9f0c72)](https://x.com/evermind/status/2092916532045394307)
-
-#### EverMind × Dify
-
-为每个 Dify 工作流提供长期记忆，同时支持自托管与云端部署。
-
-[发布公告](https://x.com/evermind/status/2092916532045394307) · [自托管插件](https://github.com/EverMind-AI/plugins/tree/main/dify) · [云端插件](https://github.com/EverMind-AI/plugins/tree/main/dify_cloud)
-
-</td>
-<td width="50%" valign="top">
-
-[![EverMind × Kimi Code：Kimi Code 有了共享记忆](https://github.com/user-attachments/assets/fbb6dc12-8010-48d6-afc6-fae778b0b06c)](https://x.com/evermind/status/2075084561558671838)
-
-#### EverMind × Kimi Code
-
-Kimi Code 有了共享记忆：一句提示词完成接入，直接复用其他 Agent 已经掌握的上下文。
-
-[发布公告](https://x.com/evermind/status/2075084561558671838) · [Kimi Code](https://github.com/MoonshotAI/kimi-code)
-
-</td>
-</tr>
-</table>
-
-<br>
-
 ## 使用场景
 
-看看开发者与社区正在用 EverOS 构建哪些应用与工作流。完整案例列表及仓库内置示例见 [docs/use-cases.md](docs/use-cases.md)。
+看看开发者与社区正在用 EverOS 构建哪些真实应用、在线演示与开源项目。完整案例列表及仓库内置示例见 [docs/use-cases.md](docs/use-cases.md)。
 
 <table>
 <tr>
@@ -363,44 +310,34 @@ Kimi Code 有了共享记忆：一句提示词完成接入，直接复用其他 
 
 <br>
 
-## 文档
+## 开源生态
 
-- [QUICKSTART.md](QUICKSTART.md) — 完整快速入门与响应示例（英文）
-- [docs/how-memory-works.md](docs/how-memory-works.md) — Markdown、SQLite、LanceDB 与检索链路
-- [docs/mcp.md](docs/mcp.md) — 通过 `everos-mcp` 接入 Claude Code、Codex、Claude Desktop 与 Cursor
-- [docs/multimodal.md](docs/multimodal.md) — 图片、PDF、音频与 Office 文档解析配置
-- [docs/device-assistant.md](docs/device-assistant.md) — 多用户端侧设备记忆写入规范
-- [docs/use-cases.md](docs/use-cases.md) — 完整使用场景与集成示例
-- [benchmarks/README.zh.md](benchmarks/README.zh.md) — 复现 LoCoMo、LongMemEval、EverMemBench 与 SubtleMemory 评测
-- [docs/engineering.md](docs/engineering.md) — 贡献者工程参考：构建、测试、CI 与规范
-- [docs/migration-to-1.0.0.md](docs/migration-to-1.0.0.md) — 旧版 API 迁移说明
-- [CHANGELOG.md](CHANGELOG.md) — 版本发布记录
-- [CONTRIBUTING.md](CONTRIBUTING.md) — 如何参与贡献
+EverOS 不是一个孤立的工具库，而是 **EverMind 开源记忆生态** 的核心运行时。多个职责清晰的开源仓库覆盖记忆算子、检索算法、超长上下文注意力、技能语料、长期评测、MCP 服务与插件连接器，共同构成从研究到生产落地的完整开源基础设施。
 
-<br>
-
-## EverMind 更多项目
-
-EverMind 将记忆研究、评测基准与生产级基础设施连接为完整的开源技术栈。
+### EverMind 开源仓库矩阵
 
 <table>
 <tr>
-<th colspan="2">产品</th>
+<th colspan="2">记忆运行时与连接器</th>
 </tr>
 <tr>
 <td width="26%"><strong>EverOS</strong>（本仓库）</td>
 <td>本地优先、Markdown 原生的 Agent 与设备长期记忆运行时。</td>
 </tr>
 <tr>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverOS-MCP">EverOS-MCP</a></strong></td>
+<td>官方 MCP 服务（<code>uvx everos-mcp</code>），让 Claude Code、Codex、Claude Desktop 与 Cursor 直连 EverOS。</td>
+</tr>
+<tr>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/plugins">EverMind-AI/plugins</a></strong></td>
+<td>DeepSeek Harness、Hermes Agent、OpenClaw 与 Dify（自托管 / 云端）官方插件集。</td>
+</tr>
+<tr>
 <td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
 <td>探索记忆优先主动性与技能进化的开源 Agent Harness。</td>
 </tr>
 <tr>
-<th colspan="2">研究与评测</th>
-</tr>
-<tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/SkillCorpus">SkillCorpus</a></strong></td>
-<td>将分散的 Agent Skill 整理为可检索语料库，并提供检索与评测工具。</td>
+<th colspan="2">算法、研究与评测基准</th>
 </tr>
 <tr>
 <td width="26%"><strong><a href="https://github.com/EverMind-AI/EverAlgo">EverAlgo</a></strong></td>
@@ -415,6 +352,10 @@ EverMind 将记忆研究、评测基准与生产级基础设施连接为完整�
 <td>面向可扩展潜在记忆与一亿 Token 上下文的 Memory Sparse Attention。</td>
 </tr>
 <tr>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/SkillCorpus">SkillCorpus</a></strong></td>
+<td>将分散的 Agent Skill 整理为可检索语料库，并提供检索与评测工具。</td>
+</tr>
+<tr>
 <td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMemBench">EverMemBench</a></strong></td>
 <td>从事实召回、应用推理和个性化泛化三个层面评测记忆系统。</td>
 </tr>
@@ -426,9 +367,119 @@ EverMind 将记忆研究、评测基准与生产级基础设施连接为完整�
 
 <br>
 
-## 参与贡献
+### 接入你的 Agent
 
-欢迎参与记忆算法、评测覆盖、生态集成、文档与问题修复等各类贡献。可先浏览 [Issues](https://github.com/EverMind-AI/EverOS/issues) 寻找切入点，提交 PR 前请查阅 [CONTRIBUTING.md](CONTRIBUTING.md)。
+<img src="https://github.com/user-attachments/assets/b8ce998a-b3ef-4fc9-a788-b69f956f212e" alt="一份记忆，接入所有 Agent：Claude Code、Claude Desktop、Codex、Cursor、Devin、OpenCode、Kimi Code、DeepSeek Harness、Hermes、OpenClaw、Dify、WorkBuddy、Lody、MiniMax Code 共享同一个 EverOS 记忆层" width="100%">
+
+<br>
+
+EverOS 通过官方与开源集成接入主流编程 Agent、MCP 客户端与工作流平台。从下方选择接入指南，或浏览 [EverMind-AI/plugins](https://github.com/EverMind-AI/plugins)。
+
+<table>
+<tr>
+<td width="28%"><strong>MCP 客户端</strong><br><sub>Claude Code、Codex、Claude Desktop、Cursor</sub></td>
+<td>官方 <a href="https://github.com/EverMind-AI/EverOS-MCP"><code>everos-mcp</code></a> 服务（通过 <code>uvx everos-mcp</code> 以 stdio 接入）。详见 <a href="docs/mcp.md">MCP 接入指南</a>。</td>
+</tr>
+<tr>
+<td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
+<td><a href="https://github.com/EverMind-AI/plugins/tree/main/dsh">DSH 插件</a>，让 DeepSeek Harness Agent 具备长期记忆能力。</td>
+</tr>
+<tr>
+<td width="28%"><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
+<td><a href="https://github.com/EverMind-AI/plugins/tree/main/hermes">Hermes 插件</a>，为 Hermes 会话提供跨轮次持久记忆。</td>
+</tr>
+<tr>
+<td width="28%"><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
+<td><a href="https://github.com/EverMind-AI/plugins/tree/main/openclaw">OpenClaw 插件</a>，自动管理召回、写入与会话记忆生命周期。</td>
+</tr>
+<tr>
+<td width="28%"><strong><a href="https://dify.ai">Dify</a></strong></td>
+<td><a href="https://github.com/EverMind-AI/plugins/tree/main/dify">自托管版</a>与<a href="https://github.com/EverMind-AI/plugins/tree/main/dify_cloud">云端版</a>工具，在工作流和 Agent 中显式检索与写入记忆。</td>
+</tr>
+</table>
+
+<br>
+
+### 发布伙伴
+
+与 EverMind、EverOS 打配合的官方与开源生态伙伴，共同为 Agent 与工作流带来跨会话持久记忆。点击海报查看 X 发布公告。
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+[![EverMind × Lody：换 Agent，记忆不丢](https://github.com/user-attachments/assets/c63caf2b-128b-4025-9f8a-2977e0bb1d47)](https://x.com/evermind/status/2125079899857989769)
+
+#### EverMind × Lody
+
+换 Agent，记忆不丢：在 Lody 中切换不同编程 Agent，上下文始终无缝跟随。
+
+[发布公告](https://x.com/evermind/status/2125079899857989769) · [Lody](https://github.com/LodyAI/Lody)
+
+</td>
+<td width="50%" valign="top">
+
+[![EverOS 记忆已支持 OpenClaw 2.0](https://github.com/user-attachments/assets/a0a654c9-8cdd-46a7-80a5-6eaf3fd580b6)](https://x.com/evermind/status/2094693219695255703)
+
+#### EverOS × OpenClaw 2.0
+
+OpenClaw 2.0 首日接入 EverOS 记忆：每次回复前自动召回，每轮对话后自动写入。
+
+[发布公告](https://x.com/evermind/status/2094693219695255703) · [安装指南](https://github.com/EverMind-AI/plugins/tree/main/openclaw)
+
+</td>
+</tr>
+
+<tr>
+<td width="50%" valign="top">
+
+[![EverMind × Dify：为每个 Dify 工作流提供长期记忆](https://github.com/user-attachments/assets/df85be9a-bdc5-4a0c-9c05-a1c39a9f0c72)](https://x.com/evermind/status/2092916532045394307)
+
+#### EverMind × Dify
+
+为每个 Dify 工作流提供长期记忆，同时支持自托管与云端部署。
+
+[发布公告](https://x.com/evermind/status/2092916532045394307) · [自托管插件](https://github.com/EverMind-AI/plugins/tree/main/dify) · [云端插件](https://github.com/EverMind-AI/plugins/tree/main/dify_cloud)
+
+</td>
+<td width="50%" valign="top">
+
+[![EverMind × Kimi Code：Kimi Code 有了共享记忆](https://github.com/user-attachments/assets/fbb6dc12-8010-48d6-afc6-fae778b0b06c)](https://x.com/evermind/status/2075084561558671838)
+
+#### EverMind × Kimi Code
+
+Kimi Code 有了共享记忆：一句提示词完成接入，直接复用其他 Agent 已经掌握的上下文。
+
+[发布公告](https://x.com/evermind/status/2075084561558671838) · [Kimi Code](https://github.com/MoonshotAI/kimi-code)
+
+</td>
+</tr>
+</table>
+
+<br>
+
+## 文档
+
+- [QUICKSTART.md](QUICKSTART.md) — 完整快速入门与响应示例（英文）
+- [docs/api.md](docs/api.md) — HTTP API v2 完整接口参考
+- [docs/how-memory-works.md](docs/how-memory-works.md) — Markdown、SQLite、LanceDB 与检索链路
+- [docs/mcp.md](docs/mcp.md) — 通过 `everos-mcp` 接入 Claude Code、Codex、Claude Desktop 与 Cursor
+- [docs/multimodal.md](docs/multimodal.md) — 图片、PDF、音频与 Office 文档解析配置
+- [docs/device-assistant.md](docs/device-assistant.md) — 多用户端侧设备记忆写入规范
+- [docs/use-cases.md](docs/use-cases.md) — 完整使用场景与集成示例
+- [benchmarks/README.zh.md](benchmarks/README.zh.md) — 复现 LoCoMo、LongMemEval、EverMemBench 与 SubtleMemory 评测
+- [docs/engineering.md](docs/engineering.md) — 贡献者工程参考：构建、测试、CI 与规范
+- [docs/migration-to-1.0.0.md](docs/migration-to-1.0.0.md) — 旧版 API 迁移说明
+- [CHANGELOG.md](CHANGELOG.md) — 版本发布记录
+- [CONTRIBUTING.md](CONTRIBUTING.md) — 如何参与贡献
+
+<br>
+
+## 社区与贡献
+
+欢迎加入 [Discord](https://discord.gg/QHQ2YYp7cH)、[企微社区](https://github.com/EverMind-AI/EverOS/discussions/67) 或关注 [X (@evermind)](https://x.com/evermind)。我们欢迎记忆算法、评测覆盖、生态集成、文档与问题修复等各类贡献——可先浏览 [Issues](https://github.com/EverMind-AI/EverOS/issues) 寻找切入点，提交 PR 前请查阅 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+如需交流项目动态、开展合作或分享基于 EverOS 构建的作品，可在 X 上联系维护者 [@ElliotChen](https://x.com/ElliotChen)，或在 GitHub 上联系 [@cyfyifanchen](https://github.com/cyfyifanchen)。
 
 ### 本地开发
 
@@ -440,11 +491,69 @@ uv run everos --help
 make test
 ```
 
-如需交流项目动态、开展合作或分享基于 EverOS 构建的作品，可在 X 上联系维护者 [@ElliotChen](https://x.com/ElliotChen)，或在 GitHub 上联系 [@cyfyifanchen](https://github.com/cyfyifanchen)。
+### 贡献者
 
-### 代码贡献者
+感谢所有 **45 位贡献者** 对 EverOS 的付出，其中包括从历史已合并 PR 记录中还原的早期贡献者（[GitHub 实时提交记录](https://github.com/EverMind-AI/EverOS/graphs/contributors)）。
 
-[![EverOS Contributors](https://contrib.rocks/image?repo=EverMind-AI/EverOS)](https://github.com/EverMind-AI/EverOS/graphs/contributors)
+<p>
+  <a href="https://github.com/cyfyifanchen" title="cyfyifanchen"><img src="https://github.com/cyfyifanchen.png?size=80" width="44" height="44" alt="cyfyifanchen"></a>
+  <a href="https://github.com/gloryfromca" title="gloryfromca"><img src="https://github.com/gloryfromca.png?size=80" width="44" height="44" alt="gloryfromca"></a>
+  <a href="https://github.com/chuiwenwei" title="chuiwenwei"><img src="https://github.com/chuiwenwei.png?size=80" width="44" height="44" alt="chuiwenwei"></a>
+  <a href="https://github.com/Kendrick-Song" title="Kendrick-Song"><img src="https://github.com/Kendrick-Song.png?size=80" width="44" height="44" alt="Kendrick-Song"></a>
+  <a href="https://github.com/dani1005" title="dani1005"><img src="https://github.com/dani1005.png?size=80" width="44" height="44" alt="dani1005"></a>
+  <a href="https://github.com/gouyu-hou" title="gouyu-hou"><img src="https://github.com/gouyu-hou.png?size=80" width="44" height="44" alt="gouyu-hou"></a>
+  <a href="https://github.com/Yangtze-Seventh" title="Yangtze-Seventh"><img src="https://github.com/Yangtze-Seventh.png?size=80" width="44" height="44" alt="Yangtze-Seventh"></a>
+  <a href="https://github.com/Zeming-Yuan" title="Zeming-Yuan"><img src="https://github.com/Zeming-Yuan.png?size=80" width="44" height="44" alt="Zeming-Yuan"></a>
+  <a href="https://github.com/hylarucoder" title="hylarucoder"><img src="https://github.com/hylarucoder.png?size=80" width="44" height="44" alt="hylarucoder"></a>
+  <a href="https://github.com/shallyan" title="shallyan"><img src="https://github.com/shallyan.png?size=80" width="44" height="44" alt="shallyan"></a>
+  <a href="https://github.com/feiiiiii5" title="feiiiiii5"><img src="https://github.com/feiiiiii5.png?size=80" width="44" height="44" alt="feiiiiii5"></a>
+  <a href="https://github.com/troyhua" title="troyhua"><img src="https://github.com/troyhua.png?size=80" width="44" height="44" alt="troyhua"></a>
+  <a href="https://github.com/flyto168" title="flyto168"><img src="https://github.com/flyto168.png?size=80" width="44" height="44" alt="flyto168"></a>
+  <a href="https://github.com/ivarunchaudhary" title="ivarunchaudhary"><img src="https://github.com/ivarunchaudhary.png?size=80" width="44" height="44" alt="ivarunchaudhary"></a>
+  <a href="https://github.com/LivXue" title="LivXue"><img src="https://github.com/LivXue.png?size=80" width="44" height="44" alt="LivXue"></a>
+  <a href="https://github.com/sarankumar1325" title="sarankumar1325"><img src="https://github.com/sarankumar1325.png?size=80" width="44" height="44" alt="sarankumar1325"></a>
+  <a href="https://github.com/tonydzi" title="tonydzi"><img src="https://github.com/tonydzi.png?size=80" width="44" height="44" alt="tonydzi"></a>
+  <a href="https://github.com/Yin123-ybh" title="Yin123-ybh"><img src="https://github.com/Yin123-ybh.png?size=80" width="44" height="44" alt="Yin123-ybh"></a>
+  <a href="https://github.com/1AbdullahButt" title="1AbdullahButt"><img src="https://github.com/1AbdullahButt.png?size=80" width="44" height="44" alt="1AbdullahButt"></a>
+  <a href="https://github.com/2030XiaoGe" title="2030XiaoGe"><img src="https://github.com/2030XiaoGe.png?size=80" width="44" height="44" alt="2030XiaoGe"></a>
+  <a href="https://github.com/abdelhadi703" title="abdelhadi703"><img src="https://github.com/abdelhadi703.png?size=80" width="44" height="44" alt="abdelhadi703"></a>
+  <a href="https://github.com/AI-J-IN" title="AI-J-IN"><img src="https://github.com/AI-J-IN.png?size=80" width="44" height="44" alt="AI-J-IN"></a>
+  <a href="https://github.com/chuanruihu" title="chuanruihu"><img src="https://github.com/chuanruihu.png?size=80" width="44" height="44" alt="chuanruihu"></a>
+  <a href="https://github.com/deadpool66" title="deadpool66"><img src="https://github.com/deadpool66.png?size=80" width="44" height="44" alt="deadpool66"></a>
+  <a href="https://github.com/fatflowers" title="fatflowers"><img src="https://github.com/fatflowers.png?size=80" width="44" height="44" alt="fatflowers"></a>
+  <a href="https://github.com/Fearvox" title="Fearvox"><img src="https://github.com/Fearvox.png?size=80" width="44" height="44" alt="Fearvox"></a>
+  <a href="https://github.com/Frank-zhu2000" title="Frank-zhu2000"><img src="https://github.com/Frank-zhu2000.png?size=80" width="44" height="44" alt="Frank-zhu2000"></a>
+  <a href="https://github.com/gdshjzm" title="gdshjzm"><img src="https://github.com/gdshjzm.png?size=80" width="44" height="44" alt="gdshjzm"></a>
+  <a href="https://github.com/jasperfishy" title="jasperfishy"><img src="https://github.com/jasperfishy.png?size=80" width="44" height="44" alt="jasperfishy"></a>
+  <a href="https://github.com/kellyvv" title="kellyvv"><img src="https://github.com/kellyvv.png?size=80" width="44" height="44" alt="kellyvv"></a>
+  <a href="https://github.com/Lumea-art" title="Lumea-art"><img src="https://github.com/Lumea-art.png?size=80" width="44" height="44" alt="Lumea-art"></a>
+  <a href="https://github.com/lurmou" title="lurmou"><img src="https://github.com/lurmou.png?size=80" width="44" height="44" alt="lurmou"></a>
+  <a href="https://github.com/nurlanmnn" title="nurlanmnn"><img src="https://github.com/nurlanmnn.png?size=80" width="44" height="44" alt="nurlanmnn"></a>
+  <a href="https://github.com/nxcjs" title="nxcjs"><img src="https://github.com/nxcjs.png?size=80" width="44" height="44" alt="nxcjs"></a>
+  <a href="https://github.com/O1sumitkumar" title="O1sumitkumar"><img src="https://github.com/O1sumitkumar.png?size=80" width="44" height="44" alt="O1sumitkumar"></a>
+  <a href="https://github.com/pazyork" title="pazyork"><img src="https://github.com/pazyork.png?size=80" width="44" height="44" alt="pazyork"></a>
+  <a href="https://github.com/richa-nvidia" title="richa-nvidia"><img src="https://github.com/richa-nvidia.png?size=80" width="44" height="44" alt="richa-nvidia"></a>
+  <a href="https://github.com/samuelrojas-dev" title="samuelrojas-dev"><img src="https://github.com/samuelrojas-dev.png?size=80" width="44" height="44" alt="samuelrojas-dev"></a>
+  <a href="https://github.com/simplast" title="simplast"><img src="https://github.com/simplast.png?size=80" width="44" height="44" alt="simplast"></a>
+  <a href="https://github.com/ww-k" title="ww-k"><img src="https://github.com/ww-k.png?size=80" width="44" height="44" alt="ww-k"></a>
+  <a href="https://github.com/YueAWu" title="YueAWu"><img src="https://github.com/YueAWu.png?size=80" width="44" height="44" alt="YueAWu"></a>
+  <a href="https://github.com/zc277584121" title="zc277584121"><img src="https://github.com/zc277584121.png?size=80" width="44" height="44" alt="zc277584121"></a>
+  <a href="https://github.com/0xKT" title="0xKT"><img src="https://github.com/0xKT.png?size=80" width="44" height="44" alt="0xKT"></a>
+  <a href="https://github.com/alwaysday1" title="alwaysday1"><img src="https://github.com/alwaysday1.png?size=80" width="44" height="44" alt="alwaysday1"></a>
+  <a href="https://github.com/pazyorkcc" title="pazyorkcc"><img src="https://github.com/pazyorkcc.png?size=80" width="44" height="44" alt="pazyorkcc"></a>
+</p>
+
+### Star History
+
+如果 EverOS 对你的 Agent 系统有帮助，欢迎点一颗 Star 支持开源记忆生态持续演进。
+
+<a href="https://www.star-history.com/#EverMind-AI/EverOS&Date">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=EverMind-AI/EverOS&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=EverMind-AI/EverOS&type=Date" />
+   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=EverMind-AI/EverOS&type=Date" width="100%" />
+ </picture>
+</a>
 
 ### 许可证
 
