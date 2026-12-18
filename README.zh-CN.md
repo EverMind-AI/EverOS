@@ -29,12 +29,42 @@
 
 EverOS 在多项长期记忆评测基准中保持领先，同时在本地轻量架构下实现亚秒级混合检索。
 
-| 评测 | 题量 | 准确率 | 答题模型 |
-| --- | --- | --- | --- |
-| [LoCoMo](benchmarks/locomo.zh.md) | 1,540 | **94.61%**\* | `openai/gpt-4.1-mini` |
-| LongMemEval | 500 | **94.00%** | `google/gemini-3.6-flash` |
-| EverMemBench | 2,400 | **66.67%** | `google/gemini-3-flash-preview` |
-| SubtleMemory | 1,522 | **71.75%** | `openai/gpt-5.4` |
+<table>
+<thead>
+<tr>
+<th width="300" align="left">评测</th>
+<th width="200" align="left">题量</th>
+<th width="240" align="left">准确率</th>
+<th width="460" align="left">答题模型</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="benchmarks/locomo.zh.md">LoCoMo</a></td>
+<td>1,540</td>
+<td><strong>94.61%</strong>*</td>
+<td><code>openai/gpt-4.1-mini</code></td>
+</tr>
+<tr>
+<td>LongMemEval</td>
+<td>500</td>
+<td><strong>94.00%</strong></td>
+<td><code>google/gemini-3.6-flash</code></td>
+</tr>
+<tr>
+<td>EverMemBench</td>
+<td>2,400</td>
+<td><strong>66.67%</strong></td>
+<td><code>google/gemini-3-flash-preview</code></td>
+</tr>
+<tr>
+<td>SubtleMemory</td>
+<td>1,522</td>
+<td><strong>71.75%</strong></td>
+<td><code>openai/gpt-5.4</code></td>
+</tr>
+</tbody>
+</table>
 
 \* **LoCoMo 准确率**为已发表 `gpt-4.1-mini` 配置下三次 `agentic` 运行的最佳成绩，其中审计确认存在争议的 99 道题按修正后的参考答案重新判分；在多模型配置对比中，`hybrid` 最高达 **94.94%**，`agentic` 最高达 **95.78%**（[查看全部配置对比](benchmarks/locomo.zh.md)）。LongMemEval、EverMemBench 与 SubtleMemory 使用的抽取和决策模型配置见 [benchmarks/README.zh.md](benchmarks/README.zh.md)。
 

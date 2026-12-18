@@ -29,12 +29,42 @@ Built for state-of-the-art long-term recall—scoring **94.61%** on LoCoMo (up t
 
 EverOS leads across long-term memory benchmarks while keeping hybrid retrieval sub-second on a local stack.
 
-| Benchmark | Questions | Accuracy | Answer model |
-| --- | --- | --- | --- |
-| [LoCoMo](benchmarks/locomo.md) | 1,540 | **94.61%**\* | `openai/gpt-4.1-mini` |
-| LongMemEval | 500 | **94.00%** | `google/gemini-3.6-flash` |
-| EverMemBench | 2,400 | **66.67%** | `google/gemini-3-flash-preview` |
-| SubtleMemory | 1,522 | **71.75%** | `openai/gpt-5.4` |
+<table>
+<thead>
+<tr>
+<th width="300" align="left">Benchmark</th>
+<th width="200" align="left">Questions</th>
+<th width="240" align="left">Accuracy</th>
+<th width="460" align="left">Answer model</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="benchmarks/locomo.md">LoCoMo</a></td>
+<td>1,540</td>
+<td><strong>94.61%</strong>*</td>
+<td><code>openai/gpt-4.1-mini</code></td>
+</tr>
+<tr>
+<td>LongMemEval</td>
+<td>500</td>
+<td><strong>94.00%</strong></td>
+<td><code>google/gemini-3.6-flash</code></td>
+</tr>
+<tr>
+<td>EverMemBench</td>
+<td>2,400</td>
+<td><strong>66.67%</strong></td>
+<td><code>google/gemini-3-flash-preview</code></td>
+</tr>
+<tr>
+<td>SubtleMemory</td>
+<td>1,522</td>
+<td><strong>71.75%</strong></td>
+<td><code>openai/gpt-5.4</code></td>
+</tr>
+</tbody>
+</table>
 
 \* **LoCoMo accuracy** is the best of three `agentic` runs with the published `gpt-4.1-mini` configuration, with 99 disputed questions re-judged against audited reference answers; across model configs, `hybrid` reaches **94.94%** and `agentic` reaches **95.78%** ([compare all configs](benchmarks/locomo.md)). Extraction and decider models for LongMemEval, EverMemBench, and SubtleMemory are documented in [benchmarks/README.md](benchmarks/README.md#results).
 
