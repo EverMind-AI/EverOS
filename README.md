@@ -299,7 +299,7 @@ Explore open-source apps, workflows, and experiments built by the EverOS communi
 <table>
 <tr>
 <td width="240" valign="middle">
-<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-studio-aiui.webp" alt="AIUI Sports Agents for Smart Glasses" width="224"></a>
+<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-aiui.webp" alt="AIUI Sports Agents for Smart Glasses" width="224"></a>
 </td>
 <td width="760" valign="middle">
 <strong><a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">AIUI Sports Agents</a></strong> &nbsp;<code>Smart Glasses</code><br><br>
@@ -309,7 +309,7 @@ Sports agents for smart glasses covering running, cycling, and indoor rowing, wi
 </tr>
 <tr>
 <td width="240" valign="middle">
-<a href="https://evermind.ai/usecase_reunite"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-studio-reunite.webp" alt="Reunite - Find With EverOS" width="224"></a>
+<a href="https://evermind.ai/usecase_reunite"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-reunite.webp" alt="Reunite - Find With EverOS" width="224"></a>
 </td>
 <td width="760" valign="middle">
 <strong><a href="https://evermind.ai/usecase_reunite">Reunite - Find With EverOS</a></strong> &nbsp;<code>Public Good</code><br><br>
@@ -319,7 +319,7 @@ Parents describe what they remember and children describe what they recall; Reun
 </tr>
 <tr>
 <td width="240" valign="middle">
-<a href="https://github.com/tt-a1i/hive"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-studio-hive.webp" alt="Hive Orchestrator" width="224"></a>
+<a href="https://github.com/tt-a1i/hive"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-hive.webp" alt="Hive Orchestrator" width="224"></a>
 </td>
 <td width="760" valign="middle">
 <strong><a href="https://github.com/tt-a1i/hive">Hive Orchestrator</a></strong> &nbsp;<code>Coding Agents</code><br><br>
@@ -329,7 +329,7 @@ Browser-native hive-mind for CLI coding agents where Claude Code, Codex, Gemini,
 </tr>
 <tr>
 <td width="240" valign="middle">
-<a href="https://github.com/xunyud/Earth-Online"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-studio-earth.webp" alt="Earth Online Memory Game" width="224"></a>
+<a href="https://github.com/xunyud/Earth-Online"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-earth.webp" alt="Earth Online Memory Game" width="224"></a>
 </td>
 <td width="760" valign="middle">
 <strong><a href="https://github.com/xunyud/Earth-Online">Earth Online Memory Game</a></strong> &nbsp;<code>Memory Game</code><br><br>

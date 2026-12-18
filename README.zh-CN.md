@@ -332,7 +332,7 @@ EverOS 面向真实的企业级多用户硬件与生产环境落地，而非单�
 <table>
 <tr>
 <td width="240" valign="middle">
-<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-studio-aiui.webp" alt="面向智能眼镜的 AIUI 运动助手" width="224"></a>
+<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-aiui.webp" alt="面向智能眼镜的 AIUI 运动助手" width="224"></a>
 </td>
 <td width="760" valign="middle">
 <strong><a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">AIUI Sports Agents</a></strong> &nbsp;<code>智能眼镜</code><br><br>
@@ -342,7 +342,7 @@ EverOS 面向真实的企业级多用户硬件与生产环境落地，而非单�
 </tr>
 <tr>
 <td width="240" valign="middle">
-<a href="https://evermind.ai/usecase_reunite"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-studio-reunite.webp" alt="Reunite：用 EverOS 寻找失散亲人线索" width="224"></a>
+<a href="https://evermind.ai/usecase_reunite"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-reunite.webp" alt="Reunite：用 EverOS 寻找失散亲人线索" width="224"></a>
 </td>
 <td width="760" valign="middle">
 <strong><a href="https://evermind.ai/usecase_reunite">Reunite —— 用 EverOS 找回连接</a></strong> &nbsp;<code>公益寻亲</code><br><br>
@@ -352,7 +352,7 @@ EverOS 面向真实的企业级多用户硬件与生产环境落地，而非单�
 </tr>
 <tr>
 <td width="240" valign="middle">
-<a href="https://github.com/tt-a1i/hive"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-studio-hive.webp" alt="Hive Orchestrator" width="224"></a>
+<a href="https://github.com/tt-a1i/hive"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-hive.webp" alt="Hive Orchestrator" width="224"></a>
 </td>
 <td width="760" valign="middle">
 <strong><a href="https://github.com/tt-a1i/hive">Hive Orchestrator</a></strong> &nbsp;<code>编程 Agent</code><br><br>
@@ -362,7 +362,7 @@ EverOS 面向真实的企业级多用户硬件与生产环境落地，而非单�
 </tr>
 <tr>
 <td width="240" valign="middle">
-<a href="https://github.com/xunyud/Earth-Online"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-studio-earth.webp" alt="Earth Online 记忆游戏" width="224"></a>
+<a href="https://github.com/xunyud/Earth-Online"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-earth.webp" alt="Earth Online 记忆游戏" width="224"></a>
 </td>
 <td width="760" valign="middle">
 <strong><a href="https://github.com/xunyud/Earth-Online">Earth Online 记忆游戏</a></strong> &nbsp;<code>记忆游戏</code><br><br>
