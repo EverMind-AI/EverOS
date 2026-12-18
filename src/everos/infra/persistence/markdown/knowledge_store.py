@@ -27,7 +27,10 @@ from __future__ import annotations
 __all__ = ["MarkdownKnowledgeStore"]
 
 import asyncio
+import functools
+import os
 import shutil
+import stat
 from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 
@@ -143,7 +146,12 @@ class MarkdownKnowledgeStore:
 
     async def delete_document(self, app_id: str, project_id: str, doc_id: str) -> int:
         return await anyio.to_thread.run_sync(
-            _remove_doc_dirs, self._knowledge_dir(app_id, project_id), doc_id
+            functools.partial(
+                _remove_doc_dirs,
+                self._knowledge_dir(app_id, project_id),
+                doc_id,
+                strict=True,
+            )
         )
 
     async def read_document(
@@ -225,13 +233,63 @@ class MarkdownKnowledgeStore:
 # ── Locating documents ──────────────────────────────────────────────────
 
 
-def _doc_dirs(knowledge_dir: Path, doc_id: str) -> list[Path]:
+def _scandir(path: Path) -> list[os.DirEntry[str]]:
+    """Entries of ``path``, treating a vanished or non-directory path as empty.
+
+    Every other error (PermissionError, EIO, ELOOP, ...) propagates: a strict
+    deletion scan must not mistake an unreadable branch for an absent one.
+    """
+    try:
+        with os.scandir(path) as entries:
+            return list(entries)
+    except FileNotFoundError:
+        return []
+    except NotADirectoryError:
+        return []
+
+
+def _is_dir(entry: os.DirEntry[str]) -> bool:
+    """Whether ``entry`` is a directory, propagating stat errors other than ENOENT."""
+    try:
+        return stat.S_ISDIR(entry.stat(follow_symlinks=True).st_mode)
+    except FileNotFoundError:
+        return False
+
+
+def _strict_doc_dirs(knowledge_dir: Path, suffix: str) -> list[Path]:
+    """Enumerate doc dirs while refusing to skip an unreadable branch."""
+    found: list[Path] = []
+    for category in _scandir(knowledge_dir):
+        if category.name.startswith(".") or not _is_dir(category):
+            continue
+        for entry in _scandir(Path(category.path)):
+            if entry.name.startswith(".") or not entry.name.endswith(suffix):
+                continue
+            if _is_dir(entry):
+                found.append(Path(entry.path))
+    project_dir = knowledge_dir.parent
+    for entry in _scandir(project_dir):
+        if entry.name.startswith(".") or not entry.name.endswith(suffix):
+            continue
+        if _is_dir(entry):
+            found.append(Path(entry.path))
+    return found
+
+
+def _doc_dirs(knowledge_dir: Path, doc_id: str, *, strict: bool = False) -> list[Path]:
     """Every visible directory of ``doc_id``.
 
     That is each ``<category>/<title>_<doc_id>`` under ``knowledge_dir``, plus
     a ``<title>_<doc_id>`` an old ``..`` category move left beside it.
+
+    ``strict`` is used by deletion: a directory that cannot be enumerated
+    raises instead of looking like "the document is gone". The read/write
+    lookup keeps its best-effort glob so an unrelated unreadable category
+    cannot turn every document lookup into an error.
     """
     suffix = f"_{doc_id}"
+    if strict:
+        return _strict_doc_dirs(knowledge_dir, suffix)
     in_tree = (
         [d for d in knowledge_dir.glob("*/*") if not d.parent.name.startswith(".")]
         if knowledge_dir.is_dir()
@@ -246,9 +304,9 @@ def _doc_dirs(knowledge_dir: Path, doc_id: str) -> list[Path]:
     ]
 
 
-def _remove_doc_dirs(knowledge_dir: Path, doc_id: str) -> int:
+def _remove_doc_dirs(knowledge_dir: Path, doc_id: str, *, strict: bool = False) -> int:
     """Remove every directory of ``doc_id``; returns the topic files they held."""
-    return sum(_remove_dir(d) for d in _doc_dirs(knowledge_dir, doc_id))
+    return sum(_remove_dir(d) for d in _doc_dirs(knowledge_dir, doc_id, strict=strict))
 
 
 def _remove_dir(doc_dir: Path) -> int:
