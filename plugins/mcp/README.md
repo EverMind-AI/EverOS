@@ -95,7 +95,7 @@ about it.
 | Tool | Purpose |
 |---|---|
 | `search_memory` | Relevance search over stored memories (optionally with the user profile) |
-| `add_memory` | Store a durable fact or exchange; saves in the background by default (`wait=true` to block until extraction has finished) |
+| `add_memory` | Provide the user's own words in `user_message`. An optional `assistant_message` adds context. Saves run in the background by default (`wait=true` waits for extraction). |
 | `get_profile` | The synthesized user profile (facts, traits, preferences) |
 | `list_memories` | Chronological, paginated browsing; each memory shows its id |
 | `delete_session` | Delete what this connection stored (memories + cases distilled from its trajectories); the profile and learned skills are kept |
