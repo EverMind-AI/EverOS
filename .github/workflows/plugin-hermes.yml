@@ -47,4 +47,4 @@ jobs:
         run: python -m pip install --disable-pip-version-check pytest
 
       - name: Run tests
-        run: pytest -q tests/
+        run: pytest -c /dev/null --rootdir=. -q tests/
