@@ -164,6 +164,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import nullcontext
@@ -651,7 +652,7 @@ class MemTraceTracker:
             return
         if self._queue is None:
             self.revision += 1
-        if not self._out_dir.is_dir() and not self._graphs:
+        if not self._out_dir_is_dir() and not self._graphs:
             return
 
         def in_scope(key: GraphKey) -> bool:
@@ -768,9 +769,7 @@ class MemTraceTracker:
         """Read the provenance of raw text in the selected exports."""
         result: dict[GraphKey, _ExportedReferences] = {}
         unreadable: set[Path] = set()
-        for path in sorted(self._out_dir.glob("*.json*")):
-            if not path.name.endswith((".json", ".json.tmp")):
-                continue
+        for path in self._export_paths():
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
             except (FileNotFoundError, IsADirectoryError):
@@ -843,8 +842,37 @@ class MemTraceTracker:
                 if isinstance(sender, str):
                     refs.senders.add((sender, message.get("session_id") or key[3]))
 
+    def _out_dir_is_dir(self) -> bool:
+        """Whether the export directory exists, without swallowing read errors.
+
+        ``Path.is_dir()`` treats an EACCES stat as "not a directory"; a forget
+        that then returns early would claim deletion succeeded without looking
+        at the exports. Only a genuinely missing/non-directory path is empty.
+        """
+        try:
+            info = self._out_dir.stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        return stat.S_ISDIR(info.st_mode)
+
+    def _export_paths(self) -> list[Path]:
+        """Export files to inspect during forget, raising if the dir cannot be read."""
+        try:
+            with os.scandir(self._out_dir) as entries:
+                return sorted(
+                    Path(entry.path)
+                    for entry in entries
+                    if entry.name.endswith((".json", ".json.tmp"))
+                )
+        except (FileNotFoundError, NotADirectoryError):
+            return []
+
     def _unlink_export(self, path: Path, *, unreadable_only: bool = False) -> None:
-        if not path.parent.is_dir():
+        try:
+            info = path.parent.stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return
+        if not stat.S_ISDIR(info.st_mode):
             return
         export = path.with_suffix("") if path.suffix == ".tmp" else path
         with (
