@@ -135,6 +135,9 @@ Set `EVEROS_BASE_URL` to your own [EverOS](https://github.com/EverMind-AI/EverOS
 deployment. No API key is required when the URL is not an evermind.ai host.
 `delete_session` and `delete_memories` need EverOS 1.6.0 or later.
 
+Use the final API URL. A redirect or a maintenance page raises a tool error.
+If a write returns an unexpected response, check the stored memories before retrying.
+
 ```bash
 claude mcp add everos -e EVEROS_BASE_URL=http://127.0.0.1:8000 -- uvx everos-mcp
 ```
