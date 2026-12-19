@@ -117,6 +117,9 @@ permission prompt; `delete_session` and `delete_memories` are marked destructive
   silently believes something was remembered.
 - Trajectories need more than three tool-call rounds to pass the distillation quality
   gate; shorter ones are stored as episodes but produce no case.
+- On servers with single-kind search, `recall_agent_experience(kind="case")`
+  skips skill retrieval and works without a skill reranker. An older server
+  that rejects the selector receives the original combined search request.
 
 ## Configuration
 

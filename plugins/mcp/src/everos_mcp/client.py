@@ -10,7 +10,7 @@ Envelope: success `{"request_id": ..., "data": {...}}`, error
 from __future__ import annotations
 
 import time
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -164,18 +164,29 @@ class EverOSClient:
         method: str = "hybrid",
         include_profile: bool = False,
         agent: bool = False,
+        agent_kind: Literal["case", "skill", "both"] = "both",
     ) -> dict[str, Any]:
-        return await self._post(
-            "/api/v2/memory/search",
-            {
-                **self._scope(),
-                **self._owner(agent),
-                "query": query,
-                "method": method,
-                "top_k": top_k,
-                "include_profile": include_profile,
-            },
-        )
+        path = "/api/v2/memory/search"
+        payload = {
+            **self._scope(),
+            **self._owner(agent),
+            "query": query,
+            "method": method,
+            "top_k": top_k,
+            "include_profile": include_profile,
+        }
+        if agent and agent_kind != "both":
+            try:
+                return await self._post(
+                    path, {**payload, "agent_memory_type": f"agent_{agent_kind}"}
+                )
+            except EverOSError as exc:
+                # Older v2 servers reject extra fields. Retry this read with
+                # the original payload only when they reject the selector.
+                invalid_input = exc.code in ("INVALID_INPUT", "invalid_argument")
+                if not invalid_input or "agent_memory_type" not in str(exc):
+                    raise
+        return await self._post(path, payload)
 
     async def get(
         self,

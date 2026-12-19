@@ -590,7 +590,9 @@ async def recall_agent_experience(
     conv = _conversation(ctx)
     if not task.strip():
         return conv.reply("Error: task must describe the task at hand in a few keywords.")
-    data = await conv.client.search(task, top_k=_top_k(top_k), agent=True)
+    # Case-only hybrid search works without the skill reranker. Keep the
+    # output filter too for older servers that still return both kinds.
+    data = await conv.client.search(task, top_k=_top_k(top_k), agent=True, agent_kind=kind)
     parts: list[str] = []
     if kind in ("case", "both"):
         cases = data.get("agent_cases") or []
