@@ -29,7 +29,7 @@ See ``local/2026-06-14-reflection-everos-design.md`` for the full design.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
 if TYPE_CHECKING:
@@ -66,7 +66,6 @@ from everos.memory.ports import (
     all_of,
     eq,
     is_null,
-    one_of,
 )
 from everos.memory.reflection._language import (
     LanguageChoice,
@@ -275,11 +274,15 @@ class ReflectionOrchestrator:
         )
         if merged_entry_id is None:
             return None
+        # Clustering can run ahead of the index. A member whose body was
+        # unavailable to the model must stay in the cluster for a later merge.
+        loaded = {ep.ref.entry_id for ep in episodes}
+        source_members = [m for m in members if m[0] in loaded]
         logger.info(
             "reflection_merged",
             cluster_id=cluster_id,
             mode=mode,
-            source_count=len(members),
+            source_count=len(source_members),
             merged_entry_id=merged_entry_id,
             language=language.value,
             language_from=language.source,
@@ -297,7 +300,7 @@ class ReflectionOrchestrator:
             reflection=ReflectionContext(
                 cluster_id=cluster_id,
                 mode=mode,
-                source_members=members,
+                source_members=source_members,
                 episodes=[
                     ReflectedEpisode(
                         entry_id=ep.ref.entry_id,
@@ -552,9 +555,10 @@ class ReflectionFinisher:
         cluster_store: Clusters and their membership.
         episode_store: Episode truth (deprecation).
         atomic_fact_store: Atomic-fact truth (deprecation).
-        atomic_fact_index: Atomic-fact reads (facts of deprecated episodes).
         report_store: Reflection audit trail.
         embedder: Embedding provider for centroid recomputation.
+        atomic_fact_index: Accepted for older callers. Only the store is
+            authoritative for deprecation.
     """
 
     def __init__(
@@ -563,14 +567,13 @@ class ReflectionFinisher:
         cluster_store: ClusterStore,
         episode_store: EpisodeStore,
         atomic_fact_store: AtomicFactStore,
-        atomic_fact_index: AtomicFactIndex,
         report_store: ReflectionReportStore,
         embedder: EmbeddingProvider,
+        atomic_fact_index: AtomicFactIndex | None = None,
     ) -> None:
         self._cluster_store = cluster_store
         self._episode_store = episode_store
         self._atomic_fact_store = atomic_fact_store
-        self._atomic_fact_index = atomic_fact_index
         self._report_store = report_store
         self._embedder = embedder
 
@@ -634,11 +637,10 @@ class ReflectionFinisher:
         to_deprecate = await self._resolve_deprecation_targets(
             cluster_id=context.cluster_id, original_members=context.source_members
         )
-        # A source deleted since the merge gets no mark: it is gone, and a
-        # mark would point a deleted entry at M.
+        # Older queued events can list the whole cluster in source_members.
+        # Only retire episodes the model actually saw and that still exist.
         sources = {ep.entry_id for ep in context.episodes}
-        gone = sources - await self._episode_store.exists(scope, sources)
-        to_deprecate -= gone
+        to_deprecate &= await self._episode_store.exists(scope, sources)
         if not to_deprecate:
             return None
 
@@ -647,7 +649,7 @@ class ReflectionFinisher:
 
         dep_ep = await self._deprecate_episodes(
             scope=scope,
-            episodes=[ep for ep in context.episodes if ep.entry_id not in gone],
+            episodes=context.episodes,
             to_deprecate=to_deprecate,
             merged_entry_id=merged_entry_id,
             only_if=merged_alive,
@@ -659,10 +661,11 @@ class ReflectionFinisher:
                 merged_entry_id=merged_entry_id,
             )
             return None
-        dep_fact = await self._deprecate_facts(
-            scope=scope,
+        # Facts may already be in markdown while the index is still catching up.
+        dep_fact = await self._atomic_fact_store.deprecate_by_parents(
+            scope,
             parent_ids=to_deprecate,
-            merged_entry_id=merged_entry_id,
+            replaced_by=merged_entry_id,
             only_if=merged_alive,
         )
         await self._update_cluster_after_merge(
@@ -732,43 +735,6 @@ class ReflectionFinisher:
             return None
         return len(entries)
 
-    async def _deprecate_facts(
-        self,
-        *,
-        scope: Scope,
-        parent_ids: Collection[str],
-        merged_entry_id: str,
-        only_if: SourceCheck,
-    ) -> int:
-        """Mark the live atomic facts of deprecated episodes in their md files.
-
-        ``parent_id`` is an entry id, and entry ids restart per
-        (app, project, day): the scope keeps one project's reflection from
-        deprecating another project's facts.
-
-        Returns:
-            Number of facts marked.
-        """
-        if not parent_ids:
-            return 0
-        hits = await self._atomic_fact_index.find(
-            all_of(
-                one_of("parent_id", sorted(parent_ids)),
-                _owner_filter(scope),
-                is_null("deprecated_by"),
-            )
-        )
-        entries = [
-            (hit.stored.ref.md_path, hit.stored.ref.entry_id)
-            for hit in hits
-            if hit.stored.ref.md_path
-        ]
-        if entries:
-            await self._atomic_fact_store.deprecate(
-                scope, entries=entries, replaced_by=merged_entry_id, only_if=only_if
-            )
-        return len(hits)
-
     async def _update_cluster_after_merge(
         self,
         *,
@@ -823,13 +789,13 @@ class ReflectionFinisher:
     async def _embed_joined(
         self, *, scope: Scope, context: ReflectionContext, merged_entry_id: str
     ) -> dict[str, _Joined]:
-        """Embed the members that joined the cluster after reflection read it.
+        """Embed members omitted from the merge, including late arrivals.
 
         Usually none. Done before any lock, like the merged episode's
         embedding: a model call under the owner's clustering lock would hold
         every other writer of the owner's clusters for its duration.
         """
-        read = {mid for mid, _ in context.source_members} | {merged_entry_id}
+        read = {ep.entry_id for ep in context.episodes} | {merged_entry_id}
         ids = [
             mid
             for mid, _ in await self._cluster_store.members(context.cluster_id)

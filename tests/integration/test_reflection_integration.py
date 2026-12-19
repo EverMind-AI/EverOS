@@ -28,10 +28,7 @@ from everalgo.user_memory import EpisodeReflector
 
 from everos.infra.cascade._projections import AtomicFactHandler, EpisodeHandler
 from everos.infra.persistence import MemoryRoot
-from everos.infra.persistence.index.adapters import (
-    AtomicFactIndexAdapter,
-    EpisodeIndexAdapter,
-)
+from everos.infra.persistence.index.adapters import EpisodeIndexAdapter
 from everos.infra.persistence.markdown import (
     MarkdownAtomicFactStore,
     MarkdownEpisodeStore,
@@ -134,7 +131,6 @@ class _World:
             cluster_store=clusters,
             episode_store=self.episodes,
             atomic_fact_store=self.facts,
-            atomic_fact_index=AtomicFactIndexAdapter(storage.repos.atomic_fact),
             report_store=reports,
             embedder=_StubEmbedder(),
         )
@@ -153,8 +149,10 @@ class _World:
         await self.storage.index.ensure_business_indexes()
         await self.cascade()
 
-    async def seed(self, n: int, *, start: int = 0) -> list[MemoryRef]:
-        """``n`` memcell episodes (one atomic fact each), indexed, in the cluster."""
+    async def seed(
+        self, n: int, *, start: int = 0, index: bool = True
+    ) -> list[MemoryRef]:
+        """Write episodes and their facts, optionally deferring the cascade."""
         episodes = [
             Episode(
                 owner_id=OWNER,
@@ -197,7 +195,8 @@ class _World:
             ],
             only_if=NO_SOURCE_CHECK,
         )
-        await self.cascade()
+        if index:
+            await self.cascade()
         return refs
 
     async def reflect(self) -> tuple[list[EpisodeExtracted], list[ReflectionReport]]:
@@ -308,6 +307,74 @@ async def test_init_merge_deprecates_members_and_their_facts(
     assert merged[0].summary == json.loads(user_track_script("reflect"))["summary"]
     members = await world.storage.sqlite.cluster.get_members_with_type(CLUSTER)
     assert members == [(merged_id, "episode")]
+
+
+async def test_merge_keeps_a_cluster_member_waiting_for_the_index(
+    world_factory: Callable[..., _World],
+) -> None:
+    """Clustering can happen before the episode reaches the index."""
+    world = world_factory(user_track_script("reflect"), user_track_script("reflect"))
+    first, second = await world.seed(2)
+    (pending,) = await world.seed(1, start=2, index=False)
+    sources = [first.entry_id, second.entry_id]
+    await _cluster_of(world.storage, [*sources, pending.entry_id])
+
+    (event,), (report,) = await world.reflect()
+
+    assert event.reflection is not None
+    assert [ep.entry_id for ep in event.reflection.episodes] == sources
+    assert set(event.reflection.source_members) == {(eid, "episode") for eid in sources}
+    assert set(report.source_members) == {(eid, "episode") for eid in sources}
+    members = await world.storage.sqlite.cluster.get_members_with_type(CLUSTER)
+    assert set(members) == {
+        (pending.entry_id, "episode"),
+        (report.merged_entry_id, "episode"),
+    }
+    assert await world.live_episodes() == [pending.entry_id, report.merged_entry_id]
+    assert report.deprecated_fact_count == 2
+    (fact,) = await world.index.atomic_fact.find_where(
+        eq("parent_id", pending.entry_id)
+    )
+    assert fact.deprecated_by is None
+
+    # After the cascade, C can be merged with the first merge on the next run.
+    _, (update,) = await world.reflect()
+    assert update.mode == "update"
+    assert set(update.source_members) == set(members)
+    assert await world.live_episodes() == [update.merged_entry_id]
+
+
+async def test_merge_deprecates_a_fact_waiting_for_the_index(
+    world_factory: Callable[..., _World],
+) -> None:
+    """A source's facts can reach markdown after its last cascade pass."""
+    world = world_factory(user_track_script("reflect"))
+    refs = await world.seed(2)
+    await _cluster_of(world.storage, [ref.entry_id for ref in refs])
+    (pending,) = await world.facts.append_many(
+        SCOPE,
+        [
+            AtomicFact(
+                owner_id=OWNER,
+                content="Andrew adopted Toby.",
+                timestamp=_T0,
+                session_id="s_test",
+                parent_id=refs[0].entry_id,
+            )
+        ],
+        only_if=NO_SOURCE_CHECK,
+    )
+
+    _, (report,) = await world.reflect()
+    assert (
+        await world.deprecated_by("atomic_fact", pending.entry_id)
+        == report.merged_entry_id
+    )
+    await world.rebuild_index()
+
+    replacement = await world.deprecated_by("atomic_fact", pending.entry_id)
+    assert replacement == report.merged_entry_id
+    assert report.deprecated_fact_count == 3
 
 
 async def test_update_merge_replaces_the_previous_merge(

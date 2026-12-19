@@ -197,22 +197,19 @@ class _DailyLogStore[T]:
         ).parent
 
     async def _daily_files(self, scope: Scope) -> list[Path]:
-        folder = anyio.Path(self._folder(scope))
-        if not await folder.is_dir():
-            return []
-        return sorted([Path(str(f)) async for f in folder.glob("*.md")])
+        folder = self._folder(scope)
+
+        def list_files() -> list[Path]:
+            return sorted(folder.glob("*.md")) if folder.is_dir() else []
+
+        # Iterating anyio.Path.glob dispatches a worker call for every path.
+        return await anyio.to_thread.run_sync(list_files)
 
     async def _files_mentioning(self, scope: Scope, *needles: str) -> list[Path]:
         """The owner's files of this kind whose text contains any of ``needles``."""
-        hits: list[Path] = []
-        for path in await self._daily_files(scope):
-            try:
-                text = await MarkdownReader.read_text(path)
-            except FileNotFoundError:
-                continue
-            if any(needle in text for needle in needles):
-                hits.append(path)
-        return hits
+        return await MarkdownReader.files_mentioning(
+            await self._daily_files(scope), *needles
+        )
 
     def _path_of(self, scope: Scope, entry_id: str) -> Path | None:
         try:
@@ -308,8 +305,13 @@ class MarkdownEpisodeStore(_DailyLogStore[Episode]):
                     return True
         return False
 
-    async def exists(self, scope: Scope, entry_ids: Collection[str]) -> set[str]:
-        return {entry.id for entry in await self._entries(scope, entry_ids)}
+    async def exists(
+        self, scope: Scope, entry_ids: Collection[str], *, active_only: bool = False
+    ) -> set[str]:
+        entries = await self._entries_with_paths(
+            scope, entry_ids, active_only=active_only
+        )
+        return {entry.id for _, entry in entries}
 
     async def read_many(
         self, scope: Scope, entry_ids: Collection[str]
@@ -363,11 +365,8 @@ class MarkdownEpisodeStore(_DailyLogStore[Episode]):
             async with LOCKS.hold("owner", owner_lock(scope)):
                 await self._writer.drop_deprecations(path, wanted)
 
-    async def _entries(self, scope: Scope, entry_ids: Collection[str]) -> list[Entry]:
-        return [entry for _, entry in await self._entries_with_paths(scope, entry_ids)]
-
     async def _entries_with_paths(
-        self, scope: Scope, entry_ids: Collection[str]
+        self, scope: Scope, entry_ids: Collection[str], *, active_only: bool = False
     ) -> list[tuple[Path, Entry]]:
         wanted: dict[Path, set[str]] = defaultdict(set)
         for entry_id in entry_ids:
@@ -380,6 +379,10 @@ class MarkdownEpisodeStore(_DailyLogStore[Episode]):
                 parsed = await MarkdownReader.read(path)
             except FileNotFoundError:
                 continue
+            if active_only:
+                ids.difference_update(
+                    parsed.frontmatter.get("deprecated_entries") or {}
+                )
             found += [(path, entry) for entry in parsed.entries if entry.id in ids]
         return found
 
@@ -416,6 +419,48 @@ class MarkdownAtomicFactStore(_DailyLogStore[AtomicFact]):
         return await self._deprecate(
             scope, entries=entries, replaced_by=replaced_by, only_if=only_if
         )
+
+    async def deprecate_by_parents(
+        self,
+        scope: Scope,
+        *,
+        parent_ids: Collection[str],
+        replaced_by: str,
+        only_if: SourceCheck | NoSourceCheck,
+    ) -> int:
+        """Mark live facts in the owner's logs, even if not yet indexed.
+
+        The parent episodes were marked under the owner lock first. Later
+        fact writes check those marks under the same lock, so we can locate
+        candidate files outside it and re-read each match before patching.
+        """
+        parents = set(parent_ids)
+        if not parents:
+            return 0
+        needles = [f"**parent_id**: {parent}" for parent in parents]
+        count = 0
+        for path in await self._files_mentioning(scope, *needles):
+            async with LOCKS.hold("owner", owner_lock(scope)):
+                try:
+                    parsed = await MarkdownReader.read(path)
+                except FileNotFoundError:
+                    continue
+                retired = parsed.frontmatter.get("deprecated_entries") or {}
+                marks = {
+                    entry.id: replaced_by
+                    for entry in parsed.entries
+                    if entry.id not in retired
+                    and entry.as_structured().inline.get("parent_id") in parents
+                }
+                if not marks:
+                    continue
+                if not await self._sources_alive(scope, only_if, len(marks)):
+                    break
+                await self._writer.patch_frontmatter(
+                    path, {"deprecated_entries": marks}
+                )
+                count += len(marks)
+        return count
 
     async def remove_by_parents(
         self, scope: Scope, parent_ids: Collection[str]
