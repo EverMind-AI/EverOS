@@ -42,6 +42,7 @@ import asyncio
 import datetime as _dt
 import importlib
 import json
+import os
 import re
 from collections import Counter
 from pathlib import Path
@@ -1409,6 +1410,81 @@ async def test_forget_session_removes_search_copies_after_restart(
         json.loads(path.read_text(encoding="utf-8"))["user_id"] for path in surviving
     ] == ["bob"]
     assert not list(tracker.out_dir.glob("*.json.tmp"))
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
+async def test_forget_rejects_unreadable_export_dir_and_retries(
+    tracker: MemTraceTracker,
+) -> None:
+    """An unreadable out dir must not make forget look like a clean deletion."""
+    await tracker.on_search(_req(), _resp("ep_1"))
+    await tracker.on_search(_req(user_id="bob"), _resp())
+    out_dir = tracker.out_dir
+    assert {
+        json.loads(p.read_text(encoding="utf-8"))["user_id"]
+        for p in out_dir.glob("*.json")
+    } == {
+        "alice",
+        "bob",
+    }
+
+    restarted = MemTraceTracker()
+    out_dir.chmod(0o300)
+    try:
+        with pytest.raises(PermissionError):
+            await restarted.forget(
+                app_id="default", project_id="default", owner_id="alice"
+            )
+    finally:
+        out_dir.chmod(0o755)
+
+    assert {
+        json.loads(p.read_text(encoding="utf-8"))["user_id"]
+        for p in out_dir.glob("*.json")
+    } == {
+        "alice",
+        "bob",
+    }
+
+    await restarted.forget(app_id="default", project_id="default", owner_id="alice")
+    await restarted.sync_now()
+
+    assert {
+        json.loads(p.read_text(encoding="utf-8"))["user_id"]
+        for p in out_dir.glob("*.json")
+    } == {"bob"}
+
+
+async def test_forget_rejects_scandir_failure_before_unlinking(
+    tracker: MemTraceTracker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A simulated EACCES on the export dir propagates before any unlink."""
+    module = importlib.import_module("everos.infra.memtrace.tracker")
+    await tracker.on_search(_req(), _resp("ep_1"))
+    await tracker.on_search(_req(user_id="bob"), _resp())
+
+    real_scandir = os.scandir
+    exports = sorted(tracker.out_dir.glob("*.json"))
+
+    def deny(path: object):  # type: ignore[no-untyped-def]
+        if Path(path) == tracker.out_dir:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(module.os, "scandir", deny)
+
+    with pytest.raises(PermissionError):
+        await tracker.forget(app_id="default", project_id="default", owner_id="alice")
+
+    assert {
+        json.loads(path.read_text(encoding="utf-8"))["user_id"] for path in exports
+    } == {
+        "alice",
+        "bob",
+    }
 
 
 @pytest.mark.parametrize("export_fails", [False, True])

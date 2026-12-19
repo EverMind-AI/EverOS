@@ -67,6 +67,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **MemTrace deletion no longer reports success when its export directory
+  cannot be read.** `forget()` discovered persisted graphs with `Path.glob`,
+  which silently skipped an unreadable output directory after a restart and
+  left the deleted owner's raw history on disk. It now enumerates the export
+  directory strictly, propagates PermissionError/I/O errors, and retries the
+  cleanup once access returns; a genuinely absent directory stays idempotent.
+
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer
   English for a mixed CJK conversation, and a failed or slow call previously
