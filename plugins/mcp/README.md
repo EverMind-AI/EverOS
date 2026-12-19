@@ -285,23 +285,27 @@ integrations into one open-source ecosystem.
 <td>Longitudinal evaluation of agent self-evolution, transfer efficiency, error avoidance, and skill use.</td>
 </tr>
 <tr>
-<th colspan="2"><a href="https://github.com/EverMind-AI/plugins">Integrations</a></th>
+<th colspan="2"><a href="../README.md">Integrations (in this repo)</a></th>
 </tr>
 <tr>
 <td><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/openclaw">OpenClaw plugin</a> for automatic recall, capture, and session-memory lifecycle management.</td>
+<td><a href="../openclaw/README.md">OpenClaw plugin</a> for automatic recall, capture, and session-memory lifecycle management.</td>
 </tr>
 <tr>
 <td><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/hermes">Hermes plugin</a> for persistent memory across Hermes sessions.</td>
+<td><a href="../hermes/README.md">Hermes plugin</a> for persistent memory across Hermes sessions.</td>
 </tr>
 <tr>
 <td><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/dsh">DSH plugin</a> for memory-aware DeepSeek Harness agents.</td>
+<td><a href="../dsh/README.md">DSH plugin</a> for memory-aware DeepSeek Harness agents.</td>
 </tr>
 <tr>
 <td><strong><a href="https://dify.ai">Dify</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/dify">Self-hosted</a> and <a href="https://github.com/EverMind-AI/plugins/tree/main/dify_cloud">cloud</a> tools for explicit memory search and storage in workflows and agents.</td>
+<td><a href="../dify/README.md">Self-hosted</a> and <a href="../dify_cloud/README.md">cloud</a> tools for explicit memory search and storage in workflows and agents.</td>
+</tr>
+<tr>
+<td><strong><a href="../claude-code/README.md">Claude Code</a> &amp; <a href="../codex/README.md">Codex</a></strong></td>
+<td>Native hook plugins (<a href="../claude-code/README.md"><code>plugins/claude-code</code></a>, <a href="../codex/README.md"><code>plugins/codex</code></a>) for automatic recall, capture, and session sealing.</td>
 </tr>
 <tr>
 <td><strong><a href="../mcp/README.md">MCP</a></strong></td>

@@ -34,7 +34,7 @@ def _is_allowlisted(path: str) -> bool:
     """Return True if CJK is permitted in this path (see language-policy.md)."""
     name = os.path.basename(path)
     # 1. Tests: fixtures, sample inputs, and CJK-behavior assertions.
-    if path.startswith("tests/"):
+    if path.startswith("tests/") or re.match(r"plugins/[^/]+/tests?/", path):
         return True
     # 2. Tokenizer NLP resources (stopword lists, segmentation examples).
     if path.startswith("src/everos/component/tokenizer/"):
@@ -48,7 +48,10 @@ def _is_allowlisted(path: str) -> bool:
     # 5. Filenames explicitly marked with a CJK/locale token.
     if re.search(r"(^|[._-])(cjk|zh|ja|ko)([._-]|$)", name):
         return True
-    # 6. Third-party integration samples: each use case ships its own demo
+    # 6. Dify plugin YAML manifests require multilingual zh_Hans UI labels.
+    if re.match(r"plugins/dify(_cloud)?/.*\.yaml$", path):
+        return True
+    # 7. Third-party integration samples: each use case ships its own demo
     #    content and branding for its audience, like test fixtures do.
     return path.startswith("use-cases/")
 

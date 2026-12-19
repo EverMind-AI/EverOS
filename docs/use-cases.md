@@ -283,13 +283,13 @@ Run screenshot-based analysis with computer-use and store the results in memory.
 <tr>
 <td width="50%" valign="top">
 
-[![banner-gif](https://github.com/user-attachments/assets/af37c1f6-7ba5-430c-b99d-2a7e7eac618f)](https://github.com/EverMind-AI/Plugins/tree/main/claude-code)
+[![banner-gif](https://github.com/user-attachments/assets/af37c1f6-7ba5-430c-b99d-2a7e7eac618f)](../plugins/claude-code/README.md)
 
 #### Claude Code Plugin
 
 Persistent memory for Claude Code. Automatically saves and recalls context from past coding sessions.
 
-[Plugin](https://github.com/EverMind-AI/Plugins/tree/main/claude-code)
+[Plugin](../plugins/claude-code/README.md)
 
 </td>
 <td width="50%" valign="top">

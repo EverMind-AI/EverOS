@@ -156,8 +156,10 @@ demo/memcell_outputs/
 # Office temporary lock files
 ~$*
 
-# AI agent tooling (local agent skills/config, not part of the project)
-.agents/
+# AI agent tooling (local agent skills/config, not part of the project);
+# .agents/plugins/ holds the official Codex plugin marketplace manifest.
+.agents/*
+!.agents/plugins/
 AGENTS.md
 smartcomment_docs/
 *.duckdb
