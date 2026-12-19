@@ -78,3 +78,20 @@ def test_asset_and_media_directories_are_blocked() -> None:
         "use-cases/example/videos/walkthrough.md",
     ]
     assert {violation.reason for violation in violations} == {"asset/media directory"}
+
+
+def test_plugin_manifest_icons_allowed_other_plugin_media_blocked() -> None:
+    checker = _load_checker()
+
+    violations = checker.find_violations(
+        [
+            *sorted(checker.ALLOWED_PLUGIN_ICONS),
+            "plugins/claude-code/screenshot.png",
+            "plugins/openclaw/assets/demo.mp4",
+        ]
+    )
+
+    assert [violation.path for violation in violations] == [
+        "plugins/claude-code/screenshot.png",
+        "plugins/openclaw/assets/demo.mp4",
+    ]

@@ -356,12 +356,12 @@ EverOS is not a standalone utility—it is the core runtime of the **EverMind op
 <td>Local-first, Markdown-native long-term memory runtime for agents and devices.</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="plugins/mcp/README.md">plugins/mcp</a></strong> <em>(in this repo)</em></td>
-<td>Official MCP server (<code>uvx everos-mcp</code>) connecting Claude Code, Codex, Claude Desktop, and Cursor to EverOS.</td>
+<td width="26%"><strong><a href="plugins/README.md">plugins/</a></strong> <em>(in this repo)</em></td>
+<td>Official MCP server (<code>uvx everos-mcp</code>) and host plugins for Claude Code, Codex, OpenClaw, Hermes Agent, DeepSeek Harness, Dify, Antigravity, and VS Code / Copilot CLI.</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/plugins">EverMind-AI/plugins</a></strong></td>
-<td>Official plugins for DeepSeek Harness, Hermes Agent, OpenClaw, and Dify (self-hosted and cloud).</td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/everos2-plugins">EverMind-AI/everos2-plugins</a></strong></td>
+<td>Dedicated EverOS 2.0 Cloud Preview plugins for 8 coding agents (Claude Code, Codex, Cursor, Antigravity, OpenCode, Pi, DSH, Hermes).</td>
 </tr>
 <tr>
 <td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
@@ -404,28 +404,28 @@ EverOS is not a standalone utility—it is the core runtime of the **EverMind op
 
 <br>
 
-EverOS connects to coding agents, MCP hosts, and workflow platforms through official and open-source integrations. Pick a setup guide below, inspect [`plugins/`](plugins/README.md), or browse [EverMind-AI/plugins](https://github.com/EverMind-AI/plugins).
+EverOS connects to coding agents, MCP hosts, and workflow platforms through official plugins maintained in [`plugins/`](plugins/README.md) (for EverOS 2.0 Cloud Preview, see [EverMind-AI/everos2-plugins](https://github.com/EverMind-AI/everos2-plugins)).
 
 <table>
 <tr>
 <td width="28%"><strong>MCP Clients</strong><br><sub>Claude Code, Codex, Claude Desktop, Cursor</sub></td>
-<td>Official <a href="plugins/mcp/README.md"><code>everos-mcp</code></a> server over stdio (<code>uvx everos-mcp</code>). See the <a href="docs/mcp.md">MCP setup guide</a>.</td>
+<td>Official <a href="plugins/mcp/README.md"><code>everos-mcp</code></a> server over stdio (<code>uvx everos-mcp</code>), plus native hook plugins for <a href="plugins/claude-code/README.md">Claude Code</a> and <a href="plugins/codex/README.md">Codex</a>. See the <a href="docs/mcp.md">MCP setup guide</a>.</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/dsh">DSH plugin</a> for memory-aware DeepSeek Harness agents.</td>
+<td><a href="plugins/dsh/README.md">DSH plugin</a> for memory-aware DeepSeek Harness agents.</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/hermes">Hermes plugin</a> for persistent memory across Hermes sessions.</td>
+<td><a href="plugins/hermes/README.md">Hermes plugin</a> for persistent memory across Hermes sessions.</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/openclaw">OpenClaw plugin</a> for automatic recall, capture, and session-memory lifecycle management.</td>
+<td><a href="plugins/openclaw/README.md">OpenClaw plugin</a> for automatic recall, capture, and session-memory lifecycle management.</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://dify.ai">Dify</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/dify">Self-hosted</a> and <a href="https://github.com/EverMind-AI/plugins/tree/main/dify_cloud">cloud</a> tools for explicit memory search and storage in workflows and agents.</td>
+<td><a href="plugins/dify/README.md">Self-hosted</a> and <a href="plugins/dify_cloud/README.md">cloud</a> tools for explicit memory search and storage in workflows and agents.</td>
 </tr>
 </table>
 
@@ -456,7 +456,7 @@ Switch agents, keep your memory: context now follows you seamlessly across the c
 
 Day-zero EverOS memory for OpenClaw 2.0: automatic recall before every reply and capture after every turn.
 
-[Announcement](https://x.com/evermind/status/2094693219695255703) · [Setup guide](https://github.com/EverMind-AI/plugins/tree/main/openclaw)
+[Announcement](https://x.com/evermind/status/2094693219695255703) · [Setup guide](plugins/openclaw/README.md)
 
 </td>
 </tr>
@@ -470,7 +470,7 @@ Day-zero EverOS memory for OpenClaw 2.0: automatic recall before every reply and
 
 Long-term memory for every Dify workflow, available for both self-hosted and cloud deployments.
 
-[Announcement](https://x.com/evermind/status/2092916532045394307) · [Self-hosted plugin](https://github.com/EverMind-AI/plugins/tree/main/dify) · [Cloud plugin](https://github.com/EverMind-AI/plugins/tree/main/dify_cloud)
+[Announcement](https://x.com/evermind/status/2092916532045394307) · [Self-hosted plugin](plugins/dify/README.md) · [Cloud plugin](plugins/dify_cloud/README.md)
 
 </td>
 <td width="50%" valign="top">

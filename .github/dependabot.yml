@@ -46,3 +46,39 @@ updates:
     groups:
       mcp-deps:
         patterns: ["*"]
+
+  # Official Dify self-hosted plugin dependencies under plugins/dify.
+  - package-ecosystem: uv
+    directory: /plugins/dify
+    schedule:
+      interval: weekly
+    groups:
+      plugin-dify-deps:
+        patterns: ["*"]
+
+  # Official Dify Cloud plugin dependencies under plugins/dify_cloud.
+  - package-ecosystem: uv
+    directory: /plugins/dify_cloud
+    schedule:
+      interval: weekly
+    groups:
+      plugin-dify-cloud-deps:
+        patterns: ["*"]
+
+  # Official DeepSeek Harness plugin dependencies under plugins/dsh.
+  - package-ecosystem: npm
+    directory: /plugins/dsh
+    schedule:
+      interval: weekly
+    groups:
+      plugin-dsh-deps:
+        patterns: ["*"]
+
+  # Official OpenClaw plugin dependencies under plugins/openclaw.
+  - package-ecosystem: npm
+    directory: /plugins/openclaw
+    schedule:
+      interval: weekly
+    groups:
+      plugin-openclaw-deps:
+        patterns: ["*"]
