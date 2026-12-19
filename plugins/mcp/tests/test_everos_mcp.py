@@ -153,6 +153,58 @@ def test_delete_session_scopes():
 # -- error mapping ---------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [
+        (200, "<html>maintenance</html>"),
+        (200, '{"message":"maintenance"}'),
+        (200, '{"data":null}'),
+        (200, '{"data":[]}'),
+        (200, '{"error":"maintenance"}'),
+        (204, ""),
+        (307, '{"data":{}}'),
+    ],
+)
+def test_search_refuses_unconfirmed_results(monkeypatch, status, body):
+    def respond(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, text=body)
+
+    client = EverOSClient(SETTINGS, transport=httpx.MockTransport(respond))
+    monkeypatch.setattr(server, "_local", Conversation(client))
+    with pytest.raises(EverOSError) as error:
+        run(server.search_memory("deadline"))
+    assert error.value.code == "invalid_response"
+    assert str(status) in str(error.value)
+    assert "maintenance" not in str(error.value)
+
+
+def test_queued_add_still_returns_the_accepted_status():
+    queued = {"status": "queued", "pending": 1, "message_count": 1}
+    client, seen = make_client(respond={"data": queued}, status=202)
+    assert run(client.add([{"content": "hello"}], session_id="s1")) == queued
+    assert paths(seen) == ["add"]
+
+
+def test_redirected_writes_do_not_claim_success_or_flush_after_add(tool_client):
+    seen = tool_client(status=307)
+    with pytest.raises(EverOSError, match="do not retry"):
+        run(server.add_memory(user_message="Keep it brief.", wait=True))
+    with pytest.raises(EverOSError, match="do not retry"):
+        run(server.delete_session())
+    assert paths(seen) == ["add", "delete"]
+
+
+def test_background_save_reports_unconfirmed_write_on_next_read(tool_client):
+    seen = tool_client(routes={"add": {"message": "maintenance"}, "search": OK})
+    run(call_and_drain(server.add_memory(user_message="Keep it brief.")))
+    reply = run(server.search_memory("style"))
+    assert paths(seen) == ["add", "search"]
+    assert "No relevant memories" in reply
+    assert "background add_memory failed" in reply and "do not retry" in reply
+    assert "maintenance" not in reply
+    assert "background add_memory failed" not in run(server.search_memory("style"))
+
+
 def test_quota_429_maps_to_do_not_retry():
     client, _ = make_client(
         respond={"request_id": "r", "error": {"code": "quota_exceeded", "message": "x"}},
