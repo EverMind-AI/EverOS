@@ -44,6 +44,7 @@ import importlib
 import json
 import os
 import re
+import stat
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
@@ -1432,6 +1433,7 @@ async def test_forget_rejects_unreadable_export_dir_and_retries(
     }
 
     restarted = MemTraceTracker()
+    original_mode = stat.S_IMODE(out_dir.stat().st_mode)
     out_dir.chmod(0o300)
     try:
         with pytest.raises(PermissionError):
@@ -1439,7 +1441,7 @@ async def test_forget_rejects_unreadable_export_dir_and_retries(
                 app_id="default", project_id="default", owner_id="alice"
             )
     finally:
-        out_dir.chmod(0o755)
+        out_dir.chmod(original_mode)
 
     assert {
         json.loads(p.read_text(encoding="utf-8"))["user_id"]
