@@ -1,0 +1,607 @@
+<div align="center">
+
+![AI エージェントに永続的な記憶をもたらす EverOS](https://github.com/user-attachments/assets/cd7583ae-af6a-4347-b6c4-47848e136a9b)
+
+<br>
+
+<p align="center">
+  <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
+  <a href="https://huggingface.co/EverMind-AI"><img src="https://img.shields.io/badge/🤗_HuggingFace-EverMind-F5C842?labelColor=gray&style=for-the-badge" alt="HuggingFace"></a>
+  <a href="https://discord.gg/QHQ2YYp7cH"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdiscord.com%2Fapi%2Fv10%2Finvites%2FQHQ2YYp7cH%3Fwith_counts%3Dtrue&query=%24.approximate_presence_count&suffix=%20online&label=Discord&color=404EED&labelColor=gray&style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://github.com/EverMind-AI/EverOS/discussions/67"><img src="https://img.shields.io/badge/WeCom-EverMind_社区-07C160?labelColor=gray&style=for-the-badge&logo=wechat&logoColor=white" alt="WeChat"></a> <!-- cjk-allow: community name -->
+</p>
+
+[公式サイト](https://evermind.ai) · [ドキュメント](https://docs.evermind.ai) · [ブログ](https://evermind.ai/blogs)
+
+<p align="center">
+  <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <strong>日本語</strong> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a></sub>
+</p>
+
+</div>
+
+<br>
+
+**EverOS は、AI エージェントやデバイス向けに設計された、高性能・オープンソース・ローカルファーストの長期記憶ライブラリです。**
+
+最先端の長期記憶リコール性能を目指して構築されており、LoCoMo で **94.61%**（評価済み構成全体で最大 **95.78%**）、LongMemEval で **94.00%** を達成しています。それでいて、すべての記憶はローカル環境にプレーンで編集しやすく、Git フレンドリーな Markdown ファイルとして保存されます。
+
+[ベンチマーク](#benchmarks) · [EverOS を選ぶ理由](#why-everos) · [クイックスタート](#quick-start) · [ユースケース](#use-cases) · [エコシステム](#open-source-ecosystem) · [コミュニティ](#community--contributing)
+
+<br>
+
+<a id="benchmarks"></a>
+## ベンチマーク
+
+EverOS は主要な長期記憶ベンチマークでトップクラスの精度を達成しつつ、軽量なローカルスタック上で 1 秒未満のハイブリッド検索を実現しています。
+
+<table>
+<thead>
+<tr>
+<th width="300" align="left">ベンチマーク</th>
+<th width="200" align="left">設問数</th>
+<th width="240" align="left">正答率</th>
+<th width="460" align="left">回答モデル</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../benchmarks/locomo.md">LoCoMo</a></td>
+<td>1,540</td>
+<td><strong>94.61%</strong>*</td>
+<td><code>openai/gpt-4.1-mini</code></td>
+</tr>
+<tr>
+<td>LongMemEval</td>
+<td>500</td>
+<td><strong>94.00%</strong></td>
+<td><code>google/gemini-3.6-flash</code></td>
+</tr>
+<tr>
+<td>EverMemBench</td>
+<td>2,400</td>
+<td><strong>66.67%</strong></td>
+<td><code>google/gemini-3-flash-preview</code></td>
+</tr>
+<tr>
+<td>SubtleMemory</td>
+<td>1,522</td>
+<td><strong>71.75%</strong></td>
+<td><code>openai/gpt-5.4</code></td>
+</tr>
+</tbody>
+</table>
+
+\* **LoCoMo の正答率**は、公開済みの `gpt-4.1-mini` 構成における `agentic` モード 3 回実行のベストスコアです（精査済みの参照回答に基づき、見解が分かれる 99 問を再判定しています）。他のモデル構成を含めた比較では、`hybrid` が最大 **94.94%**、`agentic` が最大 **95.78%** に達します（[全構成の比較を見る](../../benchmarks/locomo.md)）。LongMemEval・EverMemBench・SubtleMemory で使用した抽出モデルおよび判定モデルについては、[benchmarks/README.md](../../benchmarks/README.md#results) を参照してください。
+
+**検索レイテンシ**（最終回答の生成時間を除き単独計測）：`hybrid` で中央値 **0.27 s**、94.61% を記録した `agentic` 構成で中央値 **6.7 s**。
+
+[ベンチマークの再現手順](../../benchmarks/README.md) · [スループットテスト](../../benchmarks/throughput.md)
+
+<br>
+
+<a id="why-everos"></a>
+## EverOS を選ぶ理由
+
+高いベンチマーク精度だけでなく、EverOS はローカル環境で中身を確認・デバッグでき、完全に自分の手元で所有できる実用的なメモリレイヤーをエージェントやデバイスに提供します。
+
+- **Markdown が唯一の情報源（Source of Truth）。** 会話履歴・ファイル・エージェントの実行軌跡はすべてプレーンな `.md` ファイルとして書き出されます。diff の確認、Git での履歴管理、古くなった好みの修正まで、使い慣れたエディタで直接行えます。
+
+- **軽量なローカルスタック。** Markdown + SQLite + LanceDB がファイルウォッチャーによって自動的に同期されるため、MongoDB・Redis・外部ベクトルクラスターは一切不要です。LLM の API キーが 1 つあれば、すぐにキーワード検索を使い始められます。
+
+- **ユーザーの好みとエージェントの経験を明確に分離。** `app_id` と `project_id` で記憶のスコープをきれいに分離し、「ユーザーの好み」と「エージェントが過去のタスクをどう解決したか」を別々に検索できます。
+
+- **マルチモーダル対応と継続的な記憶の統合。** テキスト・画像・PDF・音声・Office ファイルを単一の検索可能なメモリへ取り込めます。バックグラウンドのリフレクション処理が関連エピソードを統合し、根拠となるソースへのリンクを保ったままプロファイルやスキルを洗練させます。
+
+記憶ファイルとローカルインデックスはすべてあなたのマシン上に保存されます。クラウドホスト型のモデルを設定した場合でも、外部プロバイダーに送信されるのはモデル処理に必要なコンテンツのみです。
+
+<br>
+
+<a id="quick-start"></a>
+## クイックスタート
+
+必要なものは **Python 3.12+** と [OpenRouter API キー](https://openrouter.ai/keys) 1 つだけです。
+
+### 1. インストールと設定
+
+```bash
+pip install everos        # または: uv pip install everos
+everos init               # ~/.everos/everos.toml と ome.toml を生成
+```
+
+`~/.everos/everos.toml` を開き、`[llm]` セクションの `api_key` を設定します。このキー 1 つで書き込み・Markdown 保存・キーワード検索が利用可能になります。その他のセクションはすべて任意です。
+
+| セクション | 有効になる機能 | テンプレートのデフォルト（プロバイダー） |
+| --- | --- | --- |
+| `[llm]` | 記憶の追加・フラッシュ、Markdown 保存、キーワード検索 | `openai/gpt-4.1-mini` (OpenRouter) |
+| `[llm.decider]` *（任意）* | `llm_multiround` 検索用の判定モデル（Decider） | 未指定時は `[llm]` を継承 |
+| `+ [embedding]` | ベクトル／ユーザー向けハイブリッド検索、リフレクション、スキル抽出 | `Qwen/Qwen3-Embedding-4B` (DeepInfra) |
+| `+ [rerank]` | Agentic 検索、エージェント向けハイブリッド検索、Knowledge Wiki | `Qwen/Qwen3-Reranker-4B` (DeepInfra) |
+| `+ [multimodal]` | 画像、PDF、音声、Office ドキュメント | `google/gemini-3.8-flash` (OpenRouter) |
+
+- テンプレートでは `[embedding]` と `[rerank]` のデフォルトプロバイダーが DeepInfra になっているため、これらを有効にする場合は DeepInfra のキーを設定するか、`base_url` を別の互換プロバイダーに向けてください。
+- ベンチマーク実行時には[データセット別のモデル設定](../../benchmarks/README.md#results)を使用しています。代替構成については [LoCoMo 比較表](../../benchmarks/locomo.md#results-by-model-and-retrieval-method)を参照してください。
+- メモリの保存先ディレクトリを変更したい場合は `everos init --root <path>` を実行し、以降のコマンドにも同じ `--root` を渡してください。
+
+### 2. サーバーの起動
+
+```bash
+everos server start
+curl http://127.0.0.1:8000/health   # 別ターミナルで実行："status":"ok" を確認
+```
+
+`/health` エンドポイントは有効になっている機能を返します。`[llm]` のみを設定した場合、`embed` と `rerank` は `false` のままとなり、これらを必要とするエンドポイントは HTTP 422 を返します。
+
+### 3. 最初の記憶を追加して検索する
+
+現在アクティブなすべてのエンドポイントは `/api/v2` 配下にあります（完全な仕様は [docs/api.md](../api.md) を参照してください。`/api/v1` はレガシーエイリアスです）。
+
+```python
+import time
+import httpx
+
+BASE = "http://127.0.0.1:8000/api/v2/memory"
+ts = int(time.time() * 1000)
+
+with httpx.Client(timeout=60) as client:
+    # 1. 会話を記録する
+    client.post(f"{BASE}/add", json={
+        "session_id": "demo-001", "app_id": "default", "project_id": "default",
+        "messages": [
+            {"sender_id": "alice", "role": "user", "timestamp": ts,
+             "content": "I prefer a cabin temperature of 22 degrees Celsius."},
+            {"sender_id": "alice", "role": "user", "timestamp": ts + 10_000,
+             "content": "Please remember that temperature for my next drive."},
+        ],
+    }).raise_for_status()
+
+    # 2. セッション終了時に flush を呼び出し、永続的な Markdown 記憶を抽出する
+    client.post(f"{BASE}/flush", json={
+        "session_id": "demo-001", "app_id": "default", "project_id": "default",
+    }).raise_for_status()
+
+    # 3. 記憶を検索する（LLM のみの構成では "keyword" を指定。デフォルトは "hybrid"）
+    res = client.post(f"{BASE}/search", json={
+        "user_id": "alice", "app_id": "default", "project_id": "default",
+        "query": "cabin temperature", "method": "keyword", "top_k": 5,
+    }).raise_for_status().json()
+
+for ep in res["data"]["episodes"]:
+    print(f"[{ep['score']:.2f}] {ep['subject']}: {ep['summary']}")
+```
+
+`~/.everos` を開いて、生成された Markdown ファイルを確認してみてください（インデックスが更新中の場合は、数秒待ってから検索を再実行してください）。レスポンスペイロードの全文は [QUICKSTART.md](../../QUICKSTART.md) に掲載しています。
+
+<details>
+<summary>curl 派の方へ：同じ add → flush → search フローをシェルから実行</summary>
+
+<br>
+
+```bash
+TS=$(($(date +%s)*1000))
+
+curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: application/json' -d "{
+  \"session_id\": \"demo-001\", \"app_id\": \"default\", \"project_id\": \"default\",
+  \"messages\": [
+    {\"sender_id\": \"alice\", \"role\": \"user\", \"timestamp\": $TS, \"content\": \"I prefer a cabin temperature of 22 degrees Celsius.\"},
+    {\"sender_id\": \"alice\", \"role\": \"user\", \"timestamp\": $((TS+10000)), \"content\": \"Please remember that temperature for my next drive.\"}
+  ]}"
+
+curl -X POST http://127.0.0.1:8000/api/v2/memory/flush -H 'Content-Type: application/json' \
+  -d '{"session_id":"demo-001","app_id":"default","project_id":"default"}'
+
+curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: application/json' \
+  -d '{"user_id":"alice","app_id":"default","project_id":"default",
+       "query":"cabin temperature","method":"keyword","top_k":5}'
+```
+
+</details>
+
+<br>
+
+<details>
+<summary>オプション：マルチモーダルファイル（画像・PDF・音声・Office ドキュメント）</summary>
+
+<br>
+
+```bash
+pip install 'everos[multimodal]'             # cairosvg による SVG サポートを追加
+brew install --cask libreoffice              # macOS; Debian/Ubuntu: sudo apt-get install -y libreoffice
+```
+
+次に `~/.everos/everos.toml` で `[multimodal]` を設定します。LibreOffice が必要なのは Office ドキュメント（`.doc`/`.docx`/`.ppt`/`.pptx`/`.xls`/`.xlsx`）を処理する場合のみです（`soffice` で事前に PDF へ変換します）。LibreOffice がない環境では Office ファイルのアップロードが HTTP 415 を返しますが、PDF・画像・音声・HTML・メールの取り込みには影響ありません。詳しくは [docs/multimodal.md](../multimodal.md) をご覧ください。
+
+</details>
+
+<br>
+
+<a id="use-cases"></a>
+## ユースケース
+
+### エンタープライズ向けシナリオ
+
+EverOS は単発のデモ用途ではなく、実運用に耐えるマルチユーザー対応ハードウェアおよびエンタープライズ環境向けに設計されています。共有車両・ウェアラブル・ノート PC・エンボディードロボットといったデバイスにおいて、ローカルの個人識別情報やセンサーコンテキストを EverOS と組み合わせることで、すべての利用者が独立した永続的記憶を保持できます（詳しくは [docs/device-assistant.md](../device-assistant.md) を参照してください）。
+
+#### リファレンス実装：EverOS Voiceprint + Memory
+
+EverOS 上に構築したエンドツーエンドの **Voiceprint + Memory** リファレンススタックをオープンソースで公開しています（他のハードウェア領域向けのリファレンス実装も順次公開予定です）。同じ部屋に複数の話者がいても、1 本のマイクだけでローカル動作・無料の 3D-Speaker 声紋認証が発話者を識別し、Windows・macOS・Linux 上で各ターンを該当する EverOS ID に紐づけます。
+
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/voiceprint-room-en-v2.webp" alt="EverOS Voiceprint + Memory：ローカル話者識別とユーザー別 EverOS メモリの連携" width="100%"></a>
+
+[コード](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [ライブ 3D ルーム](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [リリース引き継ぎガイド](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/handoff.html) · [デバイスアシスタント API](../device-assistant.md)
+
+<br>
+
+#### 対象となる 4 つのハードウェア展開シーン
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+[![スマートコックピット：共有車両向け声紋メモリデモ](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-cockpit.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+
+#### スマートコックピット · 「この温度がちょうどいい。」
+
+声紋による本人識別と車内空調の状態を紐づけることで、次回の乗車時に各ドライバーが好む設定温度を自動で呼び出します。
+
+[ライブデモ](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+
+</td>
+<td width="50%" valign="top">
+
+[![ウェアラブル＆スマートグラス：駐車位置の声紋メモリデモ](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-glasses.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+
+#### ウェアラブル＆スマートグラス · 「どこに駐車したか覚えておいて。」
+
+音声による指示をカメラ映像や位置情報と組み合わせて駐車区画と写真を保存し、戻ってきたときに両方を取り出して提示します。
+
+[ライブデモ](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+
+</td>
+</tr>
+
+<tr>
+<td width="50%" valign="top">
+
+[![AI PC＆ノート PC：スライド作業再開の声紋メモリデモ](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-pc.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+
+#### AI PC＆ノート PC · 「続きは明日やろう。」
+
+音声での意図と作業中の画面コンテキストを結びつけ、資料ファイルと正確なスライド番号を記憶することで、翌朝もシームレスに作業を再開できます。
+
+[ライブデモ](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+
+</td>
+<td width="50%" valign="top">
+
+[![エンボディード AI＆ロボット：マグカップ定位置の声紋メモリデモ](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-robot.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+
+#### エンボディード AI＆ロボット · 「私のマグカップはここだよ。」
+
+話者識別・指差しジェスチャー・空間座標を組み合わせ、一人ひとりの好みの定位置を記憶したうえでマグカップを置きます。
+
+[ライブデモ](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+
+</td>
+</tr>
+</table>
+
+[インタラクティブなブラウザプレビュー](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42 秒デモ動画](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4) · [デバイスアシスタント API](../device-assistant.md)
+
+*注：ブラウザ上のシミュレーションはページを再読み込みするとリセットされ、EverOS への書き込みや実機ハードウェアの制御は行いません。*
+
+<details>
+<summary>マイクを使ってローカルで永続的な音声メモリを試す</summary>
+
+<br>
+
+リファレンスアプリの [EverOS Voiceprint](https://github.com/cyfyifanchen/EverOS-VoicePrint) をローカル環境で起動し、EverOS と連携させて検証できます。オンデバイスで話者を照合し、判定が不確かな場合は読み書きをスキップします。なお、本番環境では別途ユーザー認証と権限管理を実装してください。
+
+</details>
+
+<br>
+
+### コミュニティプロジェクト
+
+EverOS コミュニティによって開発されたオープンソースアプリ・ワークフロー・実験プロジェクトをご紹介します。本リポジトリ同梱のサンプルを含む全ギャラリーは [docs/use-cases.md](../use-cases.md) をご覧ください。
+
+<table>
+<tr>
+<td width="240" valign="middle">
+<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-aiui.webp" alt="スマートグラス向け AIUI Sports Agents" width="224"></a>
+</td>
+<td width="760" valign="middle">
+<strong><a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">AIUI Sports Agents</a></strong> &nbsp;<code>スマートグラス</code><br><br>
+ランニング・サイクリング・インドアローイングに対応したスマートグラス向けスポーツエージェント。ランニング後のサマリー保存用に EverOS 互換メモリバックエンド契約をオプションでサポートしています。<br><br>
+<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">コード</a>
+</td>
+</tr>
+<tr>
+<td width="240" valign="middle">
+<a href="https://evermind.ai/usecase_reunite"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-reunite.webp" alt="Reunite - Find With EverOS" width="224"></a>
+</td>
+<td width="760" valign="middle">
+<strong><a href="https://evermind.ai/usecase_reunite">Reunite - Find With EverOS</a></strong> &nbsp;<code>公益</code><br><br>
+親の記憶と子どもの記憶をそれぞれ記述することで、Reunite がセマンティックメモリを活用して一致候補を浮かび上がらせる取り組みです。<br><br>
+<a href="https://evermind.ai/usecase_reunite">詳しく見る</a>
+</td>
+</tr>
+<tr>
+<td width="240" valign="middle">
+<a href="https://github.com/tt-a1i/hive"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-hive.webp" alt="Hive Orchestrator" width="224"></a>
+</td>
+<td width="760" valign="middle">
+<strong><a href="https://github.com/tt-a1i/hive">Hive Orchestrator</a></strong> &nbsp;<code>コーディングエージェント</code><br><br>
+Claude Code・Codex・Gemini・OpenCode が実際の PTY プロセスとして協調動作する、ブラウザネイティブな CLI コーディングエージェント向けハイブマインド基盤です。<br><br>
+<a href="https://github.com/tt-a1i/hive">コード</a>
+</td>
+</tr>
+<tr>
+<td width="240" valign="middle">
+<a href="https://github.com/xunyud/Earth-Online"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-earth.webp" alt="Earth Online Memory Game" width="224"></a>
+</td>
+<td width="760" valign="middle">
+<strong><a href="https://github.com/xunyud/Earth-Online">Earth Online Memory Game</a></strong> &nbsp;<code>メモリゲーム</code><br><br>
+日々のタスク計画を生き生きとしたクエストログに変える、記憶機能を備えた生産性ゲームです。<br><br>
+<a href="https://github.com/xunyud/Earth-Online">コード</a>
+</td>
+</tr>
+</table>
+
+<br>
+
+<a id="open-source-ecosystem"></a>
+## オープンソースエコシステム
+
+EverOS は単体のユーティリティではなく、**EverMind オープンソースエコシステム**の中核ランタイムです。記憶オペレーター、検索アルゴリズム、長文コンテキスト向けアテンション、スキルコーパス、長期評価ベンチマーク、MCP ブリッジ、各種エージェントプラグインがそれぞれ独立した専門リポジトリとして整備され、エンドツーエンドの記憶スタックを構成します。
+
+### EverMind リポジトリ一覧
+
+<table>
+<tr>
+<th colspan="2">メモリランタイム＆コネクター</th>
+</tr>
+<tr>
+<td width="26%"><strong>EverOS</strong> <em>（本リポジトリ）</em></td>
+<td>エージェントやデバイス向けのローカルファースト・Markdown ネイティブ長期記憶ランタイム。</td>
+</tr>
+<tr>
+<td width="26%"><strong><a href="../../plugins/mcp/README.md">plugins/mcp</a></strong> <em>（本リポジトリ内）</em></td>
+<td>Claude Code・Codex・Claude Desktop・Cursor を EverOS に接続する公式 MCP サーバー（<code>uvx everos-mcp</code>）。</td>
+</tr>
+<tr>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/plugins">EverMind-AI/plugins</a></strong></td>
+<td>DeepSeek Harness・Hermes Agent・OpenClaw・Dify（セルフホスト版およびクラウド版）向けの公式プラグイン集。</td>
+</tr>
+<tr>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
+<td>メモリファーストの能動性（プロアクティビティ）とスキル進化を探求するオープンソースのエージェントハーネス。</td>
+</tr>
+<tr>
+<th colspan="2">アルゴリズム・研究・評価</th>
+</tr>
+<tr>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverAlgo">EverAlgo</a></strong></td>
+<td>EverOS を支えるステートレスな抽出・ランキング・パース・記憶オペレーター群。</td>
+</tr>
+<tr>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/HyperMem">HyperMem</a></strong></td>
+<td>長期会話の粗密（Coarse-to-Fine）検索を実現するハイパーグラフベースの階層型メモリ。</td>
+</tr>
+<tr>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/MSA">MSA</a></strong></td>
+<td>スケーラブルな潜在記憶と 1 億トークン級コンテキストを実現する Memory Sparse Attention。</td>
+</tr>
+<tr>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/SkillCorpus">SkillCorpus</a></strong></td>
+<td>検索・評価ツール付きで整備された、すぐ検索に使えるエージェントスキルコーパス。</td>
+</tr>
+<tr>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMemBench">EverMemBench</a></strong></td>
+<td>メモリシステムにおける事実想起・応用推論・パーソナライズ汎化性能を評価するベンチマーク。</td>
+</tr>
+<tr>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/EvoAgentBench">EvoAgentBench</a></strong></td>
+<td>エージェントの自己進化・転移効率・エラー回避・スキル活用を長期的に評価するベンチマーク。</td>
+</tr>
+</table>
+
+<br>
+
+### お使いのエージェントと連携
+
+<img src="https://github.com/user-attachments/assets/b8ce998a-b3ef-4fc9-a788-b69f956f212e" alt="すべてのエージェントに共通の記憶を：Claude Code、Claude Desktop、Codex、Cursor、Devin、OpenCode、Kimi Code、DeepSeek Harness、Hermes、OpenClaw、Dify、WorkBuddy、Lody、MiniMax Code が 1 つの EverOS メモリレイヤーを共有" width="100%">
+
+<br>
+
+EverOS は公式およびオープンソースのインテグレーションを通じて、コーディングエージェント、MCP ホスト、ワークフロープラットフォームとシームレスに連携します。以下のセットアップガイドを選ぶか、[`plugins/`](../../plugins/README.md) または [EverMind-AI/plugins](https://github.com/EverMind-AI/plugins) をご覧ください。
+
+<table>
+<tr>
+<td width="28%"><strong>MCP クライアント</strong><br><sub>Claude Code, Codex, Claude Desktop, Cursor</sub></td>
+<td>stdio 経由の公式 <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> サーバー（<code>uvx everos-mcp</code>）。詳細は <a href="../mcp.md">MCP セットアップガイド</a>を参照してください。</td>
+</tr>
+<tr>
+<td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
+<td>記憶機能を備えた DeepSeek Harness エージェント向けの <a href="https://github.com/EverMind-AI/plugins/tree/main/dsh">DSH プラグイン</a>。</td>
+</tr>
+<tr>
+<td width="28%"><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
+<td>Hermes セッションをまたいで記憶を永続化する <a href="https://github.com/EverMind-AI/plugins/tree/main/hermes">Hermes プラグイン</a>。</td>
+</tr>
+<tr>
+<td width="28%"><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
+<td>自動リコール・自動キャプチャ・セッションメモリのライフサイクル管理を行う <a href="https://github.com/EverMind-AI/plugins/tree/main/openclaw">OpenClaw プラグイン</a>。</td>
+</tr>
+<tr>
+<td width="28%"><strong><a href="https://dify.ai">Dify</a></strong></td>
+<td>ワークフローやエージェントから明示的に記憶を検索・保存できる<a href="https://github.com/EverMind-AI/plugins/tree/main/dify">セルフホスト版</a>および<a href="https://github.com/EverMind-AI/plugins/tree/main/dify_cloud">クラウド版</a>ツール。</td>
+</tr>
+</table>
+
+<br>
+
+### ローンチパートナー
+
+EverMind および EverOS と連携し、エージェントやワークフローへ共有可能な永続的記憶をもたらす公式・オープンソースのエコシステムパートナーです。各ポスターをクリックすると X の発表投稿をご覧いただけます。
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+[![EverMind × Lody：エージェントを切り替えても、記憶はそのまま。](https://github.com/user-attachments/assets/c63caf2b-128b-4025-9f8a-2977e0bb1d47)](https://x.com/evermind/status/2125079899857989769)
+
+#### EverMind × Lody
+
+エージェントを切り替えても記憶はそのまま。Lody 内のコーディングエージェント間を移動しても、コンテキストがシームレスに引き継がれます。
+
+[発表投稿](https://x.com/evermind/status/2125079899857989769) · [Lody](https://github.com/LodyAI/Lody)
+
+</td>
+<td width="50%" valign="top">
+
+[![EverOS メモリ、OpenClaw 2.0 に対応](https://github.com/user-attachments/assets/a0a654c9-8cdd-46a7-80a5-6eaf3fd580b6)](https://x.com/evermind/status/2094693219695255703)
+
+#### EverOS × OpenClaw 2.0
+
+OpenClaw 2.0 にリリース初日から EverOS メモリを統合。応答前の自動リコールと各ターン後の自動キャプチャに対応します。
+
+[発表投稿](https://x.com/evermind/status/2094693219695255703) · [セットアップガイド](https://github.com/EverMind-AI/plugins/tree/main/openclaw)
+
+</td>
+</tr>
+
+<tr>
+<td width="50%" valign="top">
+
+[![EverMind × Dify：すべての Dify ワークフローに長期記憶を](https://github.com/user-attachments/assets/df85be9a-bdc5-4a0c-9c05-a1c39a9f0c72)](https://x.com/evermind/status/2092916532045394307)
+
+#### EverMind × Dify
+
+あらゆる Dify ワークフローに長期記憶を追加。セルフホスト環境・クラウド環境のどちらにも対応しています。
+
+[発表投稿](https://x.com/evermind/status/2092916532045394307) · [セルフホスト版プラグイン](https://github.com/EverMind-AI/plugins/tree/main/dify) · [クラウド版プラグイン](https://github.com/EverMind-AI/plugins/tree/main/dify_cloud)
+
+</td>
+<td width="50%" valign="top">
+
+[![EverMind × Kimi Code：Kimi Code が共有メモリに対応](https://github.com/user-attachments/assets/fbb6dc12-8010-48d6-afc6-fae778b0b06c)](https://x.com/evermind/status/2075084561558671838)
+
+#### EverMind × Kimi Code
+
+Kimi Code 向けの共有メモリ。ワンプロンプトのセットアップで、他のエージェントがすでに学習しているコンテキストをそのまま再利用できます。
+
+[発表投稿](https://x.com/evermind/status/2075084561558671838) · [Kimi Code](https://github.com/MoonshotAI/kimi-code)
+
+</td>
+</tr>
+</table>
+
+<br>
+
+## ドキュメント
+
+- [QUICKSTART.md](../../QUICKSTART.md) — エンドツーエンドのチュートリアルと API レスポンス例
+- [docs/api.md](../api.md) — HTTP API v2 完全リファレンス
+- [docs/how-memory-works.md](../how-memory-works.md) — Markdown・SQLite・LanceDB とリコール処理の仕組み
+- [docs/mcp.md](../mcp.md) — `everos-mcp` 経由で Claude Code・Codex・Claude Desktop・Cursor を接続
+- [docs/multimodal.md](../multimodal.md) — 画像・PDF・音声・Office ファイルの取り込み
+- [docs/device-assistant.md](../device-assistant.md) — マルチユーザーデバイス向け書き込みパスと所有権ルール
+- [docs/use-cases.md](../use-cases.md) — ユースケース一覧とインテグレーション例
+- [benchmarks/README.md](../../benchmarks/README.md) — LoCoMo・LongMemEval・EverMemBench・SubtleMemory 結果の再現手順
+- [docs/engineering.md](../engineering.md) — コントリビューター向け開発リファレンス：ビルド・テスト・CI・規約
+- [docs/migration-to-1.0.0.md](../migration-to-1.0.0.md) — レガシー API からの移行ガイド
+- [CHANGELOG.md](../../CHANGELOG.md) — リリースノート
+- [CONTRIBUTING.md](../../CONTRIBUTING.md) — コントリビューション方法
+
+<br>
+
+<a id="community--contributing"></a>
+## コミュニティ＆コントリビューション
+
+[Discord](https://discord.gg/QHQ2YYp7cH)、[WeCom](https://github.com/EverMind-AI/EverOS/discussions/67)、または [X (@evermind)](https://x.com/evermind) でコミュニティにぜひご参加ください。記憶手法、ベンチマーク、インテグレーション、ドキュメント、バグ修正など幅広いコントリビューションを歓迎しています。PR を作成する前に [Issues](https://github.com/EverMind-AI/EverOS/issues) と [CONTRIBUTING.md](../../CONTRIBUTING.md) をご確認ください。
+
+ディスカッション、コラボレーション、EverOS を使って構築したプロジェクトの共有などは、メンテナーの [@ElliotChen](https://x.com/ElliotChen)（X）または [@cyfyifanchen](https://github.com/cyfyifanchen)（GitHub）までお気軽にご連絡ください。
+
+### 開発環境のセットアップ
+
+```bash
+git clone https://github.com/EverMind-AI/EverOS.git && cd EverOS
+uv sync                   # ./.venv を作成して依存パッケージをインストール
+uv run everos init        # ~/.everos/everos.toml に OpenRouter キーを追加
+uv run everos --help
+make test
+```
+
+### コントリビューター
+
+EverOS の開発に協力してくださったすべての皆さまに感謝します（Git 履歴整理以前のマージ済み PR 履歴から復元された初期コントリビューターを含みます。[リアルタイムのコミットグラフ](https://github.com/EverMind-AI/EverOS/graphs/contributors)）。
+
+<!-- contributors:start -->
+<p>
+  <a href="https://github.com/cyfyifanchen" title="cyfyifanchen"><img src="https://github.com/cyfyifanchen.png?size=80" width="44" height="44" alt="cyfyifanchen"></a>
+  <a href="https://github.com/gloryfromca" title="gloryfromca"><img src="https://github.com/gloryfromca.png?size=80" width="44" height="44" alt="gloryfromca"></a>
+  <a href="https://github.com/chuiwenwei" title="chuiwenwei"><img src="https://github.com/chuiwenwei.png?size=80" width="44" height="44" alt="chuiwenwei"></a>
+  <a href="https://github.com/Kendrick-Song" title="Kendrick-Song"><img src="https://github.com/Kendrick-Song.png?size=80" width="44" height="44" alt="Kendrick-Song"></a>
+  <a href="https://github.com/dani1005" title="dani1005"><img src="https://github.com/dani1005.png?size=80" width="44" height="44" alt="dani1005"></a>
+  <a href="https://github.com/gouyu-hou" title="gouyu-hou"><img src="https://github.com/gouyu-hou.png?size=80" width="44" height="44" alt="gouyu-hou"></a>
+  <a href="https://github.com/Yangtze-Seventh" title="Yangtze-Seventh"><img src="https://github.com/Yangtze-Seventh.png?size=80" width="44" height="44" alt="Yangtze-Seventh"></a>
+  <a href="https://github.com/Zeming-Yuan" title="Zeming-Yuan"><img src="https://github.com/Zeming-Yuan.png?size=80" width="44" height="44" alt="Zeming-Yuan"></a>
+  <a href="https://github.com/hylarucoder" title="hylarucoder"><img src="https://github.com/hylarucoder.png?size=80" width="44" height="44" alt="hylarucoder"></a>
+  <a href="https://github.com/shallyan" title="shallyan"><img src="https://github.com/shallyan.png?size=80" width="44" height="44" alt="shallyan"></a>
+  <a href="https://github.com/feiiiiii5" title="feiiiiii5"><img src="https://github.com/feiiiiii5.png?size=80" width="44" height="44" alt="feiiiiii5"></a>
+  <a href="https://github.com/troyhua" title="troyhua"><img src="https://github.com/troyhua.png?size=80" width="44" height="44" alt="troyhua"></a>
+  <a href="https://github.com/flyto168" title="flyto168"><img src="https://github.com/flyto168.png?size=80" width="44" height="44" alt="flyto168"></a>
+  <a href="https://github.com/ivarunchaudhary" title="ivarunchaudhary"><img src="https://github.com/ivarunchaudhary.png?size=80" width="44" height="44" alt="ivarunchaudhary"></a>
+  <a href="https://github.com/LivXue" title="LivXue"><img src="https://github.com/LivXue.png?size=80" width="44" height="44" alt="LivXue"></a>
+  <a href="https://github.com/sarankumar1325" title="sarankumar1325"><img src="https://github.com/sarankumar1325.png?size=80" width="44" height="44" alt="sarankumar1325"></a>
+  <a href="https://github.com/tonydzi" title="tonydzi"><img src="https://github.com/tonydzi.png?size=80" width="44" height="44" alt="tonydzi"></a>
+  <a href="https://github.com/Yin123-ybh" title="Yin123-ybh"><img src="https://github.com/Yin123-ybh.png?size=80" width="44" height="44" alt="Yin123-ybh"></a>
+  <a href="https://github.com/1AbdullahButt" title="1AbdullahButt"><img src="https://github.com/1AbdullahButt.png?size=80" width="44" height="44" alt="1AbdullahButt"></a>
+  <a href="https://github.com/2030XiaoGe" title="2030XiaoGe"><img src="https://github.com/2030XiaoGe.png?size=80" width="44" height="44" alt="2030XiaoGe"></a>
+  <a href="https://github.com/abdelhadi703" title="abdelhadi703"><img src="https://github.com/abdelhadi703.png?size=80" width="44" height="44" alt="abdelhadi703"></a>
+  <a href="https://github.com/chuanruihu" title="chuanruihu"><img src="https://github.com/chuanruihu.png?size=80" width="44" height="44" alt="chuanruihu"></a>
+  <a href="https://github.com/Fearvox" title="Fearvox"><img src="https://github.com/Fearvox.png?size=80" width="44" height="44" alt="Fearvox"></a>
+  <a href="https://github.com/Frank-zhu2000" title="Frank-zhu2000"><img src="https://github.com/Frank-zhu2000.png?size=80" width="44" height="44" alt="Frank-zhu2000"></a>
+  <a href="https://github.com/gdshjzm" title="gdshjzm"><img src="https://github.com/gdshjzm.png?size=80" width="44" height="44" alt="gdshjzm"></a>
+  <a href="https://github.com/jasperfishy" title="jasperfishy"><img src="https://github.com/jasperfishy.png?size=80" width="44" height="44" alt="jasperfishy"></a>
+  <a href="https://github.com/Lumea-art" title="Lumea-art"><img src="https://github.com/Lumea-art.png?size=80" width="44" height="44" alt="Lumea-art"></a>
+  <a href="https://github.com/lurmou" title="lurmou"><img src="https://github.com/lurmou.png?size=80" width="44" height="44" alt="lurmou"></a>
+  <a href="https://github.com/nurlanmnn" title="nurlanmnn"><img src="https://github.com/nurlanmnn.png?size=80" width="44" height="44" alt="nurlanmnn"></a>
+  <a href="https://github.com/nxcjs" title="nxcjs"><img src="https://github.com/nxcjs.png?size=80" width="44" height="44" alt="nxcjs"></a>
+  <a href="https://github.com/O1sumitkumar" title="O1sumitkumar"><img src="https://github.com/O1sumitkumar.png?size=80" width="44" height="44" alt="O1sumitkumar"></a>
+  <a href="https://github.com/richa-nvidia" title="richa-nvidia"><img src="https://github.com/richa-nvidia.png?size=80" width="44" height="44" alt="richa-nvidia"></a>
+  <a href="https://github.com/samuelrojas-dev" title="samuelrojas-dev"><img src="https://github.com/samuelrojas-dev.png?size=80" width="44" height="44" alt="samuelrojas-dev"></a>
+  <a href="https://github.com/simplast" title="simplast"><img src="https://github.com/simplast.png?size=80" width="44" height="44" alt="simplast"></a>
+  <a href="https://github.com/YueAWu" title="YueAWu"><img src="https://github.com/YueAWu.png?size=80" width="44" height="44" alt="YueAWu"></a>
+  <a href="https://github.com/zc277584121" title="zc277584121"><img src="https://github.com/zc277584121.png?size=80" width="44" height="44" alt="zc277584121"></a>
+  <a href="https://github.com/AI-J-IN" title="AI-J-IN"><img src="https://github.com/AI-J-IN.png?size=80" width="44" height="44" alt="AI-J-IN"></a>
+  <a href="https://github.com/deadpool66" title="deadpool66"><img src="https://github.com/deadpool66.png?size=80" width="44" height="44" alt="deadpool66"></a>
+  <a href="https://github.com/fatflowers" title="fatflowers"><img src="https://github.com/fatflowers.png?size=80" width="44" height="44" alt="fatflowers"></a>
+  <a href="https://github.com/kellyvv" title="kellyvv"><img src="https://github.com/kellyvv.png?size=80" width="44" height="44" alt="kellyvv"></a>
+  <a href="https://github.com/pazyork" title="pazyork"><img src="https://github.com/pazyork.png?size=80" width="44" height="44" alt="pazyork"></a>
+  <a href="https://github.com/ww-k" title="ww-k"><img src="https://github.com/ww-k.png?size=80" width="44" height="44" alt="ww-k"></a>
+  <a href="https://github.com/0xKT" title="0xKT"><img src="https://github.com/0xKT.png?size=80" width="44" height="44" alt="0xKT"></a>
+  <a href="https://github.com/alwaysday1" title="alwaysday1"><img src="https://github.com/alwaysday1.png?size=80" width="44" height="44" alt="alwaysday1"></a>
+  <a href="https://github.com/pazyorkcc" title="pazyorkcc"><img src="https://github.com/pazyorkcc.png?size=80" width="44" height="44" alt="pazyorkcc"></a>
+</p>
+<!-- contributors:end -->
+
+### スター数の推移
+
+EverOS があなたのエージェントスタックの役に立ったら、オープンソースのメモリコミュニティを応援するためにもぜひスターをお願いします。
+
+<a href="https://www.star-history.com/#EverMind-AI/EverOS&Date">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=EverMind-AI/EverOS&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=EverMind-AI/EverOS&type=Date" />
+   <img alt="スター数の推移チャート" src="https://api.star-history.com/svg?repos=EverMind-AI/EverOS&type=Date" width="100%" />
+ </picture>
+</a>
+
+### ライセンス
+
+[Apache License 2.0](../../LICENSE) — サードパーティの権利表記については [NOTICE](../../NOTICE) を参照してください。
+
+### 引用
+
+研究で EverOS を使用する場合は、[CITATION.md](../../CITATION.md) を参照してください。
