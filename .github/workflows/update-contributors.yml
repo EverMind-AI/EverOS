@@ -1,6 +1,6 @@
-# Automatically keeps the unified 44px contributor avatar wall in README.md and
-# README.zh-CN.md in sync with GitHub contributors + merged PR authors while
-# preserving early contributors recovered from pre-cleanup PR history.
+# Automatically keeps the unified 44px contributor avatar wall in README.md,
+# README.zh-CN.md, and docs/readme/ in sync with GitHub contributors + merged PR
+# authors while preserving early contributors recovered from pre-cleanup PR history.
 #
 # By default, runs with `--only-on-new` so existing contributors merging PRs
 # never create noisy rank-swap PRs; a refresh PR is opened only when at least
@@ -68,18 +68,18 @@ jobs:
           BRANCH: docs/update-contributors
           PR_TITLE: "docs(readme): refresh contributors wall"
         run: |
-          if git diff --quiet README.md README.zh-CN.md; then
+          if git diff --quiet README.md README.zh-CN.md docs/readme/; then
             echo "Contributor wall already up to date; nothing to open." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
           python3 scripts/check_docs.py
-          python3 scripts/check_cjk.py README.md
+          python3 scripts/check_cjk.py README.md docs/readme/
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add README.md README.zh-CN.md
+          git add README.md README.zh-CN.md docs/readme/
           git commit -m "$PR_TITLE"
           git push --force origin "HEAD:refs/heads/$BRANCH"
 
@@ -91,7 +91,7 @@ jobs:
           {
             echo "## Summary"
             echo ""
-            echo "Refreshes the unified contributor avatar wall in \`README.md\` and \`README.zh-CN.md\` via \`scripts/update_contributors.py\`."
+            echo "Refreshes the unified contributor avatar wall across \`README.md\`, \`README.zh-CN.md\`, and \`docs/readme/\` via \`scripts/update_contributors.py\`."
             if [ -n "$added_md" ]; then
               echo ""
               echo "Newly added contributors:"
@@ -105,8 +105,8 @@ jobs:
             echo "## Verification"
             echo ""
             echo '```text'
-            echo "python3 scripts/check_docs.py          # passed"
-            echo "python3 scripts/check_cjk.py README.md # clean"
+            echo "python3 scripts/check_docs.py                        # passed"
+            echo "python3 scripts/check_cjk.py README.md docs/readme/  # clean"
             echo '```'
             echo ""
             echo "By submitting this pull request, I agree that my contribution is licensed under"

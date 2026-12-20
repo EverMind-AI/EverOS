@@ -29,7 +29,18 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_REPO = "EverMind-AI/EverOS"
-DEFAULT_FILES = (Path("README.md"), Path("README.zh-CN.md"))
+DEFAULT_FILES = (
+    Path("README.md"),
+    Path("README.zh-CN.md"),
+    Path("docs/readme/README.ja.md"),
+    Path("docs/readme/README.ko.md"),
+    Path("docs/readme/README.es.md"),
+    Path("docs/readme/README.fr.md"),
+    Path("docs/readme/README.pt.md"),
+    Path("docs/readme/README.tr.md"),
+    Path("docs/readme/README.ru.md"),
+    Path("docs/readme/README.uk.md"),
+)
 
 START_MARKER = "<!-- contributors:start -->"
 END_MARKER = "<!-- contributors:end -->"
