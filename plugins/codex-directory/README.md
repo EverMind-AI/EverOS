@@ -1,7 +1,5 @@
 # EverOS memory for ChatGPT and Codex
 
-> **Connecting Codex to EverOS 2.0 (EverOS2.0)?** For Cloud 2.0 Preview, use the [official Codex setup guide](https://github.com/EverMind-AI/everos2-plugins/blob/main/CONNECT.md) and the `everos@everos2` plugin. It handles team invitations and browser approval. Existing ChatGPT and remote MCP connections can keep using the setup below.
-
 This is the EverOS plugin for the OpenAI plugin directory. It has one skill and one remote MCP server.
 
 EverOS is the context and memory layer for your organization's AI agents. The plugin lets ChatGPT and Codex save to and read from one memory space in your EverOS account.

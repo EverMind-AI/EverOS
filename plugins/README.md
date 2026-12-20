@@ -2,8 +2,6 @@
 
 Official protocol bridges, coding-agent hooks, and workflow integrations maintained in the EverOS monorepo so core API changes, plugins, and community contributions evolve together.
 
-> **Using EverOS 2.0 Cloud Preview?** For the hosted EverOS 2.0 Cloud / Team engine (`everos@everos2`), use the dedicated [EverMind-AI/everos2-plugins](https://github.com/EverMind-AI/everos2-plugins) repository ([setup guide](https://github.com/EverMind-AI/everos2-plugins/blob/main/CONNECT.md)), which covers 8 coding agents (Claude Code, Codex, Cursor, Antigravity, OpenCode, Pi, DSH, Hermes).
-
 ## Included in This Repository
 
 ### Protocol Bridges & Local Agent Hosts
@@ -21,15 +19,15 @@ Official protocol bridges, coding-agent hooks, and workflow integrations maintai
 
 | Plugin | Path | Install / Entry | Description |
 | :--- | :--- | :--- | :--- |
-| **Dify (Self-Hosted)** | [`plugins/dify`](dify/README.md) | Package `.difypkg` with the Dify CLI | Explicit `search_memory` and `add_memory` tools backed by a self-hosted EverOS service. |
-| **Dify Cloud** | [`plugins/dify_cloud`](dify_cloud/README.md) | Package `.difypkg` with the Dify CLI | Explicit `search_memory` and `add_memory` tools backed by EverOS Cloud (API URL + API key). |
+| **Dify (Self-Hosted)** | [`plugins/dify`](dify/README.md) | [Dify Marketplace](https://marketplace.dify.ai/plugin/evermind-ai/everos) or package `.difypkg` with the Dify CLI | Explicit `search_memory` and `add_memory` tools backed by a self-hosted EverOS service. |
+| **Dify Cloud** | [`plugins/dify_cloud`](dify_cloud/README.md) | [Dify Marketplace](https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud) or package `.difypkg` with the Dify CLI | Explicit `search_memory` and `add_memory` tools backed by EverOS Cloud (API URL + API key). |
 
 ### Hosted MCP & App Directory Packages
 
 | Plugin | Path | Host | Description |
 | :--- | :--- | :--- | :--- |
-| **Codex / ChatGPT Directory** | [`plugins/codex-directory`](codex-directory/README.md) | ChatGPT & Codex app directory | OAuth package connecting to the hosted EverOS MCP server (`https://everos-mcp.evermind.ai/mcp`). |
-| **Antigravity** | [`plugins/antigravity`](antigravity/README.md) | Antigravity Plugin Marketplace | OAuth plugin package connecting Antigravity to the hosted EverOS MCP server. |
+| **Codex / ChatGPT Directory** | [`plugins/codex-directory`](codex-directory/README.md) | ChatGPT & Codex app directory | OAuth package connecting to the hosted EverOS MCP server (`https://everos-mcp.evermind.ai/mcp`; see [Cloud MCP docs](https://docs.evermind.ai/cloud/mcp)). |
+| **Antigravity** | [`plugins/antigravity`](antigravity/README.md) | Antigravity Plugin Marketplace | OAuth plugin package connecting Google Antigravity to the hosted EverOS MCP server. |
 | **Agent Plugin (1.0)** | [`plugins/agent-plugin`](agent-plugin/README.md) | VS Code & GitHub Copilot CLI | [Agent Plugins 1.0](https://agent-plugins.org) package (`copilot plugin install EverMind-AI/EverOS:plugins/agent-plugin`). |
 
 Root-level marketplace and registry manifests wired to this directory:
@@ -37,6 +35,20 @@ Root-level marketplace and registry manifests wired to this directory:
 - [`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json) → `./plugins/claude-code`
 - [`.agents/plugins/marketplace.json`](../.agents/plugins/marketplace.json) → `./plugins/codex`
 - [`server.json`](../server.json) → MCP Registry metadata (`io.github.EverMind-AI/everos`)
+
+## Companion Ecosystem Packages & Integrations
+
+Official plugins, SDKs, platform components, and observability tools maintained in dedicated repositories or in-repo examples:
+
+| Integration | Repository / Path | Install / Entry | Description |
+| :--- | :--- | :--- | :--- |
+| **Unified Multi-Agent CLI (31 hosts)** | [EverMind-AI/EverMe](https://github.com/EverMind-AI/EverMe) | `npm install -g @everme/cli` · [EverOS Console](https://everos.evermind.ai) | One-command setup covering 31 local hosts—including WorkBuddy, Cursor, Devin, Kimi Code, OpenCode, Kilo Code, Qwen Code, MiniMax Code, Cline CLI, Qoder CLI, Grok Build, Pi, oh-my-pi, LobsterAI, LangBot, CowAgent, nanobot, ZeroClaw, PicoClaw, NanoClaw, and Qwen Office. |
+| **Convex Component** | [EverMind-AI/EverOS-Convex](https://github.com/EverMind-AI/EverOS-Convex) | `npm install @everos-ai/convex @convex-dev/agent zod` ([Convex Directory](https://www.convex.dev/components/everos-ai/convex)) | Native Convex component (`@everos-ai/convex`) with one-line `@convex-dev/agent` long-term memory. |
+| **AstrBot Plugin** | [EverMind-AI/astrbot_plugin_everos](https://github.com/EverMind-AI/astrbot_plugin_everos) | Install via AstrBot plugin panel or Git URL | Official AstrBot memory plugin supporting both self-hosted EverOS and EverOS Cloud. |
+| **EverOS Cloud Python SDK** | [EverMind-AI/everos-cloud-sdk-python](https://github.com/EverMind-AI/everos-cloud-sdk-python) | `pip install everos-cloud` ([PyPI](https://pypi.org/project/everos-cloud/)) | Typed Pydantic v2 Python client for the EverOS Cloud Memory API v2. |
+| **EverOS Developer Tools** | [EverMind-AI/EverOS-Tools](https://github.com/EverMind-AI/EverOS-Tools) | `npx skills add https://github.com/EverMind-AI/everos-tools` | `everos-sdk-upgrade` skill for scanning and migrating EverOS integrations in Claude Code, Codex, and Cursor. |
+| **Langfuse Observability** | [`examples/langfuse`](../examples/langfuse/README.md) | `pip install "everos[otel]"` | Native OpenTelemetry span and recall-score export to Langfuse with no wrapper code. |
+| **MemTrace Attribution** | [`examples/memtrace`](../examples/memtrace/README.md) | `uv sync --extra memtrace` | Execution-graph memory diagnostics and failure attribution ([docs](../docs/memtrace-graphs.md)). |
 
 ## Architecture & Hygiene Rules
 

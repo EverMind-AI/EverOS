@@ -352,13 +352,13 @@ EverOS створено для промислових багатокористу
 <a id="open-source-ecosystem"></a>
 ## Відкрита екосистема
 
-EverOS — це не ізольована утиліта, а базове середовище виконання **відкритої екосистеми EverMind**. Окремі спеціалізовані репозиторії охоплюють оператори пам'яті, алгоритми пошуку, увагу для наддовгого контексту, корпуси навичок, лонгітюдні бенчмарки, MCP-мости та плагіни для агентів, які складаються в єдиний наскрізний стек пам'яті.
+EverOS — це не ізольована утиліта, а базове середовище виконання **відкритої екосистеми EverMind**. Окремі спеціалізовані репозиторії охоплюють плагіни для агентів, SDK, платформні компоненти, алгоритми пам'яті, увагу для наддовгого контексту, корпуси навичок і лонгітюдні бенчмарки, які складаються в єдиний наскрізний стек пам'яті.
 
 ### Репозиторії EverMind
 
 <table>
 <tr>
-<th colspan="2">Середовище виконання пам'яті та конектори</th>
+<th colspan="2">Середовище виконання пам'яті, плагіни та SDK</th>
 </tr>
 <tr>
 <td width="26%"><strong>EverOS</strong> <em>(цей репозиторій)</em></td>
@@ -366,11 +366,15 @@ EverOS — це не ізольована утиліта, а базове сер
 </tr>
 <tr>
 <td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>(у цьому репозиторії)</em></td>
-<td>Офіційний MCP-сервер (<code>uvx everos-mcp</code>) і хост-плагіни для Claude Code, Codex, OpenClaw, Hermes Agent, DeepSeek Harness, Dify, Antigravity та VS Code / Copilot CLI.</td>
+<td>Офіційний MCP-сервер (<code>uvx everos-mcp</code>) і 10 хост-плагінів для Claude Code, Codex, OpenClaw, Hermes Agent, DeepSeek Harness, Dify, Antigravity та VS Code / Copilot CLI.</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/everos2-plugins">EverMind-AI/everos2-plugins</a></strong></td>
-<td>Окремий репозиторій плагінів EverOS 2.0 Cloud Preview для 8 агентів розробки (Claude Code, Codex, Cursor, Antigravity, OpenCode, Pi, DSH, Hermes).</td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMe">EverMind-AI/EverMe</a></strong></td>
+<td>Відкритий CLI (<code>evercli</code>) і мультиагентний набір плагінів, що охоплюють 31 локальний ШІ-хост в EverMe та EverOS.</td>
+</tr>
+<tr>
+<td width="26%"><strong>SDK і компоненти</strong></td>
+<td><a href="https://github.com/EverMind-AI/everos-cloud-sdk-python">everos-cloud-sdk-python</a> (PyPI) · <a href="https://github.com/EverMind-AI/EverOS-Convex">EverOS-Convex</a> (<a href="https://www.convex.dev/components/everos-ai/convex">Convex Directory</a>) · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">astrbot_plugin_everos</a> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS-Tools</a></td>
 </tr>
 <tr>
 <td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
@@ -413,30 +417,28 @@ EverOS — це не ізольована утиліта, а базове сер
 
 <br>
 
-EverOS підключається до агентів розробки, MCP-хостів і платформ автоматизації через офіційні плагіни в [`plugins/`](../../plugins/README.md) (для EverOS 2.0 Cloud Preview див. [EverMind-AI/everos2-plugins](https://github.com/EverMind-AI/everos2-plugins)).
+Єдиний спільний шар пам'яті для **понад 30 агентів розробки, персональних агентних хостів, платформ робочих процесів і стеків спостережуваності** — із підтримкою як локальної open-source-версії EverOS, так і [EverOS Cloud](https://everos.evermind.ai).
 
 <table>
 <tr>
-<td width="28%"><strong>MCP-клієнти</strong><br><sub>Claude Code, Codex, Claude Desktop, Cursor</sub></td>
-<td>Офіційний сервер <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> через stdio (<code>uvx everos-mcp</code>), а також нативні hook-плагіни для <a href="../../plugins/claude-code/README.md">Claude Code</a> і <a href="../../plugins/codex/README.md">Codex</a>. Див. <a href="../mcp.md">посібник із налаштування MCP</a>.</td>
+<td width="28%" valign="top"><strong>Агенти розробки та IDE</strong><br><sub>16 середовищ</sub></td>
+<td><a href="../../plugins/claude-code/README.md">Claude Code</a> · <a href="../../plugins/codex/README.md">Codex</a> · <a href="../mcp.md">Cursor</a> · <a href="../../plugins/antigravity/README.md">Google Antigravity</a> · <a href="../../plugins/agent-plugin/README.md">VS Code і Copilot CLI</a> · <a href="../../plugins/dsh/README.md">DeepSeek Harness</a><br><sub>Також через <a href="../mcp.md">MCP</a> та <a href="https://github.com/EverMind-AI/EverMe">єдиний CLI</a>: Kimi Code, OpenCode, Pi, Devin, Kilo Code, Qwen Code, MiniMax Code, Cline CLI, Qoder CLI, Grok Build.</sub></td>
 </tr>
 <tr>
-<td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
-<td><a href="../../plugins/dsh/README.md">Плагін DSH</a> для агентів DeepSeek Harness із підтримкою пам'яті.</td>
+<td width="28%" valign="top"><strong>Персональні та автономні агенти</strong><br><sub>16 хостів</sub></td>
+<td><a href="../../plugins/openclaw/README.md">OpenClaw і LobsterAI</a> · <a href="../../plugins/hermes/README.md">Hermes Agent</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude і ChatGPT (OAuth MCP)</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub>Також сумісні через <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> та <a href="https://everos.evermind.ai">EverOS Console</a>: LangBot, CowAgent, nanobot, oh-my-pi, ZeroClaw, PicoClaw, NanoClaw, Qwen Office.</sub></td>
 </tr>
 <tr>
-<td width="28%"><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
-<td><a href="../../plugins/hermes/README.md">Плагін Hermes</a> для довготривалої пам'яті між сесіями Hermes.</td>
+<td width="28%" valign="top"><strong>Робочі процеси, компоненти та SDK</strong><br><sub>Доступні в каталогах</sub></td>
+<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify Self-Hosted</a> і <a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">Dify Cloud</a> <em>(Dify Marketplace)</em> · <a href="https://www.convex.dev/components/everos-ai/convex">Компонент Convex</a> <em>(Convex Directory)</em> · <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> <em>(PyPI)</em> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a> <em>(Python SDK)</em> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS Tools</a></td>
 </tr>
 <tr>
-<td width="28%"><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
-<td><a href="../../plugins/openclaw/README.md">Плагін OpenClaw</a> для автоматичного пригадування, збереження та керування життєвим циклом пам'яті сесії.</td>
-</tr>
-<tr>
-<td width="28%"><strong><a href="https://dify.ai">Dify</a></strong></td>
-<td>Інструменти для <a href="../../plugins/dify/README.md">self-hosted</a> та <a href="../../plugins/dify_cloud/README.md">хмарної</a> версій для явного пошуку й збереження пам'яті в робочих процесах і агентах.</td>
+<td width="28%" valign="top"><strong>Спостережуваність і спільнота</strong><br><sub>Вбудовані та open-source</sub></td>
+<td><a href="../../examples/langfuse/README.md">Langfuse</a> <em>(нативний OpenTelemetry)</em> · <a href="../../examples/memtrace/README.md">MemTrace</a> <em>(атрибуція за графом виконання)</em> · <a href="../use-cases.md">TEN Framework і 15+ проєктів спільноти</a></td>
 </tr>
 </table>
+
+[Усі плагіни та команди встановлення](../../plugins/README.md) · [Посібник із налаштування MCP](../mcp.md) · [Хмарний OAuth MCP](https://docs.evermind.ai/cloud/mcp) · [EverOS Console](https://everos.evermind.ai)
 
 <br>
 

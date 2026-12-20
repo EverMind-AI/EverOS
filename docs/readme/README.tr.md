@@ -352,13 +352,13 @@ Günlük planlamayı yaşayan bir görev günlüğüne dönüştüren bellek far
 <a id="open-source-ecosystem"></a>
 ## Açık Kaynak Ekosistemi
 
-EverOS tek başına duran bir araç değildir — **EverMind açık kaynak ekosisteminin** çekirdek çalışma zamanıdır. Ayrı ve odaklanmış depolar; bellek operatörleri, geri çağırım algoritmaları, uzun bağlam dikkati, beceri derlemleri, boylamsal kıyaslamalar, MCP köprüleri ve ajan eklentilerini kapsayarak uçtan uca tek bir bellek yığınında birleşir.
+EverOS tek başına duran bir araç değildir — **EverMind açık kaynak ekosisteminin** çekirdek çalışma zamanıdır. Ayrı ve odaklanmış depolar; ajan eklentileri, SDK'ler, platform bileşenleri, bellek algoritmaları, uzun bağlam dikkati, beceri derlemleri ve boylamsal kıyaslamaları kapsayarak uçtan uca tek bir bellek yığınında birleşir.
 
 ### EverMind Depoları
 
 <table>
 <tr>
-<th colspan="2">Bellek Çalışma Zamanı ve Bağlayıcılar</th>
+<th colspan="2">Bellek Çalışma Zamanı, Eklentiler ve SDK'ler</th>
 </tr>
 <tr>
 <td width="26%"><strong>EverOS</strong> <em>(bu depo)</em></td>
@@ -366,11 +366,15 @@ EverOS tek başına duran bir araç değildir — **EverMind açık kaynak ekosi
 </tr>
 <tr>
 <td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>(bu depoda)</em></td>
-<td>Resmi MCP sunucusu (<code>uvx everos-mcp</code>) ile Claude Code, Codex, OpenClaw, Hermes Agent, DeepSeek Harness, Dify, Antigravity ve VS Code / Copilot CLI için resmi eklentiler.</td>
+<td>Resmi MCP sunucusu (<code>uvx everos-mcp</code>) ile Claude Code, Codex, OpenClaw, Hermes Agent, DeepSeek Harness, Dify, Antigravity ve VS Code / Copilot CLI için 10 host eklentisi.</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/everos2-plugins">EverMind-AI/everos2-plugins</a></strong></td>
-<td>8 kodlama ajanı (Claude Code, Codex, Cursor, Antigravity, OpenCode, Pi, DSH, Hermes) için özel EverOS 2.0 Cloud Preview eklentileri.</td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMe">EverMind-AI/EverMe</a></strong></td>
+<td>EverMe ve EverOS genelinde 31 yerel yapay zeka ortamını kapsayan açık kaynaklı CLI (<code>evercli</code>) ve çoklu ajan eklenti paketi.</td>
+</tr>
+<tr>
+<td width="26%"><strong>SDK'ler ve Bileşenler</strong></td>
+<td><a href="https://github.com/EverMind-AI/everos-cloud-sdk-python">everos-cloud-sdk-python</a> (PyPI) · <a href="https://github.com/EverMind-AI/EverOS-Convex">EverOS-Convex</a> (<a href="https://www.convex.dev/components/everos-ai/convex">Convex Directory</a>) · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">astrbot_plugin_everos</a> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS-Tools</a></td>
 </tr>
 <tr>
 <td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
@@ -413,30 +417,28 @@ EverOS tek başına duran bir araç değildir — **EverMind açık kaynak ekosi
 
 <br>
 
-EverOS, [`plugins/`](../../plugins/README.md) dizininde bakımı yapılan resmi eklentiler aracılığıyla kodlama ajanlarına, MCP istemcilerine ve iş akışı platformlarına bağlanır (EverOS 2.0 Cloud Preview için bkz. [EverMind-AI/everos2-plugins](https://github.com/EverMind-AI/everos2-plugins)).
+**30'dan fazla kodlama ajanı, kişisel ajan ortamı, iş akışı platformu ve gözlemlenebilirlik yığını** arasında tek bir paylaşımlı bellek katmanı — hem yerel açık kaynaklı EverOS hem de [EverOS Cloud](https://everos.evermind.ai) için destek sunar.
 
 <table>
 <tr>
-<td width="28%"><strong>MCP İstemcileri</strong><br><sub>Claude Code, Codex, Claude Desktop, Cursor</sub></td>
-<td>stdio üzerinden resmi <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> sunucusu (<code>uvx everos-mcp</code>) ile <a href="../../plugins/claude-code/README.md">Claude Code</a> ve <a href="../../plugins/codex/README.md">Codex</a> için yerel kanca eklentileri. Bkz. <a href="../mcp.md">MCP kurulum kılavuzu</a>.</td>
+<td width="28%" valign="top"><strong>Kodlama Ajanları ve IDE'ler</strong><br><sub>16 ortam</sub></td>
+<td><a href="../../plugins/claude-code/README.md">Claude Code</a> · <a href="../../plugins/codex/README.md">Codex</a> · <a href="../mcp.md">Cursor</a> · <a href="../../plugins/antigravity/README.md">Google Antigravity</a> · <a href="../../plugins/agent-plugin/README.md">VS Code ve Copilot CLI</a> · <a href="../../plugins/dsh/README.md">DeepSeek Harness</a><br><sub>Ayrıca <a href="../mcp.md">MCP</a> ve <a href="https://github.com/EverMind-AI/EverMe">birleşik CLI</a> üzerinden: Kimi Code, OpenCode, Pi, Devin, Kilo Code, Qwen Code, MiniMax Code, Cline CLI, Qoder CLI, Grok Build.</sub></td>
 </tr>
 <tr>
-<td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
-<td>Bellek farkındalığına sahip DeepSeek Harness ajanları için <a href="../../plugins/dsh/README.md">DSH eklentisi</a>.</td>
+<td width="28%" valign="top"><strong>Kişisel ve Otonom Ajanlar</strong><br><sub>16 host</sub></td>
+<td><a href="../../plugins/openclaw/README.md">OpenClaw ve LobsterAI</a> · <a href="../../plugins/hermes/README.md">Hermes Agent</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude ve ChatGPT (OAuth MCP)</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub>Ayrıca <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> ve <a href="https://everos.evermind.ai">EverOS Console</a> üzerinden uyumlu: LangBot, CowAgent, nanobot, oh-my-pi, ZeroClaw, PicoClaw, NanoClaw, Qwen Office.</sub></td>
 </tr>
 <tr>
-<td width="28%"><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
-<td>Hermes oturumları arasında kalıcı bellek için <a href="../../plugins/hermes/README.md">Hermes eklentisi</a>.</td>
+<td width="28%" valign="top"><strong>İş Akışları, Bileşenler ve SDK'ler</strong><br><sub>Pazar yerlerinde yayında</sub></td>
+<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify Self-Hosted</a> ve <a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">Dify Cloud</a> <em>(Dify Marketplace)</em> · <a href="https://www.convex.dev/components/everos-ai/convex">Convex Bileşeni</a> <em>(Convex Directory)</em> · <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> <em>(PyPI)</em> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a> <em>(Python SDK)</em> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS Tools</a></td>
 </tr>
 <tr>
-<td width="28%"><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
-<td>Otomatik hatırlama, yakalama ve oturum belleği yaşam döngüsü yönetimi için <a href="../../plugins/openclaw/README.md">OpenClaw eklentisi</a>.</td>
-</tr>
-<tr>
-<td width="28%"><strong><a href="https://dify.ai">Dify</a></strong></td>
-<td>İş akışlarında ve ajanlarda açık bellek araması ve depolaması için <a href="../../plugins/dify/README.md">self-hosted</a> ve <a href="../../plugins/dify_cloud/README.md">bulut</a> araçları.</td>
+<td width="28%" valign="top"><strong>Gözlemlenebilirlik ve Topluluk</strong><br><sub>Yerleşik ve açık kaynak</sub></td>
+<td><a href="../../examples/langfuse/README.md">Langfuse</a> <em>(yerel OpenTelemetry)</em> · <a href="../../examples/memtrace/README.md">MemTrace</a> <em>(yürütme grafiği ilişkilendirmesi)</em> · <a href="../use-cases.md">TEN Framework ve 15+ topluluk projesi</a></td>
 </tr>
 </table>
+
+[Tüm eklentiler ve kurulum komutları](../../plugins/README.md) · [MCP kurulum kılavuzu](../mcp.md) · [Cloud OAuth MCP](https://docs.evermind.ai/cloud/mcp) · [EverOS Console](https://everos.evermind.ai)
 
 <br>
 

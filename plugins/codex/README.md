@@ -1,7 +1,5 @@
 # EverOS Codex Plugin
 
-> **Connecting Codex to EverOS 2.0 (EverOS2.0)?** For Cloud 2.0 Preview, use the [official Codex setup guide](https://github.com/EverMind-AI/everos2-plugins/blob/main/CONNECT.md) and the `everos@everos2` plugin. The instructions below remain for the self-hosted plugin. Keep existing profiles intact.
-
 Persistent, cross-session memory for **Codex**, backed by a self-hosted
 [EverOS](https://github.com/EverMind-AI/EverOS) — and shared with every other
 agent pointed at the same server.
