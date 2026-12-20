@@ -35,6 +35,32 @@ _MAX_OUTPUT_TAIL = 4000
 
 DEFAULT_START_CMD = ["everos", "server", "start"]
 
+# Minimal non-secret environment needed to spawn EverOS across POSIX and Windows.
+# Native Windows resolves Path("~/.everos").expanduser() via USERPROFILE or
+# HOMEDRIVE+HOMEPATH (HOME is usually absent), and Python/uvicorn need
+# SYSTEMROOT, PATHEXT, TEMP, and TMP when spawned with a stripped environment.
+_ALLOWED_ENV_KEYS = frozenset(
+    {
+        "PATH",
+        "HOME",
+        "USERPROFILE",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "SYSTEMROOT",
+        "PATHEXT",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "LANG",
+        "LANGUAGE",
+    }
+)
+
+
+def _is_allowed_env_key(key: str) -> bool:
+    normalized = key.upper() if os.name == "nt" else key
+    return normalized in _ALLOWED_ENV_KEYS or normalized.startswith(("LC_", "EVEROS_"))
+
 
 @dataclass
 class ProvisionResult:
@@ -96,7 +122,15 @@ def provision(
 
     # 2. Start it (forcing agent mode + the configured port).
     cmd = start_cmd or DEFAULT_START_CMD
-    env = dict(os.environ)
+    # EverOS manages its model credentials separately. Do not forward Hermes
+    # provider keys (or other unrelated host environment variables) to it.
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if _is_allowed_env_key(key)
+        and (key.upper() if os.name == "nt" else key)
+        not in {"EVEROS_MEMORIZE__MODE", "EVEROS_API__PORT"}
+    }
     env["EVEROS_MEMORIZE__MODE"] = "agent"
     env["EVEROS_API__PORT"] = port_from_url(client.base_url)
     try:

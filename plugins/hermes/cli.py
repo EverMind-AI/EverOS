@@ -7,7 +7,6 @@ the default handler.
 """
 from __future__ import annotations
 
-import os
 from typing import Any
 
 from . import load_config
@@ -15,8 +14,9 @@ from .client import EverosClient
 
 
 def run_status(args: Any = None) -> None:
-    hermes_home = os.environ.get("HERMES_HOME") or os.path.expanduser("~/.hermes")
-    cfg = load_config(hermes_home)
+    from hermes_constants import get_hermes_home
+
+    cfg = load_config(str(get_hermes_home()))
     print(f"base_url:  {cfg.base_url}")
     print(f"user_id:   {cfg.user_id or '(unset)'}")
     print(f"agent_id:  {cfg.agent_id}")
