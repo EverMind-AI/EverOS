@@ -365,12 +365,12 @@ EverOS は単体のユーティリティではなく、**EverMind オープン�
 <td>エージェントやデバイス向けのローカルファースト・Markdown ネイティブ長期記憶ランタイム。</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="../../plugins/mcp/README.md">plugins/mcp</a></strong> <em>（本リポジトリ内）</em></td>
-<td>Claude Code・Codex・Claude Desktop・Cursor を EverOS に接続する公式 MCP サーバー（<code>uvx everos-mcp</code>）。</td>
+<td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>（本リポジトリ内）</em></td>
+<td>公式 MCP サーバー（<code>uvx everos-mcp</code>）および Claude Code・Codex・OpenClaw・Hermes Agent・DeepSeek Harness・Dify・Antigravity・VS Code / Copilot CLI 向けホストプラグイン集。</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/plugins">EverMind-AI/plugins</a></strong></td>
-<td>DeepSeek Harness・Hermes Agent・OpenClaw・Dify（セルフホスト版およびクラウド版）向けの公式プラグイン集。</td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/everos2-plugins">EverMind-AI/everos2-plugins</a></strong></td>
+<td>8 つのコーディングエージェント（Claude Code・Codex・Cursor・Antigravity・OpenCode・Pi・DSH・Hermes）向けの EverOS 2.0 Cloud Preview 専用プラグイン。</td>
 </tr>
 <tr>
 <td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
@@ -413,28 +413,28 @@ EverOS は単体のユーティリティではなく、**EverMind オープン�
 
 <br>
 
-EverOS は公式およびオープンソースのインテグレーションを通じて、コーディングエージェント、MCP ホスト、ワークフロープラットフォームとシームレスに連携します。以下のセットアップガイドを選ぶか、[`plugins/`](../../plugins/README.md) または [EverMind-AI/plugins](https://github.com/EverMind-AI/plugins) をご覧ください。
+EverOS は [`plugins/`](../../plugins/README.md) でメンテナンスされている公式プラグインを通じて、コーディングエージェント、MCP ホスト、ワークフロープラットフォームと連携します（EverOS 2.0 Cloud Preview をご利用の場合は [EverMind-AI/everos2-plugins](https://github.com/EverMind-AI/everos2-plugins) をご覧ください）。
 
 <table>
 <tr>
 <td width="28%"><strong>MCP クライアント</strong><br><sub>Claude Code, Codex, Claude Desktop, Cursor</sub></td>
-<td>stdio 経由の公式 <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> サーバー（<code>uvx everos-mcp</code>）。詳細は <a href="../mcp.md">MCP セットアップガイド</a>を参照してください。</td>
+<td>stdio 経由の公式 <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> サーバー（<code>uvx everos-mcp</code>）に加え、<a href="../../plugins/claude-code/README.md">Claude Code</a> および <a href="../../plugins/codex/README.md">Codex</a> 向けのネイティブ Hook プラグインを提供。詳細は <a href="../mcp.md">MCP セットアップガイド</a>を参照してください。</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
-<td>記憶機能を備えた DeepSeek Harness エージェント向けの <a href="https://github.com/EverMind-AI/plugins/tree/main/dsh">DSH プラグイン</a>。</td>
+<td>記憶機能を備えた DeepSeek Harness エージェント向けの <a href="../../plugins/dsh/README.md">DSH プラグイン</a>。</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
-<td>Hermes セッションをまたいで記憶を永続化する <a href="https://github.com/EverMind-AI/plugins/tree/main/hermes">Hermes プラグイン</a>。</td>
+<td>Hermes セッションをまたいで記憶を永続化する <a href="../../plugins/hermes/README.md">Hermes プラグイン</a>。</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
-<td>自動リコール・自動キャプチャ・セッションメモリのライフサイクル管理を行う <a href="https://github.com/EverMind-AI/plugins/tree/main/openclaw">OpenClaw プラグイン</a>。</td>
+<td>自動リコール・自動キャプチャ・セッションメモリのライフサイクル管理を行う <a href="../../plugins/openclaw/README.md">OpenClaw プラグイン</a>。</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://dify.ai">Dify</a></strong></td>
-<td>ワークフローやエージェントから明示的に記憶を検索・保存できる<a href="https://github.com/EverMind-AI/plugins/tree/main/dify">セルフホスト版</a>および<a href="https://github.com/EverMind-AI/plugins/tree/main/dify_cloud">クラウド版</a>ツール。</td>
+<td>ワークフローやエージェントから明示的に記憶を検索・保存できる<a href="../../plugins/dify/README.md">セルフホスト版</a>および<a href="../../plugins/dify_cloud/README.md">クラウド版</a>ツール。</td>
 </tr>
 </table>
 
@@ -465,7 +465,7 @@ EverMind および EverOS と連携し、エージェントやワークフロー
 
 OpenClaw 2.0 にリリース初日から EverOS メモリを統合。応答前の自動リコールと各ターン後の自動キャプチャに対応します。
 
-[発表投稿](https://x.com/evermind/status/2094693219695255703) · [セットアップガイド](https://github.com/EverMind-AI/plugins/tree/main/openclaw)
+[発表投稿](https://x.com/evermind/status/2094693219695255703) · [セットアップガイド](../../plugins/openclaw/README.md)
 
 </td>
 </tr>
@@ -479,7 +479,7 @@ OpenClaw 2.0 にリリース初日から EverOS メモリを統合。応答前�
 
 あらゆる Dify ワークフローに長期記憶を追加。セルフホスト環境・クラウド環境のどちらにも対応しています。
 
-[発表投稿](https://x.com/evermind/status/2092916532045394307) · [セルフホスト版プラグイン](https://github.com/EverMind-AI/plugins/tree/main/dify) · [クラウド版プラグイン](https://github.com/EverMind-AI/plugins/tree/main/dify_cloud)
+[発表投稿](https://x.com/evermind/status/2092916532045394307) · [セルフホスト版プラグイン](../../plugins/dify/README.md) · [クラウド版プラグイン](../../plugins/dify_cloud/README.md)
 
 </td>
 <td width="50%" valign="top">
