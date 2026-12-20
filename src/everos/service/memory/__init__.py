@@ -342,7 +342,7 @@ class MemoryService:
     # ── write use cases ────────────────────────────────────────────────────
 
     async def log_add(self, payload: dict[str, Any], *, request_id: str) -> None:
-        """Record one accepted ``/add`` before it enters the write path."""
+        """Attempt to log a validated memory add before queue admission."""
         if self._input_log is not None:
             await self._input_log.log_add(payload, request_id=request_id)
 

@@ -1,9 +1,9 @@
-"""Append-only JSONL log of accepted ``/add`` requests (issue #537).
+"""Append-only JSONL audit log for validated memory adds.
 
-The log is deliberately independent of extraction: it records what the
-client sent, before boundary detection can rewrite or drop anything. The
-first PR ships it disabled; deletion/purge integration and the default-on
-switch follow in a second PR.
+The API logs eligible ``/add`` and ``/device/add`` requests after the purge
+check and before queue admission. A request rejected with HTTP 429 can
+therefore appear in the log. Writes are best-effort and independent of
+extraction.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ _POSIX = os.name == "posix"
 
 
 class InputLogWriter:
-    """One process-wide writer; appends one line per accepted ``/add``."""
+    """Process-wide writer for the raw memory input log."""
 
     def __init__(
         self,
