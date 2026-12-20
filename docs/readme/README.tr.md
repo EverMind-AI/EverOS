@@ -2,18 +2,14 @@
 
 ![EverOS, yapay zeka ajanlarına kalıcı bellek kazandırır](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-banner.webp)
 
-<br>
-
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
   <a href="https://huggingface.co/EverMind-AI"><img src="https://img.shields.io/badge/🤗_HuggingFace-EverMind-F5C842?labelColor=gray&style=for-the-badge" alt="HuggingFace"></a>
   <a href="https://discord.gg/QHQ2YYp7cH"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdiscord.com%2Fapi%2Fv10%2Finvites%2FQHQ2YYp7cH%3Fwith_counts%3Dtrue&query=%24.approximate_presence_count&suffix=%20online&label=Discord&color=404EED&labelColor=gray&style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
   <a href="https://github.com/EverMind-AI/EverOS/discussions/67"><img src="https://img.shields.io/badge/WeCom-EverMind_社区-07C160?labelColor=gray&style=for-the-badge&logo=wechat&logoColor=white" alt="WeChat"></a> <!-- cjk-allow: community name -->
-</p>
-
-[Web Sitesi](https://evermind.ai) · [Dokümantasyon](https://docs.evermind.ai) · [Blog](https://evermind.ai/blogs)
-
-<p align="center">
+  <br>
+  <a href="https://evermind.ai">Web Sitesi</a> · <a href="https://docs.evermind.ai">Dokümantasyon</a> · <a href="https://evermind.ai/blogs">Blog</a>
+  <br>
   <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <strong>Türkçe</strong> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a></sub> <!-- cjk-allow: language switcher -->
 </p>
 
@@ -21,18 +17,139 @@
 
 <br>
 
-**EverOS, yapay zeka ajanları ve cihazlar için yüksek performanslı, açık kaynaklı ve yerel öncelikli bir bellek kütüphanesidir.**
+**Halihazırda kullandığınız tüm yapay zeka ajanlarına tek bir paylaşımlı, yerel öncelikli bellek kazandırın — bugünden başlayarak.**
 
-Son teknoloji uzun süreli hatırlama performansı için tasarlanmıştır — LoCoMo'da **94.61%** (değerlendirilen yapılandırmalarda **95.78%** seviyesine kadar) ve LongMemEval'de **94.00%** skor elde ederken, her belleği yerel olarak düz, düzenlenebilir ve Git uyumlu Markdown dosyaları halinde saklar.
+Claude Code, Cursor'da aldığınız kararları hatırlar. Codex, OpenClaw'ın bıraktığı yerden devam eder. Her bellek makinenizde düz, düzenlenebilir Markdown dosyaları olarak yaşar — **1 numaralı uzun süreli hatırlama performansıyla** desteklenir: LoCoMo'da **94.61%** (**95.78%** seviyesine kadar) ve LongMemEval'de **94.00%**.
 
-[Kıyaslamalar](#benchmarks) · [Neden EverOS](#why-everos) · [Hızlı Başlangıç](#quick-start) · [Kullanım Senaryoları](#use-cases) · [Ekosistem](#open-source-ecosystem) · [Topluluk](#community--contributing)
+[Bugün Başlayın](#use-everos-in-your-agents-today) · [Düz Markdown](#your-memory-plain-markdown-on-your-machine) · [Kıyaslamalar](#benchmarks) · [EverOS ile Geliştirin](#build-with-everos) · [Kullanım Senaryoları](#use-cases) · [Ekosistem](#open-source-ecosystem) · [Topluluk](#community--contributing)
+
+<br>
+
+<a id="use-everos-in-your-agents-today"></a>
+## EverOS'u Ajanlarınızda Bugün Kullanın
+
+<img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-works-with-agents.webp" alt="Her ajan için tek bellek: Claude Code, Claude Desktop, Codex, Cursor, Devin, OpenCode, Kimi Code, DeepSeek Harness, Hermes, OpenClaw, Dify, WorkBuddy, Lody ve MiniMax Code tek bir EverOS bellek katmanını paylaşır" width="100%">
+
+<br>
+
+**30'dan fazla kodlama ajanı, kişisel ajan ortamı, iş akışı platformu ve gözlemlenebilirlik yığını** arasında tek bir paylaşımlı bellek katmanı — hem yerel açık kaynaklı EverOS'u hem de [EverOS Cloud](https://everos.evermind.ai) hizmetini destekler.
+
+<details open>
+<summary><strong>Seçenek 1 · Ajanınız sizin için kursun (önerilen)</strong></summary>
+
+<br>
+
+Bu istemi **Claude Code, Codex, Cursor, OpenClaw, Hermes, Antigravity, Copilot CLI veya DeepSeek Harness** içine yapıştırın:
+
+```text
+EverOS'u kurmak ve bu ajanı paylaşımlı uzun süreli belleğe bağlamak için
+https://raw.githubusercontent.com/EverMind-AI/EverOS/main/docs/agent-install.md adresindeki adımları izle.
+
+Herhangi bir yapılandırmayı değiştirmeden önce yerel self-hosted EverOS mu yoksa EverOS Cloud mu istediğimi sor.
+API anahtarlarını sohbete asla geri yazdırma. İşlem tamamlandığında yeni bir oturumda hatırlamayı nasıl doğrulayacağımı söyle.
+```
+
+Tam kurulum yönergeleri için [docs/agent-install.md](../agent-install.md) dosyasına bakın.
+
+</details>
+
+<br>
+
+<details>
+<summary><strong>Seçenek 2 · Doğrudan bağlanın (tek komutluk eklentiler veya kurulumsuz Cloud MCP)</strong></summary>
+
+<br>
+
+```bash
+# Claude Code (yerel kancalar + beceriler)
+claude plugin marketplace add EverMind-AI/EverOS && claude plugin install everos@everos --scope user
+
+# Codex (yerel kancalar)
+codex plugin marketplace add EverMind-AI/EverOS && codex plugin add everos@everos
+
+# VS Code ve GitHub Copilot CLI
+copilot plugin install EverMind-AI/EverOS:plugins/agent-plugin
+
+# OpenClaw ve LobsterAI
+npx --yes --package @everos-ai/openclaw-plugin everos-setup
+
+# DeepSeek Harness (DSH)
+dsh plugin --profile web add @everos-ai/dsh-plugin
+
+# Hermes Agent
+hermes plugins install EverMind-AI/EverOS/plugins/hermes
+
+# Cursor, Claude Desktop veya herhangi bir stdio MCP istemcisi (bkz. docs/mcp.md)
+uvx everos-mcp
+
+# WorkBuddy, Devin, Kimi Code, OpenCode, Pi ve 31 yerel host (bkz. EverMind-AI/EverMe)
+npm install -g @everme/cli
+```
+
+Yerel kurulum olmadan başlamayı mı tercih ediyorsunuz? **Claude (Web / Desktop / Mobile)** veya **ChatGPT** uygulamasını doğrudan barındırılan OAuth MCP uç noktasına (`https://everos-mcp.evermind.ai/mcp`) bağlayın ([Cloud MCP kılavuzu](https://docs.evermind.ai/cloud/mcp)).
+
+</details>
+
+<br>
+
+<table>
+<tr>
+<td width="28%" valign="top"><strong>Kodlama Ajanları ve IDE'ler</strong><br><sub>16 ortam</sub></td>
+<td><a href="../../plugins/claude-code/README.md">Claude Code</a> · <a href="../../plugins/codex/README.md">Codex</a> · <a href="../mcp.md">Cursor</a> · <a href="../../plugins/antigravity/README.md">Google Antigravity</a> · <a href="../../plugins/agent-plugin/README.md">VS Code ve Copilot CLI</a> · <a href="../../plugins/dsh/README.md">DeepSeek Harness</a><br><sub>Ayrıca <a href="../mcp.md">MCP</a> ve <a href="https://github.com/EverMind-AI/EverMe">birleşik CLI</a> üzerinden: Kimi Code, OpenCode, Pi, Devin, Kilo Code, Qwen Code, MiniMax Code, Cline CLI, Qoder CLI, Grok Build.</sub></td>
+</tr>
+<tr>
+<td width="28%" valign="top"><strong>Kişisel ve Otonom Ajanlar</strong><br><sub>16 host</sub></td>
+<td><a href="../../plugins/openclaw/README.md">OpenClaw ve LobsterAI</a> · <a href="../../plugins/hermes/README.md">Hermes Agent</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude ve ChatGPT (OAuth MCP)</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub>Ayrıca <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> ve <a href="https://everos.evermind.ai">EverOS Console</a> üzerinden uyumlu: LangBot, CowAgent, nanobot, oh-my-pi, ZeroClaw, PicoClaw, NanoClaw, Qwen Office.</sub></td>
+</tr>
+<tr>
+<td width="28%" valign="top"><strong>İş Akışları, Bileşenler ve SDK'ler</strong><br><sub>Pazar yerlerinde yayında</sub></td>
+<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify Self-Hosted</a> ve <a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">Dify Cloud</a> <em>(Dify Marketplace)</em> · <a href="https://www.convex.dev/components/everos-ai/convex">Convex Bileşeni</a> <em>(Convex Directory)</em> · <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> <em>(PyPI)</em> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a> <em>(Python SDK)</em> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS Tools</a></td>
+</tr>
+<tr>
+<td width="28%" valign="top"><strong>Gözlemlenebilirlik ve Topluluk</strong><br><sub>Yerleşik ve açık kaynak</sub></td>
+<td><a href="../../examples/langfuse/README.md">Langfuse</a> <em>(yerel OpenTelemetry)</em> · <a href="../../examples/memtrace/README.md">MemTrace</a> <em>(yürütme grafiği ilişkilendirmesi)</em> · <a href="../use-cases.md">TEN Framework ve 15+ topluluk projesi</a></td>
+</tr>
+</table>
+
+[Tüm eklentiler ve kurulum komutları](../../plugins/README.md) · [Ajan kurulum kılavuzu](../agent-install.md) · [MCP kurulumu](../mcp.md) · [EverOS Console](https://everos.evermind.ai)
+
+<br>
+
+<a id="your-memory-plain-markdown-on-your-machine"></a>
+## Belleğiniz, Makinenizde Düz Markdown Olarak
+
+Çoğu ajan belleği bir kara kutudur: metin girer, opak vektörler çıkar ve ajanlarınızın ne hatırladığını göremez ya da düzeltemezsiniz. EverOS, gerçek `.md` dosyalarını doğrudan `~/.everos/` dizinine yazar — SQLite ve LanceDB otomatik olarak senkronize kalırken bunları düzenleyicinizde inceleyebilir, Obsidian'da gezinebilir veya geçmişi Git üzerinde takip edebilirsiniz.
+
+```text
+~/.everos/
+├── default_app/default_project/
+│   ├── users/<user_id>/
+│   │   ├── user.md                      # gelişen kullanıcı profili
+│   │   └── episodes/
+│   │       └── episode-2026-12-20.md    # günlük konuşma bellekleri
+│   ├── agents/<agent_id>/
+│   │   └── skills/
+│   │       └── skill_<name>/SKILL.md    # yeniden kullanılabilir ajan becerileri
+│   └── knowledge/                       # paylaşımlı bilgi ve wiki
+└── .index/                              # türetilmiş SQLite + LanceDB (yeniden oluşturulabilir)
+```
+
+- **Her ajan genelinde tek bellek.** Kendinizi tekrar etmeden kodlama ajanları, masaüstü asistanları ve iş akışı botları arasında geçiş yapın — bellekler `user_id`, `app_id` ve `project_id` ile temiz biçimde kapsamlandırılarak kullanıcı tercihleri ajan deneyiminden ayrı tutulur.
+
+- **Tek doğruluk kaynağı olarak Markdown.** Profiller, günlük epizotlar ve öğrenilen beceriler diskte düz `.md` dosyaları olarak bulunur. Farkları inceleyin, Git ile geri alın veya güncelliğini yitirmiş bir tercihi doğrudan düzenleyin.
+
+- **Hafif yerel yığın.** Markdown + SQLite + LanceDB, bir dosya izleyici aracılığıyla otomatik olarak senkronize kalır — MongoDB, Redis veya harici bir vektör kümesi gerekmez. Anahtar kelime araması, tek bir LLM anahtarıyla ek kurulum gerektirmeden doğrudan çalışır.
+
+- **Çok modlu ve sürekli gelişen yapı.** Metin, görsel, PDF, ses ve Office dosyalarını aynı aranabilir belleğe aktarın. Arka plandaki yansıtma (reflection) süreci ilgili epizotları birleştirir; profilleri ve becerileri kaynak kanıtlara geri bağlantılarla sürekli iyileştirir.
+
+Bellek dosyaları ve yerel dizinler kendi makinenizde kalır. Barındırılan modelleri yapılandırdığınızda, yalnızca model işleme için gönderilen içerik yapılandırdığınız sağlayıcıya ulaşır. Bkz. [docs/storage_layout.md](../storage_layout.md) ve [docs/how-memory-works.md](../how-memory-works.md).
 
 <br>
 
 <a id="benchmarks"></a>
 ## Kıyaslamalar
 
-EverOS, yerel bir yığın üzerinde hibrit geri çağırımı saniyenin altında tutarken uzun süreli bellek kıyaslamalarında lider konumdadır.
+Son teknoloji uzun süreli hatırlama performansıyla desteklenen gündelik çoklu ajan kullanımı — yerel bir yığın üzerinde hibrit geri çağırımı saniyenin altında tutar.
 
 <table>
 <thead>
@@ -79,25 +196,10 @@ EverOS, yerel bir yığın üzerinde hibrit geri çağırımı saniyenin altınd
 
 <br>
 
-<a id="why-everos"></a>
-## Neden EverOS
+<a id="build-with-everos"></a>
+## EverOS ile Geliştirin
 
-Kıyaslama doğruluğunun ötesinde EverOS, ajanlara ve cihazlara yerel olarak inceleyebileceğiniz, hata ayıklayabileceğiniz ve kontrolü tamamen sizde olan pratik bir bellek katmanı sunar.
-
-- **Tek doğruluk kaynağı olarak Markdown.** Konuşmalar, dosyalar ve ajan yürütme izleri düz `.md` dosyaları olarak yazılır. Farkları inceleyin, geçmişi Git üzerinde takip edin veya güncelliğini yitirmiş bir tercihi doğrudan düzenleyicinizde düzeltin.
-
-- **Hafif yerel yığın.** Markdown + SQLite + LanceDB, bir dosya izleyici aracılığıyla otomatik olarak senkronize kalır — MongoDB, Redis veya harici bir vektör kümesi gerekmez. Anahtar kelime araması, tek bir LLM anahtarıyla ek kurulum gerektirmeden doğrudan çalışır.
-
-- **Kullanıcı tercihleri ve ajan deneyimi birbirinden ayrılmıştır.** Bellekleri `app_id` ve `project_id` ile temiz biçimde kapsamlandırarak bir kullanıcının tercihlerini, bir ajanın geçmiş görevleri nasıl çözdüğünden ayrı olarak geri çağırın.
-
-- **Çok modlu destek ve sürekli pekiştirme.** Metin, görsel, PDF, ses ve Office dosyalarını aynı aranabilir belleğe aktarın. Arka plandaki yansıtma (reflection) süreci ilgili epizotları birleştirir; profilleri ve becerileri kaynak kanıtlara geri bağlantılarla sürekli iyileştirir.
-
-Bellek dosyaları ve yerel dizinler kendi makinenizde kalır. Barındırılan modelleri yapılandırdığınızda, yalnızca model işleme için gönderilen içerik yapılandırdığınız sağlayıcıya ulaşır.
-
-<br>
-
-<a id="quick-start"></a>
-## Hızlı Başlangıç
+EverOS'u yerel olarak çalıştırın ve HTTP API v2 aracılığıyla uzun süreli belleği doğrudan kendi uygulamalarınıza, ajanlarınıza veya cihazlarınıza entegre edin (veya yönetilen [`everos-cloud`](https://pypi.org/project/everos-cloud/) Python SDK'sini ve [Convex bileşenini](https://www.convex.dev/components/everos-ai/convex) kullanın).
 
 **Python 3.12+** ve bir adet [OpenRouter API anahtarına](https://openrouter.ai/keys) ihtiyacınız vardır.
 
@@ -219,7 +321,7 @@ Ardından `~/.everos/everos.toml` dosyasında `[multimodal]` bölümünü yapıl
 
 ### Kurumsal Senaryolar
 
-EverOS, tek turluk basit demolar için değil; üretim ortamındaki çok kullanıcılı donanımlar ve kurumsal kurulumlar için geliştirilmiştir. Paylaşımlı araçlar, giyilebilir cihazlar, dizüstü bilgisayarlar ve bedenlenmiş robotlarda cihaz, yerel kimlik ve sensör bağlamını EverOS ile eşleştirerek her kişinin kendi yalıtılmış ve kalıcı belleğini korumasını sağlar (bkz. [docs/device-assistant.md](../device-assistant.md)).
+EverOS, gündelik kişisel ajanlardan üretim ortamındaki çok kullanıcılı donanım ve kurumsal kurulumlara kadar ölçeklenir. Paylaşımlı araçlar, giyilebilir cihazlar, dizüstü bilgisayarlar ve bedenlenmiş robotlarda cihaz, yerel kimlik ve sensör bağlamını EverOS ile eşleştirerek her kişinin kendi yalıtılmış ve kalıcı belleğini korumasını sağlar (bkz. [docs/device-assistant.md](../device-assistant.md)).
 
 #### Referans uygulama: EverOS Voiceprint + Bellek
 
@@ -352,7 +454,7 @@ Günlük planlamayı yaşayan bir görev günlüğüne dönüştüren bellek far
 <a id="open-source-ecosystem"></a>
 ## Açık Kaynak Ekosistemi
 
-EverOS tek başına duran bir araç değildir — **EverMind açık kaynak ekosisteminin** çekirdek çalışma zamanıdır. Ayrı ve odaklanmış depolar; ajan eklentileri, SDK'ler, platform bileşenleri, bellek algoritmaları, uzun bağlam dikkati, beceri derlemleri ve boylamsal kıyaslamaları kapsayarak uçtan uca tek bir bellek yığınında birleşir.
+EverOS, **EverMind açık kaynak ekosisteminin** çekirdek çalışma zamanıdır. Özel olarak ayrılmış depolar; ajan eklentileri, SDK'ler, platform bileşenleri, bellek algoritmaları, uzun bağlam dikkati, beceri derlemleri ve boylamsal kıyaslamaları kapsayarak uçtan uca tek bir bellek yığınında birleşir.
 
 ### EverMind Depoları
 
@@ -408,37 +510,6 @@ EverOS tek başına duran bir araç değildir — **EverMind açık kaynak ekosi
 <td>Ajanların öz-evrimi, aktarım verimliliği, hata önleme ve beceri kullanımının boylamsal değerlendirmesi.</td>
 </tr>
 </table>
-
-<br>
-
-### Ajanlarınızla Uyumlu Çalışır
-
-<img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-works-with-agents.webp" alt="Her ajan için tek bellek: Claude Code, Claude Desktop, Codex, Cursor, Devin, OpenCode, Kimi Code, DeepSeek Harness, Hermes, OpenClaw, Dify, WorkBuddy, Lody ve MiniMax Code tek bir EverOS bellek katmanını paylaşır" width="100%">
-
-<br>
-
-**30'dan fazla kodlama ajanı, kişisel ajan ortamı, iş akışı platformu ve gözlemlenebilirlik yığını** arasında tek bir paylaşımlı bellek katmanı — hem yerel açık kaynaklı EverOS hem de [EverOS Cloud](https://everos.evermind.ai) için destek sunar.
-
-<table>
-<tr>
-<td width="28%" valign="top"><strong>Kodlama Ajanları ve IDE'ler</strong><br><sub>16 ortam</sub></td>
-<td><a href="../../plugins/claude-code/README.md">Claude Code</a> · <a href="../../plugins/codex/README.md">Codex</a> · <a href="../mcp.md">Cursor</a> · <a href="../../plugins/antigravity/README.md">Google Antigravity</a> · <a href="../../plugins/agent-plugin/README.md">VS Code ve Copilot CLI</a> · <a href="../../plugins/dsh/README.md">DeepSeek Harness</a><br><sub>Ayrıca <a href="../mcp.md">MCP</a> ve <a href="https://github.com/EverMind-AI/EverMe">birleşik CLI</a> üzerinden: Kimi Code, OpenCode, Pi, Devin, Kilo Code, Qwen Code, MiniMax Code, Cline CLI, Qoder CLI, Grok Build.</sub></td>
-</tr>
-<tr>
-<td width="28%" valign="top"><strong>Kişisel ve Otonom Ajanlar</strong><br><sub>16 host</sub></td>
-<td><a href="../../plugins/openclaw/README.md">OpenClaw ve LobsterAI</a> · <a href="../../plugins/hermes/README.md">Hermes Agent</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude ve ChatGPT (OAuth MCP)</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub>Ayrıca <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> ve <a href="https://everos.evermind.ai">EverOS Console</a> üzerinden uyumlu: LangBot, CowAgent, nanobot, oh-my-pi, ZeroClaw, PicoClaw, NanoClaw, Qwen Office.</sub></td>
-</tr>
-<tr>
-<td width="28%" valign="top"><strong>İş Akışları, Bileşenler ve SDK'ler</strong><br><sub>Pazar yerlerinde yayında</sub></td>
-<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify Self-Hosted</a> ve <a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">Dify Cloud</a> <em>(Dify Marketplace)</em> · <a href="https://www.convex.dev/components/everos-ai/convex">Convex Bileşeni</a> <em>(Convex Directory)</em> · <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> <em>(PyPI)</em> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a> <em>(Python SDK)</em> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS Tools</a></td>
-</tr>
-<tr>
-<td width="28%" valign="top"><strong>Gözlemlenebilirlik ve Topluluk</strong><br><sub>Yerleşik ve açık kaynak</sub></td>
-<td><a href="../../examples/langfuse/README.md">Langfuse</a> <em>(yerel OpenTelemetry)</em> · <a href="../../examples/memtrace/README.md">MemTrace</a> <em>(yürütme grafiği ilişkilendirmesi)</em> · <a href="../use-cases.md">TEN Framework ve 15+ topluluk projesi</a></td>
-</tr>
-</table>
-
-[Tüm eklentiler ve kurulum komutları](../../plugins/README.md) · [MCP kurulum kılavuzu](../mcp.md) · [Cloud OAuth MCP](https://docs.evermind.ai/cloud/mcp) · [EverOS Console](https://everos.evermind.ai)
 
 <br>
 
@@ -502,8 +573,11 @@ Kimi Code için paylaşımlı bellek: tek istemlik kurulum, diğer ajanlarınız
 
 ## Dokümantasyon
 
+- [docs/agent-install.md](../agent-install.md) — Yerel EverOS ve EverOS Cloud için ajan destekli kurulum kılavuzu
+- [plugins/README.md](../../plugins/README.md) — Resmi eklentiler, kurulum komutları ve tamamlayıcı ekosistem paketleri
 - [QUICKSTART.md](../../QUICKSTART.md) — Uçtan uca kılavuz ve örnek API yanıtları
 - [docs/api.md](../api.md) — Eksiksiz HTTP API v2 referansı
+- [docs/storage_layout.md](../storage_layout.md) — Disk üzerindeki Markdown ağaç yapısı, frontmatter ve dizin düzeni
 - [docs/how-memory-works.md](../how-memory-works.md) — Markdown, SQLite, LanceDB ve hatırlama akışı
 - [docs/mcp.md](../mcp.md) — Claude Code, Codex, Claude Desktop ve Cursor'ı `everos-mcp` üzerinden bağlama
 - [docs/multimodal.md](../multimodal.md) — Görsel, PDF, ses ve Office dosyalarını aktarma

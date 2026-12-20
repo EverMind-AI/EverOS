@@ -181,7 +181,7 @@
       "source_sha256": "9cffa0b6273b896e18361e0c2f44ac3ae10daae77a840a6b940108c41f9ba68a",
       "with-role-keys": {}
     },
-    "README.zh-CN.md:toml-2": {
+    "README.zh-CN.md:toml-5": {
       "as-written": {
         "set": {
           "llm.common/available": true,
@@ -198,7 +198,7 @@
         }
       }
     },
-    "README.zh-CN.md:toml-3": {
+    "README.zh-CN.md:toml-6": {
       "as-written": {
         "set": {
           "embedding/available": true,

@@ -2,18 +2,14 @@
 
 ![EverOS 让 AI Agent 跨会话保留记忆](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-banner.webp)
 
-<br>
-
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
   <a href="https://huggingface.co/EverMind-AI"><img src="https://img.shields.io/badge/🤗_HuggingFace-EverMind-F5C842?labelColor=gray&style=for-the-badge" alt="HuggingFace"></a>
   <a href="https://discord.gg/QHQ2YYp7cH"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdiscord.com%2Fapi%2Fv10%2Finvites%2FQHQ2YYp7cH%3Fwith_counts%3Dtrue&query=%24.approximate_presence_count&suffix=%20online&label=Discord&color=404EED&labelColor=gray&style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
   <a href="https://github.com/EverMind-AI/EverOS/discussions/67"><img src="https://img.shields.io/badge/WeCom-EverMind_社区-07C160?labelColor=gray&style=for-the-badge&logo=wechat&logoColor=white" alt="WeChat"></a>
-</p>
-
-[官网](https://evermind.ai) · [文档](https://docs.evermind.ai) · [博客](https://evermind.ai/blogs)
-
-<p align="center">
+  <br>
+  <a href="https://evermind.ai">官网</a> · <a href="https://docs.evermind.ai">文档</a> · <a href="https://evermind.ai/blogs">博客</a>
+  <br>
   <sub><a href="README.md">English</a> · <strong>中文</strong> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a> · <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.pt.md">Português</a> · <a href="docs/readme/README.tr.md">Türkçe</a> · <a href="docs/readme/README.ru.md">Русский</a> · <a href="docs/readme/README.uk.md">Українська</a></sub>
 </p>
 
@@ -21,17 +17,136 @@
 
 <br>
 
-**EverOS 是面向 AI Agent 与智能设备的领先开源、本地优先长期记忆库。**
+**从今天开始，让你已经在用的所有 AI Agent 共享同一份本地长期记忆。**
 
-在长期记忆评测中表现领先——LoCoMo 公开配置达 **94.61%**（多模型配置最高 **95.78%**）、LongMemEval 达 **94.00%**——同时将所有记忆以可读、可编辑、可用 Git 管理版本的本地 Markdown 文件保存。
+Claude Code 记得你在 Cursor 里做过的决定，Codex 接着 OpenClaw 留下的上下文继续工作。每一条记忆都以纯文本、可编辑的 Markdown 保存在你的本机硬盘上——并由全网领先的长期记忆召回能力驱动：LoCoMo **94.61%**（多模型配置最高 **95.78%**）、LongMemEval **94.00%**。
 
-[评测成绩](#评测成绩) · [核心能力](#为什么选择-everos) · [快速开始](#快速开始) · [使用场景](#使用场景) · [开源生态](#开源生态) · [社区与贡献](#社区与贡献)
+[今天就开始用](#从今天开始在你的-agent-里用-everos) · [本地 Markdown](#你的记忆就在本机-markdown-里) · [评测成绩](#评测成绩) · [接入你的应用](#接入你的应用) · [使用场景](#使用场景) · [开源生态](#开源生态) · [社区与贡献](#社区与贡献)
+
+<br>
+
+## 从今天开始，在你的 Agent 里用 EverOS
+
+<img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-works-with-agents.webp" alt="一份记忆，接入所有 Agent：Claude Code、Claude Desktop、Codex、Cursor、Devin、OpenCode、Kimi Code、DeepSeek Harness、Hermes、OpenClaw、Dify、WorkBuddy、Lody、MiniMax Code 共享同一个 EverOS 记忆层" width="100%">
+
+<br>
+
+一套共享记忆层，原生覆盖 **30+ 编程 Agent、个人自治 Agent 宿主、工作流平台与可观测栈**——同时支持本地开源 EverOS 与 [EverOS Cloud](https://everos.evermind.ai)。
+
+<details open>
+<summary><strong>方式一 · 让你的 Agent 自己帮你装好并接入（推荐）</strong></summary>
+
+<br>
+
+把下面这段话直接发给 **Claude Code、Codex、Cursor、OpenClaw、Hermes、Antigravity、Copilot CLI 或 DeepSeek Harness**：
+
+```text
+请按照 https://raw.githubusercontent.com/EverMind-AI/EverOS/main/docs/agent-install.md
+帮我安装 EverOS，并将当前 Agent 接入共享长期记忆。
+
+修改任何配置前，先向我确认要使用本地自托管 EverOS 还是 EverOS Cloud。
+不要在对话中回显 API Key；完成后告诉我如何在新会话里验证跨会话召回。
+```
+
+完整引导文档见 [docs/agent-install.md](docs/agent-install.md)。
+
+</details>
+
+<br>
+
+<details>
+<summary><strong>方式二 · 直接接入（一行插件命令或零安装云端 OAuth MCP）</strong></summary>
+
+<br>
+
+```bash
+# Claude Code（原生 Hook + 技能）
+claude plugin marketplace add EverMind-AI/EverOS && claude plugin install everos@everos --scope user
+
+# Codex（原生 Hook）
+codex plugin marketplace add EverMind-AI/EverOS && codex plugin add everos@everos
+
+# VS Code & GitHub Copilot CLI
+copilot plugin install EverMind-AI/EverOS:plugins/agent-plugin
+
+# OpenClaw & LobsterAI
+npx --yes --package @everos-ai/openclaw-plugin everos-setup
+
+# DeepSeek Harness (DSH)
+dsh plugin --profile web add @everos-ai/dsh-plugin
+
+# Hermes Agent
+hermes plugins install EverMind-AI/EverOS/plugins/hermes
+
+# Cursor、Claude Desktop 或任意 stdio MCP 客户端（详见 docs/mcp.md）
+uvx everos-mcp
+
+# WorkBuddy、Devin、Kimi Code、OpenCode、Pi 等 31 个本机宿主（详见 EverMind-AI/EverMe）
+npm install -g @everme/cli
+```
+
+不想部署本地服务？在 **Claude（网页 / 桌面 / 移动端）** 或 **ChatGPT** 中直接添加托管 OAuth MCP 连接器 `https://everos-mcp.evermind.ai/mcp` 即可开箱使用（见[云端 MCP 指南](https://docs.evermind.ai/cloud/mcp)）。
+
+</details>
+
+<br>
+
+<table>
+<tr>
+<td width="28%" valign="top"><strong>编程 Agent 与 IDE</strong><br><sub>16 个开发环境</sub></td>
+<td><a href="plugins/claude-code/README.md">Claude Code</a> · <a href="plugins/codex/README.md">Codex</a> · <a href="docs/mcp.md">Cursor</a> · <a href="plugins/antigravity/README.md">Google Antigravity</a> · <a href="plugins/agent-plugin/README.md">VS Code &amp; Copilot CLI</a> · <a href="plugins/dsh/README.md">DeepSeek Harness</a><br><sub>另通过 <a href="docs/mcp.md">MCP</a> 与 <a href="https://github.com/EverMind-AI/EverMe">统一 CLI</a> 支持：Kimi Code、OpenCode、Pi、Devin、Kilo Code、Qwen Code、MiniMax Code、Cline CLI、Qoder CLI、Grok Build。</sub></td>
+</tr>
+<tr>
+<td width="28%" valign="top"><strong>个人与自治 Agent 宿主</strong><br><sub>16 个宿主</sub></td>
+<td><a href="plugins/openclaw/README.md">OpenClaw &amp; LobsterAI</a> · <a href="plugins/hermes/README.md">Hermes Agent</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude &amp; ChatGPT（OAuth MCP）</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub>另通过 <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> 与 <a href="https://everos.evermind.ai">EverOS 控制台</a> 兼容：LangBot、CowAgent、nanobot、oh-my-pi、ZeroClaw、PicoClaw、NanoClaw、千问办公。</sub></td>
+</tr>
+<tr>
+<td width="28%" valign="top"><strong>工作流、云组件与 SDK</strong><br><sub>已上线主流市场</sub></td>
+<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify 自建版</a>与<a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">云端版</a><em>（Dify Marketplace）</em> · <a href="https://www.convex.dev/components/everos-ai/convex">Convex 组件</a><em>（Convex 目录）</em> · <a href="plugins/mcp/README.md"><code>everos-mcp</code></a><em>（PyPI）</em> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a><em>（Python SDK）</em> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS Tools</a></td>
+</tr>
+<tr>
+<td width="28%" valign="top"><strong>可观测性与社区生态</strong><br><sub>内置能力与开源集成</sub></td>
+<td><a href="examples/langfuse/README.md">Langfuse</a><em>（原生 OpenTelemetry）</em> · <a href="examples/memtrace/README.md">MemTrace</a><em>（执行图记忆归因）</em> · <a href="docs/use-cases.md">TEN Framework 与 15+ 社区项目</a></td>
+</tr>
+</table>
+
+[查看全部插件与安装命令](plugins/README.md) · [Agent 自动安装指南](docs/agent-install.md) · [MCP 接入指南](docs/mcp.md) · [EverOS 控制台](https://everos.evermind.ai)
+
+<br>
+
+## 你的记忆，就在本机 Markdown 里
+
+大多数 Agent 记忆是黑盒：对话进去、向量出来，你看不见也改不了 Agent 到底记住了什么。EverOS 直接把记忆写成 `~/.everos/` 下的真实 `.md` 文件——用编辑器、Obsidian 或 Git 随时查看、修正与回滚，SQLite 与 LanceDB 索引自动保持同步。
+
+```text
+~/.everos/
+├── default_app/default_project/
+│   ├── users/<user_id>/
+│   │   ├── user.md                      # 持续演进的用户画像
+│   │   └── episodes/
+│   │       └── episode-2026-12-20.md    # 按天沉淀的对话记忆
+│   ├── agents/<agent_id>/
+│   │   └── skills/
+│   │       └── skill_<name>/SKILL.md    # 可复用的 Agent 技能
+│   └── knowledge/                       # 共享知识与 Wiki
+└── .index/                              # 衍生 SQLite + LanceDB（可随时重建）
+```
+
+- **一套记忆，跨 Agent 互通。** 在编程 Agent、桌面助手与工作流机器人之间切换无需重复自我介绍——按 `user_id`、`app_id` 与 `project_id` 清晰隔离范围，同时区分用户偏好与 Agent 实战经验。
+
+- **Markdown 即真相源。** 用户画像、按天记忆与学到的技能均以纯文本 `.md` 落盘。直接看 diff、用 Git 管版本，或在编辑器里顺手改掉过时信息。
+
+- **轻量本地栈，零外部数据库依赖。** Markdown + SQLite + LanceDB 通过文件监听器自动同步，无需 MongoDB、Redis 或独立向量集群；配一个 LLM Key 即可开箱使用关键词检索。
+
+- **多模态接入与后台持续整理。** 图片、PDF、音频与 Office 文档均可进入同一套可检索记忆；后台反思任务在会话间隙合并相关经历、提炼画像和技能，并保留原始来源链接。
+
+记忆文件和本地索引均保存在本机。配置云端模型时，仅需模型处理的内容会发送到你所配置的模型服务商。详见 [docs/storage_layout.md](docs/storage_layout.md) 与 [docs/how-memory-works.md](docs/how-memory-works.md)。
 
 <br>
 
 ## 评测成绩
 
-EverOS 在多项长期记忆评测基准中保持领先，同时在本地轻量架构下实现亚秒级混合检索。
+日常跨 Agent 开箱即用的背后，是多项公开长期记忆评测的领先准确率与本地亚秒级混合检索。
 
 <table>
 <thead>
@@ -78,23 +193,9 @@ EverOS 在多项长期记忆评测基准中保持领先，同时在本地轻量�
 
 <br>
 
-## 为什么选择 EverOS
+## 接入你的应用
 
-除了领先的记忆召回准确率，EverOS 还为 Agent 与端侧设备提供可观测、可调试、完全由你掌控的本地记忆层。
-
-- **Markdown 即真相源。** 对话、文件和 Agent 执行轨迹均以纯文本 `.md` 文件落盘。你可以直接查看 diff、用 Git 管理历史，或在编辑器里随时修正过时的记忆。
-
-- **轻量本地栈，零外部数据库依赖。** Markdown + SQLite + LanceDB 通过文件监听器自动保持索引同步，无需部署 MongoDB、Redis 或独立向量集群；仅配一个 LLM Key 即可使用关键词检索。
-
-- **区分用户偏好与 Agent 经验。** 按 `app_id` 与 `project_id` 清晰隔离范围，分别检索用户个人偏好和 Agent 解决同类任务的实战经验。
-
-- **多模态接入与后台持续整理。** 图片、PDF、音频与 Office 文档均可进入同一套可检索记忆；后台反思任务在会话间隙合并相关经历、提炼用户画像和技能，并保留原始来源链接。
-
-记忆文件和本地索引均保存在本机。配置云端模型时，仅需模型处理的内容会发送到你所配置的模型服务商。
-
-<br>
-
-## 快速开始
+在本地自托管 EverOS 并通过 HTTP API v2 接入你自己的应用、Agent 或硬件设备（如需托管服务，可直接使用 [`everos-cloud`](https://pypi.org/project/everos-cloud/) Python SDK 或 [Convex 组件](https://www.convex.dev/components/everos-ai/convex)）。
 
 需要 **Python 3.12+** 和一个[阿里云百炼 DashScope API Key](https://bailian.console.aliyun.com/)（华北 2 北京地域）。
 
@@ -248,7 +349,7 @@ brew install --cask libreoffice              # macOS；Debian/Ubuntu：sudo apt-
 
 ### 企业级落地场景
 
-EverOS 面向真实的企业级多用户硬件与生产环境落地，而非单轮玩具演示。在智能座舱、可穿戴设备、笔记本电脑与具身机器人等共享终端上，设备将本地身份识别与环境上下文结合，通过 EverOS 为每位用户维护独立、可持续演进的长期记忆（端侧写入协议见 [docs/device-assistant.md](docs/device-assistant.md)）。
+EverOS 既能即插即用服务日常个人 Agent，也能平滑扩展到企业级多用户硬件与生产环境落地。在智能座舱、可穿戴设备、笔记本电脑与具身机器人等共享终端上，设备将本地身份识别与环境上下文结合，通过 EverOS 为每位用户维护独立、可持续演进的长期记忆（端侧写入协议见 [docs/device-assistant.md](docs/device-assistant.md)）。
 
 #### 端到端参考实现：EverOS Voiceprint + Memory
 
@@ -380,7 +481,7 @@ EverOS 面向真实的企业级多用户硬件与生产环境落地，而非单�
 
 ## 开源生态
 
-EverOS 不是一个孤立的工具库，而是 **EverMind 开源记忆生态** 的核心运行时。多个职责清晰的开源仓库覆盖 Agent 插件、云端 SDK、平台组件、记忆算子、超长上下文注意力、技能语料与长期评测基准，共同构成从研究到生产落地的完整开源基础设施。
+EverOS 是 **EverMind 开源记忆生态** 的核心运行时。多个职责清晰的开源仓库覆盖 Agent 插件、云端 SDK、平台组件、记忆算子、超长上下文注意力、技能语料与长期评测基准，共同构成从研究到生产落地的完整开源基础设施。
 
 ### EverMind 开源仓库矩阵
 
@@ -436,37 +537,6 @@ EverOS 不是一个孤立的工具库，而是 **EverMind 开源记忆生态** �
 <td>纵向评测 Agent 自进化、迁移效率、错误规避和技能使用能力。</td>
 </tr>
 </table>
-
-<br>
-
-### 接入你的 Agent
-
-<img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-works-with-agents.webp" alt="一份记忆，接入所有 Agent：Claude Code、Claude Desktop、Codex、Cursor、Devin、OpenCode、Kimi Code、DeepSeek Harness、Hermes、OpenClaw、Dify、WorkBuddy、Lody、MiniMax Code 共享同一个 EverOS 记忆层" width="100%">
-
-<br>
-
-一套共享记忆层，原生覆盖 **30+ 编程 Agent、个人自治 Agent 宿主、工作流平台与可观测栈**——同时支持本地开源 EverOS 与 [EverOS Cloud](https://everos.evermind.ai)。
-
-<table>
-<tr>
-<td width="28%" valign="top"><strong>编程 Agent 与 IDE</strong><br><sub>16 个开发环境</sub></td>
-<td><a href="plugins/claude-code/README.md">Claude Code</a> · <a href="plugins/codex/README.md">Codex</a> · <a href="docs/mcp.md">Cursor</a> · <a href="plugins/antigravity/README.md">Google Antigravity</a> · <a href="plugins/agent-plugin/README.md">VS Code &amp; Copilot CLI</a> · <a href="plugins/dsh/README.md">DeepSeek Harness</a><br><sub>另通过 <a href="docs/mcp.md">MCP</a> 与 <a href="https://github.com/EverMind-AI/EverMe">统一 CLI</a> 支持：Kimi Code、OpenCode、Pi、Devin、Kilo Code、Qwen Code、MiniMax Code、Cline CLI、Qoder CLI、Grok Build。</sub></td>
-</tr>
-<tr>
-<td width="28%" valign="top"><strong>个人与自治 Agent 宿主</strong><br><sub>16 个宿主</sub></td>
-<td><a href="plugins/openclaw/README.md">OpenClaw &amp; LobsterAI</a> · <a href="plugins/hermes/README.md">Hermes Agent</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude &amp; ChatGPT（OAuth MCP）</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub>另通过 <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> 与 <a href="https://everos.evermind.ai">EverOS 控制台</a> 兼容：LangBot、CowAgent、nanobot、oh-my-pi、ZeroClaw、PicoClaw、NanoClaw、千问办公。</sub></td>
-</tr>
-<tr>
-<td width="28%" valign="top"><strong>工作流、云组件与 SDK</strong><br><sub>已上线主流市场</sub></td>
-<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify 自建版</a>与<a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">云端版</a><em>（Dify Marketplace）</em> · <a href="https://www.convex.dev/components/everos-ai/convex">Convex 组件</a><em>（Convex 目录）</em> · <a href="plugins/mcp/README.md"><code>everos-mcp</code></a><em>（PyPI）</em> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a><em>（Python SDK）</em> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS Tools</a></td>
-</tr>
-<tr>
-<td width="28%" valign="top"><strong>可观测性与社区生态</strong><br><sub>内置能力与开源集成</sub></td>
-<td><a href="examples/langfuse/README.md">Langfuse</a><em>（原生 OpenTelemetry）</em> · <a href="examples/memtrace/README.md">MemTrace</a><em>（执行图记忆归因）</em> · <a href="docs/use-cases.md">TEN Framework 与 15+ 社区项目</a></td>
-</tr>
-</table>
-
-[查看全部插件与安装命令](plugins/README.md) · [MCP 接入指南](docs/mcp.md) · [云端 OAuth MCP](https://docs.evermind.ai/cloud/mcp) · [EverOS 控制台](https://everos.evermind.ai)
 
 <br>
 
@@ -530,8 +600,11 @@ Kimi Code 有了共享记忆：一句提示词完成接入，直接复用其他 
 
 ## 文档
 
+- [docs/agent-install.md](docs/agent-install.md) — 面向 AI Agent 的自动安装与接入指南（英文）
+- [plugins/README.md](plugins/README.md) — 官方插件全量清单、安装命令与配套生态组件
 - [QUICKSTART.md](QUICKSTART.md) — 完整快速入门与响应示例（英文）
 - [docs/api.md](docs/api.md) — HTTP API v2 完整接口参考
+- [docs/storage_layout.md](docs/storage_layout.md) — 本机 Markdown 存储目录树与索引结构
 - [docs/how-memory-works.md](docs/how-memory-works.md) — Markdown、SQLite、LanceDB 与检索链路
 - [docs/mcp.md](docs/mcp.md) — 通过 `everos-mcp` 接入 Claude Code、Codex、Claude Desktop 与 Cursor
 - [docs/multimodal.md](docs/multimodal.md) — 图片、PDF、音频与 Office 文档解析配置
