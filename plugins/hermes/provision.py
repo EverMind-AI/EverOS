@@ -96,7 +96,14 @@ def provision(
 
     # 2. Start it (forcing agent mode + the configured port).
     cmd = start_cmd or DEFAULT_START_CMD
-    env = dict(os.environ)
+    # EverOS manages its model credentials separately. Do not forward Hermes
+    # provider keys (or other unrelated host environment variables) to it.
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key in {"PATH", "HOME", "LANG", "LANGUAGE"}
+        or key.startswith(("LC_", "EVEROS_"))
+    }
     env["EVEROS_MEMORIZE__MODE"] = "agent"
     env["EVEROS_API__PORT"] = port_from_url(client.base_url)
     try:

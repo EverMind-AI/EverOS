@@ -21,6 +21,9 @@ hermes memory status                                 # verify: provider active, 
 One-time, outside the plugin: EverOS needs `everos init` once and API keys in
 `~/.everos/everos.toml`. If EverOS isn't running, the provider starts it
 automatically on agent startup (configure `everos_dir` / `start_cmd`).
+The auto-started server inherits only `PATH`, `HOME`, locale variables, and
+`EVEROS_*` settings, with agent mode and the configured API port enforced.
+Hermes provider keys and other unrelated environment variables are not forwarded.
 
 **Updating:** subfolder installs can't use `hermes plugins update` — re-run the
 install command above.

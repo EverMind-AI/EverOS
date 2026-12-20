@@ -3,9 +3,16 @@ from __future__ import annotations
 
 import argparse
 import http.server
+import io
 import json
+import os
+import tempfile
 import threading
+import types
 import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import Mock, patch
 
 from _load import load_plugin
 
@@ -136,6 +143,46 @@ class TestProvision(unittest.TestCase):
         self.assertEqual(res.status, "failed")
         self.assertIn("everos init", res.detail)
 
+    def test_spawn_only_inherits_allowed_environment_and_forces_mode_and_port(self):
+        allowed = {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/test",
+            "LANG": "en_US.UTF-8",
+            "LANGUAGE": "en:zh",
+            "LC_ALL": "C.UTF-8",
+            "LC_CTYPE": "UTF-8",
+            "EVEROS_CONFIG": "/home/test/.everos/everos.toml",
+            "EVEROS_LLM__API_KEY": "everos-model-key",
+            "EVEROS_MEMORIZE__MODE": "personal",
+            "EVEROS_API__PORT": "9999",
+        }
+        unrelated = {
+            "OPENAI_API_KEY": "hermes-openai-key",
+            "ANTHROPIC_API_KEY": "hermes-anthropic-key",
+            "AWS_SECRET_ACCESS_KEY": "host-secret",
+            "HERMES_HOME": "/home/test/.hermes/profiles/work",
+            "PYTHONPATH": "/host/python",
+            "HTTPS_PROXY": "http://host-proxy",
+            "CUSTOM_SECRET": "unrelated-secret",
+        }
+        child = Mock(stdout=io.StringIO(""))
+        child.poll.return_value = None
+        client = FakeHealthClient(healthy_after=1)
+        client.base_url = "http://127.0.0.1:8123"
+        with patch.dict(os.environ, {**allowed, **unrelated}, clear=True):
+            with patch.object(provision_mod.subprocess, "Popen", return_value=child) as spawn:
+                res = provision_mod.provision(client, None, None)
+            self.assertEqual(os.environ["EVEROS_MEMORIZE__MODE"], "personal")
+            self.assertEqual(os.environ["EVEROS_API__PORT"], "9999")
+
+        self.assertEqual(res.status, "started")
+        self.assertIs(res.child, child)
+        spawn.assert_called_once()
+        self.assertEqual(
+            spawn.call_args.kwargs["env"],
+            {**allowed, "EVEROS_MEMORIZE__MODE": "agent", "EVEROS_API__PORT": "8123"},
+        )
+
 
 class TestCliWiring(unittest.TestCase):
     def test_setup_cli_wires_status(self):
@@ -145,6 +192,33 @@ class TestCliWiring(unittest.TestCase):
         cli_mod.setup_cli(everos)
         args = parser.parse_args(["everos", "status"])
         self.assertIs(args.func, cli_mod.run_status)
+
+    def test_status_reads_config_from_current_hermes_home(self):
+        constants = types.ModuleType("hermes_constants")
+        constants.get_hermes_home = Mock()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            default_home = root / ".hermes"
+            profile_home = default_home / "profiles" / "work"
+            homes = [(default_home, "default-user"), (profile_home, "work-user")]
+            for home, user_id in homes:
+                home.mkdir(parents=True, exist_ok=True)
+                (home / "everos.json").write_text(
+                    json.dumps({"user_id": user_id}), encoding="utf-8"
+                )
+            with (
+                patch.dict("sys.modules", {"hermes_constants": constants}),
+                patch.dict(os.environ, {"HERMES_HOME": str(default_home)}),
+                patch.object(cli_mod, "EverosClient"),
+            ):
+                for home, user_id in homes:
+                    with self.subTest(home=home):
+                        constants.get_hermes_home.return_value = home
+                        output = io.StringIO()
+                        with redirect_stdout(output):
+                            cli_mod.run_status()
+                        self.assertIn(f"user_id:   {user_id}", output.getvalue())
+                        self.assertIn("everos:    healthy", output.getvalue())
 
 
 if __name__ == "__main__":
