@@ -5,6 +5,7 @@ import argparse
 import http.server
 import io
 import json
+import ntpath
 import os
 import tempfile
 import threading
@@ -181,6 +182,99 @@ class TestProvision(unittest.TestCase):
         self.assertEqual(
             spawn.call_args.kwargs["env"],
             {**allowed, "EVEROS_MEMORIZE__MODE": "agent", "EVEROS_API__PORT": "8123"},
+        )
+
+    def test_spawn_preserves_windows_home_and_runtime_env_without_home(self):
+        secrets = {
+            "OPENAI_API_KEY": "hermes-openai-key",
+            "ANTHROPIC_API_KEY": "hermes-anthropic-key",
+            "AWS_SECRET_ACCESS_KEY": "host-secret",
+            "HERMES_HOME": r"C:\Users\alice\.hermes",
+            "CUSTOM_SECRET": "unrelated-secret",
+        }
+        cases = [
+            (
+                "userprofile",
+                {
+                    "PATH": r"C:\Windows\System32;C:\Python312\Scripts",
+                    "USERPROFILE": r"C:\Users\alice",
+                    "SYSTEMROOT": r"C:\Windows",
+                    "PATHEXT": ".COM;.EXE;.BAT;.CMD",
+                    "TEMP": r"C:\Users\alice\AppData\Local\Temp",
+                    "TMP": r"C:\Users\alice\AppData\Local\Temp",
+                },
+                r"C:\Users\alice\.everos",
+            ),
+            (
+                "homedrive_homepath",
+                {
+                    "PATH": r"C:\Windows\System32;C:\Python312\Scripts",
+                    "HOMEDRIVE": "C:",
+                    "HOMEPATH": r"\Users\bob",
+                    "SYSTEMROOT": r"C:\Windows",
+                    "PATHEXT": ".COM;.EXE;.BAT;.CMD",
+                    "TEMP": r"C:\Users\bob\AppData\Local\Temp",
+                    "TMP": r"C:\Users\bob\AppData\Local\Temp",
+                },
+                r"C:\Users\bob\.everos",
+            ),
+        ]
+        for label, windows_env, expected_root in cases:
+            with self.subTest(case=label):
+                child = Mock(stdout=io.StringIO(""))
+                child.poll.return_value = None
+                client = FakeHealthClient(healthy_after=1)
+                client.base_url = "http://127.0.0.1:8123"
+                with patch.dict(os.environ, {**windows_env, **secrets}, clear=True):
+                    with patch.object(
+                        provision_mod.subprocess, "Popen", return_value=child
+                    ) as spawn:
+                        res = provision_mod.provision(client, None, None)
+
+                self.assertEqual(res.status, "started")
+                spawned_env = spawn.call_args.kwargs["env"]
+                self.assertEqual(
+                    spawned_env,
+                    {
+                        **windows_env,
+                        "EVEROS_MEMORIZE__MODE": "agent",
+                        "EVEROS_API__PORT": "8123",
+                    },
+                )
+                self.assertNotIn("HOME", spawned_env)
+                for secret_key in secrets:
+                    self.assertNotIn(secret_key, spawned_env)
+                with patch.dict(os.environ, spawned_env, clear=True):
+                    self.assertEqual(
+                        ntpath.normpath(ntpath.expanduser("~/.everos")), expected_root
+                    )
+
+        # Simulated Windows case-insensitive keys when os.name == "nt".
+        mixed_windows_env = {
+            "Path": r"C:\Windows\System32",
+            "UserProfile": r"C:\Users\carol",
+            "SystemRoot": r"C:\Windows",
+            "everos_root": r"C:\data\everos",
+        }
+        child = Mock(stdout=io.StringIO(""))
+        child.poll.return_value = None
+        client = FakeHealthClient(healthy_after=1)
+        client.base_url = "http://127.0.0.1:8123"
+        with (
+            patch.object(provision_mod.os, "name", "nt"),
+            patch.dict(os.environ, {**mixed_windows_env, **secrets}, clear=True),
+            patch.object(provision_mod.subprocess, "Popen", return_value=child) as spawn,
+        ):
+            res = provision_mod.provision(client, None, None)
+
+        self.assertEqual(res.status, "started")
+        self.assertEqual(
+            spawn.call_args.kwargs["env"],
+            {
+                **mixed_windows_env,
+                "EVEROS_MEMORIZE__MODE": "agent",
+                "EVEROS_API__PORT": "8123",
+            },
         )
 
 
