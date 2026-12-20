@@ -380,13 +380,13 @@ EverOS 面向真实的企业级多用户硬件与生产环境落地，而非单�
 
 ## 开源生态
 
-EverOS 不是一个孤立的工具库，而是 **EverMind 开源记忆生态** 的核心运行时。多个职责清晰的开源仓库覆盖记忆算子、检索算法、超长上下文注意力、技能语料、长期评测、MCP 服务与插件连接器，共同构成从研究到生产落地的完整开源基础设施。
+EverOS 不是一个孤立的工具库，而是 **EverMind 开源记忆生态** 的核心运行时。多个职责清晰的开源仓库覆盖 Agent 插件、云端 SDK、平台组件、记忆算子、超长上下文注意力、技能语料与长期评测基准，共同构成从研究到生产落地的完整开源基础设施。
 
 ### EverMind 开源仓库矩阵
 
 <table>
 <tr>
-<th colspan="2">记忆运行时与连接器</th>
+<th colspan="2">记忆运行时、插件与 SDK</th>
 </tr>
 <tr>
 <td width="26%"><strong>EverOS</strong>（本仓库）</td>
@@ -394,11 +394,15 @@ EverOS 不是一个孤立的工具库，而是 **EverMind 开源记忆生态** �
 </tr>
 <tr>
 <td width="26%"><strong><a href="plugins/README.md">plugins/</a></strong>（本仓库）</td>
-<td>官方 MCP 服务（<code>uvx everos-mcp</code>）及 Claude Code、Codex、OpenClaw、Hermes Agent、DeepSeek Harness、Dify、Antigravity、VS Code / Copilot CLI 插件集。</td>
+<td>官方 MCP 服务（<code>uvx everos-mcp</code>）及 10 个宿主插件，覆盖 Claude Code、Codex、OpenClaw、Hermes Agent、DeepSeek Harness、Dify、Antigravity 与 VS Code / Copilot CLI。</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/everos2-plugins">EverMind-AI/everos2-plugins</a></strong></td>
-<td>面向 EverOS 2.0 Cloud Preview 的 8 大编程 Agent 专用插件仓（Claude Code、Codex、Cursor、Antigravity、OpenCode、Pi、DSH、Hermes）。</td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMe">EverMind-AI/EverMe</a></strong></td>
+<td>开源 CLI（<code>evercli</code>）与多宿主插件套件，面向 EverMe 与 EverOS 覆盖 31 个本机 AI Agent。</td>
+</tr>
+<tr>
+<td width="26%"><strong>SDK 与平台组件</strong></td>
+<td><a href="https://github.com/EverMind-AI/everos-cloud-sdk-python">everos-cloud-sdk-python</a>（PyPI）· <a href="https://github.com/EverMind-AI/EverOS-Convex">EverOS-Convex</a>（<a href="https://www.convex.dev/components/everos-ai/convex">Convex 目录</a>）· <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">astrbot_plugin_everos</a> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS-Tools</a></td>
 </tr>
 <tr>
 <td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
@@ -441,30 +445,28 @@ EverOS 不是一个孤立的工具库，而是 **EverMind 开源记忆生态** �
 
 <br>
 
-EverOS 通过维护在 [`plugins/`](plugins/README.md) 的官方插件接入主流编程 Agent、MCP 客户端与工作流平台（如需接入 EverOS 2.0 Cloud Preview，请使用 [EverMind-AI/everos2-plugins](https://github.com/EverMind-AI/everos2-plugins)）。
+一套共享记忆层，原生覆盖 **30+ 编程 Agent、个人自治 Agent 宿主、工作流平台与可观测栈**——同时支持本地开源 EverOS 与 [EverOS Cloud](https://everos.evermind.ai)。
 
 <table>
 <tr>
-<td width="28%"><strong>MCP 客户端</strong><br><sub>Claude Code、Codex、Claude Desktop、Cursor</sub></td>
-<td>官方 <a href="plugins/mcp/README.md"><code>everos-mcp</code></a> 服务（通过 <code>uvx everos-mcp</code> 以 stdio 接入），另提供 <a href="plugins/claude-code/README.md">Claude Code</a> 与 <a href="plugins/codex/README.md">Codex</a> 原生 Hook 插件。详见 <a href="docs/mcp.md">MCP 接入指南</a>。</td>
+<td width="28%" valign="top"><strong>编程 Agent 与 IDE</strong><br><sub>16 个开发环境</sub></td>
+<td><a href="plugins/claude-code/README.md">Claude Code</a> · <a href="plugins/codex/README.md">Codex</a> · <a href="docs/mcp.md">Cursor</a> · <a href="plugins/antigravity/README.md">Google Antigravity</a> · <a href="plugins/agent-plugin/README.md">VS Code &amp; Copilot CLI</a> · <a href="plugins/dsh/README.md">DeepSeek Harness</a><br><sub>另通过 <a href="docs/mcp.md">MCP</a> 与 <a href="https://github.com/EverMind-AI/EverMe">统一 CLI</a> 支持：Kimi Code、OpenCode、Pi、Devin、Kilo Code、Qwen Code、MiniMax Code、Cline CLI、Qoder CLI、Grok Build。</sub></td>
 </tr>
 <tr>
-<td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
-<td><a href="plugins/dsh/README.md">DSH 插件</a>，让 DeepSeek Harness Agent 具备长期记忆能力。</td>
+<td width="28%" valign="top"><strong>个人与自治 Agent 宿主</strong><br><sub>16 个宿主</sub></td>
+<td><a href="plugins/openclaw/README.md">OpenClaw &amp; LobsterAI</a> · <a href="plugins/hermes/README.md">Hermes Agent</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude &amp; ChatGPT（OAuth MCP）</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub>另通过 <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> 与 <a href="https://everos.evermind.ai">EverOS 控制台</a> 兼容：LangBot、CowAgent、nanobot、oh-my-pi、ZeroClaw、PicoClaw、NanoClaw、千问办公。</sub></td>
 </tr>
 <tr>
-<td width="28%"><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
-<td><a href="plugins/hermes/README.md">Hermes 插件</a>，为 Hermes 会话提供跨轮次持久记忆。</td>
+<td width="28%" valign="top"><strong>工作流、云组件与 SDK</strong><br><sub>已上线主流市场</sub></td>
+<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify 自建版</a>与<a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">云端版</a><em>（Dify Marketplace）</em> · <a href="https://www.convex.dev/components/everos-ai/convex">Convex 组件</a><em>（Convex 目录）</em> · <a href="plugins/mcp/README.md"><code>everos-mcp</code></a><em>（PyPI）</em> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a><em>（Python SDK）</em> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS Tools</a></td>
 </tr>
 <tr>
-<td width="28%"><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
-<td><a href="plugins/openclaw/README.md">OpenClaw 插件</a>，自动管理召回、写入与会话记忆生命周期。</td>
-</tr>
-<tr>
-<td width="28%"><strong><a href="https://dify.ai">Dify</a></strong></td>
-<td><a href="plugins/dify/README.md">自托管版</a>与<a href="plugins/dify_cloud/README.md">云端版</a>工具，在工作流和 Agent 中显式检索与写入记忆。</td>
+<td width="28%" valign="top"><strong>可观测性与社区生态</strong><br><sub>内置能力与开源集成</sub></td>
+<td><a href="examples/langfuse/README.md">Langfuse</a><em>（原生 OpenTelemetry）</em> · <a href="examples/memtrace/README.md">MemTrace</a><em>（执行图记忆归因）</em> · <a href="docs/use-cases.md">TEN Framework 与 15+ 社区项目</a></td>
 </tr>
 </table>
+
+[查看全部插件与安装命令](plugins/README.md) · [MCP 接入指南](docs/mcp.md) · [云端 OAuth MCP](https://docs.evermind.ai/cloud/mcp) · [EverOS 控制台](https://everos.evermind.ai)
 
 <br>
 

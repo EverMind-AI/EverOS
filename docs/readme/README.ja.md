@@ -352,13 +352,13 @@ Claude Code・Codex・Gemini・OpenCode が実際の PTY プロセスとして�
 <a id="open-source-ecosystem"></a>
 ## オープンソースエコシステム
 
-EverOS は単体のユーティリティではなく、**EverMind オープンソースエコシステム**の中核ランタイムです。記憶オペレーター、検索アルゴリズム、長文コンテキスト向けアテンション、スキルコーパス、長期評価ベンチマーク、MCP ブリッジ、各種エージェントプラグインがそれぞれ独立した専門リポジトリとして整備され、エンドツーエンドの記憶スタックを構成します。
+EverOS は単体のユーティリティではなく、**EverMind オープンソースエコシステム**の中核ランタイムです。エージェントプラグイン、SDK、プラットフォームコンポーネント、記憶アルゴリズム、長文コンテキスト向けアテンション、スキルコーパス、長期評価ベンチマークがそれぞれ独立した専門リポジトリとして整備され、エンドツーエンドの記憶スタックを構成します。
 
 ### EverMind リポジトリ一覧
 
 <table>
 <tr>
-<th colspan="2">メモリランタイム＆コネクター</th>
+<th colspan="2">メモリランタイム・プラグイン＆SDK</th>
 </tr>
 <tr>
 <td width="26%"><strong>EverOS</strong> <em>（本リポジトリ）</em></td>
@@ -366,11 +366,15 @@ EverOS は単体のユーティリティではなく、**EverMind オープン�
 </tr>
 <tr>
 <td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>（本リポジトリ内）</em></td>
-<td>公式 MCP サーバー（<code>uvx everos-mcp</code>）および Claude Code・Codex・OpenClaw・Hermes Agent・DeepSeek Harness・Dify・Antigravity・VS Code / Copilot CLI 向けホストプラグイン集。</td>
+<td>公式 MCP サーバー（<code>uvx everos-mcp</code>）および Claude Code・Codex・OpenClaw・Hermes Agent・DeepSeek Harness・Dify・Antigravity・VS Code / Copilot CLI 向けの 10 個のホストプラグイン。</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/everos2-plugins">EverMind-AI/everos2-plugins</a></strong></td>
-<td>8 つのコーディングエージェント（Claude Code・Codex・Cursor・Antigravity・OpenCode・Pi・DSH・Hermes）向けの EverOS 2.0 Cloud Preview 専用プラグイン。</td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMe">EverMind-AI/EverMe</a></strong></td>
+<td>EverMe と EverOS にまたがり、31 のローカル AI ホストに対応するオープンソース CLI（<code>evercli</code>）＆マルチエージェントプラグインスイート。</td>
+</tr>
+<tr>
+<td width="26%"><strong>SDK＆コンポーネント</strong></td>
+<td><a href="https://github.com/EverMind-AI/everos-cloud-sdk-python">everos-cloud-sdk-python</a>（PyPI） · <a href="https://github.com/EverMind-AI/EverOS-Convex">EverOS-Convex</a>（<a href="https://www.convex.dev/components/everos-ai/convex">Convex Directory</a>） · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">astrbot_plugin_everos</a> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS-Tools</a></td>
 </tr>
 <tr>
 <td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
@@ -413,30 +417,28 @@ EverOS は単体のユーティリティではなく、**EverMind オープン�
 
 <br>
 
-EverOS は [`plugins/`](../../plugins/README.md) でメンテナンスされている公式プラグインを通じて、コーディングエージェント、MCP ホスト、ワークフロープラットフォームと連携します（EverOS 2.0 Cloud Preview をご利用の場合は [EverMind-AI/everos2-plugins](https://github.com/EverMind-AI/everos2-plugins) をご覧ください）。
+**30 以上のコーディングエージェント、パーソナルエージェントホスト、ワークフロープラットフォーム、オブザーバビリティスタック**をまたぐ 1 つの共有メモリレイヤー。ローカルのオープンソース EverOS および [EverOS Cloud](https://everos.evermind.ai) の両方に対応しています。
 
 <table>
 <tr>
-<td width="28%"><strong>MCP クライアント</strong><br><sub>Claude Code, Codex, Claude Desktop, Cursor</sub></td>
-<td>stdio 経由の公式 <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> サーバー（<code>uvx everos-mcp</code>）に加え、<a href="../../plugins/claude-code/README.md">Claude Code</a> および <a href="../../plugins/codex/README.md">Codex</a> 向けのネイティブ Hook プラグインを提供。詳細は <a href="../mcp.md">MCP セットアップガイド</a>を参照してください。</td>
+<td width="28%" valign="top"><strong>コーディングエージェント＆IDE</strong><br><sub>16 の開発環境</sub></td>
+<td><a href="../../plugins/claude-code/README.md">Claude Code</a> · <a href="../../plugins/codex/README.md">Codex</a> · <a href="../mcp.md">Cursor</a> · <a href="../../plugins/antigravity/README.md">Google Antigravity</a> · <a href="../../plugins/agent-plugin/README.md">VS Code &amp; Copilot CLI</a> · <a href="../../plugins/dsh/README.md">DeepSeek Harness</a><br><sub><a href="../mcp.md">MCP</a> および<a href="https://github.com/EverMind-AI/EverMe">統合 CLI</a> 経由でも対応：Kimi Code、OpenCode、Pi、Devin、Kilo Code、Qwen Code、MiniMax Code、Cline CLI、Qoder CLI、Grok Build。</sub></td>
 </tr>
 <tr>
-<td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
-<td>記憶機能を備えた DeepSeek Harness エージェント向けの <a href="../../plugins/dsh/README.md">DSH プラグイン</a>。</td>
+<td width="28%" valign="top"><strong>パーソナル＆自律エージェント</strong><br><sub>16 のホスト</sub></td>
+<td><a href="../../plugins/openclaw/README.md">OpenClaw &amp; LobsterAI</a> · <a href="../../plugins/hermes/README.md">Hermes Agent</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude &amp; ChatGPT（OAuth MCP）</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub><a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> および <a href="https://everos.evermind.ai">EverOS コンソール</a>経由でも互換：LangBot、CowAgent、nanobot、oh-my-pi、ZeroClaw、PicoClaw、NanoClaw、Qwen Office。</sub></td>
 </tr>
 <tr>
-<td width="28%"><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
-<td>Hermes セッションをまたいで記憶を永続化する <a href="../../plugins/hermes/README.md">Hermes プラグイン</a>。</td>
+<td width="28%" valign="top"><strong>ワークフロー・コンポーネント＆SDK</strong><br><sub>マーケットプレイス公開中</sub></td>
+<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify セルフホスト版</a>＆<a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">Dify クラウド版</a> <em>（Dify Marketplace）</em> · <a href="https://www.convex.dev/components/everos-ai/convex">Convex コンポーネント</a> <em>（Convex Directory）</em> · <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> <em>（PyPI）</em> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a> <em>（Python SDK）</em> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS Tools</a></td>
 </tr>
 <tr>
-<td width="28%"><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
-<td>自動リコール・自動キャプチャ・セッションメモリのライフサイクル管理を行う <a href="../../plugins/openclaw/README.md">OpenClaw プラグイン</a>。</td>
-</tr>
-<tr>
-<td width="28%"><strong><a href="https://dify.ai">Dify</a></strong></td>
-<td>ワークフローやエージェントから明示的に記憶を検索・保存できる<a href="../../plugins/dify/README.md">セルフホスト版</a>および<a href="../../plugins/dify_cloud/README.md">クラウド版</a>ツール。</td>
+<td width="28%" valign="top"><strong>オブザーバビリティ＆コミュニティ</strong><br><sub>組み込み＆オープンソース</sub></td>
+<td><a href="../../examples/langfuse/README.md">Langfuse</a> <em>（ネイティブ OpenTelemetry）</em> · <a href="../../examples/memtrace/README.md">MemTrace</a> <em>（実行グラフ単位の記憶アトリビューション）</em> · <a href="../use-cases.md">TEN Framework＆15 以上のコミュニティ構築事例</a></td>
 </tr>
 </table>
+
+[全プラグイン＆インストールコマンド](../../plugins/README.md) · [MCP セットアップガイド](../mcp.md) · [クラウド OAuth MCP](https://docs.evermind.ai/cloud/mcp) · [EverOS コンソール](https://everos.evermind.ai)
 
 <br>
 

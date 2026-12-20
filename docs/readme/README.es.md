@@ -352,13 +352,13 @@ Un juego de productividad con memoria que convierte la planificación diaria en 
 <a id="open-source-ecosystem"></a>
 ## Ecosistema de código abierto
 
-EverOS no es una utilidad aislada: es el runtime central del **ecosistema de código abierto EverMind**. Distintos repositorios especializados cubren operadores de memoria, algoritmos de recuperación, atención de contexto largo, corpus de habilidades, benchmarks longitudinales, puentes MCP y plugins de agentes que se combinan en una pila de memoria integral.
+EverOS no es una utilidad aislada: es el runtime central del **ecosistema de código abierto EverMind**. Distintos repositorios especializados cubren plugins de agentes, SDK, componentes de plataforma, algoritmos de memoria, atención de contexto largo, corpus de habilidades y benchmarks longitudinales que se combinan en una pila de memoria integral.
 
 ### Repositorios de EverMind
 
 <table>
 <tr>
-<th colspan="2">Runtime de memoria y conectores</th>
+<th colspan="2">Runtime de memoria, plugins y SDK</th>
 </tr>
 <tr>
 <td width="26%"><strong>EverOS</strong> <em>(este repositorio)</em></td>
@@ -366,11 +366,15 @@ EverOS no es una utilidad aislada: es el runtime central del **ecosistema de có
 </tr>
 <tr>
 <td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>(en este repositorio)</em></td>
-<td>Servidor MCP oficial (<code>uvx everos-mcp</code>) y plugins oficiales para Claude Code, Codex, OpenClaw, Hermes Agent, DeepSeek Harness, Dify, Antigravity y VS Code / Copilot CLI.</td>
+<td>Servidor MCP oficial (<code>uvx everos-mcp</code>) y 10 plugins de host para Claude Code, Codex, OpenClaw, Hermes Agent, DeepSeek Harness, Dify, Antigravity y VS Code / Copilot CLI.</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/everos2-plugins">EverMind-AI/everos2-plugins</a></strong></td>
-<td>Plugins dedicados de EverOS 2.0 Cloud Preview para 8 agentes de código (Claude Code, Codex, Cursor, Antigravity, OpenCode, Pi, DSH, Hermes).</td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMe">EverMind-AI/EverMe</a></strong></td>
+<td>CLI de código abierto (<code>evercli</code>) y conjunto de plugins multiagente que cubren 31 hosts de IA locales en EverMe y EverOS.</td>
+</tr>
+<tr>
+<td width="26%"><strong>SDK y componentes</strong></td>
+<td><a href="https://github.com/EverMind-AI/everos-cloud-sdk-python">everos-cloud-sdk-python</a> (PyPI) · <a href="https://github.com/EverMind-AI/EverOS-Convex">EverOS-Convex</a> (<a href="https://www.convex.dev/components/everos-ai/convex">Convex Directory</a>) · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">astrbot_plugin_everos</a> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS-Tools</a></td>
 </tr>
 <tr>
 <td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
@@ -413,30 +417,28 @@ EverOS no es una utilidad aislada: es el runtime central del **ecosistema de có
 
 <br>
 
-EverOS se conecta con agentes de código, hosts MCP y plataformas de flujos de trabajo mediante plugins oficiales mantenidos en [`plugins/`](../../plugins/README.md) (para EverOS 2.0 Cloud Preview, consulta [EverMind-AI/everos2-plugins](https://github.com/EverMind-AI/everos2-plugins)).
+Una sola capa de memoria compartida entre **más de 30 agentes de código, hosts de agentes personales, plataformas de flujos de trabajo y pilas de observabilidad**, compatible con EverOS local de código abierto y [EverOS Cloud](https://everos.evermind.ai).
 
 <table>
 <tr>
-<td width="28%"><strong>Clientes MCP</strong><br><sub>Claude Code, Codex, Claude Desktop, Cursor</sub></td>
-<td>Servidor oficial <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> sobre stdio (<code>uvx everos-mcp</code>), además de plugins nativos con hooks para <a href="../../plugins/claude-code/README.md">Claude Code</a> y <a href="../../plugins/codex/README.md">Codex</a>. Consulta la <a href="../mcp.md">guía de configuración de MCP</a>.</td>
+<td width="28%" valign="top"><strong>Agentes de código e IDE</strong><br><sub>16 entornos</sub></td>
+<td><a href="../../plugins/claude-code/README.md">Claude Code</a> · <a href="../../plugins/codex/README.md">Codex</a> · <a href="../mcp.md">Cursor</a> · <a href="../../plugins/antigravity/README.md">Google Antigravity</a> · <a href="../../plugins/agent-plugin/README.md">VS Code y Copilot CLI</a> · <a href="../../plugins/dsh/README.md">DeepSeek Harness</a><br><sub>También mediante <a href="../mcp.md">MCP</a> y <a href="https://github.com/EverMind-AI/EverMe">CLI unificada</a>: Kimi Code, OpenCode, Pi, Devin, Kilo Code, Qwen Code, MiniMax Code, Cline CLI, Qoder CLI, Grok Build.</sub></td>
 </tr>
 <tr>
-<td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
-<td><a href="../../plugins/dsh/README.md">Plugin DSH</a> para agentes de DeepSeek Harness con memoria persistente.</td>
+<td width="28%" valign="top"><strong>Agentes personales y autónomos</strong><br><sub>16 hosts</sub></td>
+<td><a href="../../plugins/openclaw/README.md">OpenClaw y LobsterAI</a> · <a href="../../plugins/hermes/README.md">Hermes Agent</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude y ChatGPT (OAuth MCP)</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub>También compatible mediante <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> y <a href="https://everos.evermind.ai">EverOS Console</a>: LangBot, CowAgent, nanobot, oh-my-pi, ZeroClaw, PicoClaw, NanoClaw, Qwen Office.</sub></td>
 </tr>
 <tr>
-<td width="28%"><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
-<td><a href="../../plugins/hermes/README.md">Plugin de Hermes</a> para mantener memoria persistente entre sesiones de Hermes.</td>
+<td width="28%" valign="top"><strong>Flujos de trabajo, componentes y SDK</strong><br><sub>Disponibles en marketplaces</sub></td>
+<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify autoalojado</a> y <a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">Dify Cloud</a> <em>(Dify Marketplace)</em> · <a href="https://www.convex.dev/components/everos-ai/convex">Componente de Convex</a> <em>(Convex Directory)</em> · <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> <em>(PyPI)</em> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a> <em>(SDK de Python)</em> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS Tools</a></td>
 </tr>
 <tr>
-<td width="28%"><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
-<td><a href="../../plugins/openclaw/README.md">Plugin de OpenClaw</a> para recuperación automática, captura y gestión del ciclo de vida de la memoria de sesión.</td>
-</tr>
-<tr>
-<td width="28%"><strong><a href="https://dify.ai">Dify</a></strong></td>
-<td>Herramientas <a href="../../plugins/dify/README.md">autoalojadas</a> y <a href="../../plugins/dify_cloud/README.md">en la nube</a> para búsqueda y almacenamiento explícito de memoria en flujos de trabajo y agentes.</td>
+<td width="28%" valign="top"><strong>Observabilidad y comunidad</strong><br><sub>Integrada y de código abierto</sub></td>
+<td><a href="../../examples/langfuse/README.md">Langfuse</a> <em>(OpenTelemetry nativo)</em> · <a href="../../examples/memtrace/README.md">MemTrace</a> <em>(atribución por grafo de ejecución)</em> · <a href="../use-cases.md">TEN Framework y más de 15 proyectos de la comunidad</a></td>
 </tr>
 </table>
+
+[Todos los plugins y comandos de instalación](../../plugins/README.md) · [Guía de configuración de MCP](../mcp.md) · [Cloud OAuth MCP](https://docs.evermind.ai/cloud/mcp) · [EverOS Console](https://everos.evermind.ai)
 
 <br>
 
