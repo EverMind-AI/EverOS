@@ -1,6 +1,6 @@
 <div align="center" id="readme-top">
 
-![EverOS banner](https://github.com/user-attachments/assets/8e217d39-5d15-4c6c-9b54-3e83add4e0f2)
+![EverOS banner](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-8e217d39.webp)
 
 <h3 align="center">🧠 Long-term memory for any MCP client — the official EverOS <b>MCP server</b></h3>
 

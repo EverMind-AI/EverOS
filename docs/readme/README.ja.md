@@ -1,6 +1,6 @@
 <div align="center">
 
-![AI エージェントに永続的な記憶をもたらす EverOS](https://github.com/user-attachments/assets/cd7583ae-af6a-4347-b6c4-47848e136a9b)
+![AI エージェントに永続的な記憶をもたらす EverOS](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-banner.webp)
 
 <br>
 
@@ -409,7 +409,7 @@ EverOS は単体のユーティリティではなく、**EverMind オープン�
 
 ### お使いのエージェントと連携
 
-<img src="https://github.com/user-attachments/assets/b8ce998a-b3ef-4fc9-a788-b69f956f212e" alt="すべてのエージェントに共通の記憶を：Claude Code、Claude Desktop、Codex、Cursor、Devin、OpenCode、Kimi Code、DeepSeek Harness、Hermes、OpenClaw、Dify、WorkBuddy、Lody、MiniMax Code が 1 つの EverOS メモリレイヤーを共有" width="100%">
+<img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-works-with-agents.webp" alt="すべてのエージェントに共通の記憶を：Claude Code、Claude Desktop、Codex、Cursor、Devin、OpenCode、Kimi Code、DeepSeek Harness、Hermes、OpenClaw、Dify、WorkBuddy、Lody、MiniMax Code が 1 つの EverOS メモリレイヤーを共有" width="100%">
 
 <br>
 
@@ -448,7 +448,7 @@ EverMind および EverOS と連携し、エージェントやワークフロー
 <tr>
 <td width="50%" valign="top">
 
-[![EverMind × Lody：エージェントを切り替えても、記憶はそのまま。](https://github.com/user-attachments/assets/c63caf2b-128b-4025-9f8a-2977e0bb1d47)](https://x.com/evermind/status/2125079899857989769)
+[![EverMind × Lody：エージェントを切り替えても、記憶はそのまま。](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp)](https://x.com/evermind/status/2125079899857989769)
 
 #### EverMind × Lody
 
@@ -459,7 +459,7 @@ EverMind および EverOS と連携し、エージェントやワークフロー
 </td>
 <td width="50%" valign="top">
 
-[![EverOS メモリ、OpenClaw 2.0 に対応](https://github.com/user-attachments/assets/a0a654c9-8cdd-46a7-80a5-6eaf3fd580b6)](https://x.com/evermind/status/2094693219695255703)
+[![EverOS メモリ、OpenClaw 2.0 に対応](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp)](https://x.com/evermind/status/2094693219695255703)
 
 #### EverOS × OpenClaw 2.0
 
@@ -473,7 +473,7 @@ OpenClaw 2.0 にリリース初日から EverOS メモリを統合。応答前�
 <tr>
 <td width="50%" valign="top">
 
-[![EverMind × Dify：すべての Dify ワークフローに長期記憶を](https://github.com/user-attachments/assets/df85be9a-bdc5-4a0c-9c05-a1c39a9f0c72)](https://x.com/evermind/status/2092916532045394307)
+[![EverMind × Dify：すべての Dify ワークフローに長期記憶を](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp)](https://x.com/evermind/status/2092916532045394307)
 
 #### EverMind × Dify
 
@@ -484,7 +484,7 @@ OpenClaw 2.0 にリリース初日から EverOS メモリを統合。応答前�
 </td>
 <td width="50%" valign="top">
 
-[![EverMind × Kimi Code：Kimi Code が共有メモリに対応](https://github.com/user-attachments/assets/fbb6dc12-8010-48d6-afc6-fae778b0b06c)](https://x.com/evermind/status/2075084561558671838)
+[![EverMind × Kimi Code：Kimi Code が共有メモリに対応](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp)](https://x.com/evermind/status/2075084561558671838)
 
 #### EverMind × Kimi Code
 
