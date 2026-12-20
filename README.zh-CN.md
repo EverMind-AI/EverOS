@@ -393,12 +393,12 @@ EverOS 不是一个孤立的工具库，而是 **EverMind 开源记忆生态** �
 <td>本地优先、Markdown 原生的 Agent 与设备长期记忆运行时。</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="plugins/mcp/README.md">plugins/mcp</a></strong>（本仓库）</td>
-<td>官方 MCP 服务（<code>uvx everos-mcp</code>），让 Claude Code、Codex、Claude Desktop 与 Cursor 直连 EverOS。</td>
+<td width="26%"><strong><a href="plugins/README.md">plugins/</a></strong>（本仓库）</td>
+<td>官方 MCP 服务（<code>uvx everos-mcp</code>）及 Claude Code、Codex、OpenClaw、Hermes Agent、DeepSeek Harness、Dify、Antigravity、VS Code / Copilot CLI 插件集。</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/plugins">EverMind-AI/plugins</a></strong></td>
-<td>DeepSeek Harness、Hermes Agent、OpenClaw 与 Dify（自托管 / 云端）官方插件集。</td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/everos2-plugins">EverMind-AI/everos2-plugins</a></strong></td>
+<td>面向 EverOS 2.0 Cloud Preview 的 8 大编程 Agent 专用插件仓（Claude Code、Codex、Cursor、Antigravity、OpenCode、Pi、DSH、Hermes）。</td>
 </tr>
 <tr>
 <td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
@@ -441,28 +441,28 @@ EverOS 不是一个孤立的工具库，而是 **EverMind 开源记忆生态** �
 
 <br>
 
-EverOS 通过官方与开源集成接入主流编程 Agent、MCP 客户端与工作流平台。从下方选择接入指南、查看 [`plugins/`](plugins/README.md)，或浏览 [EverMind-AI/plugins](https://github.com/EverMind-AI/plugins)。
+EverOS 通过维护在 [`plugins/`](plugins/README.md) 的官方插件接入主流编程 Agent、MCP 客户端与工作流平台（如需接入 EverOS 2.0 Cloud Preview，请使用 [EverMind-AI/everos2-plugins](https://github.com/EverMind-AI/everos2-plugins)）。
 
 <table>
 <tr>
 <td width="28%"><strong>MCP 客户端</strong><br><sub>Claude Code、Codex、Claude Desktop、Cursor</sub></td>
-<td>官方 <a href="plugins/mcp/README.md"><code>everos-mcp</code></a> 服务（通过 <code>uvx everos-mcp</code> 以 stdio 接入）。详见 <a href="docs/mcp.md">MCP 接入指南</a>。</td>
+<td>官方 <a href="plugins/mcp/README.md"><code>everos-mcp</code></a> 服务（通过 <code>uvx everos-mcp</code> 以 stdio 接入），另提供 <a href="plugins/claude-code/README.md">Claude Code</a> 与 <a href="plugins/codex/README.md">Codex</a> 原生 Hook 插件。详见 <a href="docs/mcp.md">MCP 接入指南</a>。</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/dsh">DSH 插件</a>，让 DeepSeek Harness Agent 具备长期记忆能力。</td>
+<td><a href="plugins/dsh/README.md">DSH 插件</a>，让 DeepSeek Harness Agent 具备长期记忆能力。</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/hermes">Hermes 插件</a>，为 Hermes 会话提供跨轮次持久记忆。</td>
+<td><a href="plugins/hermes/README.md">Hermes 插件</a>，为 Hermes 会话提供跨轮次持久记忆。</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/openclaw">OpenClaw 插件</a>，自动管理召回、写入与会话记忆生命周期。</td>
+<td><a href="plugins/openclaw/README.md">OpenClaw 插件</a>，自动管理召回、写入与会话记忆生命周期。</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://dify.ai">Dify</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/dify">自托管版</a>与<a href="https://github.com/EverMind-AI/plugins/tree/main/dify_cloud">云端版</a>工具，在工作流和 Agent 中显式检索与写入记忆。</td>
+<td><a href="plugins/dify/README.md">自托管版</a>与<a href="plugins/dify_cloud/README.md">云端版</a>工具，在工作流和 Agent 中显式检索与写入记忆。</td>
 </tr>
 </table>
 
@@ -493,7 +493,7 @@ EverOS 通过官方与开源集成接入主流编程 Agent、MCP 客户端与工
 
 OpenClaw 2.0 首日接入 EverOS 记忆：每次回复前自动召回，每轮对话后自动写入。
 
-[发布公告](https://x.com/evermind/status/2094693219695255703) · [安装指南](https://github.com/EverMind-AI/plugins/tree/main/openclaw)
+[发布公告](https://x.com/evermind/status/2094693219695255703) · [安装指南](plugins/openclaw/README.md)
 
 </td>
 </tr>
@@ -507,7 +507,7 @@ OpenClaw 2.0 首日接入 EverOS 记忆：每次回复前自动召回，每轮�
 
 为每个 Dify 工作流提供长期记忆，同时支持自托管与云端部署。
 
-[发布公告](https://x.com/evermind/status/2092916532045394307) · [自托管插件](https://github.com/EverMind-AI/plugins/tree/main/dify) · [云端插件](https://github.com/EverMind-AI/plugins/tree/main/dify_cloud)
+[发布公告](https://x.com/evermind/status/2092916532045394307) · [自托管插件](plugins/dify/README.md) · [云端插件](plugins/dify_cloud/README.md)
 
 </td>
 <td width="50%" valign="top">

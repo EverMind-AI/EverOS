@@ -1,0 +1,51 @@
+version: 0.0.1
+type: plugin
+author: evermind-ai
+name: everos
+label:
+  en_US: EverOS Self-Hosted
+  zh_Hans: EverOS 本地版
+description:
+  en_US: Search and store persistent agent memory with your self-hosted EverOS deployment.
+  zh_Hans: 使用你本地部署的 EverOS 搜索和存储持久化 Agent 记忆。
+icon: icon.svg
+created_at: 2026-08-20T00:00:00Z
+resource:
+  memory: 268435456
+  permission:
+    model:
+      enabled: false
+      llm: false
+      text_embedding: false
+      rerank: false
+      tts: false
+      speech2text: false
+      moderation: false
+    tool:
+      enabled: false
+    node:
+      enabled: false
+    endpoint:
+      enabled: false
+    app:
+      enabled: false
+    storage:
+      enabled: false
+      size: 1048576
+plugins:
+  tools:
+    - provider/everos.yaml
+meta:
+  version: 0.0.1
+  minimum_dify_version: "1.14.2"
+  arch:
+    - amd64
+    - arm64
+  runner:
+    language: python
+    version: "3.12"
+    entrypoint: main
+privacy: PRIVACY.md
+repo: https://github.com/EverMind-AI/EverOS
+contact: contact@evermind.ai
+verified: false
