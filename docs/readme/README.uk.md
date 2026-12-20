@@ -365,12 +365,12 @@ EverOS — це не ізольована утиліта, а базове сер
 <td>Локальне (local-first) середовище виконання довготривалої пам'яті на базі Markdown для агентів і пристроїв.</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="../../plugins/mcp/README.md">plugins/mcp</a></strong> <em>(у цьому репозиторії)</em></td>
-<td>Офіційний MCP-сервер (<code>uvx everos-mcp</code>), який підключає Claude Code, Codex, Claude Desktop і Cursor до EverOS.</td>
+<td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>(у цьому репозиторії)</em></td>
+<td>Офіційний MCP-сервер (<code>uvx everos-mcp</code>) і хост-плагіни для Claude Code, Codex, OpenClaw, Hermes Agent, DeepSeek Harness, Dify, Antigravity та VS Code / Copilot CLI.</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/plugins">EverMind-AI/plugins</a></strong></td>
-<td>Офіційні плагіни для DeepSeek Harness, Hermes Agent, OpenClaw і Dify (self-hosted і хмарної версії).</td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/everos2-plugins">EverMind-AI/everos2-plugins</a></strong></td>
+<td>Окремий репозиторій плагінів EverOS 2.0 Cloud Preview для 8 агентів розробки (Claude Code, Codex, Cursor, Antigravity, OpenCode, Pi, DSH, Hermes).</td>
 </tr>
 <tr>
 <td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
@@ -413,28 +413,28 @@ EverOS — це не ізольована утиліта, а базове сер
 
 <br>
 
-EverOS підключається до агентів розробки, MCP-хостів і платформ автоматизації через офіційні та open-source-інтеграції. Оберіть посібник нижче, перегляньте [`plugins/`](../../plugins/README.md) або відкрийте [EverMind-AI/plugins](https://github.com/EverMind-AI/plugins).
+EverOS підключається до агентів розробки, MCP-хостів і платформ автоматизації через офіційні плагіни в [`plugins/`](../../plugins/README.md) (для EverOS 2.0 Cloud Preview див. [EverMind-AI/everos2-plugins](https://github.com/EverMind-AI/everos2-plugins)).
 
 <table>
 <tr>
 <td width="28%"><strong>MCP-клієнти</strong><br><sub>Claude Code, Codex, Claude Desktop, Cursor</sub></td>
-<td>Офіційний сервер <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> через stdio (<code>uvx everos-mcp</code>). Див. <a href="../mcp.md">посібник із налаштування MCP</a>.</td>
+<td>Офіційний сервер <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> через stdio (<code>uvx everos-mcp</code>), а також нативні hook-плагіни для <a href="../../plugins/claude-code/README.md">Claude Code</a> і <a href="../../plugins/codex/README.md">Codex</a>. Див. <a href="../mcp.md">посібник із налаштування MCP</a>.</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/dsh">Плагін DSH</a> для агентів DeepSeek Harness із підтримкою пам'яті.</td>
+<td><a href="../../plugins/dsh/README.md">Плагін DSH</a> для агентів DeepSeek Harness із підтримкою пам'яті.</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/hermes">Плагін Hermes</a> для довготривалої пам'яті між сесіями Hermes.</td>
+<td><a href="../../plugins/hermes/README.md">Плагін Hermes</a> для довготривалої пам'яті між сесіями Hermes.</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
-<td><a href="https://github.com/EverMind-AI/plugins/tree/main/openclaw">Плагін OpenClaw</a> для автоматичного пригадування, збереження та керування життєвим циклом пам'яті сесії.</td>
+<td><a href="../../plugins/openclaw/README.md">Плагін OpenClaw</a> для автоматичного пригадування, збереження та керування життєвим циклом пам'яті сесії.</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://dify.ai">Dify</a></strong></td>
-<td>Інструменти для <a href="https://github.com/EverMind-AI/plugins/tree/main/dify">self-hosted</a> та <a href="https://github.com/EverMind-AI/plugins/tree/main/dify_cloud">хмарної</a> версій для явного пошуку й збереження пам'яті в робочих процесах і агентах.</td>
+<td>Інструменти для <a href="../../plugins/dify/README.md">self-hosted</a> та <a href="../../plugins/dify_cloud/README.md">хмарної</a> версій для явного пошуку й збереження пам'яті в робочих процесах і агентах.</td>
 </tr>
 </table>
 
@@ -465,7 +465,7 @@ EverOS підключається до агентів розробки, MCP-хо
 
 Підтримка пам'яті EverOS із першого дня релізу OpenClaw 2.0: автоматичне пригадування перед кожною відповіддю та збереження після кожного кроку.
 
-[Анонс](https://x.com/evermind/status/2094693219695255703) · [Посібник із налаштування](https://github.com/EverMind-AI/plugins/tree/main/openclaw)
+[Анонс](https://x.com/evermind/status/2094693219695255703) · [Посібник із налаштування](../../plugins/openclaw/README.md)
 
 </td>
 </tr>
@@ -479,7 +479,7 @@ EverOS підключається до агентів розробки, MCP-хо
 
 Довготривала пам'ять для кожного робочого процесу Dify — доступна як для self-hosted, так і для хмарних розгортань.
 
-[Анонс](https://x.com/evermind/status/2092916532045394307) · [Self-hosted плагін](https://github.com/EverMind-AI/plugins/tree/main/dify) · [Хмарний плагін](https://github.com/EverMind-AI/plugins/tree/main/dify_cloud)
+[Анонс](https://x.com/evermind/status/2092916532045394307) · [Self-hosted плагін](../../plugins/dify/README.md) · [Хмарний плагін](../../plugins/dify_cloud/README.md)
 
 </td>
 <td width="50%" valign="top">

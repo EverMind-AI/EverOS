@@ -365,12 +365,12 @@ EverOS tek başına duran bir araç değildir — **EverMind açık kaynak ekosi
 <td>Ajanlar ve cihazlar için yerel öncelikli, Markdown tabanlı uzun süreli bellek çalışma zamanı.</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="../../plugins/mcp/README.md">plugins/mcp</a></strong> <em>(bu depoda)</em></td>
-<td>Claude Code, Codex, Claude Desktop ve Cursor'ı EverOS'a bağlayan resmi MCP sunucusu (<code>uvx everos-mcp</code>).</td>
+<td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>(bu depoda)</em></td>
+<td>Resmi MCP sunucusu (<code>uvx everos-mcp</code>) ile Claude Code, Codex, OpenClaw, Hermes Agent, DeepSeek Harness, Dify, Antigravity ve VS Code / Copilot CLI için resmi eklentiler.</td>
 </tr>
 <tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/plugins">EverMind-AI/plugins</a></strong></td>
-<td>DeepSeek Harness, Hermes Agent, OpenClaw ve Dify (self-hosted ve bulut) için resmi eklentiler.</td>
+<td width="26%"><strong><a href="https://github.com/EverMind-AI/everos2-plugins">EverMind-AI/everos2-plugins</a></strong></td>
+<td>8 kodlama ajanı (Claude Code, Codex, Cursor, Antigravity, OpenCode, Pi, DSH, Hermes) için özel EverOS 2.0 Cloud Preview eklentileri.</td>
 </tr>
 <tr>
 <td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
@@ -413,28 +413,28 @@ EverOS tek başına duran bir araç değildir — **EverMind açık kaynak ekosi
 
 <br>
 
-EverOS, resmi ve açık kaynaklı entegrasyonlar aracılığıyla kodlama ajanlarına, MCP ana bilgisayarlarına ve iş akışı platformlarına bağlanır. Aşağıdan bir kurulum kılavuzu seçin, [`plugins/`](../../plugins/README.md) dizinini inceleyin veya [EverMind-AI/plugins](https://github.com/EverMind-AI/plugins) deposuna göz atın.
+EverOS, [`plugins/`](../../plugins/README.md) dizininde bakımı yapılan resmi eklentiler aracılığıyla kodlama ajanlarına, MCP istemcilerine ve iş akışı platformlarına bağlanır (EverOS 2.0 Cloud Preview için bkz. [EverMind-AI/everos2-plugins](https://github.com/EverMind-AI/everos2-plugins)).
 
 <table>
 <tr>
 <td width="28%"><strong>MCP İstemcileri</strong><br><sub>Claude Code, Codex, Claude Desktop, Cursor</sub></td>
-<td>stdio üzerinden resmi <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> sunucusu (<code>uvx everos-mcp</code>). Bkz. <a href="../mcp.md">MCP kurulum kılavuzu</a>.</td>
+<td>stdio üzerinden resmi <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> sunucusu (<code>uvx everos-mcp</code>) ile <a href="../../plugins/claude-code/README.md">Claude Code</a> ve <a href="../../plugins/codex/README.md">Codex</a> için yerel kanca eklentileri. Bkz. <a href="../mcp.md">MCP kurulum kılavuzu</a>.</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://github.com/deepseek-ai/DeepSeek-Harness">DeepSeek Harness</a></strong></td>
-<td>Bellek farkındalığına sahip DeepSeek Harness ajanları için <a href="https://github.com/EverMind-AI/plugins/tree/main/dsh">DSH eklentisi</a>.</td>
+<td>Bellek farkındalığına sahip DeepSeek Harness ajanları için <a href="../../plugins/dsh/README.md">DSH eklentisi</a>.</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></strong></td>
-<td>Hermes oturumları arasında kalıcı bellek için <a href="https://github.com/EverMind-AI/plugins/tree/main/hermes">Hermes eklentisi</a>.</td>
+<td>Hermes oturumları arasında kalıcı bellek için <a href="../../plugins/hermes/README.md">Hermes eklentisi</a>.</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://docs.openclaw.ai">OpenClaw</a></strong></td>
-<td>Otomatik hatırlama, yakalama ve oturum belleği yaşam döngüsü yönetimi için <a href="https://github.com/EverMind-AI/plugins/tree/main/openclaw">OpenClaw eklentisi</a>.</td>
+<td>Otomatik hatırlama, yakalama ve oturum belleği yaşam döngüsü yönetimi için <a href="../../plugins/openclaw/README.md">OpenClaw eklentisi</a>.</td>
 </tr>
 <tr>
 <td width="28%"><strong><a href="https://dify.ai">Dify</a></strong></td>
-<td>İş akışlarında ve ajanlarda açık bellek araması ve depolaması için <a href="https://github.com/EverMind-AI/plugins/tree/main/dify">self-hosted</a> ve <a href="https://github.com/EverMind-AI/plugins/tree/main/dify_cloud">bulut</a> araçları.</td>
+<td>İş akışlarında ve ajanlarda açık bellek araması ve depolaması için <a href="../../plugins/dify/README.md">self-hosted</a> ve <a href="../../plugins/dify_cloud/README.md">bulut</a> araçları.</td>
 </tr>
 </table>
 
@@ -465,7 +465,7 @@ Ajan değiştirin, belleğinizi koruyun: bağlam artık Lody'deki kodlama ajanla
 
 OpenClaw 2.0 için ilk günden hazır EverOS belleği: her yanıttan önce otomatik hatırlama ve her turdan sonra otomatik yakalama.
 
-[Duyuru](https://x.com/evermind/status/2094693219695255703) · [Kurulum kılavuzu](https://github.com/EverMind-AI/plugins/tree/main/openclaw)
+[Duyuru](https://x.com/evermind/status/2094693219695255703) · [Kurulum kılavuzu](../../plugins/openclaw/README.md)
 
 </td>
 </tr>
@@ -479,7 +479,7 @@ OpenClaw 2.0 için ilk günden hazır EverOS belleği: her yanıttan önce otoma
 
 Her Dify iş akışı için uzun süreli bellek; hem self-hosted hem de bulut kurulumları için kullanılabilir.
 
-[Duyuru](https://x.com/evermind/status/2092916532045394307) · [Self-hosted eklenti](https://github.com/EverMind-AI/plugins/tree/main/dify) · [Bulut eklentisi](https://github.com/EverMind-AI/plugins/tree/main/dify_cloud)
+[Duyuru](https://x.com/evermind/status/2092916532045394307) · [Self-hosted eklenti](../../plugins/dify/README.md) · [Bulut eklentisi](../../plugins/dify_cloud/README.md)
 
 </td>
 <td width="50%" valign="top">
