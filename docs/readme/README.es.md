@@ -2,18 +2,14 @@
 
 ![EverOS aporta memoria persistente a los agentes de IA](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-banner.webp)
 
-<br>
-
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
   <a href="https://huggingface.co/EverMind-AI"><img src="https://img.shields.io/badge/🤗_HuggingFace-EverMind-F5C842?labelColor=gray&style=for-the-badge" alt="HuggingFace"></a>
   <a href="https://discord.gg/QHQ2YYp7cH"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdiscord.com%2Fapi%2Fv10%2Finvites%2FQHQ2YYp7cH%3Fwith_counts%3Dtrue&query=%24.approximate_presence_count&suffix=%20online&label=Discord&color=404EED&labelColor=gray&style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
   <a href="https://github.com/EverMind-AI/EverOS/discussions/67"><img src="https://img.shields.io/badge/WeCom-EverMind_社区-07C160?labelColor=gray&style=for-the-badge&logo=wechat&logoColor=white" alt="WeChat"></a> <!-- cjk-allow: community name -->
-</p>
-
-[Sitio web](https://evermind.ai) · [Documentación](https://docs.evermind.ai) · [Blog](https://evermind.ai/blogs)
-
-<p align="center">
+  <br>
+  <a href="https://evermind.ai">Sitio web</a> · <a href="https://docs.evermind.ai">Documentación</a> · <a href="https://evermind.ai/blogs">Blog</a>
+  <br>
   <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <strong>Español</strong> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a></sub> <!-- cjk-allow: language switcher -->
 </p>
 
@@ -21,18 +17,139 @@
 
 <br>
 
-**EverOS es una biblioteca de memoria de código abierto y enfoque *local-first* de primer nivel para agentes de IA y dispositivos.**
+**Dale a todos los agentes de IA que ya usas una sola memoria compartida y *local-first*, desde hoy mismo.**
 
-Diseñada para ofrecer una recuperación de memoria a largo plazo de vanguardia —alcanzando un **94.61%** en LoCoMo (hasta un **95.78%** entre las configuraciones evaluadas) y un **94.00%** en LongMemEval— mientras almacena cada recuerdo de forma local en archivos Markdown planos, editables y compatibles con Git.
+Claude Code recuerda lo que decidiste en Cursor. Codex retoma el trabajo justo donde lo dejó OpenClaw. Cada recuerdo vive en tu máquina como archivos Markdown planos y editables, respaldados por la **recuperación a largo plazo n.º 1**: **94.61%** en LoCoMo (hasta **95.78%**) y **94.00%** en LongMemEval.
 
-[Benchmarks](#benchmarks) · [Por qué EverOS](#why-everos) · [Inicio rápido](#quick-start) · [Casos de uso](#use-cases) · [Ecosistema](#open-source-ecosystem) · [Comunidad](#community--contributing)
+[Empieza hoy](#use-everos-in-your-agents-today) · [Markdown plano](#your-memory-plain-markdown-on-your-machine) · [Benchmarks](#benchmarks) · [Construye con EverOS](#build-with-everos) · [Casos de uso](#use-cases) · [Ecosistema](#open-source-ecosystem) · [Comunidad](#community--contributing)
+
+<br>
+
+<a id="use-everos-in-your-agents-today"></a>
+## Usa EverOS en tus agentes hoy
+
+<img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-works-with-agents.webp" alt="Una sola memoria para cada agente: Claude Code, Claude Desktop, Codex, Cursor, Devin, OpenCode, Kimi Code, DeepSeek Harness, Hermes, OpenClaw, Dify, WorkBuddy, Lody y MiniMax Code comparten una única capa de memoria EverOS" width="100%">
+
+<br>
+
+Una sola capa de memoria compartida entre **más de 30 agentes de código, hosts de agentes personales, plataformas de flujos de trabajo y pilas de observabilidad**, compatible con EverOS local de código abierto y [EverOS Cloud](https://everos.evermind.ai).
+
+<details open>
+<summary><strong>Opción 1 · Deja que tu agente lo configure por ti (recomendado)</strong></summary>
+
+<br>
+
+Pega este prompt en **Claude Code, Codex, Cursor, OpenClaw, Hermes, Antigravity, Copilot CLI o DeepSeek Harness**:
+
+```text
+Sigue https://raw.githubusercontent.com/EverMind-AI/EverOS/main/docs/agent-install.md
+para configurar EverOS y conectar este agente a la memoria compartida a largo plazo.
+
+Pregúntame si prefiero EverOS local autoalojado o EverOS Cloud antes de modificar cualquier configuración.
+Nunca repitas claves de API en el chat. Al terminar, indícame cómo verificar la recuperación en una nueva sesión.
+```
+
+Consulta las instrucciones completas de incorporación en [docs/agent-install.md](../agent-install.md).
+
+</details>
+
+<br>
+
+<details>
+<summary><strong>Opción 2 · Conecta directamente (plugins en 1 comando o Cloud MCP sin instalación)</strong></summary>
+
+<br>
+
+```bash
+# Claude Code (hooks nativos + habilidades)
+claude plugin marketplace add EverMind-AI/EverOS && claude plugin install everos@everos --scope user
+
+# Codex (hooks nativos)
+codex plugin marketplace add EverMind-AI/EverOS && codex plugin add everos@everos
+
+# VS Code y GitHub Copilot CLI
+copilot plugin install EverMind-AI/EverOS:plugins/agent-plugin
+
+# OpenClaw y LobsterAI
+npx --yes --package @everos-ai/openclaw-plugin everos-setup
+
+# DeepSeek Harness (DSH)
+dsh plugin --profile web add @everos-ai/dsh-plugin
+
+# Hermes Agent
+hermes plugins install EverMind-AI/EverOS/plugins/hermes
+
+# Cursor, Claude Desktop o cualquier host MCP stdio (consulta docs/mcp.md)
+uvx everos-mcp
+
+# WorkBuddy, Devin, Kimi Code, OpenCode, Pi y 31 hosts locales (consulta EverMind-AI/EverMe)
+npm install -g @everme/cli
+```
+
+¿Prefieres no instalar nada en local? Conecta **Claude (Web / Desktop / Mobile)** o **ChatGPT** directamente al endpoint MCP OAuth alojado `https://everos-mcp.evermind.ai/mcp` ([guía de MCP en la nube](https://docs.evermind.ai/cloud/mcp)).
+
+</details>
+
+<br>
+
+<table>
+<tr>
+<td width="28%" valign="top"><strong>Agentes de código e IDE</strong><br><sub>16 entornos</sub></td>
+<td><a href="../../plugins/claude-code/README.md">Claude Code</a> · <a href="../../plugins/codex/README.md">Codex</a> · <a href="../mcp.md">Cursor</a> · <a href="../../plugins/antigravity/README.md">Google Antigravity</a> · <a href="../../plugins/agent-plugin/README.md">VS Code y Copilot CLI</a> · <a href="../../plugins/dsh/README.md">DeepSeek Harness</a><br><sub>También mediante <a href="../mcp.md">MCP</a> y <a href="https://github.com/EverMind-AI/EverMe">CLI unificada</a>: Kimi Code, OpenCode, Pi, Devin, Kilo Code, Qwen Code, MiniMax Code, Cline CLI, Qoder CLI, Grok Build.</sub></td>
+</tr>
+<tr>
+<td width="28%" valign="top"><strong>Agentes personales y autónomos</strong><br><sub>16 hosts</sub></td>
+<td><a href="../../plugins/openclaw/README.md">OpenClaw y LobsterAI</a> · <a href="../../plugins/hermes/README.md">Hermes Agent</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude y ChatGPT (OAuth MCP)</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub>También compatible mediante <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> y <a href="https://everos.evermind.ai">EverOS Console</a>: LangBot, CowAgent, nanobot, oh-my-pi, ZeroClaw, PicoClaw, NanoClaw, Qwen Office.</sub></td>
+</tr>
+<tr>
+<td width="28%" valign="top"><strong>Flujos de trabajo, componentes y SDK</strong><br><sub>Disponibles en marketplaces</sub></td>
+<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify autoalojado</a> y <a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">Dify Cloud</a> <em>(Dify Marketplace)</em> · <a href="https://www.convex.dev/components/everos-ai/convex">Componente de Convex</a> <em>(Convex Directory)</em> · <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> <em>(PyPI)</em> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a> <em>(SDK de Python)</em> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS Tools</a></td>
+</tr>
+<tr>
+<td width="28%" valign="top"><strong>Observabilidad y comunidad</strong><br><sub>Integrada y de código abierto</sub></td>
+<td><a href="../../examples/langfuse/README.md">Langfuse</a> <em>(OpenTelemetry nativo)</em> · <a href="../../examples/memtrace/README.md">MemTrace</a> <em>(atribución por grafo de ejecución)</em> · <a href="../use-cases.md">TEN Framework y más de 15 proyectos de la comunidad</a></td>
+</tr>
+</table>
+
+[Todos los plugins y comandos de instalación](../../plugins/README.md) · [Guía de configuración para agentes](../agent-install.md) · [Configuración de MCP](../mcp.md) · [EverOS Console](https://everos.evermind.ai)
+
+<br>
+
+<a id="your-memory-plain-markdown-on-your-machine"></a>
+## Tu memoria, en Markdown plano en tu máquina
+
+La mayor parte de la memoria para agentes es una caja negra: entra texto, salen vectores opacos y no puedes ver ni corregir lo que recuerdan tus agentes. EverOS escribe archivos `.md` reales directamente en `~/.everos/`: inspecciónalos en tu editor, explóralos en Obsidian o controla el historial en Git mientras SQLite y LanceDB se mantienen sincronizados automáticamente.
+
+```text
+~/.everos/
+├── default_app/default_project/
+│   ├── users/<user_id>/
+│   │   ├── user.md                      # perfil de usuario en evolución
+│   │   └── episodes/
+│   │       └── episode-2026-12-20.md    # recuerdos diarios de conversaciones
+│   ├── agents/<agent_id>/
+│   │   └── skills/
+│   │       └── skill_<name>/SKILL.md    # habilidades reutilizables del agente
+│   └── knowledge/                       # conocimiento compartido y wiki
+└── .index/                              # índices derivados SQLite + LanceDB (reconstruibles)
+```
+
+- **Una sola memoria en todos los agentes.** Cambia entre agentes de código, asistentes de escritorio y bots de flujos de trabajo sin repetirte: delimitada limpiamente por `user_id`, `app_id` y `project_id`, manteniendo las preferencias del usuario separadas de la experiencia del agente.
+
+- **Markdown como fuente de verdad.** Los perfiles, los episodios diarios y las habilidades aprendidas viven en disco como archivos `.md` planos. Revisa diffs, revierte cambios con Git o edita directamente una preferencia desactualizada.
+
+- **Pila local ligera.** Markdown + SQLite + LanceDB se mantienen sincronizados automáticamente mediante un monitor de archivos, sin necesidad de MongoDB, Redis ni clústeres vectoriales externos. La búsqueda por palabras clave funciona desde el primer momento con una sola clave de LLM.
+
+- **Multimodal y en evolución continua.** Ingresa texto, imágenes, PDF, audio y archivos de Office en la misma memoria consultable. La reflexión en segundo plano fusiona episodios relacionados y refina perfiles y habilidades manteniendo enlaces a la evidencia de origen.
+
+Los archivos de memoria y los índices locales permanecen en tu máquina. Cuando configuras modelos alojados, solo el contenido enviado para su procesamiento por el modelo llega al proveedor que hayas configurado. Consulta [docs/storage_layout.md](../storage_layout.md) y [docs/how-memory-works.md](../how-memory-works.md).
 
 <br>
 
 <a id="benchmarks"></a>
 ## Benchmarks
 
-EverOS lidera los principales benchmarks de memoria a largo plazo manteniendo la recuperación híbrida por debajo del segundo sobre una pila local.
+Usabilidad cotidiana entre agentes respaldada por una recuperación a largo plazo de vanguardia, manteniendo la recuperación híbrida por debajo del segundo sobre una pila local.
 
 <table>
 <thead>
@@ -79,25 +196,10 @@ EverOS lidera los principales benchmarks de memoria a largo plazo manteniendo la
 
 <br>
 
-<a id="why-everos"></a>
-## Por qué EverOS
+<a id="build-with-everos"></a>
+## Construye con EverOS
 
-Más allá de la precisión en benchmarks, EverOS proporciona a agentes y dispositivos una capa de memoria práctica que puedes inspeccionar, depurar y controlar localmente.
-
-- **Markdown como fuente de verdad.** Las conversaciones, los archivos y las trayectorias de los agentes se escriben en archivos `.md` en texto plano. Revisa diffs, controla el historial en Git o corrige una preferencia desactualizada directamente en tu editor.
-
-- **Pila local ligera.** Markdown + SQLite + LanceDB se mantienen sincronizados automáticamente mediante un monitor de archivos, sin necesidad de MongoDB, Redis ni clústeres vectoriales externos. La búsqueda por palabras clave funciona desde el primer momento con una sola clave de LLM.
-
-- **Preferencias del usuario y experiencia del agente por separado.** Delimita las memorias de forma limpia por `app_id` y `project_id`, recuperando lo que prefiere un usuario por separado de cómo un agente resolvió tareas anteriores.
-
-- **Multimodalidad y consolidación continua.** Ingresa texto, imágenes, PDF, audio y documentos de Office en la misma memoria consultable. La reflexión en segundo plano fusiona episodios relacionados y refina perfiles y habilidades manteniendo enlaces a la evidencia de origen.
-
-Los archivos de memoria y los índices locales permanecen en tu máquina. Cuando configuras modelos alojados, solo el contenido enviado para su procesamiento por el modelo llega al proveedor que hayas configurado.
-
-<br>
-
-<a id="quick-start"></a>
-## Inicio rápido
+Ejecuta EverOS en local e integra memoria a largo plazo directamente en tus propias aplicaciones, agentes o dispositivos mediante la API HTTP v2 (o utiliza el SDK gestionado de Python [`everos-cloud`](https://pypi.org/project/everos-cloud/) y el [componente de Convex](https://www.convex.dev/components/everos-ai/convex)).
 
 Necesitas **Python 3.12+** y una [clave de API de OpenRouter](https://openrouter.ai/keys).
 
@@ -219,7 +321,7 @@ Después configura `[multimodal]` en `~/.everos/everos.toml`. LibreOffice solo e
 
 ### Escenarios empresariales
 
-EverOS está diseñado para hardware multiusuario en producción y despliegues empresariales, no para demos de juguete de un solo turno. En vehículos compartidos, wearables, portátiles y robots encarnados, el dispositivo combina la identidad local y el contexto de sensores con EverOS para que cada persona conserve su propia memoria aislada y persistente (consulta [docs/device-assistant.md](../device-assistant.md)).
+EverOS escala desde agentes personales cotidianos hasta hardware multiusuario en producción y despliegues empresariales. En vehículos compartidos, wearables, portátiles y robots encarnados, el dispositivo combina la identidad local y el contexto de sensores con EverOS para que cada persona conserve su propia memoria aislada y persistente (consulta [docs/device-assistant.md](../device-assistant.md)).
 
 #### Implementación de referencia: EverOS Voiceprint + Memoria
 
@@ -352,7 +454,7 @@ Un juego de productividad con memoria que convierte la planificación diaria en 
 <a id="open-source-ecosystem"></a>
 ## Ecosistema de código abierto
 
-EverOS no es una utilidad aislada: es el runtime central del **ecosistema de código abierto EverMind**. Distintos repositorios especializados cubren plugins de agentes, SDK, componentes de plataforma, algoritmos de memoria, atención de contexto largo, corpus de habilidades y benchmarks longitudinales que se combinan en una pila de memoria integral.
+EverOS es el runtime central del **ecosistema de código abierto EverMind**. Distintos repositorios especializados cubren plugins de agentes, SDK, componentes de plataforma, algoritmos de memoria, atención de contexto largo, corpus de habilidades y benchmarks longitudinales que se combinan en una pila de memoria integral.
 
 ### Repositorios de EverMind
 
@@ -408,37 +510,6 @@ EverOS no es una utilidad aislada: es el runtime central del **ecosistema de có
 <td>Evaluación longitudinal de la autoevolución de agentes, eficiencia de transferencia, evitación de errores y uso de habilidades.</td>
 </tr>
 </table>
-
-<br>
-
-### Compatible con tus agentes
-
-<img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-works-with-agents.webp" alt="Una sola memoria para cada agente: Claude Code, Claude Desktop, Codex, Cursor, Devin, OpenCode, Kimi Code, DeepSeek Harness, Hermes, OpenClaw, Dify, WorkBuddy, Lody y MiniMax Code comparten una única capa de memoria EverOS" width="100%">
-
-<br>
-
-Una sola capa de memoria compartida entre **más de 30 agentes de código, hosts de agentes personales, plataformas de flujos de trabajo y pilas de observabilidad**, compatible con EverOS local de código abierto y [EverOS Cloud](https://everos.evermind.ai).
-
-<table>
-<tr>
-<td width="28%" valign="top"><strong>Agentes de código e IDE</strong><br><sub>16 entornos</sub></td>
-<td><a href="../../plugins/claude-code/README.md">Claude Code</a> · <a href="../../plugins/codex/README.md">Codex</a> · <a href="../mcp.md">Cursor</a> · <a href="../../plugins/antigravity/README.md">Google Antigravity</a> · <a href="../../plugins/agent-plugin/README.md">VS Code y Copilot CLI</a> · <a href="../../plugins/dsh/README.md">DeepSeek Harness</a><br><sub>También mediante <a href="../mcp.md">MCP</a> y <a href="https://github.com/EverMind-AI/EverMe">CLI unificada</a>: Kimi Code, OpenCode, Pi, Devin, Kilo Code, Qwen Code, MiniMax Code, Cline CLI, Qoder CLI, Grok Build.</sub></td>
-</tr>
-<tr>
-<td width="28%" valign="top"><strong>Agentes personales y autónomos</strong><br><sub>16 hosts</sub></td>
-<td><a href="../../plugins/openclaw/README.md">OpenClaw y LobsterAI</a> · <a href="../../plugins/hermes/README.md">Hermes Agent</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude y ChatGPT (OAuth MCP)</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub>También compatible mediante <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> y <a href="https://everos.evermind.ai">EverOS Console</a>: LangBot, CowAgent, nanobot, oh-my-pi, ZeroClaw, PicoClaw, NanoClaw, Qwen Office.</sub></td>
-</tr>
-<tr>
-<td width="28%" valign="top"><strong>Flujos de trabajo, componentes y SDK</strong><br><sub>Disponibles en marketplaces</sub></td>
-<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify autoalojado</a> y <a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">Dify Cloud</a> <em>(Dify Marketplace)</em> · <a href="https://www.convex.dev/components/everos-ai/convex">Componente de Convex</a> <em>(Convex Directory)</em> · <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> <em>(PyPI)</em> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a> <em>(SDK de Python)</em> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS Tools</a></td>
-</tr>
-<tr>
-<td width="28%" valign="top"><strong>Observabilidad y comunidad</strong><br><sub>Integrada y de código abierto</sub></td>
-<td><a href="../../examples/langfuse/README.md">Langfuse</a> <em>(OpenTelemetry nativo)</em> · <a href="../../examples/memtrace/README.md">MemTrace</a> <em>(atribución por grafo de ejecución)</em> · <a href="../use-cases.md">TEN Framework y más de 15 proyectos de la comunidad</a></td>
-</tr>
-</table>
-
-[Todos los plugins y comandos de instalación](../../plugins/README.md) · [Guía de configuración de MCP](../mcp.md) · [Cloud OAuth MCP](https://docs.evermind.ai/cloud/mcp) · [EverOS Console](https://everos.evermind.ai)
 
 <br>
 
@@ -502,8 +573,11 @@ Memoria compartida para Kimi Code: una configuración en un solo prompt le permi
 
 ## Documentación
 
+- [docs/agent-install.md](../agent-install.md) — Guía de configuración asistida por agente para EverOS local y EverOS Cloud
+- [plugins/README.md](../../plugins/README.md) — Plugins oficiales, comandos de instalación y paquetes complementarios del ecosistema
 - [QUICKSTART.md](../../QUICKSTART.md) — Recorrido completo de extremo a extremo y ejemplos de respuestas de la API
 - [docs/api.md](../api.md) — Referencia completa de la API HTTP v2
+- [docs/storage_layout.md](../storage_layout.md) — Estructura Markdown en disco, frontmatter y diseño de índices
 - [docs/how-memory-works.md](../how-memory-works.md) — Markdown, SQLite, LanceDB y flujo de recuperación
 - [docs/mcp.md](../mcp.md) — Conecta Claude Code, Codex, Claude Desktop y Cursor mediante `everos-mcp`
 - [docs/multimodal.md](../multimodal.md) — Ingesta de imágenes, PDF, audio y archivos de Office
