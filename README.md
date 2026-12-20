@@ -1,6 +1,6 @@
 <div align="center">
 
-![EverOS brings persistent memory to AI agents](https://github.com/user-attachments/assets/cd7583ae-af6a-4347-b6c4-47848e136a9b)
+![EverOS brings persistent memory to AI agents](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-banner.webp)
 
 <br>
 
@@ -408,7 +408,7 @@ EverOS is not a standalone utility—it is the core runtime of the **EverMind op
 
 ### Works With Your Agents
 
-<img src="https://github.com/user-attachments/assets/b8ce998a-b3ef-4fc9-a788-b69f956f212e" alt="One memory for every agent: Claude Code, Claude Desktop, Codex, Cursor, Devin, OpenCode, Kimi Code, DeepSeek Harness, Hermes, OpenClaw, Dify, WorkBuddy, Lody, and MiniMax Code share one EverOS memory layer" width="100%">
+<img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-works-with-agents.webp" alt="One memory for every agent: Claude Code, Claude Desktop, Codex, Cursor, Devin, OpenCode, Kimi Code, DeepSeek Harness, Hermes, OpenClaw, Dify, WorkBuddy, Lody, and MiniMax Code share one EverOS memory layer" width="100%">
 
 <br>
 
@@ -445,7 +445,7 @@ Official and open-source ecosystem partners pairing with EverMind and EverOS to 
 <tr>
 <td width="50%" valign="top">
 
-[![EverMind × Lody: Switch agents. Keep your memory.](https://github.com/user-attachments/assets/c63caf2b-128b-4025-9f8a-2977e0bb1d47)](https://x.com/evermind/status/2125079899857989769)
+[![EverMind × Lody: Switch agents. Keep your memory.](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp)](https://x.com/evermind/status/2125079899857989769)
 
 #### EverMind × Lody
 
@@ -456,7 +456,7 @@ Switch agents, keep your memory: context now follows you seamlessly across the c
 </td>
 <td width="50%" valign="top">
 
-[![EverOS memory, ready for OpenClaw 2.0](https://github.com/user-attachments/assets/a0a654c9-8cdd-46a7-80a5-6eaf3fd580b6)](https://x.com/evermind/status/2094693219695255703)
+[![EverOS memory, ready for OpenClaw 2.0](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp)](https://x.com/evermind/status/2094693219695255703)
 
 #### EverOS × OpenClaw 2.0
 
@@ -470,7 +470,7 @@ Day-zero EverOS memory for OpenClaw 2.0: automatic recall before every reply and
 <tr>
 <td width="50%" valign="top">
 
-[![EverMind × Dify: Long-term memory for every Dify workflow](https://github.com/user-attachments/assets/df85be9a-bdc5-4a0c-9c05-a1c39a9f0c72)](https://x.com/evermind/status/2092916532045394307)
+[![EverMind × Dify: Long-term memory for every Dify workflow](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp)](https://x.com/evermind/status/2092916532045394307)
 
 #### EverMind × Dify
 
@@ -481,7 +481,7 @@ Long-term memory for every Dify workflow, available for both self-hosted and clo
 </td>
 <td width="50%" valign="top">
 
-[![EverMind × Kimi Code: Kimi Code now has shared memory](https://github.com/user-attachments/assets/fbb6dc12-8010-48d6-afc6-fae778b0b06c)](https://x.com/evermind/status/2075084561558671838)
+[![EverMind × Kimi Code: Kimi Code now has shared memory](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp)](https://x.com/evermind/status/2075084561558671838)
 
 #### EverMind × Kimi Code
 

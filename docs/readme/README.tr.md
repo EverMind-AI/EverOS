@@ -1,6 +1,6 @@
 <div align="center">
 
-![EverOS, yapay zeka ajanlarına kalıcı bellek kazandırır](https://github.com/user-attachments/assets/cd7583ae-af6a-4347-b6c4-47848e136a9b)
+![EverOS, yapay zeka ajanlarına kalıcı bellek kazandırır](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-banner.webp)
 
 <br>
 
@@ -413,7 +413,7 @@ EverOS tek başına duran bir araç değildir — **EverMind açık kaynak ekosi
 
 ### Ajanlarınızla Uyumlu Çalışır
 
-<img src="https://github.com/user-attachments/assets/b8ce998a-b3ef-4fc9-a788-b69f956f212e" alt="Her ajan için tek bellek: Claude Code, Claude Desktop, Codex, Cursor, Devin, OpenCode, Kimi Code, DeepSeek Harness, Hermes, OpenClaw, Dify, WorkBuddy, Lody ve MiniMax Code tek bir EverOS bellek katmanını paylaşır" width="100%">
+<img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-works-with-agents.webp" alt="Her ajan için tek bellek: Claude Code, Claude Desktop, Codex, Cursor, Devin, OpenCode, Kimi Code, DeepSeek Harness, Hermes, OpenClaw, Dify, WorkBuddy, Lody ve MiniMax Code tek bir EverOS bellek katmanını paylaşır" width="100%">
 
 <br>
 
@@ -450,7 +450,7 @@ Ajanlara ve iş akışlarına paylaşımlı ve kalıcı bellek sunmak için Ever
 <tr>
 <td width="50%" valign="top">
 
-[![EverMind × Lody: Ajan değiştirin. Belleğinizi koruyun.](https://github.com/user-attachments/assets/c63caf2b-128b-4025-9f8a-2977e0bb1d47)](https://x.com/evermind/status/2125079899857989769)
+[![EverMind × Lody: Ajan değiştirin. Belleğinizi koruyun.](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp)](https://x.com/evermind/status/2125079899857989769)
 
 #### EverMind × Lody
 
@@ -461,7 +461,7 @@ Ajan değiştirin, belleğinizi koruyun: bağlam artık Lody'deki kodlama ajanla
 </td>
 <td width="50%" valign="top">
 
-[![EverOS belleği, OpenClaw 2.0 için hazır](https://github.com/user-attachments/assets/a0a654c9-8cdd-46a7-80a5-6eaf3fd580b6)](https://x.com/evermind/status/2094693219695255703)
+[![EverOS belleği, OpenClaw 2.0 için hazır](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp)](https://x.com/evermind/status/2094693219695255703)
 
 #### EverOS × OpenClaw 2.0
 
@@ -475,7 +475,7 @@ OpenClaw 2.0 için ilk günden hazır EverOS belleği: her yanıttan önce otoma
 <tr>
 <td width="50%" valign="top">
 
-[![EverMind × Dify: Her Dify iş akışı için uzun süreli bellek](https://github.com/user-attachments/assets/df85be9a-bdc5-4a0c-9c05-a1c39a9f0c72)](https://x.com/evermind/status/2092916532045394307)
+[![EverMind × Dify: Her Dify iş akışı için uzun süreli bellek](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp)](https://x.com/evermind/status/2092916532045394307)
 
 #### EverMind × Dify
 
@@ -486,7 +486,7 @@ Her Dify iş akışı için uzun süreli bellek; hem self-hosted hem de bulut ku
 </td>
 <td width="50%" valign="top">
 
-[![EverMind × Kimi Code: Kimi Code artık paylaşımlı belleğe sahip](https://github.com/user-attachments/assets/fbb6dc12-8010-48d6-afc6-fae778b0b06c)](https://x.com/evermind/status/2075084561558671838)
+[![EverMind × Kimi Code: Kimi Code artık paylaşımlı belleğe sahip](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp)](https://x.com/evermind/status/2075084561558671838)
 
 #### EverMind × Kimi Code
 

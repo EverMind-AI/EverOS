@@ -1,6 +1,6 @@
 <div align="center">
 
-![EverOS 让 AI Agent 跨会话保留记忆](https://github.com/user-attachments/assets/cd7583ae-af6a-4347-b6c4-47848e136a9b)
+![EverOS 让 AI Agent 跨会话保留记忆](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-banner.webp)
 
 <br>
 
@@ -441,7 +441,7 @@ EverOS 不是一个孤立的工具库，而是 **EverMind 开源记忆生态** �
 
 ### 接入你的 Agent
 
-<img src="https://github.com/user-attachments/assets/b8ce998a-b3ef-4fc9-a788-b69f956f212e" alt="一份记忆，接入所有 Agent：Claude Code、Claude Desktop、Codex、Cursor、Devin、OpenCode、Kimi Code、DeepSeek Harness、Hermes、OpenClaw、Dify、WorkBuddy、Lody、MiniMax Code 共享同一个 EverOS 记忆层" width="100%">
+<img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-works-with-agents.webp" alt="一份记忆，接入所有 Agent：Claude Code、Claude Desktop、Codex、Cursor、Devin、OpenCode、Kimi Code、DeepSeek Harness、Hermes、OpenClaw、Dify、WorkBuddy、Lody、MiniMax Code 共享同一个 EverOS 记忆层" width="100%">
 
 <br>
 
@@ -478,7 +478,7 @@ EverOS 不是一个孤立的工具库，而是 **EverMind 开源记忆生态** �
 <tr>
 <td width="50%" valign="top">
 
-[![EverMind × Lody：换 Agent，记忆不丢](https://github.com/user-attachments/assets/c63caf2b-128b-4025-9f8a-2977e0bb1d47)](https://x.com/evermind/status/2125079899857989769)
+[![EverMind × Lody：换 Agent，记忆不丢](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp)](https://x.com/evermind/status/2125079899857989769)
 
 #### EverMind × Lody
 
@@ -489,7 +489,7 @@ EverOS 不是一个孤立的工具库，而是 **EverMind 开源记忆生态** �
 </td>
 <td width="50%" valign="top">
 
-[![EverOS 记忆已支持 OpenClaw 2.0](https://github.com/user-attachments/assets/a0a654c9-8cdd-46a7-80a5-6eaf3fd580b6)](https://x.com/evermind/status/2094693219695255703)
+[![EverOS 记忆已支持 OpenClaw 2.0](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp)](https://x.com/evermind/status/2094693219695255703)
 
 #### EverOS × OpenClaw 2.0
 
@@ -503,7 +503,7 @@ OpenClaw 2.0 首日接入 EverOS 记忆：每次回复前自动召回，每轮�
 <tr>
 <td width="50%" valign="top">
 
-[![EverMind × Dify：为每个 Dify 工作流提供长期记忆](https://github.com/user-attachments/assets/df85be9a-bdc5-4a0c-9c05-a1c39a9f0c72)](https://x.com/evermind/status/2092916532045394307)
+[![EverMind × Dify：为每个 Dify 工作流提供长期记忆](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp)](https://x.com/evermind/status/2092916532045394307)
 
 #### EverMind × Dify
 
@@ -514,7 +514,7 @@ OpenClaw 2.0 首日接入 EverOS 记忆：每次回复前自动召回，每轮�
 </td>
 <td width="50%" valign="top">
 
-[![EverMind × Kimi Code：Kimi Code 有了共享记忆](https://github.com/user-attachments/assets/fbb6dc12-8010-48d6-afc6-fae778b0b06c)](https://x.com/evermind/status/2075084561558671838)
+[![EverMind × Kimi Code：Kimi Code 有了共享记忆](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp)](https://x.com/evermind/status/2075084561558671838)
 
 #### EverMind × Kimi Code
 
