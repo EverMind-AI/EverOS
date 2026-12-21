@@ -1098,7 +1098,7 @@ not count.
 **`radius`** — Optional **cosine-similarity threshold** in `[0.0, 1.0]`,
 applied to the **dense (vector) recall before fusion or rerank**:
 candidates whose raw cosine is below it never enter the pool. Every
-method's vector route honours it (`vector`, `hybrid`, `agentic`);
+method's vector route honours it (`vector`, `hybrid`, `agentic`, `llm_multiround`);
 `keyword` has no cosine and ignores it. Use it to cut a long tail of
 weak matches. Three-level fallback for the effective radius:
 

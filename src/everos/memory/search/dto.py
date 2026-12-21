@@ -100,7 +100,7 @@ class SearchRequest(BaseModel):
     radius: float | None = Field(default=None, ge=0.0, le=1.0)
     """Cosine floor on dense recall, applied before any fusion or rerank.
 
-    Every method's vector route honours it (VECTOR, HYBRID, AGENTIC);
+    Every method's vector route honours it (VECTOR, HYBRID, AGENTIC, LLM_MULTIROUND);
     KEYWORD has no cosine and ignores it. ``None`` with ``top_k=-1`` falls
     back to the server default, see ``_effective_radius``.
     """

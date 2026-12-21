@@ -451,6 +451,7 @@ class SearchManager:
                 embed_query_fn=self._embedding.embed_query,  # type: ignore[union-attr]
                 llm=self._decider_llm,  # type: ignore[arg-type]
                 top_k=self._top_k(req.top_k),
+                radius=_effective_radius(req),
                 reranker=self._reranker,  # type: ignore[arg-type]
                 decider=decider,
                 tuning_source=self._tuning_source,

@@ -364,6 +364,7 @@ async def search_episodes_llm_multiround(
     embed_query_fn: Callable[[str], Awaitable[list[float]]],
     llm: LLMClient,
     top_k: int,
+    radius: float | None = None,
     reranker: RerankProvider | None = None,
     decider: RoundDecider | None = None,
     tuning_source: Callable[[], DeciderSettings],
@@ -390,6 +391,7 @@ async def search_episodes_llm_multiround(
         embed_query_fn: Async ``(str) -> vector`` query embedder.
         llm: LLM client for the decider.
         top_k: Maximum episodes to return.
+        radius: Cosine floor for each dense recall, applied before RRF.
         reranker: Accepted for parity but UNUSED — no cross-encoder stage.
         decider: Round-control hook. When given, it REPLACES the built-in
             :class:`LLMRoundDecider` and drives every round, which is how a
@@ -411,6 +413,7 @@ async def search_episodes_llm_multiround(
         embed_query_fn=embed_query_fn,
         llm=llm,
         top_k=top_k,
+        radius=radius,
         reranker=reranker,
         decider=decider,
         tuning_source=tuning_source,
@@ -513,8 +516,9 @@ def _build_round_trace(
     the decider's blocked view (``evidence``: every global index with its block /
     sub-query / RRF provenance), the action (``core_indices`` + resolved sessions
     + source sub-query), the core carried INTO this round, the full per-block
-    recall pools (``recall.blocks``: sparse/dense pre-truncation + the RRF-ranked
-    kept block with in_sparse/in_dense flags), the decider tokens + raw verdict,
+    recall pools (``recall.blocks``: sparse and radius-filtered dense before
+    truncation + the RRF-ranked kept block with in_sparse/in_dense flags),
+    the decider tokens + raw verdict,
     and per-stage timing. There is NO ``fused`` / ``reranked`` pool — this scheme
     has neither a merged fuse nor a cross-encoder. ``question_id`` and the gold labels
     are left for a downstream labeller (the search layer cannot know them).
@@ -579,6 +583,7 @@ async def _search_episodes_subq(
     embed_query_fn: Callable[[str], Awaitable[list[float]]],
     llm: LLMClient,
     top_k: int,
+    radius: float | None,
     reranker: RerankProvider | None,
     decider: RoundDecider | None,
     tuning_source: Callable[[], DeciderSettings],
@@ -653,6 +658,9 @@ async def _search_episodes_subq(
         blocks: list[tuple[str, list[Candidate]]] = []
         block_meta: list[dict[str, object]] = []
         for q, (sparse_result, dense_result) in zip(cur_queries, recalls, strict=True):
+            # The request's cosine floor applies to every query's vector
+            # lane before RRF replaces the raw scores with rank scores.
+            dense_result = dense_result.within_radius(radius)
             episodes_by_id.update(sparse_result.stored_by_id)
             episodes_by_id.update(dense_result.stored_by_id)
             r_sparse, r_dense = sparse_result.candidates, dense_result.candidates
