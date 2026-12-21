@@ -1,6 +1,6 @@
 <div align="center">
 
-![EverOS: memoria Markdown compartida y local-first para todos los agentes de IA](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified-v5.webp)
+![EverOS: memoria Markdown compartida y local-first para todos los agentes de IA](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified-v6.webp)
 
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
