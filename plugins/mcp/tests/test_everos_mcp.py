@@ -15,7 +15,7 @@ import pytest
 from everos_mcp import __version__, server
 from everos_mcp.client import EverOSClient, EverOSError
 from everos_mcp.config import ConfigError, Settings
-from everos_mcp.conversation import Conversation, ConversationRegistry
+from everos_mcp.conversation import MAX_PENDING, Conversation, ConversationRegistry
 from everos_mcp.guard import find_secret, find_secret_in
 from everos_mcp.oauth import IntrospectionUnavailable, Introspector, InvalidToken
 from everos_mcp.server import mcp
@@ -246,6 +246,41 @@ def test_add_memory_always_flushes_the_open_tail(tool_client):
     assert "Stored and extracted" in reply
     assert "now searchable" not in reply
     assert paths(seen) == ["add", "flush"]
+
+
+def test_queued_flush_does_not_confirm_partial_extraction(tool_client):
+    seen = tool_client(
+        routes={
+            "add": {"data": {"status": "extracted"}},
+            "flush": {"data": {"status": "queued"}},
+        }
+    )
+    reply = run(server.add_memory(user_message="Window seat please", wait=True))
+    assert "queued" in reply
+    assert "Stored and extracted" not in reply
+    assert paths(seen) == ["add", "flush"]
+
+
+@pytest.mark.parametrize("ephemeral", [True, False])
+@pytest.mark.parametrize("status", ["queued", "no_extraction", "extracted"])
+def test_foreground_trajectory_reports_its_own_status(tool_client, ephemeral, status):
+    seen = tool_client(
+        routes={
+            "add": {"data": {"status": "accumulated"}},
+            "flush": {"data": {"status": status}},
+        }
+    )
+    conv = server._local
+    conv.ephemeral = ephemeral
+    if not ephemeral:
+        for _ in range(MAX_PENDING):
+            conv._pending.add(object())  # saturate the background queue
+    reply = run(server.record_trajectory([{"role": "user", "content": "Plan a trip"}]))
+    assert paths(seen) == ["add", "flush"]
+    assert "Earlier background" not in reply
+    assert ("Trajectory recorded." in reply) == (status == "extracted")
+    if status != "extracted":
+        assert status in reply
 
 
 def test_background_failure_surfaces_on_next_reply(tool_client):

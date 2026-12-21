@@ -128,6 +128,10 @@ class Conversation:
         # flush closes it, so every store ends with an empty buffer.
         flushed = (await self.client.flush(session_id)).get("status")
         self._unflushed = False
+        # A concurrent writer can create a backlog after an inline add.
+        # A closed cell does not confirm extraction of the queued tail.
+        if flushed == "queued":
+            return flushed
         return "extracted" if "extracted" in (added, flushed) else flushed or added
 
     async def store_in_background(

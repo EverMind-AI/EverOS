@@ -95,12 +95,12 @@ about it.
 | Tool | Purpose |
 |---|---|
 | `search_memory` | Relevance search over stored memories (optionally with the user profile) |
-| `add_memory` | Store a durable fact or exchange; saves in the background by default (`wait=true` to block until extraction has finished) |
+| `add_memory` | Store a durable fact or exchange; saves in the background by default (`wait=true` to wait for the flush response, which can still be queued) |
 | `get_profile` | The synthesized user profile (facts, traits, preferences) |
 | `list_memories` | Chronological, paginated browsing; each memory shows its id |
 | `delete_session` | Delete what this connection stored (memories + cases distilled from its trajectories); the profile and learned skills are kept |
 | `delete_memories` | Delete specific memories by id (up to 50, this user's only); the profile is not updated right away |
-| `record_trajectory` | Record how a task was solved (incl. tool calls) for future reuse |
+| `record_trajectory` | Record how a task was solved (incl. tool calls) for future reuse. A queued result needs no resubmission. |
 | `recall_agent_experience` | Search distilled cases/skills relevant to the task at hand |
 
 Read-only tools carry the MCP `readOnlyHint` annotation, so hosts can run them without a

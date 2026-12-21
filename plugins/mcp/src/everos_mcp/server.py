@@ -236,7 +236,7 @@ async def add_memory(
 
     By default it returns at once and extraction runs in the background,
     and a failure is reported on a later tool result. Set wait=true to block
-    until extraction has finished. Either way the search index catches up
+    for the flush response. A busy session may still return queued. The index catches up
     afterwards: memories saved in the last minute may not be indexed yet, and
     list_memories shows them sooner than search_memory.
     """
@@ -274,6 +274,8 @@ async def add_memory(
     # background failure on, so it always waits.
     if wait or conv.ephemeral or conv.saturated:
         status = await conv.store(messages, s.session_id)
+        if status == "queued":
+            return conv.reply("Memory queued for extraction. Do not resubmit it.")
         if status == "extracted":
             return conv.reply(
                 "Stored and extracted. Memories saved in the last minute may not be "
@@ -513,8 +515,8 @@ async def record_trajectory(messages: list[dict[str, Any]], ctx: Context | None 
           "name": "tool_name", "arguments": "{\\"json\\": \\"string\\"}"}]}
       {"role": "tool",      "tool_call_id": "c1", "content": "tool result"}
       {"role": "assistant", "content": "the final answer"}
-    Timestamps are added automatically. Returns at once; recording runs in
-    the background.
+    Timestamps are added automatically. Recording normally runs in the
+    background. Session-less and busy callers get the flush result directly.
     """
     conv = _conversation(ctx)
     if not messages:
@@ -558,7 +560,11 @@ async def record_trajectory(messages: list[dict[str, Any]], ctx: Context | None 
     # the trajectory is extracted as one unit, and delete_session reaches it.
     conv.last_trajectory_at = time.monotonic()
     if conv.ephemeral or conv.saturated:
-        await conv.store_in_background(wire, conv.session_id, label="record_trajectory")
+        status = await conv.store(wire, conv.session_id)
+        if status == "queued":
+            return conv.reply("Trajectory queued for extraction. Do not resubmit it.")
+        if status != "extracted":
+            return conv.reply(f"Trajectory stored, but extraction returned {status!r}.")
         return conv.reply("Trajectory recorded. Distilled cases become available within minutes.")
     conv.spawn(
         conv.store_in_background(wire, conv.session_id, label="record_trajectory"),
