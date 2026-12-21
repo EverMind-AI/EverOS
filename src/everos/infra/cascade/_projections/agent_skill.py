@@ -37,6 +37,7 @@ BM25/scalar-searchable only.
 
 from __future__ import annotations
 
+import stat
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -154,10 +155,12 @@ class AgentSkillHandler(Handler):
                     deleted=0,
                     skipped=1,
                 )
-            old_path = self._deps.memory_root.root / prior.md_path
-            if await anyio.Path(old_path).is_file():
-                # The old directory is still present: this is a copy of the
-                # same skill, not a rename. Keep the existing canonical row.
+            if await self._old_skill_path_exists(prior.md_path):
+                # The old directory is still present: this is an identical
+                # copy of the same skill, not a rename. Keep the existing
+                # canonical row; a later delete of the original re-indexes
+                # the survivor. Read errors (EACCES/EIO) propagate rather
+                # than being mistaken for a vanished path.
                 return HandlerOutcome(
                     md_path=md_path,
                     kind=self.kind,
@@ -236,7 +239,74 @@ class AgentSkillHandler(Handler):
             skipped=0,
         )
 
+    async def _old_skill_path_exists(self, md_path: str) -> bool:
+        """Whether the prior skill path is still a regular file.
+
+        A missing path is a rename; a permission/I/O error must propagate so
+        the copy guard cannot mistake an unreadable original for a moved one.
+        """
+        old_path = self._deps.memory_root.root / md_path
+        try:
+            info = await anyio.Path(old_path).stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        return stat.S_ISREG(info.st_mode)
+
+    async def _surviving_skill_path(
+        self, row: AgentSkill, deleted_md_path: str
+    ) -> str | None:
+        """Another SKILL.md for the same owner/name in the deleted skill's directory.
+
+        A copy can be scanned while the original is still indexed; if the
+        original is later removed, its row must move to the surviving copy
+        instead of dying with the deleted path.
+        """
+        root = self._deps.memory_root.root
+        deleted = root / deleted_md_path
+        skills_dir = deleted.parent.parent
+        try:
+            candidates = sorted(
+                [Path(str(p)) async for p in anyio.Path(skills_dir).glob("*/SKILL.md")],
+                key=lambda p: str(p),
+            )
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        for candidate in candidates:
+            if candidate == deleted:
+                continue
+            try:
+                rel = candidate.relative_to(root).as_posix()
+                parsed = await MarkdownReader.read(candidate)
+            except FileNotFoundError:
+                continue
+            fm = parsed.frontmatter
+            if (
+                str(fm.get("agent_id", "")) == row.owner_id
+                and str(fm.get("name", "")) == row.name
+                and resolve_scope(rel) == (row.app_id, row.project_id)
+            ):
+                return rel
+        return None
+
     async def handle_deleted(self, md_path: str) -> HandlerOutcome:
+        row = await self.index_repo.find_by_md_path(md_path)
+        if row is not None:
+            survivor = await self._surviving_skill_path(row, md_path)
+            if survivor is not None:
+                outcome = await self.handle_added_or_modified(survivor)
+                logger.info(
+                    "cascade_skill_deleted_path_remains_at",
+                    md_path=md_path,
+                    survivor=survivor,
+                    skill_id=row.id,
+                )
+                return HandlerOutcome(
+                    md_path=md_path,
+                    kind=self.kind,
+                    upserted=outcome.upserted,
+                    deleted=0,
+                    skipped=outcome.skipped,
+                )
         deleted = await self.index_repo.delete_by_md_path(md_path)
         return HandlerOutcome(
             md_path=md_path,

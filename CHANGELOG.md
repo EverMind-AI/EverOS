@@ -82,9 +82,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Renaming a skill directory no longer erases its index row.** The skill
   handler skipped an upsert whenever the content digest matched, even when
   `md_path` had moved; the later delete of the old path then removed the only
-  row. It now follows a moved path (reusing the stored vector) while a copied
-  duplicate keeps the existing row, so both rename event orders converge on
-  one row at the new path.
+  row. It now follows a moved path (reusing the stored vector); an identical
+  copy keeps the existing row while the original exists, and deleting that
+  original re-indexes the surviving copy. A stat error on the old path
+  propagates instead of being mistaken for a rename.
 
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer

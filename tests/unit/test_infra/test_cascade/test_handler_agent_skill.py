@@ -11,7 +11,9 @@ row + the delete path.
 
 from __future__ import annotations
 
+import os
 import shutil
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +77,9 @@ class _FakeSkillRepo:
         self.upserts.append(list(rows))
         for row in rows:
             self.rows[row.id] = row
+
+    async def find_by_md_path(self, md_path: str) -> AgentSkill | None:
+        return next((row for row in self.rows.values() if row.md_path == md_path), None)
 
     async def delete_by_md_path(self, md_path: str) -> int:
         self.deletes.append(md_path)
@@ -268,15 +273,17 @@ async def test_directory_rename_keeps_the_row_at_the_new_path_in_real_lancedb(
     md_path = await _write_skill(
         memory_root, "a1", "contract_scan", body="step one\nstep two\n"
     )
+    embedder = _CountingEmbedder()
     handler = AgentSkillHandler(
         handler_deps(
             memory_root=memory_root,
             tokenizer=_StubTokenizer(),
-            embedding=_StubEmbedder(),
+            embedding=embedder,
             index=storage.repos,
         )
     )
     assert (await handler.handle_added_or_modified(md_path)).upserted == 1
+    assert embedder.calls == 1
 
     old_dir = memory_root.root / Path(md_path).parent
     new_dir = old_dir.with_name("skill_renamed")
@@ -287,41 +294,86 @@ async def test_directory_rename_keeps_the_row_at_the_new_path_in_real_lancedb(
         assert (await handler.handle_added_or_modified(new_md_path)).upserted == 1
         assert (await handler.handle_deleted(md_path)).deleted == 0
     else:
-        assert (await handler.handle_deleted(md_path)).deleted == 1
-        assert (await handler.handle_added_or_modified(new_md_path)).upserted == 1
+        # The old-path delete already sees the surviving new path and moves
+        # the row there; the following add then has nothing left to do.
+        deleted = await handler.handle_deleted(md_path)
+        assert (deleted.upserted, deleted.deleted) == (1, 0)
+        assert (await handler.handle_added_or_modified(new_md_path)).skipped == 1
 
     rows = await storage.repos.agent_skill.find_where(eq("id", "a1_contract_scan"))
     assert len(rows) == 1
     assert rows[0].md_path == new_md_path
+    assert embedder.calls == 1
 
 
-async def test_directory_rename_reuses_the_existing_embedding(
-    memory_root: MemoryRoot, fake_repo: _FakeSkillRepo
+async def test_copy_then_delete_original_preserves_surviving_skill(
+    memory_root: MemoryRoot, storage: Storage
 ) -> None:
+    """A staged copy migration must not lose the surviving skill's row."""
     md_path = await _write_skill(
         memory_root, "a1", "contract_scan", body="step one\nstep two\n"
     )
-    embedder = _CountingEmbedder()
     handler = AgentSkillHandler(
         handler_deps(
             memory_root=memory_root,
             tokenizer=_StubTokenizer(),
-            embedding=embedder,
+            embedding=_StubEmbedder(),
+            index=storage.repos,
+        )
+    )
+    assert (await handler.handle_added_or_modified(md_path)).upserted == 1
+
+    original_dir = memory_root.root / Path(md_path).parent
+    copy_dir = original_dir.with_name("skill_copy")
+    shutil.copytree(original_dir, copy_dir)
+    copy_md_path = "default_app/default_project/agents/a1/skills/skill_copy/SKILL.md"
+    assert (await handler.handle_added_or_modified(copy_md_path)).skipped == 1
+    assert (memory_root.root / Path(md_path)).is_file()
+
+    shutil.rmtree(original_dir)
+    outcome = await handler.handle_deleted(md_path)
+
+    assert outcome.deleted == 0
+    rows = await storage.repos.agent_skill.find_where(eq("id", "a1_contract_scan"))
+    assert len(rows) == 1
+    assert rows[0].md_path == copy_md_path
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
+async def test_unreadable_original_path_is_not_treated_as_a_rename(
+    memory_root: MemoryRoot, fake_repo: _FakeSkillRepo
+) -> None:
+    """A stat EACCES on the old path must propagate, not move the row."""
+    md_path = await _write_skill(
+        memory_root, "a1", "contract_scan", body="step one\nstep two\n"
+    )
+    handler = AgentSkillHandler(
+        handler_deps(
+            memory_root=memory_root,
+            tokenizer=_StubTokenizer(),
+            embedding=_StubEmbedder(),
             index=index_repositories(agent_skill=fake_repo),
         )
     )
     await handler.handle_added_or_modified(md_path)
-    assert embedder.calls == 1
 
-    old_dir = memory_root.root / Path(md_path).parent
-    new_dir = old_dir.with_name("skill_renamed")
-    old_dir.rename(new_dir)
-    new_md_path = "default_app/default_project/agents/a1/skills/skill_renamed/SKILL.md"
-    outcome = await handler.handle_added_or_modified(new_md_path)
+    original_dir = memory_root.root / Path(md_path).parent
+    copy_dir = original_dir.with_name("skill_copy")
+    shutil.copytree(original_dir, copy_dir)
+    copy_md_path = "default_app/default_project/agents/a1/skills/skill_copy/SKILL.md"
 
-    assert outcome.upserted == 1
-    assert embedder.calls == 1
-    assert fake_repo.rows["a1_contract_scan"].md_path == new_md_path
+    original_mode = stat.S_IMODE(original_dir.stat().st_mode)
+    original_dir.chmod(0o000)
+    try:
+        with pytest.raises(PermissionError):
+            await handler.handle_added_or_modified(copy_md_path)
+    finally:
+        original_dir.chmod(original_mode)
+
+    assert fake_repo.rows["a1_contract_scan"].md_path == md_path
 
 
 async def test_copy_with_the_same_skill_name_does_not_take_over_the_row(
