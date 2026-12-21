@@ -576,6 +576,7 @@ Examples:
 | `"vector"` | Dense vector ANN only — semantic recall, no lexical |
 | `"hybrid"` *(default)* | Reciprocal-rank fuse of BM25 + vector (plus an atomic-fact lane for episodes) + optional scalar filter against the configured derived index backend |
 | `"agentic"` | Iterative cluster-path retrieval driven by a cross-encoder rerank loop; higher quality at higher latency / cost |
+| `"llm_multiround"` | Iterative retrieval over user episodes. Requires `user_id`. Requests using `agent_id` return `422 INVALID_INPUT` |
 
 `"hybrid"` is the default because it balances recall and precision
 without requiring the agentic loop. `"agentic"` calls the LLM in a loop

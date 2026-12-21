@@ -17,22 +17,33 @@ from httpx import ASGITransport, AsyncClient
 from everos.config import load_settings
 from everos.entrypoints.api.app import create_app
 from everos.service import build_application
-from tests.fakes import make_providers
+from tests.fakes import FakeEmbeddingProvider, make_providers
 from tests.fakes.storage import Storage
 
 
 @pytest.fixture
 async def client(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, storage: Storage
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    storage: Storage,
+    request: pytest.FixtureRequest,
 ) -> AsyncIterator[AsyncClient]:
     """FastAPI app over a fresh, unstarted application per test."""
     monkeypatch.setenv("EVEROS_ROOT", str(tmp_path))
     load_settings.cache_clear()
 
-    app = create_app(
-        application=build_application(load_settings(), providers=make_providers())
+    settings = load_settings()
+    embedding = (
+        FakeEmbeddingProvider(dim=settings.embedding.dim)
+        if getattr(request, "param", False)
+        else None
     )
-    transport = ASGITransport(app=app)
+    app = create_app(
+        application=build_application(
+            settings, providers=make_providers(embedding=embedding)
+        )
+    )
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
 
@@ -101,6 +112,21 @@ async def test_unknown_agent_memory_type_returns_422(client: AsyncClient) -> Non
         json=_body(user_id=None, agent_id="agent_x", agent_memory_type="episode"),
     )
     assert resp.status_code == 422
+
+
+@pytest.mark.parametrize("client", [False, True], indirect=True)
+@pytest.mark.parametrize("version", ["v1", "v2"])
+async def test_agent_multiround_returns_invalid_input(
+    client: AsyncClient, version: str
+) -> None:
+    resp = await client.post(
+        f"/api/{version}/memory/search",
+        json=_body(user_id=None, agent_id="agent_x", method="llm_multiround"),
+    )
+    assert resp.status_code == 422
+    error = resp.json()["error"]
+    assert error["code"] == "INVALID_INPUT"
+    assert "user_id" in error["message"]
 
 
 async def test_top_k_zero_returns_422(client: AsyncClient) -> None:
