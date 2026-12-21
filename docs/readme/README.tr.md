@@ -1,6 +1,6 @@
 <div align="center">
 
-![EverOS: her yapay zeka ajanı için paylaşımlı, yerel öncelikli Markdown bellek](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified-v6.webp)
+![EverOS: her yapay zeka ajanı için paylaşımlı, yerel öncelikli Markdown bellek](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified-v7.webp)
 
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
@@ -14,7 +14,7 @@
 <h2 align="center">EverOS'u ajanlarınızda bugün kullanın.</h2>
 
 <p align="center">
-  Claude Code, Cursor'da aldığınız kararları hatırlar. Codex, OpenClaw'ın bıraktığı yerden devam eder.<br>
+  Claude Code, Codex'da aldığınız kararları hatırlar. OpenClaw, Hermes'ın bıraktığı yerden devam eder.<br>
   Makinenizde düz, düzenlenebilir Markdown — <strong>LoCoMo'da 1 numara (94.61%)</strong> ve <strong>LongMemEval (94.00%)</strong>.
 </p>
 
@@ -27,7 +27,7 @@
 
 <br>
 
-Bunu **Claude Code, Codex, Cursor, VS Code, Antigravity, Orca, Grok Build, OpenClaw veya Hermes** içine yapıştırın:
+Bunu **Claude Code, Codex, OpenClaw, Hermes, DeepSeek Harness, Kimi Code, OpenCode veya WorkBuddy** içine yapıştırın:
 
 ```text
 Follow https://raw.githubusercontent.com/EverMind-AI/EverOS/main/docs/agent-install.md
@@ -51,8 +51,6 @@ claude plugin marketplace add EverMind-AI/EverOS && claude plugin install everos
 # Codex
 codex plugin marketplace add EverMind-AI/EverOS && codex plugin add everos@everos
 
-# VS Code ve GitHub Copilot CLI
-copilot plugin install EverMind-AI/EverOS:plugins/agent-plugin
 
 # OpenClaw ve LobsterAI
 npx --yes --package @everos-ai/openclaw-plugin everos-setup
@@ -63,11 +61,11 @@ dsh plugin --profile web add @everos-ai/dsh-plugin
 # Hermes Agent
 hermes plugins install EverMind-AI/EverOS/plugins/hermes
 
-# Cursor, Antigravity, Orca, Grok Build, Claude Desktop veya herhangi bir stdio MCP istemcisi
+# Claude Desktop veya herhangi bir stdio MCP istemcisi
 uvx everos-mcp
 ```
 
-**Yerel kurulum gerektirmez:** OAuth MCP istemcilerini (Claude, ChatGPT, OpenAI Dots, Grok Bot, Antigravity) doğrudan `https://everos-mcp.evermind.ai/mcp` adresine bağlayın ([Cloud MCP kılavuzu](https://docs.evermind.ai/cloud/mcp)).
+**Yerel kurulum gerektirmez:** OAuth MCP istemcilerini (Claude, ChatGPT) doğrudan `https://everos-mcp.evermind.ai/mcp` adresine bağlayın ([Cloud MCP kılavuzu](https://docs.evermind.ai/cloud/mcp)).
 
 </details>
 
@@ -76,11 +74,11 @@ uvx everos-mcp
 <table>
 <tr>
 <td width="28%" valign="top"><strong>Kodlama Ajanları ve IDE'ler</strong></td>
-<td><a href="../../plugins/claude-code/README.md">Claude Code</a> · <a href="../../plugins/codex/README.md">Codex</a> · <a href="../../docs/mcp.md">Cursor</a> · <a href="../../plugins/agent-plugin/README.md">VS Code &amp; Copilot CLI</a> · <a href="../../plugins/antigravity/README.md">Antigravity</a> · <a href="../../docs/mcp.md">Orca</a> · <a href="../../docs/mcp.md">Grok Build</a> · <a href="../../plugins/dsh/README.md">DeepSeek Harness</a><br><sub>Ayrıca <a href="../../docs/mcp.md">MCP</a> ve <a href="https://github.com/EverMind-AI/EverMe">birleşik CLI</a> üzerinden: OpenCode, Kimi Code, MiniMax Code, Devin, Pi, Kilo Code, Qwen Code, Cline CLI, Qoder CLI.</sub></td>
+<td><a href="../../plugins/claude-code/README.md">Claude Code</a> · <a href="../../plugins/codex/README.md">Codex</a> · <a href="../../plugins/dsh/README.md">DeepSeek Harness</a> · <a href="../../docs/mcp.md">OpenCode</a> · <a href="../../docs/mcp.md">Kimi Code</a> · <a href="../../docs/mcp.md">MiniMax Code</a> · <a href="../../docs/mcp.md">Devin</a><br><sub><a href="../../docs/mcp.md">MCP</a> ve <a href="https://github.com/EverMind-AI/EverMe">birleşik CLI</a> ile de: Pi, Kilo Code, Qwen Code, Cline CLI, Qoder CLI.</sub></td>
 </tr>
 <tr>
 <td width="28%" valign="top"><strong>Kesintisiz ve Kişisel Ajanlar</strong></td>
-<td><a href="../../plugins/openclaw/README.md">OpenClaw &amp; LobsterAI</a> · <a href="../../plugins/hermes/README.md">Hermes</a> · <a href="https://docs.evermind.ai/cloud/mcp">OpenAI Dots &amp; ChatGPT</a> · <a href="https://docs.evermind.ai/cloud/mcp">Grok Bot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub>Ayrıca <a href="https://everos.evermind.ai">EverOS Cloud</a> ve <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> üzerinden uyumlu: Meta Muse, LangBot, CowAgent, nanobot, oh-my-pi, ZeroClaw, PicoClaw, NanoClaw, Qwen Office.</sub></td>
+<td><a href="../../plugins/openclaw/README.md">OpenClaw &amp; LobsterAI</a> · <a href="../../plugins/hermes/README.md">Hermes</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude &amp; ChatGPT (OAuth MCP)</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub><a href="https://everos.evermind.ai">EverOS Cloud</a> ve <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> ile de uyumlu: LangBot, CowAgent, nanobot, oh-my-pi, ZeroClaw, PicoClaw, NanoClaw, Qwen Office.</sub></td>
 </tr>
 <tr>
 <td width="28%" valign="top"><strong>İş Akışları, SDK'ler ve İzleme</strong></td>
@@ -88,7 +86,7 @@ uvx everos-mcp
 </tr>
 </table>
 
-[30+ eklentinin tümü →](../../plugins/README.md) · [Ajan kurulum kılavuzu →](../../docs/agent-install.md) · [MCP kurulumu →](../../docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
+[Tüm eklentiler →](../../plugins/README.md) · [Ajan kurulum kılavuzu →](../../docs/agent-install.md) · [MCP kurulumu →](../../docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
 
 ## Makinenizde Düz Markdown
 

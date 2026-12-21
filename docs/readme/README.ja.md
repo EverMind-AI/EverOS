@@ -1,6 +1,6 @@
 <div align="center">
 
-![EverOS：あらゆる AI エージェントのための共有・ローカルファースト Markdown メモリ](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified-v6.webp)
+![EverOS：あらゆる AI エージェントのための共有・ローカルファースト Markdown メモリ](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified-v7.webp)
 
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
@@ -14,7 +14,7 @@
 <h2 align="center">今日から、あなたのエージェントで EverOS を。</h2>
 
 <p align="center">
-  Claude Code が Cursor での判断を覚え、Codex が OpenClaw の続きから引き継ぎます。<br>
+  Claude Code が Codex での判断を覚え、OpenClaw が Hermes の続きから引き継ぎます。<br>
   マシン上のプレーンで編集可能な Markdown — <strong>LoCoMo（94.61%）</strong>および <strong>LongMemEval（94.00%）で No.1</strong>。
 </p>
 
@@ -27,7 +27,7 @@
 
 <br>
 
-これを **Claude Code・Codex・Cursor・VS Code・Antigravity・Orca・Grok Build・OpenClaw・Hermes** に貼り付けてください：
+これを **Claude Code、Codex、OpenClaw、Hermes、DeepSeek Harness、Kimi Code、OpenCode、WorkBuddy** に貼り付けてください：
 
 ```text
 Follow https://raw.githubusercontent.com/EverMind-AI/EverOS/main/docs/agent-install.md
@@ -51,8 +51,6 @@ claude plugin marketplace add EverMind-AI/EverOS && claude plugin install everos
 # Codex
 codex plugin marketplace add EverMind-AI/EverOS && codex plugin add everos@everos
 
-# VS Code & GitHub Copilot CLI
-copilot plugin install EverMind-AI/EverOS:plugins/agent-plugin
 
 # OpenClaw & LobsterAI
 npx --yes --package @everos-ai/openclaw-plugin everos-setup
@@ -63,11 +61,11 @@ dsh plugin --profile web add @everos-ai/dsh-plugin
 # Hermes Agent
 hermes plugins install EverMind-AI/EverOS/plugins/hermes
 
-# Cursor、Antigravity、Orca、Grok Build、Claude Desktop、または任意の stdio MCP クライアント
+# Claude Desktop または任意の stdio MCP クライアント
 uvx everos-mcp
 ```
 
-**ローカル設定不要：** OAuth MCP クライアント（Claude・ChatGPT・OpenAI Dots・Grok Bot・Antigravity）から `https://everos-mcp.evermind.ai/mcp` に直接接続できます（[Cloud MCP ガイド](https://docs.evermind.ai/cloud/mcp)）。
+**ローカル設定不要：** OAuth MCP クライアント（Claude、ChatGPT）から `https://everos-mcp.evermind.ai/mcp` に直接接続できます（[Cloud MCP ガイド](https://docs.evermind.ai/cloud/mcp)）。
 
 </details>
 
@@ -76,11 +74,11 @@ uvx everos-mcp
 <table>
 <tr>
 <td width="28%" valign="top"><strong>コーディングエージェント＆IDE</strong></td>
-<td><a href="../../plugins/claude-code/README.md">Claude Code</a> · <a href="../../plugins/codex/README.md">Codex</a> · <a href="../../docs/mcp.md">Cursor</a> · <a href="../../plugins/agent-plugin/README.md">VS Code &amp; Copilot CLI</a> · <a href="../../plugins/antigravity/README.md">Antigravity</a> · <a href="../../docs/mcp.md">Orca</a> · <a href="../../docs/mcp.md">Grok Build</a> · <a href="../../plugins/dsh/README.md">DeepSeek Harness</a><br><sub><a href="../../docs/mcp.md">MCP</a> および<a href="https://github.com/EverMind-AI/EverMe">統合 CLI</a> 経由でも対応：OpenCode、Kimi Code、MiniMax Code、Devin、Pi、Kilo Code、Qwen Code、Cline CLI、Qoder CLI。</sub></td>
+<td><a href="../../plugins/claude-code/README.md">Claude Code</a> · <a href="../../plugins/codex/README.md">Codex</a> · <a href="../../plugins/dsh/README.md">DeepSeek Harness</a> · <a href="../../docs/mcp.md">OpenCode</a> · <a href="../../docs/mcp.md">Kimi Code</a> · <a href="../../docs/mcp.md">MiniMax Code</a> · <a href="../../docs/mcp.md">Devin</a><br><sub><a href="../../docs/mcp.md">MCP</a>・<a href="https://github.com/EverMind-AI/EverMe">統合 CLI</a> 経由でも対応：Pi、Kilo Code、Qwen Code、Cline CLI、Qoder CLI。</sub></td>
 </tr>
 <tr>
 <td width="28%" valign="top"><strong>常駐＆パーソナルエージェント</strong></td>
-<td><a href="../../plugins/openclaw/README.md">OpenClaw &amp; LobsterAI</a> · <a href="../../plugins/hermes/README.md">Hermes</a> · <a href="https://docs.evermind.ai/cloud/mcp">OpenAI Dots &amp; ChatGPT</a> · <a href="https://docs.evermind.ai/cloud/mcp">Grok Bot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub><a href="https://everos.evermind.ai">EverOS Cloud</a> および <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> 経由でも互換：Meta Muse、LangBot、CowAgent、nanobot、oh-my-pi、ZeroClaw、PicoClaw、NanoClaw、Qwen Office。</sub></td>
+<td><a href="../../plugins/openclaw/README.md">OpenClaw &amp; LobsterAI</a> · <a href="../../plugins/hermes/README.md">Hermes</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude &amp; ChatGPT (OAuth MCP)</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub><a href="https://everos.evermind.ai">EverOS Cloud</a>・<a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> 経由でも対応：LangBot、CowAgent、nanobot、oh-my-pi、ZeroClaw、PicoClaw、NanoClaw、Qwen Office。</sub></td>
 </tr>
 <tr>
 <td width="28%" valign="top"><strong>ワークフロー・SDK＆トレーシング</strong></td>
@@ -88,7 +86,7 @@ uvx everos-mcp
 </tr>
 </table>
 
-[30 以上の全プラグイン →](../../plugins/README.md) · [エージェントセットアップガイド →](../../docs/agent-install.md) · [MCP セットアップ →](../../docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
+[すべてのプラグイン →](../../plugins/README.md) · [エージェントセットアップガイド →](../../docs/agent-install.md) · [MCP セットアップ →](../../docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
 
 ## マシン上のプレーン Markdown
 
