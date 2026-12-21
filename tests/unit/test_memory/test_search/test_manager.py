@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as _dt
+import json
 from collections.abc import Sequence
 from datetime import UTC, timedelta, timezone
 from typing import Any
@@ -26,6 +27,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from everalgo.rank.fusion import cosine_to_lr_score
+from everalgo.testing import FakeLLMClient
 
 from everos.component.tokenizer import Tokenizer
 from everos.config import load_settings
@@ -1719,3 +1721,60 @@ async def test_agent_sender_filter_is_rejected_before_any_recall() -> None:
         )
     assert cases.calls == []
     assert skills.calls == []
+
+
+async def test_agent_hybrid_bridge_overflow_keeps_best_case() -> None:
+    """Lower-scoring skills cannot consume the entire case bridge budget."""
+    low = stored_case("ac_low", owner_id="agent_a")
+    high = stored_case("ac_high", owner_id="agent_a")
+    weaker_skills = [
+        _skill_row(f"s_weak_{i}", source_case_ids=["ac_low"], score=0.5)
+        for i in range(8)
+    ]
+    stronger_skill = _skill_row(
+        "s_strong", source_case_ids=["ac_high", "ac_low"], score=0.1
+    )
+    scores = {
+        high.ref.id: 0.9,
+        low.ref.id: 0.2,
+        stronger_skill.stored.ref.id: 0.95,
+    }
+    offered: list[list[str]] = []
+
+    def _answer(messages: Any, **_kwargs: Any) -> str:
+        payload = (
+            messages[-1]
+            .content.split("<candidates>", 1)[1]
+            .split("</candidates>", 1)[0]
+        )
+        ids = [candidate["id"] for candidate in json.loads(payload)]
+        offered.append(ids)
+        return json.dumps(
+            {
+                "ranked": [
+                    {"id": candidate_id, "score": scores.get(candidate_id, 0.1)}
+                    for candidate_id in ids
+                ]
+            }
+        )
+
+    llm = FakeLLMClient(handler=_answer)
+    manager = _build_manager(
+        embedding=_StubEmbedding(),
+        llm_client=llm,
+        case_dense=[hit(low, 0.8), hit(high, 0.7)],
+        skill_dense=weaker_skills[:4],
+        skill_by_case=[*weaker_skills, stronger_skill],
+    )
+    result = await manager.search(
+        _agent_req(
+            method=SearchMethod.HYBRID,
+            agent_memory_type="agent_skill",
+            enable_llm_rerank=True,
+            top_k=2,
+        )
+    )
+    assert offered[1][0] == stronger_skill.stored.ref.id
+    assert [skill.id for skill in result.data.agent_skills] == [
+        stronger_skill.stored.ref.id
+    ]
