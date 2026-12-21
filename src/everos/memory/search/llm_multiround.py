@@ -669,7 +669,10 @@ async def _search_episodes_subq(
             sparse_ids = {c.id for c in r_sparse}
             dense_ids = {c.id for c in r_dense}
             for c in block:
-                subq_hits.setdefault(c.id, {})[label] = c.score
+                scores = subq_hits.setdefault(c.id, {})
+                # A repeated sub-query can rank the same episode lower.
+                # Keep its best observed score for final assembly and tracing.
+                scores[label] = max(scores.get(label, c.score), c.score)
                 cur = cand_by_id.get(c.id)
                 if cur is None or c.score > cur.score:
                     cand_by_id[c.id] = c

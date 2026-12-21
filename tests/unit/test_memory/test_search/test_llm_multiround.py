@@ -362,6 +362,52 @@ async def test_guarantee_gives_subquery_top1_a_slot() -> None:
     assert "alice__z" in ids  # sub-query top-1 guaranteed a slot despite low score
 
 
+async def test_repeated_subquery_keeps_best_rrf_score(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A lower rank on a repeated lookup must not erase earlier evidence."""
+    monkeypatch.setenv("EVEROS_LLMMR_MAX_ROUNDS", "3")
+    monkeypatch.setenv("EVEROS_LLMMR_PATIENCE", "2")
+    monkeypatch.setenv("EVEROS_LLMMR_GUARANTEE", "0")
+    trace = tmp_path / "repeated.jsonl"
+    monkeypatch.setenv("EVEROS_LLMMR_TRACE_DUMP", str(trace))
+    anchor, best, other = _ep("anchor", 1), _ep("best", 1), _ep("other", 1)
+
+    class _RepeatedQueryRecaller(_Recaller):
+        async def sparse_recall(
+            self, query: str, where: str, *, limit: int
+        ) -> RecallResult[Any]:
+            if query != "gap":
+                return await super().sparse_recall(query, where, limit=limit)
+            hits = (
+                [anchor, other, best]
+                if "gap" in self.sparse_queries
+                else [best, other, anchor]
+            )
+            self.sparse_queries.append(query)
+            return recalled(*hits, source="keyword")
+
+    recaller = _RepeatedQueryRecaller(seed=[anchor])
+    llm = _script_llm([_reply([0], ["gap"]), _reply([], ["gap"]), _reply([], [])])
+    episodes = await _run(recaller, llm=llm, embed=_embed_empty, top_k=2)
+
+    assert recaller.sparse_queries == ["q", "gap", "gap"]
+    rounds = [
+        json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()
+    ]
+    first_gap = rounds[1]["recall"]["blocks"][0]["rrf_ranked"]
+    repeated_gap = rounds[2]["recall"]["blocks"][0]["rrf_ranked"]
+    initial_score = first_gap[0]["rrf_score"]
+    assert first_gap[0]["id"] == repeated_gap[2]["id"] == "alice__best"
+    assert repeated_gap[2]["rrf_score"] < initial_score
+    injected = rounds[-1]["injected"]
+    assert [episode.id for episode in episodes] == ["alice__anchor", "alice__best"]
+    assert injected[1]["slot_source"] == "maxscore-fill"
+    assert episodes[1].score == pytest.approx(initial_score)
+    assert injected[1]["max_rrf_score"] == pytest.approx(initial_score)
+    assert injected[1]["per_subquery_scores"]["gap"] == pytest.approx(initial_score)
+
+
 # ── trace completeness (schema C) ───────────────────────────────────────────
 
 _PER_ROUND = {
