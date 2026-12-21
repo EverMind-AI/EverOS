@@ -11,12 +11,14 @@ matches it, and a filter no agent table can evaluate is invalid input.
 from __future__ import annotations
 
 import datetime as dt
+import json
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from everalgo.testing import FakeLLMClient
 
 from everos.component.tokenizer import Tokenizer
 from everos.config import load_settings
@@ -148,9 +150,16 @@ def _get_manager(storage: Storage) -> GetManager:
     )
 
 
-def _search_manager(storage: Storage) -> SearchManager:
+def _search_manager(
+    storage: Storage,
+    *,
+    llm: FakeLLMClient | None = None,
+    query_terms: Sequence[str] = (),
+) -> SearchManager:
     repos = storage.repos
-    deps = RecallerDeps(tokenizer=MagicMock(spec=Tokenizer))
+    tokenizer = MagicMock(spec=Tokenizer)
+    tokenizer.tokenize.return_value = list(query_terms)
+    deps = RecallerDeps(tokenizer=tokenizer)
     return SearchManager(
         episode_recaller=EpisodeRecaller(deps, EpisodeIndexAdapter(repos.episode)),
         atomic_fact_recaller=MagicMock(spec=AtomicFactRecaller),
@@ -165,7 +174,7 @@ def _search_manager(storage: Storage) -> SearchManager:
         cluster_store=_NoClusters(),  # type: ignore[arg-type]
         embedding=_StubEmbedding(),  # type: ignore[arg-type]
         reranker=None,
-        llm_client=unscripted_llm(),
+        llm_client=llm or unscripted_llm(),
         decider_client=unscripted_llm(),
         tuning_source=static_tuning(),
         trace_path_source=static_trace_path(),
@@ -191,6 +200,54 @@ async def test_get_skills_by_session_returns_those_learned_in_it(
         "from_s1",
         "from_both",
     }
+
+
+async def test_hybrid_search_reranks_the_highest_scoring_case_linked_skill(
+    storage: Storage,
+) -> None:
+    """Real BM25 + ANN + case bridge must offer the strongest skill to the LLM."""
+    case = _case("ac_1", session_id="s1", day=dt.datetime(2026, 11, 2, tzinfo=dt.UTC))
+    await storage.repos.agent_case.upsert([case])
+    dim = len(_vector())
+    weak = _skill("weak", []).model_copy(
+        update={"vector": [0.1] * (dim // 2) + [0.0] * (dim - dim // 2)}
+    )
+    strong = _skill("strong", ["ac_1"]).model_copy(
+        update={"vector": [0.1 if i % 2 == 0 else -0.1 for i in range(dim)]}
+    )
+    sparse = _skill("sparse", []).model_copy(
+        update={"description_tokens": "task", "vector": [-0.1] * dim}
+    )
+    await storage.repos.agent_skill.upsert([weak, strong, sparse])
+
+    offered: list[list[str]] = []
+
+    def _answer(messages: Any, **_kwargs: Any) -> str:
+        payload = (
+            messages[-1]
+            .content.split("<candidates>", 1)[1]
+            .split("</candidates>", 1)[0]
+        )
+        ids = [candidate["id"] for candidate in json.loads(payload)]
+        offered.append(ids)
+        return json.dumps({"ranked": [{"id": ids[0], "score": 0.9}]})
+
+    manager = _search_manager(
+        storage, llm=FakeLLMClient(handler=_answer), query_terms=["task"]
+    )
+    result = await manager.search(
+        SearchRequest(
+            agent_id=AGENT,
+            agent_memory_type="agent_skill",
+            query="task",
+            method=SearchMethod.HYBRID,
+            enable_llm_rerank=True,
+            top_k=1,
+        )
+    )
+
+    assert offered == [[case.id], [strong.id]]
+    assert [skill.name for skill in result.data.agent_skills] == ["strong"]
 
 
 async def test_get_skills_by_timestamp_follows_their_source_cases(
