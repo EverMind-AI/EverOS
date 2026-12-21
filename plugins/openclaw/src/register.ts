@@ -56,8 +56,12 @@ export function register(api: OpenClawPluginApi, deps: { provisionFn?: typeof pr
   // Host-managed plugin config (plugins.entries.<id>.config, the surface our
   // manifest configSchema describes) is honored, with env vars taking precedence.
   const cfg = loadConfig(mergeConfigSources(process.env, api.pluginConfig));
-  const userId = resolveUserId(cfg.userId, process.env);
-  if (!userId) {
+  const userId = cfg.userMemoryEnabled ? resolveUserId(cfg.userId, process.env) : undefined;
+  if (!cfg.userMemoryEnabled) {
+    api.logger?.info?.(
+      "[everos] user-track memory is disabled by EVEROS_OC_USER_MEMORY_ENABLED. (Agent-track memory still works.)",
+    );
+  } else if (!userId) {
     api.logger?.warn?.(
       "[everos] user-track memory is DISABLED — could not resolve a user id. " +
         "Set EVEROS_OC_USER_ID to enable it. (Agent-track memory still works.)",
@@ -118,7 +122,7 @@ export function register(api: OpenClawPluginApi, deps: { provisionFn?: typeof pr
 
   // OpenClaw 2.0's message_received hook is not covered by the conversation
   // hook gate, so register it only after independently verifying the same grant.
-  if (conversationAccessGranted) api.on("message_received", handlers.media);
+  if (conversationAccessGranted && cfg.userMemoryEnabled) api.on("message_received", handlers.media);
   // Recall → inject (per-turn, ~5s host budget; our cap is the real bound).
   api.on("before_prompt_build", handlers.recall, { timeoutMs: 5000 });
   // Capture → /add (fire-and-forget). Needs hooks.allowConversationAccess=true.

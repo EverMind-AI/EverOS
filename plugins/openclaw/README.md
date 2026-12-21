@@ -207,11 +207,22 @@ Empty/blank values are treated as unset.
 |---|---|---|
 | `EVEROS_OC_BASE_URL` | `http://127.0.0.1:8000` | Where EverOS is. Scheme-less values (`localhost:8000`) are normalized to `http://` |
 | `EVEROS_OC_USER_ID` | `$USER` / `$USERNAME` / OS account | Developer identity for the user memory track |
+| `EVEROS_OC_USER_MEMORY_ENABLED` | `true` | Set to `false` to disable owner-track recall and new user-message capture globally |
 | `EVEROS_OC_AGENT_ID` | `openclaw` | Constant pooled agent identity for the agent track |
 | `EVEROS_OC_QUERY_N` | `1` | Recent user messages blended into the recall query |
 | `EVEROS_OC_QUERY_MAX_CHARS` | `500` | Recall query head-clip budget (chars) |
 | `EVEROS_OC_START_CMD` | `everos server start` | Command to auto-start EverOS. Quotes group a path with spaces |
 | `EVEROS_OC_EVEROS_DIR` | (gateway cwd) | Working directory for the auto-started EverOS |
+
+For a shared gateway or group-chat deployment, set
+`EVEROS_OC_USER_MEMORY_ENABLED=false` (or the boolean `false` in the host
+plugin config), then restart the gateway. This skips all personal profile
+and episode recall, even in the owner's direct chat, and drops user
+messages and inbound user attachments from new captures. Agent-track
+recall and assistant/tool capture continue. Agent memory may contain
+information from prior conversations. Sender-level isolation would require
+additional changes. Existing memory and buffered turns are retained.
+Only `true` enables an explicitly configured nonblank value.
 
 ## What gets recalled and captured
 

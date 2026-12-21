@@ -196,11 +196,18 @@ api_key = "<your key>"
 |---|---|---|
 | `EVEROS_OC_BASE_URL` | `http://127.0.0.1:8000` | EverOS 地址。无 scheme 的值（如 `localhost:8000`）会自动补全为 `http://` |
 | `EVEROS_OC_USER_ID` | `$USER` / `$USERNAME` / 系统账户 | 用户记忆轨的开发者标识 |
+| `EVEROS_OC_USER_MEMORY_ENABLED` | `true` | 设为 `false` 可全局关闭主人记忆轨的召回和新的用户消息采集 |
 | `EVEROS_OC_AGENT_ID` | `openclaw` | agent 记忆轨的固定共享标识 |
 | `EVEROS_OC_QUERY_N` | `1` | 构成 recall 查询的近期用户消息条数 |
 | `EVEROS_OC_QUERY_MAX_CHARS` | `500` | recall 查询的头部截断预算（字符数） |
 | `EVEROS_OC_START_CMD` | `everos server start` | 自动启动 EverOS 的命令。引号可括起含空格的路径 |
 | `EVEROS_OC_EVEROS_DIR` | （gateway 工作目录） | 自动启动的 EverOS 的工作目录 |
+
+共享 gateway 或群聊部署可设置 `EVEROS_OC_USER_MEMORY_ENABLED=false`
+（宿主插件配置使用布尔值 `false`），然后重启 gateway。此设置全局关闭个人画像和情景召回，
+包括主人的私聊，并在新的采集中跳过用户消息和入站用户附件。Agent 记忆轨的召回、
+助手和工具消息的采集仍然正常。Agent 记忆可能包含历史对话中的信息，发送者级别的隔离
+仍需额外实现。现有记忆和已缓冲的对话会保留。显式设置的非空值只有 `true` 才会启用。
 
 ## 会回忆与保存哪些内容
 

@@ -20,6 +20,8 @@ export interface EverosOcConfig {
    * (see `resolveUserId` in register.ts).
    */
   userId: string | undefined;
+  /** Whether the plugin recalls and captures the owner user track. */
+  userMemoryEnabled: boolean;
   /** Constant pooled agent identity for the agent track. */
   agentId: string;
   /** How many recent user messages form the recall query (N). */
@@ -110,6 +112,7 @@ export function mergeConfigSources(
 export function loadConfig(env: Record<string, string | undefined> = process.env): EverosOcConfig {
   const baseUrl = normalizeBaseUrl(env.EVEROS_OC_BASE_URL);
   const userId = env.EVEROS_OC_USER_ID?.trim() || undefined;
+  const userMemory = env.EVEROS_OC_USER_MEMORY_ENABLED?.trim().toLowerCase();
   const agentId = env.EVEROS_OC_AGENT_ID?.trim() || DEFAULTS.agentId;
   // Empty/whitespace → unset (falls back to provision's default command), so a
   // blank EVEROS_OC_START_CMD can't silently disable provisioning.
@@ -120,6 +123,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   return {
     baseUrl,
     userId,
+    // Keep the existing behavior when unset. A malformed explicit value
+    // must not accidentally enable access to the owner's personal memory.
+    userMemoryEnabled: !userMemory || userMemory === "true",
     agentId,
     queryN: intFrom(env.EVEROS_OC_QUERY_N, DEFAULTS.queryN),
     queryMaxChars: intFrom(env.EVEROS_OC_QUERY_MAX_CHARS, DEFAULTS.queryMaxChars),

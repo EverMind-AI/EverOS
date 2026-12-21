@@ -1,8 +1,18 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import type { OpenClawPluginApi } from "../src/openclaw-types.js";
+import type {
+  AgentEndEvent,
+  BeforePromptBuildEvent,
+  BeforePromptBuildResult,
+  OpenClawPluginApi,
+  PluginHookAgentContext,
+} from "../src/openclaw-types.js";
 import type { ProvisionOptions, ProvisionResult } from "../src/provision.js";
 import { register, resolveUserId } from "../src/register.js";
+import type { AddRequest, SearchRequest } from "../src/types.js";
 
 // A fake host `api` that records every wiring call register() makes. register()
 // only touches `api` (and reads env/config); it never calls the registered
@@ -106,6 +116,104 @@ test("register: every hook handler is a function", () => {
   register(r.api);
   for (const c of r.onCalls) assert.equal(typeof c.handler, "function", `${c.event} handler`);
 });
+
+for (const userMemoryEnabled of [true, false]) {
+  test(`register: user memory enabled=${userMemoryEnabled} controls recall and capture over HTTP`, async (t) => {
+    // Isolate host configuration from any live EverOS deployment.
+    const configKeys = [
+      "EVEROS_OC_BASE_URL",
+      "EVEROS_OC_USER_ID",
+      "EVEROS_OC_AGENT_ID",
+      "EVEROS_OC_USER_MEMORY_ENABLED",
+    ];
+    const savedEnv = configKeys.map((key) => [key, process.env[key]] as const);
+    for (const key of configKeys) delete process.env[key];
+    t.after(() => {
+      for (const [key, value] of savedEnv) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    });
+    const searches: SearchRequest[] = [];
+    const adds: AddRequest[] = [];
+    const server = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      const body = JSON.parse(Buffer.concat(chunks).toString());
+      let data: unknown;
+      if (req.url === "/api/v2/memory/search") {
+        searches.push(body);
+        data = body.user_id
+          ? { profiles: [{ content: "owner-only preference" }] }
+          : { agent_skills: [{ content: "agent skill" }] };
+      } else if (req.url === "/api/v2/memory/add") {
+        adds.push(body);
+        data = { status: "accumulated", message_count: body.messages.length };
+      } else {
+        res.writeHead(404).end();
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ request_id: "fixture", data }));
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => {
+      server.closeAllConnections();
+      return new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    });
+    const r = recorder();
+    r.api.pluginConfig = {
+      EVEROS_OC_BASE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      EVEROS_OC_USER_ID: "owner",
+      EVEROS_OC_AGENT_ID: "openclaw",
+      ...(userMemoryEnabled ? {} : { EVEROS_OC_USER_MEMORY_ENABLED: false }),
+    };
+    // Use the plugin's actual registered hooks and HTTP client with a local
+    // EverOS wire-contract fixture.
+    register(r.api);
+    const recall = r.onCalls.find((call) => call.event === "before_prompt_build")?.handler as (
+      event: BeforePromptBuildEvent,
+      ctx: PluginHookAgentContext,
+    ) => Promise<BeforePromptBuildResult | void>;
+    const capture = r.onCalls.find((call) => call.event === "agent_end")?.handler as (
+      event: AgentEndEvent,
+      ctx: PluginHookAgentContext,
+    ) => Promise<void>;
+    const ctx = { sessionId: "group-turn", workspaceDir: "/fixture/project" };
+    const result = await recall({ prompt: "group question", messages: [] }, ctx);
+    await capture(
+      {
+        success: true,
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: "another participant's message" },
+              { type: "image", url: "https://example.invalid/attachment.png", mimeType: "image/png" },
+            ],
+          },
+          { role: "assistant", content: "agent reply" },
+        ],
+      },
+      ctx,
+    );
+    assert.equal(searches.filter((request) => request.user_id === "owner").length, userMemoryEnabled ? 1 : 0);
+    assert.equal(searches.filter((request) => request.agent_id === "openclaw").length, 1);
+    assert.ok(result?.prependContext?.includes("agent skill"));
+    assert.equal(result?.prependContext?.includes("owner-only preference"), userMemoryEnabled);
+    assert.equal(adds.length, 1);
+    assert.deepEqual(
+      adds[0]?.messages.map((message) => message.sender_id),
+      userMemoryEnabled ? ["owner", "openclaw"] : ["openclaw"],
+    );
+    assert.equal(JSON.stringify(adds).includes("attachment.png"), userMemoryEnabled);
+    assert.equal(
+      r.onCalls.some((call) => call.event === "message_received"),
+      userMemoryEnabled,
+    );
+  });
+}
 
 test("register: registers exactly one provisioning service with start + stop", () => {
   const r = recorder();
