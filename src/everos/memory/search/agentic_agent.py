@@ -13,7 +13,8 @@ Hyperparameters are aligned to the memsys_opensource ``AgenticConfig`` defaults
 * ``_HYBRID_RRF_K = 60``       — ``rrf_k`` default in ``retrieval_utils.py:347``
 * ``_DENSE_CANDIDATES = 50``   — ``round1_emb_top_n``
 * ``_SPARSE_CANDIDATES = 50``  — ``round1_bm25_top_n``
-* ``_ROUND1_RERANK_TOP_N = 10`` — ``round1_rerank_top_n``
+* ``_ROUND1_RERANK_TOP_N = 10`` — default ``round1_rerank_top_n``. Larger
+  result limits can widen this up to the Round-1 retrieval budget.
 * ``_MULTI_QUERY_COUNT = 3``   — ``num_queries``
 
 """
@@ -247,6 +248,10 @@ async def _run_agentic_retrieve(
         # timestamp; agent-kind rows otherwise lack it and _format_docs raises.
         return [_with_doc_metadata(c, format_passage=passage_formatter) for c in hits]
 
+    # EverAlgo also uses the sufficiency window as the result pool when
+    # Round 1 is sufficient. Keep enough reranked results for top_k,
+    # without exceeding the existing Round-1 retrieval budget.
+    round1_rerank_limit = min(_ROUND1_TOP_N, max(_ROUND1_RERANK_TOP_N, top_k))
     candidates, _decision = await aagentic_retrieve(
         query,
         base_retrieve=hybrid_full,
@@ -256,7 +261,7 @@ async def _run_agentic_retrieve(
         llm=llm,
         top_n=top_k,
         round1_top_n=_ROUND1_TOP_N,
-        round1_rerank_top_n=_ROUND1_RERANK_TOP_N,
+        round1_rerank_top_n=round1_rerank_limit,
         refinement_strategy=_REFINEMENT_STRATEGY,
         multi_query_count=_MULTI_QUERY_COUNT,
         rrf_k=_HYBRID_RRF_K,

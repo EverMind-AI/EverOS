@@ -24,6 +24,7 @@ from datetime import UTC
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 from everalgo.rank.protocols import AgenticDecision
 from everalgo.testing.fake_llm import FakeLLMClient
 from everalgo.types import Candidate
@@ -342,6 +343,52 @@ class _IdentityReranker:
         self, query: str, passages: list[str], *, instruction: str | None = None
     ) -> list[RerankResult]:
         return [RerankResult(index=i, score=1.0) for i in range(len(passages))]
+
+
+@pytest.mark.parametrize(
+    ("search", "make_hit"),
+    [
+        (search_agent_cases_agentic, _case_hit),
+        (search_agent_skills_agentic, _skill_hit),
+    ],
+    ids=["cases", "skills"],
+)
+@pytest.mark.parametrize(("top_k", "expected"), [(5, 5), (15, 15), (100, 20)])
+async def test_sufficient_agentic_round_honors_explicit_top_k(
+    search: Any, make_hit: Any, top_k: int, expected: int
+) -> None:
+    ids = [f"candidate_{i}" for i in range(24)]
+    recaller = _StubRecaller([make_hit(cid) for cid in ids])
+    kwargs = (
+        {"case_recaller": recaller}
+        if search is search_agent_cases_agentic
+        else {"skill_recaller": recaller}
+    )
+
+    class _ReverseReranker:
+        async def rerank(
+            self, query: str, passages: list[str], *, instruction: str | None = None
+        ) -> list[RerankResult]:
+            assert len(passages) == 20
+            return [
+                RerankResult(index=i, score=(i + 1) / len(passages))
+                for i in reversed(range(len(passages)))
+            ]
+
+    llm = FakeLLMClient(responses=[_SUFFICIENT_LLM_RESPONSE])
+    result = await search(
+        "lookup",
+        where="owner_id = 'agent_a' AND owner_type = 'agent'",
+        embed_query_fn=_fake_embed,
+        reranker=_ReverseReranker(),
+        llm=llm,
+        top_k=top_k,
+        **kwargs,
+    )
+
+    assert llm.call_count == 1
+    assert [item.id for item in result] == ids[:20][::-1][:expected]
+    assert llm.calls[0].messages[-1].content.count("Document ") == max(10, expected)
 
 
 async def test_agentic_survives_name_only_skill() -> None:
