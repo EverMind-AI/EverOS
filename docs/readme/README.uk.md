@@ -1,6 +1,6 @@
 <div align="center">
 
-![EverOS: спільна локальна (local-first) Markdown-пам'ять для кожного ШІ-агента](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified-v9-2x.webp)
+![EverOS: спільна локальна (local-first) Markdown-пам'ять для кожного ШІ-агента](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified-v10-2x.webp)
 
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
