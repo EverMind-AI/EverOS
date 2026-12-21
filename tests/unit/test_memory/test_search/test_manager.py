@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as _dt
+import json
 from collections.abc import Sequence
 from datetime import UTC, timedelta, timezone
 from typing import Any
@@ -26,6 +27,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from everalgo.rank.fusion import cosine_to_lr_score
+from everalgo.testing import FakeLLMClient
 
 from everos.component.tokenizer import Tokenizer
 from everos.config import load_settings
@@ -982,6 +984,47 @@ async def test_agentic_agent_kinds_cap_unlimited_top_k_at_10(
 
 
 # ── Agent HYBRID lane selection ──────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("top_k", "result_limit", "pool_limit"), [(1, 1, 2), (-1, 10, 50)]
+)
+async def test_agent_case_llm_reranks_beyond_result_limit(
+    top_k: int, result_limit: int, pool_limit: int
+) -> None:
+    cases = [_case_row(f"c_{i}", score=1 - i / 100) for i in range(55)]
+    offered: list[str] = []
+
+    def _answer(messages: Any, **_kwargs: Any) -> str:
+        prompt = messages[-1].content
+        payload = prompt.split("<candidates>", 1)[1].split("</candidates>", 1)[0]
+        offered.extend(candidate["id"] for candidate in json.loads(payload))
+        return json.dumps(
+            {
+                "ranked": [
+                    {"id": candidate_id, "score": 1 - position / 100}
+                    for position, candidate_id in enumerate(reversed(offered))
+                ]
+            }
+        )
+
+    manager = _build_manager(
+        case_sparse=cases,
+        case_dense=cases,
+        embedding=_StubEmbedding(),
+        llm_client=FakeLLMClient(handler=_answer),
+    )
+    result = await manager.search(
+        _agent_req(
+            method=SearchMethod.HYBRID,
+            agent_memory_type="agent_case",
+            enable_llm_rerank=True,
+            top_k=top_k,
+        )
+    )
+
+    assert len(offered) == pool_limit
+    assert [case.id for case in result.data.agent_cases] == offered[::-1][:result_limit]
 
 
 async def test_agent_hybrid_no_llm_rerank_runs_cross_encoder_lane(

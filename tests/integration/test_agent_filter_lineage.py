@@ -11,16 +11,20 @@ matches it, and a filter no agent table can evaluate is invalid input.
 from __future__ import annotations
 
 import datetime as dt
+import json
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from everalgo.testing import FakeLLMClient
+from httpx import ASGITransport, AsyncClient
 
 from everos.component.tokenizer import Tokenizer
 from everos.config import load_settings
 from everos.core.errors import FilterError
+from everos.entrypoints.api.app import create_app
 from everos.infra.persistence.index.adapters import (
     AgentCaseIndexAdapter,
     AgentSkillIndexAdapter,
@@ -42,7 +46,14 @@ from everos.memory.search.recall import (
     EpisodeRecaller,
 )
 from everos.memory.search.recall.base import RecallerDeps
-from tests.fakes import static_trace_path, static_tuning, unscripted_llm
+from everos.service import build_application
+from tests.fakes import (
+    FakeEmbeddingProvider,
+    make_providers,
+    static_trace_path,
+    static_tuning,
+    unscripted_llm,
+)
 from tests.fakes.storage import Storage
 
 AGENT = "agent_a"
@@ -319,3 +330,60 @@ async def test_the_worst_case_skill_predicate_fits_lancedb(
     scope = compile_filters(None, owner_id=AGENT, owner_type="agent")
     rows = await storage.repos.agent_skill.find_where(all_of(scope, lineage, bridge))
     assert rows == []
+
+
+async def test_case_search_api_promotes_a_case_outside_initial_top_one(
+    monkeypatch: pytest.MonkeyPatch, storage: Storage
+) -> None:
+    monkeypatch.setenv("EVEROS_ROOT", str(storage.root.root))
+    query_vector = _vector()
+    day = dt.datetime(2026, 11, 2, tzinfo=dt.UTC)
+    first = _case("ac_first", session_id="s1", day=day)
+    half = len(query_vector) // 2
+    second = _case("ac_second", session_id="s1", day=day).model_copy(
+        update={"vector": query_vector[:half] + [0.0] * (len(query_vector) - half)}
+    )
+    await storage.repos.agent_case.upsert([first, second])
+
+    class _CaseEmbedding(FakeEmbeddingProvider):
+        async def embed_query(self, text: str) -> list[float]:
+            return query_vector
+
+    def _rank(messages: Any, **_kwargs: Any) -> str:
+        prompt = messages[-1].content
+        payload = prompt.split("<candidates>", 1)[1].split("</candidates>", 1)[0]
+        return json.dumps(
+            {
+                "ranked": [
+                    {"id": c["id"], "score": 0.9 if c["id"] == second.id else 0.2}
+                    for c in json.loads(payload)
+                ]
+            }
+        )
+
+    providers = make_providers(
+        llm=FakeLLMClient(handler=_rank),
+        embedding=_CaseEmbedding(dim=len(query_vector)),
+    )
+    async with (
+        build_application(load_settings(), providers=providers) as application,
+        AsyncClient(
+            transport=ASGITransport(app=create_app(application=application)),
+            base_url="http://test",
+        ) as client,
+    ):
+        request = {
+            "agent_id": AGENT,
+            "agent_memory_type": "agent_case",
+            "method": "hybrid",
+            "top_k": 1,
+            "query": "intent",
+        }
+        unreranked = await client.post("/api/v2/memory/search", json=request)
+        reranked = await client.post(
+            "/api/v2/memory/search", json={**request, "enable_llm_rerank": True}
+        )
+
+    assert unreranked.status_code == reranked.status_code == 200
+    assert [c["id"] for c in unreranked.json()["data"]["agent_cases"]] == [first.id]
+    assert [c["id"] for c in reranked.json()["data"]["agent_cases"]] == [second.id]

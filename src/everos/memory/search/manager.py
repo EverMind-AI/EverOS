@@ -624,6 +624,14 @@ class SearchManager:
         sparse, dense = await self._recall_sparse_dense(
             self._case, req, where, top_k, cap=_AGENT_HYBRID_LANE_CAP
         )
+        # EverAlgo caps the fused pool before invoking the LLM. Give the
+        # reranker one recall lane's worth of choices and cap its output
+        # separately, so top_k=1 still allows it to change the winner.
+        fusion_limit = (
+            self._recall_limit(req.top_k, cap=_AGENT_HYBRID_LANE_CAP)
+            if enable_rerank
+            else top_k
+        )
         with memory_span(
             "everos.search.rank",
             observation_type="span",
@@ -635,7 +643,7 @@ class SearchManager:
                     memory_type=self._case.everalgo_memory_type,
                     sparse=sparse,
                     dense=dense,
-                    top_k=top_k,
+                    top_k=fusion_limit,
                 ),
                 config=RankConfig(fusion_mode=fusion_mode)
                 if fusion_mode != "rrf"
