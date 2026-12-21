@@ -9,17 +9,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import load_config
+from . import load_config, path_safe_project_id
 from .client import EverosClient
 
 
 def run_status(args: Any = None) -> None:
     from hermes_constants import get_hermes_home
 
-    cfg = load_config(str(get_hermes_home()))
+    home = str(get_hermes_home())
+    cfg = load_config(home)
     print(f"base_url:  {cfg.base_url}")
     print(f"user_id:   {cfg.user_id or '(unset)'}")
     print(f"agent_id:  {cfg.agent_id}")
+    print(f"project_id: {cfg.project_id or path_safe_project_id(home)}")
     try:
         EverosClient(cfg.base_url).health(timeout_s=3.0)
         print("everos:    healthy")

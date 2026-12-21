@@ -226,6 +226,19 @@ class TestProjectId(unittest.TestCase):
         self.assertEqual(mod.path_safe_project_id("/p/my profile!"), "my_profile_")
         self.assertEqual(mod.path_safe_project_id(None), "default")
 
+    def test_config_override_is_sanitized_like_a_path_safe_id(self):
+        self.assertEqual(mod.Config({"project_id": "shared"}).project_id, "shared")
+        self.assertEqual(
+            mod.Config({"project_id": "my profile!"}).project_id, "my_profile_"
+        )
+        self.assertEqual(
+            mod.Config({"project_id": "a" * 200}).project_id, "a" * mod.SCOPE_MAX
+        )
+
+    def test_config_override_invalid_or_wrong_typed_is_ignored(self):
+        for raw in (".", "..", "   ", "", 42, None, ["shared"]):
+            self.assertIsNone(mod.Config({"project_id": raw}).project_id)
+
 
 class TestHostLoaderContract(unittest.TestCase):
     def test_no_package_global_is_named_after_a_sibling_module(self):

@@ -294,24 +294,33 @@ class TestCliWiring(unittest.TestCase):
             root = Path(tmp)
             default_home = root / ".hermes"
             profile_home = default_home / "profiles" / "work"
-            homes = [(default_home, "default-user"), (profile_home, "work-user")]
-            for home, user_id in homes:
+            # (home, config, effective project_id: profile dir name vs override)
+            homes = [
+                (default_home, {"user_id": "default-user"}, ".hermes"),
+                (
+                    profile_home,
+                    {"user_id": "work-user", "project_id": "shared"},
+                    "shared",
+                ),
+            ]
+            for home, config, _project in homes:
                 home.mkdir(parents=True, exist_ok=True)
-                (home / "everos.json").write_text(
-                    json.dumps({"user_id": user_id}), encoding="utf-8"
-                )
+                (home / "everos.json").write_text(json.dumps(config), encoding="utf-8")
             with (
                 patch.dict("sys.modules", {"hermes_constants": constants}),
                 patch.dict(os.environ, {"HERMES_HOME": str(default_home)}),
                 patch.object(cli_mod, "EverosClient"),
             ):
-                for home, user_id in homes:
+                for home, config, project in homes:
                     with self.subTest(home=home):
                         constants.get_hermes_home.return_value = home
                         output = io.StringIO()
                         with redirect_stdout(output):
                             cli_mod.run_status()
-                        self.assertIn(f"user_id:   {user_id}", output.getvalue())
+                        self.assertIn(
+                            f"user_id:   {config['user_id']}", output.getvalue()
+                        )
+                        self.assertIn(f"project_id: {project}", output.getvalue())
                         self.assertIn("everos:    healthy", output.getvalue())
 
 
