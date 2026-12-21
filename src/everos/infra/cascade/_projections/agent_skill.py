@@ -37,6 +37,7 @@ BM25/scalar-searchable only.
 
 from __future__ import annotations
 
+import os
 import stat
 from pathlib import Path
 from typing import Any, ClassVar
@@ -112,16 +113,7 @@ class AgentSkillHandler(Handler):
         source_case_ids = list(fm.get("source_case_ids", []))
 
         # Content digest — covers what feeds the row's BM25 / vector / scores.
-        digest = compute_content_sha256(
-            {
-                "frontmatter:name": name,
-                "frontmatter:description": description,
-                "frontmatter:confidence": str(confidence),
-                "frontmatter:maturity_score": str(maturity_score),
-                "body": parsed.body.rstrip(),
-                "references_content": references_content,
-            }
-        )
+        digest = _skill_content_digest(parsed, references_content)
 
         # Skip only when the content and the path both still match.
         # A directory rename keeps the content digest but changes md_path;
@@ -264,14 +256,7 @@ class AgentSkillHandler(Handler):
         root = self._deps.memory_root.root
         deleted = root / deleted_md_path
         skills_dir = deleted.parent.parent
-        try:
-            candidates = sorted(
-                [Path(str(p)) async for p in anyio.Path(skills_dir).glob("*/SKILL.md")],
-                key=lambda p: str(p),
-            )
-        except (FileNotFoundError, NotADirectoryError):
-            return None
-        for candidate in candidates:
+        for candidate in _skill_candidates(skills_dir):
             if candidate == deleted:
                 continue
             try:
@@ -281,11 +266,19 @@ class AgentSkillHandler(Handler):
                 continue
             fm = parsed.frontmatter
             if (
-                str(fm.get("agent_id", "")) == row.owner_id
-                and str(fm.get("name", "")) == row.name
-                and resolve_scope(rel) == (row.app_id, row.project_id)
+                str(fm.get("agent_id", "")) != row.owner_id
+                or str(fm.get("name", "")) != row.name
+                or resolve_scope(rel) != (row.app_id, row.project_id)
             ):
-                return rel
+                continue
+            references = await _concat_references(
+                candidate.parent / AgentSkillFrontmatter.SKILL_REFERENCES_DIR_NAME
+            )
+            if _skill_content_digest(parsed, references) != row.content_sha256:
+                # Same name but different content is outside the duplicate
+                # conflict-resolution scope; do not pick it automatically.
+                continue
+            return rel
         return None
 
     async def handle_deleted(self, md_path: str) -> HandlerOutcome:
@@ -315,6 +308,48 @@ class AgentSkillHandler(Handler):
             deleted=deleted,
             skipped=0,
         )
+
+
+def _skill_candidates(skills_dir: Path) -> list[Path]:
+    """Every direct skill directory's SKILL.md, with read errors propagated.
+
+    ``Path.glob`` silently skips an unreadable directory, which would make
+    the delete-survivor scan look empty and let the old row be removed while
+    the surviving copy stayed on disk. Missing/non-directory paths are still
+    an empty result; access/I/O errors and directory-classification errors
+    must reach the caller.
+    """
+    try:
+        with os.scandir(skills_dir) as entries:
+            found = list(entries)
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    candidates: list[Path] = []
+    for entry in found:
+        if entry.name.startswith("."):
+            continue
+        try:
+            is_dir = stat.S_ISDIR(entry.stat(follow_symlinks=True).st_mode)
+        except FileNotFoundError:
+            continue
+        if is_dir:
+            candidates.append(Path(entry.path) / "SKILL.md")
+    return sorted(candidates, key=lambda path: str(path))
+
+
+def _skill_content_digest(parsed: Any, references_content: str) -> str:
+    """Digest over the content-bearing fields used by the handler skip check."""
+    fm = parsed.frontmatter
+    return compute_content_sha256(
+        {
+            "frontmatter:name": str(fm.get("name", "")),
+            "frontmatter:description": str(fm.get("description", "")),
+            "frontmatter:confidence": str(float(fm.get("confidence", 0.0))),
+            "frontmatter:maturity_score": str(float(fm.get("maturity_score", 0.0))),
+            "body": parsed.body.rstrip(),
+            "references_content": references_content,
+        }
+    )
 
 
 async def _concat_references(references_dir: Path) -> str:

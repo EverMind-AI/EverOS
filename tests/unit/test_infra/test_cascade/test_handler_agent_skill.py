@@ -343,6 +343,117 @@ async def test_copy_then_delete_original_preserves_surviving_skill(
     os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
     reason="POSIX non-root permission check",
 )
+async def test_delete_preserves_row_when_survivor_scan_is_incomplete(
+    memory_root: MemoryRoot, storage: Storage
+) -> None:
+    """An unreadable skills dir must not make the survivor scan look empty."""
+    md_path = await _write_skill(
+        memory_root, "a1", "contract_scan", body="step one\nstep two\n"
+    )
+    handler = AgentSkillHandler(
+        handler_deps(
+            memory_root=memory_root,
+            tokenizer=_StubTokenizer(),
+            embedding=_StubEmbedder(),
+            index=storage.repos,
+        )
+    )
+    await handler.handle_added_or_modified(md_path)
+
+    original_dir = memory_root.root / Path(md_path).parent
+    copy_dir = original_dir.with_name("skill_copy")
+    shutil.copytree(original_dir, copy_dir)
+    copy_md_path = "default_app/default_project/agents/a1/skills/skill_copy/SKILL.md"
+    assert (await handler.handle_added_or_modified(copy_md_path)).skipped == 1
+    shutil.rmtree(original_dir)
+
+    skills_dir = copy_dir.parent
+    original_mode = stat.S_IMODE(skills_dir.stat().st_mode)
+    skills_dir.chmod(0o300)
+    try:
+        with pytest.raises(PermissionError):
+            await handler.handle_deleted(md_path)
+    finally:
+        skills_dir.chmod(original_mode)
+
+    rows = await storage.repos.agent_skill.find_where(eq("id", "a1_contract_scan"))
+    assert len(rows) == 1
+    assert rows[0].md_path == md_path
+
+    outcome = await handler.handle_deleted(md_path)
+
+    assert outcome.deleted == 0
+    rows = await storage.repos.agent_skill.find_where(eq("id", "a1_contract_scan"))
+    assert len(rows) == 1
+    assert rows[0].md_path == copy_md_path
+
+
+async def test_unrelated_malformed_skill_does_not_block_delete(
+    memory_root: MemoryRoot, storage: Storage
+) -> None:
+    """A sibling with unparsable frontmatter is skipped, not a delete blocker."""
+    md_path = await _write_skill(memory_root, "a1", "contract_scan", body="step one\n")
+    handler = AgentSkillHandler(
+        handler_deps(
+            memory_root=memory_root,
+            tokenizer=_StubTokenizer(),
+            embedding=_StubEmbedder(),
+            index=storage.repos,
+        )
+    )
+    await handler.handle_added_or_modified(md_path)
+
+    broken = (
+        memory_root.root / "default_app/default_project/agents/a1/skills/skill_broken"
+    )
+    broken.mkdir(parents=True)
+    (broken / "SKILL.md").write_text("not a skill frontmatter", encoding="utf-8")
+    shutil.rmtree(memory_root.root / Path(md_path).parent)
+
+    outcome = await handler.handle_deleted(md_path)
+
+    assert outcome.deleted == 1
+    assert not await storage.repos.agent_skill.find_where(eq("id", "a1_contract_scan"))
+
+
+async def test_same_name_with_different_content_is_not_selected_as_survivor(
+    memory_root: MemoryRoot, storage: Storage
+) -> None:
+    """Conflict resolution for same-name/different-content is not redefined."""
+    md_path = await _write_skill(memory_root, "a1", "contract_scan", body="step one\n")
+    handler = AgentSkillHandler(
+        handler_deps(
+            memory_root=memory_root,
+            tokenizer=_StubTokenizer(),
+            embedding=_StubEmbedder(),
+            index=storage.repos,
+        )
+    )
+    await handler.handle_added_or_modified(md_path)
+
+    original_dir = memory_root.root / Path(md_path).parent
+    copy_dir = original_dir.with_name("skill_copy")
+    shutil.copytree(original_dir, copy_dir)
+    (copy_dir / "SKILL.md").write_text(
+        (copy_dir / "SKILL.md")
+        .read_text(encoding="utf-8")
+        .replace("step one", "different body"),
+        encoding="utf-8",
+    )
+    shutil.rmtree(original_dir)
+
+    outcome = await handler.handle_deleted(md_path)
+
+    assert outcome.deleted == 1
+    rows = await storage.repos.agent_skill.find_where(eq("id", "a1_contract_scan"))
+    assert rows == []
+    assert (copy_dir / "SKILL.md").is_file()
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
 async def test_unreadable_original_path_is_not_treated_as_a_rename(
     memory_root: MemoryRoot, fake_repo: _FakeSkillRepo
 ) -> None:
