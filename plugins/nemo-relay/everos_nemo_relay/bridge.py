@@ -354,15 +354,19 @@ class EverOSMemoryBridge:
         metadata: dict[str, Any],
         parent_uuid: str | None,
     ) -> str | None:
+        # Explicit HTTP session headers override Relay's generic standalone gateway fallback.
+        data = event.get("data")
+        header_val = (
+            _find_header(data.get("headers"), _SESSION_HEADERS)
+            if isinstance(data, dict)
+            else None
+        )
+        if header_val:
+            return sanitize_scope_id(header_val, "relay-session")
         for key in ("session_id", "session_instance_id"):
             val = metadata.get(key)
             if isinstance(val, str) and val.strip():
                 return sanitize_scope_id(val, "relay-session")
-        data = event.get("data")
-        if isinstance(data, dict):
-            header_val = _find_header(data.get("headers"), _SESSION_HEADERS)
-            if header_val:
-                return sanitize_scope_id(header_val, "relay-session")
         cur = parent_uuid
         seen: set[str] = set()
         while cur and cur not in seen:

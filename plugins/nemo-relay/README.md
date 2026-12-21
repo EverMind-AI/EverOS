@@ -15,24 +15,29 @@ It adds **local-first, Markdown-native persistent memory** to any agent, gateway
 
 ## Option 1: Discoverable NeMo Relay Worker Plugin (CLI & Daemon)
 
-Install as an optional worker plugin (`evermind.everos`, disabled by default until enabled):
+Install as an optional Python gRPC worker plugin (`evermind.everos`). NeMo Relay 1.0+ requires Python worker packages to be installed from a verified archive via `nemo-relay plugins install` (with `--approve-sha256` for unsigned bundles):
 
 ```bash
-# 1. Start local EverOS (or point EVEROS_BASE_URL + EVEROS_API_KEY at EverOS Cloud)
+# 1. Start local EverOS (or export EVEROS_BASE_URL + EVEROS_API_KEY for EverOS Cloud)
 everos server start
 
-# 2. Validate, register, and enable the EverOS Relay worker plugin
-nemo-relay plugins validate ./plugins/nemo-relay/relay-plugin.toml
-nemo-relay plugins add --user ./plugins/nemo-relay/relay-plugin.toml
-nemo-relay plugins enable evermind.everos
+# 2. Package the plugin subtree from a local EverOS clone and install it into Relay
+git -c core.autocrlf=false archive --format=tar.gz \
+  --prefix=everos-nemo-relay/ HEAD:plugins/nemo-relay \
+  -o /tmp/everos-nemo-relay.tar.gz
+
+SHA=$(nemo-relay plugins install --user --print-sha256 file:/tmp/everos-nemo-relay.tar.gz)
+nemo-relay plugins install --user --approve-sha256 "$SHA" file:/tmp/everos-nemo-relay.tar.gz
 ```
 
-Configure optional settings under `[plugins.dynamic.config]` in Relay's `plugins.toml`:
+*(When a `nemo-relay-vX.Y.Z` bundle is published on GitHub Releases, you can install directly without cloning via `nemo-relay plugins install --user github:EverMind-AI/EverOS@nemo-relay-v0.1.0 --approve-sha256 <sha256>`.)*
+
+Verify installation with `nemo-relay plugins inspect evermind.everos`. To customize settings, edit your Relay `plugins.toml` (or run `nemo-relay plugins edit`) and add `[plugins.dynamic.config]` under the installed `[[plugins.dynamic]]` entry:
 
 ```toml
 [[plugins.dynamic]]
-id = "evermind.everos"
-enabled = true
+managed = true
+manifest = "<installed-manifest-path>/relay-plugin.toml"
 
 [plugins.dynamic.config]
 base_url = "http://127.0.0.1:8000"
@@ -43,7 +48,7 @@ user_id = "alice"
 [plugins.dynamic.config.recall]
 method = "hybrid"
 top_k = 5
-inject_mode = "per_turn"          # or "first_turn"
+inject_mode = "per_turn"              # or "first_turn"
 inject_position = "before_last_user"  # or "instructions"
 timeout_ms = 2500
 
@@ -51,7 +56,7 @@ timeout_ms = 2500
 flush_on_session_end = true
 ```
 
-Then run your agent through NeMo Relay as usual (`nemo-relay claude`, `nemo-relay codex`, Hermes Agent, or a managed Relay Daemon).
+Then run your agent through NeMo Relay as usual (`nemo-relay claude`, `nemo-relay codex`, Hermes Agent, or a managed Relay Daemon). Use `nemo-relay plugins disable evermind.everos` or `nemo-relay plugins uninstall --user evermind.everos` anytime to disable or remove it.
 
 ### Using EverOS Cloud
 
@@ -64,7 +69,13 @@ export EVEROS_API_KEY="your-everos-cloud-key"
 
 ## Option 2: In-Process Python SDK (LangChain, LangGraph, Deep Agents, Google ADK)
 
-Install with the `sdk` extra (`pip install "everos-nemo-relay[sdk]"`) and attach EverOS directly to your in-process `nemo_relay` runtime:
+Install directly from this repository with the `sdk` extra:
+
+```bash
+pip install "everos-nemo-relay[sdk] @ git+https://github.com/EverMind-AI/EverOS.git#subdirectory=plugins/nemo-relay"
+```
+
+Then attach EverOS directly to your in-process `nemo_relay` runtime:
 
 ```python
 import nemo_relay

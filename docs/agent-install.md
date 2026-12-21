@@ -53,6 +53,7 @@ Run the command(s) for each host the user wants connected:
 | **OpenClaw & LobsterAI** | `npx --yes --package @everos-ai/openclaw-plugin everos-setup` |
 | **DeepSeek Harness (DSH)** | `dsh plugin --profile web add @everos-ai/dsh-plugin` |
 | **Hermes Agent** | `hermes plugins install EverMind-AI/EverOS/plugins/hermes` |
+| **NVIDIA NeMo Relay** | See [`plugins/nemo-relay/README.md`](../plugins/nemo-relay/README.md) (`nemo-relay plugins install --user` or Python SDK) |
 | **Google Antigravity** | See [`plugins/antigravity/README.md`](../plugins/antigravity/README.md) |
 | **Dify (Self-Hosted & Cloud)** | Install from [Dify Marketplace (Self-Hosted)](https://marketplace.dify.ai/plugin/evermind-ai/everos) or [Dify Cloud](https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud) |
 
