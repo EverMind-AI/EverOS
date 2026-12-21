@@ -11,10 +11,10 @@ Each benchmark's published number, from its config in `benchmarks/configs/`.
 
 | Benchmark | Questions | Accuracy | Decider | Answer model |
 |---|---|---|---|---|
-| [LoCoMo](locomo.md) | 1,540 | **94.61\*** | -- (`agentic` uses none) | `openai/gpt-4.1-mini` |
-| LongMemEval | 500 | **94.00** | `qwen3.6-27B` | `google/gemini-3.6-flash` |
-| EverMemBench | 2,400 | **66.67** | `qwen3.6-27B` | `google/gemini-3-flash-preview` |
-| SubtleMemory | 1,522 | **71.75** | `qwen3.6-27B` | `openai/gpt-5.4` |
+| [LoCoMo](https://github.com/snap-research/locomo) | 1,540 | [**94.61\***](locomo.md) | -- (`agentic` uses none) | `openai/gpt-4.1-mini` |
+| [LongMemEval](https://github.com/xiaowu0162/LongMemEval) | 500 | [**94.00**](configs/longmemeval.toml) | `qwen3.6-27B` | `google/gemini-3.6-flash` |
+| [EverMemBench](https://github.com/EverMind-AI/EverMemBench) | 2,400 | [**66.67**](configs/evermembench.toml) | `qwen3.6-27B` | `google/gemini-3-flash-preview` |
+| [SubtleMemory](https://huggingface.co/datasets/Yummytanmo/SubtleMemory) | 1,522 | [**71.75**](configs/subtlememory.toml) | `qwen3.6-27B` | `openai/gpt-5.4` |
 
 \* Re-judged: the 99 questions whose gold answer the LoCoMo audit disputes are graded against
 its corrected answers.
