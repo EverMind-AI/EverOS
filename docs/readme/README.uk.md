@@ -1,6 +1,6 @@
 <div align="center">
 
-![EverOS надає ШІ-агентам довготривалу пам'ять](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified-v3.webp)
+![EverOS: спільна локальна (local-first) Markdown-пам'ять для кожного ШІ-агента](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified-v4.webp)
 
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
@@ -11,54 +11,44 @@
   <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a> · <strong>Українська</strong></sub> <!-- cjk-allow: language switcher -->
 </p>
 
+<h2 align="center">Використовуйте EverOS у своїх агентах уже сьогодні.</h2>
+
+<p align="center">
+  Claude Code пам'ятає рішення, ухвалені в Cursor. Codex продовжує там, де зупинився OpenClaw.<br>
+  Звичайний редагований Markdown на вашому комп'ютері — <strong>№1 на LoCoMo (94.61%)</strong> і <strong>LongMemEval (94.00%)</strong>.
+</p>
+
 </div>
 
-<br>
-
-**Надайте кожному ШІ-агенту, яким ви вже користуєтеся, спільну локальну (local-first) пам'ять — просто сьогодні.**
-
-Claude Code пам'ятає рішення, ухвалені в Cursor. Codex продовжує з того місця, де зупинився OpenClaw. Кожен спогад зберігається на вашому комп'ютері у звичайних, зручних для редагування файлах Markdown — із **результатом №1 у довготривалому пригадуванні**: **94.61%** на LoCoMo (до **95.78%**) та **94.00%** на LongMemEval.
-
-[Почати сьогодні](#use-everos-in-your-agents-today) · [Звичайний Markdown](#your-memory-plain-markdown-on-your-machine) · [Бенчмарки](#benchmarks) · [Розробка з EverOS](#build-with-everos) · [Сценарії використання](#use-cases) · [Екосистема](#open-source-ecosystem) · [Спільнота](#community--contributing)
-
-<br>
-
-<a id="use-everos-in-your-agents-today"></a>
-## Використовуйте EverOS у своїх агентах уже сьогодні
-
-Єдиний спільний шар пам'яті для **понад 30 агентів розробки, персональних агентних хостів, платформ робочих процесів і стеків спостережуваності** — із підтримкою як локальної open-source-версії EverOS, так і [EverOS Cloud](https://everos.evermind.ai).
+## Початок роботи
 
 <details open>
-<summary><strong>Варіант 1 · Доручіть налаштування вашому агенту (рекомендовано)</strong></summary>
+<summary><strong>Варіант 1 · Доручіть налаштування агенту (рекомендовано)</strong></summary>
 
 <br>
 
-Вставте цей промпт у **Claude Code, Codex, Cursor, OpenClaw, Hermes, Antigravity, Copilot CLI або DeepSeek Harness**:
+Вставте це в **Claude Code, Codex, Cursor, VS Code, Antigravity, Orca, Grok Build, OpenClaw або Hermes**:
 
 ```text
-Виконай інструкцію за посиланням https://raw.githubusercontent.com/EverMind-AI/EverOS/main/docs/agent-install.md
-та налаштуй EverOS, щоб підключити цього агента до спільної довготривалої пам'яті.
+Follow https://raw.githubusercontent.com/EverMind-AI/EverOS/main/docs/agent-install.md
+to set up EverOS and connect this agent to shared long-term memory.
 
-Перед зміною будь-яких конфігів запитай мене, чи я хочу локальний self-hosted EverOS або EverOS Cloud.
-Ніколи не виводь API-ключі в чат. Після завершення підкажи, як перевірити пригадування в новій сесії.
+Ask me whether I want local self-hosted EverOS or EverOS Cloud before changing any config.
+Never echo API keys back in chat. When finished, tell me how to verify recall in a new session.
 ```
-
-Повні інструкції з підключення див. у [docs/agent-install.md](../agent-install.md).
 
 </details>
 
-<br>
-
 <details>
-<summary><strong>Варіант 2 · Підключіть напряму (встановлення плагіна однією командою або хмарний MCP без встановлення)</strong></summary>
+<summary><strong>Варіант 2 · Підключіть вручну (плагіни однією командою або хмарний MCP без встановлення)</strong></summary>
 
 <br>
 
 ```bash
-# Claude Code (нативні хуки + навички)
+# Claude Code
 claude plugin marketplace add EverMind-AI/EverOS && claude plugin install everos@everos --scope user
 
-# Codex (нативні хуки)
+# Codex
 codex plugin marketplace add EverMind-AI/EverOS && codex plugin add everos@everos
 
 # VS Code і GitHub Copilot CLI
@@ -73,14 +63,11 @@ dsh plugin --profile web add @everos-ai/dsh-plugin
 # Hermes Agent
 hermes plugins install EverMind-AI/EverOS/plugins/hermes
 
-# Cursor, Claude Desktop або будь-який stdio MCP-хост (див. docs/mcp.md)
+# Cursor, Antigravity, Orca, Grok Build, Claude Desktop або будь-який stdio MCP-клієнт
 uvx everos-mcp
-
-# WorkBuddy, Devin, Kimi Code, OpenCode, Pi та 31 локальний хост (див. EverMind-AI/EverMe)
-npm install -g @everme/cli
 ```
 
-Бажаєте обійтися без локального встановлення? Підключіть **Claude (Web / Desktop / Mobile)** або **ChatGPT** напряму до хмарного OAuth MCP-ендпоінта `https://everos-mcp.evermind.ai/mcp` ([посібник із Cloud MCP](https://docs.evermind.ai/cloud/mcp)).
+**Без локального встановлення:** підключіть OAuth MCP-клієнти (Claude, ChatGPT, OpenAI Dots, Grok Bot, Antigravity) напряму до `https://everos-mcp.evermind.ai/mcp` ([посібник із Cloud MCP](https://docs.evermind.ai/cloud/mcp)).
 
 </details>
 
@@ -88,31 +75,24 @@ npm install -g @everme/cli
 
 <table>
 <tr>
-<td width="28%" valign="top"><strong>Агенти розробки та IDE</strong><br><sub>16 середовищ</sub></td>
-<td><a href="../../plugins/claude-code/README.md">Claude Code</a> · <a href="../../plugins/codex/README.md">Codex</a> · <a href="../mcp.md">Cursor</a> · <a href="../../plugins/antigravity/README.md">Google Antigravity</a> · <a href="../../plugins/agent-plugin/README.md">VS Code і Copilot CLI</a> · <a href="../../plugins/dsh/README.md">DeepSeek Harness</a><br><sub>Також через <a href="../mcp.md">MCP</a> та <a href="https://github.com/EverMind-AI/EverMe">єдиний CLI</a>: Kimi Code, OpenCode, Pi, Devin, Kilo Code, Qwen Code, MiniMax Code, Cline CLI, Qoder CLI, Grok Build.</sub></td>
+<td width="28%" valign="top"><strong>Агенти розробки та IDE</strong></td>
+<td><a href="../../plugins/claude-code/README.md">Claude Code</a> · <a href="../../plugins/codex/README.md">Codex</a> · <a href="../../docs/mcp.md">Cursor</a> · <a href="../../plugins/agent-plugin/README.md">VS Code і Copilot CLI</a> · <a href="../../plugins/antigravity/README.md">Antigravity</a> · <a href="../../docs/mcp.md">Orca</a> · <a href="../../docs/mcp.md">Grok Build</a> · <a href="../../plugins/dsh/README.md">DeepSeek Harness</a><br><sub>Також через <a href="../../docs/mcp.md">MCP</a> та <a href="https://github.com/EverMind-AI/EverMe">єдиний CLI</a>: OpenCode, Kimi Code, MiniMax Code, Devin, Pi, Kilo Code, Qwen Code, Cline CLI, Qoder CLI.</sub></td>
 </tr>
 <tr>
-<td width="28%" valign="top"><strong>Персональні та автономні агенти</strong><br><sub>16 хостів</sub></td>
-<td><a href="../../plugins/openclaw/README.md">OpenClaw і LobsterAI</a> · <a href="../../plugins/hermes/README.md">Hermes Agent</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude і ChatGPT (OAuth MCP)</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub>Також сумісні через <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> та <a href="https://everos.evermind.ai">EverOS Console</a>: LangBot, CowAgent, nanobot, oh-my-pi, ZeroClaw, PicoClaw, NanoClaw, Qwen Office.</sub></td>
+<td width="28%" valign="top"><strong>Постійно активні та персональні агенти</strong></td>
+<td><a href="../../plugins/openclaw/README.md">OpenClaw і LobsterAI</a> · <a href="../../plugins/hermes/README.md">Hermes</a> · <a href="https://docs.evermind.ai/cloud/mcp">OpenAI Dots і ChatGPT</a> · <a href="https://docs.evermind.ai/cloud/mcp">Grok Bot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub>Також сумісні через <a href="https://everos.evermind.ai">EverOS Cloud</a> та <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a>: Meta Muse, LangBot, CowAgent, nanobot, oh-my-pi, ZeroClaw, PicoClaw, NanoClaw, Qwen Office.</sub></td>
 </tr>
 <tr>
-<td width="28%" valign="top"><strong>Робочі процеси, компоненти та SDK</strong><br><sub>Доступні в каталогах</sub></td>
-<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify Self-Hosted</a> і <a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">Dify Cloud</a> <em>(Dify Marketplace)</em> · <a href="https://www.convex.dev/components/everos-ai/convex">Компонент Convex</a> <em>(Convex Directory)</em> · <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> <em>(PyPI)</em> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a> <em>(Python SDK)</em> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS Tools</a></td>
-</tr>
-<tr>
-<td width="28%" valign="top"><strong>Спостережуваність і спільнота</strong><br><sub>Вбудовані та open-source</sub></td>
-<td><a href="../../examples/langfuse/README.md">Langfuse</a> <em>(нативний OpenTelemetry)</em> · <a href="../../examples/memtrace/README.md">MemTrace</a> <em>(атрибуція за графом виконання)</em> · <a href="../use-cases.md">TEN Framework і 15+ проєктів спільноти</a></td>
+<td width="28%" valign="top"><strong>Робочі процеси, SDK і трасування</strong></td>
+<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify Self-Hosted</a> і <a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">Cloud</a> · <a href="https://www.convex.dev/components/everos-ai/convex">Компонент Convex</a> · <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a> · <a href="../../examples/langfuse/README.md">Langfuse</a> · <a href="../../examples/memtrace/README.md">MemTrace</a></td>
 </tr>
 </table>
 
-[Усі плагіни та команди встановлення](../../plugins/README.md) · [Посібник із налаштування агентів](../agent-install.md) · [Налаштування MCP](../mcp.md) · [EverOS Console](https://everos.evermind.ai)
+[Усі 30+ плагінів →](../../plugins/README.md) · [Посібник із налаштування агентів →](../../docs/agent-install.md) · [Налаштування MCP →](../../docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
 
-<br>
+## Звичайний Markdown на вашому комп'ютері
 
-<a id="your-memory-plain-markdown-on-your-machine"></a>
-## Ваша пам'ять — звичайний Markdown на вашому комп'ютері
-
-Більшість систем пам'яті для агентів працюють як чорна скринька: на вхід подається текст, всередині опиняються непрозорі вектори, і ви не можете ані побачити, ані виправити те, що запам'ятали ваші агенти. EverOS записує справжні `.md`-файли безпосередньо в `~/.everos/` — переглядайте їх у редакторі, відкривайте в Obsidian або ведіть історію в Git, поки SQLite і LanceDB автоматично залишаються синхронізованими.
+Кожен спогад зберігається в читабельних `.md`-файлах у `~/.everos/` — переглядайте їх у редакторі, відкривайте в Obsidian або ведіть версії в Git, поки локальні SQLite і LanceDB синхронізуються автоматично.
 
 ```text
 ~/.everos/
@@ -128,22 +108,13 @@ npm install -g @everme/cli
 └── .index/                              # похідні індекси SQLite + LanceDB (можна перебудувати)
 ```
 
-- **Єдина пам'ять для всіх агентів.** Перемикайтеся між агентами розробки, десктопними асистентами та ботами робочих процесів, не повторюючи одне й те саме — пам'ять чітко розмежована за `user_id`, `app_id` і `project_id`, відокремлюючи вподобання користувача від досвіду агентів.
+- **Спільна для агентів** — чітко розмежована за `user_id`, `app_id` і `project_id`, відокремлюючи вподобання користувача від навичок агента.
+- **Нульова інфраструктура** — Markdown + SQLite + LanceDB на диску; не потрібні MongoDB, Redis чи зовнішні векторні бази даних.
+- **Мультимодальність і саморозвиток** — приймає текст, зображення, PDF, аудіо й офісні файли; фонова рефлексія з часом уточнює профілі та навички.
 
-- **Markdown як джерело істини.** Профілі, щоденні епізоди та набуті навички зберігаються на диску як звичайні `.md`-файли. Переглядайте diff, відкочуйте зміни в Git або виправляйте застаріле вподобання напряму.
+[Структура сховища →](../../docs/storage_layout.md) · [Як працює пам'ять →](../../docs/how-memory-works.md)
 
-- **Легкий локальний стек.** Markdown + SQLite + LanceDB автоматично синхронізуються через відстеження змін файлів — без MongoDB, Redis чи зовнішнього векторного кластера. Пошук за ключовими словами працює «з коробки» лише з одним ключем LLM.
-
-- **Мультимодальність і безперервний розвиток.** Завантажуйте текст, зображення, PDF, аудіо й офісні документи в єдину пам'ять із підтримкою пошуку. Фонова рефлексія об'єднує пов'язані епізоди й уточнює профілі та навички з посиланнями на першоджерела.
-
-Файли пам'яті та локальні індекси залишаються на вашому комп'ютері. Під час використання хмарних моделей обраному провайдеру передається лише той вміст, який надсилається на обробку моделлю. Детальніше див. у [docs/storage_layout.md](../storage_layout.md) та [docs/how-memory-works.md](../how-memory-works.md).
-
-<br>
-
-<a id="benchmarks"></a>
 ## Бенчмарки
-
-Зручність щоденної роботи між агентами в поєднанні з передовою точністю довготривалого пригадування — із субсекундною затримкою гібридного пошуку на локальному стеку.
 
 <table>
 <thead>
@@ -182,54 +153,18 @@ npm install -g @everme/cli
 </tbody>
 </table>
 
-\* **Точність на LoCoMo** — найкращий результат із трьох запусків `agentic` в опублікованій конфігурації `gpt-4.1-mini`, де 99 спірних запитань повторно оцінили за перевіреними еталонними відповідями; у порівнянні різних конфігурацій моделей режим `hybrid` досягає **94.94%**, а `agentic` — **95.78%** ([порівняти всі конфігурації](../../benchmarks/locomo.md)). Моделі видобування й ухвалення рішень для LongMemEval, EverMemBench і SubtleMemory задокументовано в [benchmarks/README.md](../../benchmarks/README.md#results).
+<sub>* Найкращий із трьох запусків <code>agentic</code> на <code>gpt-4.1-mini</code> (до <strong>95.78%</strong> у різних конфігураціях). Затримка локального пошуку: медіанна <strong>0.27 s</strong> (<code>hybrid</code>), <strong>6.7 s</strong> (<code>agentic</code>).</sub>
 
-**Затримка пошуку** (виміряна окремо, без урахування генерації фінальної відповіді): медіанна **0.27 s** у режимі `hybrid` і **6.7 s** у конфігурації `agentic`, що показала 94.61%.
+[Відтворити бенчмарки →](../../benchmarks/README.md) · [Конфігурації LoCoMo →](../../benchmarks/locomo.md) · [Пропускна здатність →](../../benchmarks/throughput.md)
 
-[Відтворити бенчмарки](../../benchmarks/README.md) · [Тести пропускної здатності](../../benchmarks/throughput.md)
-
-<br>
-
-<a id="build-with-everos"></a>
 ## Розробка з EverOS
 
-Запустіть EverOS локально та інтегруйте довготривалу пам'ять безпосередньо у власні застосунки, агентів або пристрої через HTTP API v2 (або скористайтеся керованим Python SDK [`everos-cloud`](https://pypi.org/project/everos-cloud/) і [компонентом Convex](https://www.convex.dev/components/everos-ai/convex)).
-
-Вам знадобляться **Python 3.12+** і один [API-ключ OpenRouter](https://openrouter.ai/keys).
-
-### 1. Встановлення та налаштування
+Розгорніть локально з **Python 3.12+** та одним API-ключем LLM (типово [OpenRouter](https://openrouter.ai/keys); підтримується будь-який OpenAI-сумісний провайдер або Ollama) або використовуйте [`everos-cloud`](https://pypi.org/project/everos-cloud/).
 
 ```bash
-pip install everos        # або: uv pip install everos
-everos init               # створює ~/.everos/everos.toml та ome.toml
+pip install everos && everos init   # додайте свій api_key у [llm] файлу ~/.everos/everos.toml
+everos server start                 # слухає на http://127.0.0.1:8000 (/health)
 ```
-
-Відкрийте `~/.everos/everos.toml` і вкажіть `api_key` у секції `[llm]`. Один цей ключ відкриває запис, зберігання в Markdown і пошук за ключовими словами; усі інші секції необов'язкові.
-
-| Секція | Що відкриває | Типове значення в шаблоні (провайдер) |
-| --- | --- | --- |
-| `[llm]` | Додавання, скидання (`flush`), зберігання в Markdown, пошук за ключовими словами | `openai/gpt-4.1-mini` (OpenRouter) |
-| `[llm.decider]` *(необов'язково)* | Модель ухвалення рішень для пошуку `llm_multiround` | Успадковує `[llm]`, якщо не перевизначено |
-| `+ [embedding]` | Векторний і гібридний користувацький пошук, рефлексія, видобування навичок | `Qwen/Qwen3-Embedding-4B` (DeepInfra) |
-| `+ [rerank]` | Агентний пошук, гібридний пошук для агентів, Knowledge Wiki | `Qwen/Qwen3-Reranker-4B` (DeepInfra) |
-| `+ [multimodal]` | Зображення, PDF, аудіо та офісні документи | `google/gemini-3.8-flash` (OpenRouter) |
-
-- Секції `[embedding]` і `[rerank]` у шаблоні типово налаштовані на DeepInfra, тож для їх увімкнення потрібен ключ DeepInfra (або переспрямування `base_url` на іншого сумісного провайдера).
-- У запусках бенчмарків використовуються [налаштування моделей для конкретних датасетів](../../benchmarks/README.md#results); альтернативні варіанти див. у [порівняльній таблиці LoCoMo](../../benchmarks/locomo.md#results-by-model-and-retrieval-method).
-- Використовуйте `everos init --root <path>`, щоб задати власний кореневий каталог пам'яті, і передавайте той самий прапорець `--root` у подальших командах.
-
-### 2. Запуск сервера
-
-```bash
-everos server start
-curl http://127.0.0.1:8000/health   # у другому терміналі: переконайтеся, що повернулося "status":"ok"
-```
-
-Ендпоінт `/health` повідомляє, які можливості активні. Якщо налаштовано лише секцію `[llm]`, прапорці `embed` і `rerank` залишаються `false`, а ендпоінти, що їх потребують, повертають HTTP 422.
-
-### 3. Додавання та пошук першого запису пам'яті
-
-Усі активні ендпоінти розташовані під `/api/v2` (повну специфікацію див. у [docs/api.md](../api.md); `/api/v1` збережено як застарілий псевдонім).
 
 ```python
 import time
@@ -239,23 +174,20 @@ BASE = "http://127.0.0.1:8000/api/v2/memory"
 ts = int(time.time() * 1000)
 
 with httpx.Client(timeout=60) as client:
-    # 1. Записуємо діалог
     client.post(f"{BASE}/add", json={
         "session_id": "demo-001", "app_id": "default", "project_id": "default",
         "messages": [
             {"sender_id": "alice", "role": "user", "timestamp": ts,
-             "content": "I prefer a cabin temperature of 22 degrees Celsius."},
+              "content": "I prefer a cabin temperature of 22 degrees Celsius."},
             {"sender_id": "alice", "role": "user", "timestamp": ts + 10_000,
-             "content": "Please remember that temperature for my next drive."},
+              "content": "Please remember that temperature for my next drive."},
         ],
     }).raise_for_status()
 
-    # 2. Виконуємо flush наприкінці сесії, щоб видобути довготривалу пам'ять у Markdown
     client.post(f"{BASE}/flush", json={
         "session_id": "demo-001", "app_id": "default", "project_id": "default",
     }).raise_for_status()
 
-    # 3. Шукаємо збережену пам'ять (для конфігурації лише з LLM використовуйте "keyword"; типово — "hybrid")
     res = client.post(f"{BASE}/search", json={
         "user_id": "alice", "app_id": "default", "project_id": "default",
         "query": "cabin temperature", "method": "keyword", "top_k": 5,
@@ -265,115 +197,77 @@ for ep in res["data"]["episodes"]:
     print(f"[{ep['score']:.2f}] {ep['subject']}: {ep['summary']}")
 ```
 
-Відкрийте `~/.everos`, щоб переглянути згенеровані файли Markdown (якщо індекс ще оновлюється, зачекайте кілька секунд і повторіть пошук). Повні приклади відповідей API див. у [QUICKSTART.md](../../QUICKSTART.md).
-
 <details>
-<summary>Віддаєте перевагу curl? Запустіть той самий ланцюжок add → flush → search із термінала</summary>
+<summary>Налаштування моделей, приклад curl і мультимодальність</summary>
 
 <br>
+
+| Секція | Що відкриває | Типово в шаблоні |
+| --- | --- | --- |
+| `[llm]` | Запис, зберігання в Markdown, пошук за ключовими словами | `openai/gpt-4.1-mini` (OpenRouter) |
+| `+ [embedding]` | Гібридний/векторний пошук, рефлексія, навички | `Qwen/Qwen3-Embedding-4B` (DeepInfra) |
+| `+ [rerank]` | Агентний пошук, Knowledge Wiki | `Qwen/Qwen3-Reranker-4B` (DeepInfra) |
+| `+ [multimodal]` | Зображення, PDF, аудіо, офісні документи | `google/gemini-3.8-flash` (OpenRouter) |
 
 ```bash
 TS=$(($(date +%s)*1000))
-
-curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: application/json' -d "{
-  \"session_id\": \"demo-001\", \"app_id\": \"default\", \"project_id\": \"default\",
-  \"messages\": [
-    {\"sender_id\": \"alice\", \"role\": \"user\", \"timestamp\": $TS, \"content\": \"I prefer a cabin temperature of 22 degrees Celsius.\"},
-    {\"sender_id\": \"alice\", \"role\": \"user\", \"timestamp\": $((TS+10000)), \"content\": \"Please remember that temperature for my next drive.\"}
-  ]}"
-
-curl -X POST http://127.0.0.1:8000/api/v2/memory/flush -H 'Content-Type: application/json' \
-  -d '{"session_id":"demo-001","app_id":"default","project_id":"default"}'
-
-curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: application/json' \
-  -d '{"user_id":"alice","app_id":"default","project_id":"default",
-       "query":"cabin temperature","method":"keyword","top_k":5}'
+curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: application/json' -d "{"session_id":"demo-001","app_id":"default","project_id":"default","messages":[{"sender_id":"alice","role":"user","timestamp":$TS,"content":"I prefer a cabin temperature of 22 degrees Celsius."}]}"
+curl -X POST http://127.0.0.1:8000/api/v2/memory/flush -H 'Content-Type: application/json' -d '{"session_id":"demo-001","app_id":"default","project_id":"default"}'
+curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: application/json' -d '{"user_id":"alice","app_id":"default","project_id":"default","query":"cabin temperature","method":"keyword","top_k":5}'
 ```
+
+Додатково для мультимодальності: `pip install 'everos[multimodal]'` (плюс LibreOffice для офісних файлів; див. [docs/multimodal.md](../../docs/multimodal.md)).
 
 </details>
 
-<br>
+[Швидкий старт →](../../QUICKSTART.md) · [Довідник API v2 →](../../docs/api.md) · [Мультимодальність →](../../docs/multimodal.md) · [Посібник із міграції →](../../docs/migration-to-1.0.0.md)
 
-<details>
-<summary>Додатково: мультимодальні файли (зображення, PDF, аудіо та офісні документи)</summary>
-
-<br>
-
-```bash
-pip install 'everos[multimodal]'             # додає підтримку SVG через cairosvg
-brew install --cask libreoffice              # macOS; Debian/Ubuntu: sudo apt-get install -y libreoffice
-```
-
-Далі налаштуйте секцію `[multimodal]` у `~/.everos/everos.toml`. LibreOffice потрібен лише для офісних документів (`.doc`/`.docx`/`.ppt`/`.pptx`/`.xls`/`.xlsx`), які `soffice` попередньо конвертує в PDF; без нього завантаження офісних файлів повертає HTTP 415, тоді як PDF, зображення, аудіо, HTML і листи працюють без обмежень. Детальніше див. у [docs/multimodal.md](../multimodal.md).
-
-</details>
-
-<br>
-
-<a id="use-cases"></a>
 ## Сценарії використання
 
 ### Корпоративні сценарії
 
-EverOS масштабується від щоденних персональних агентів до промислових багатокористувацьких пристроїв і корпоративних впроваджень. В автомобілях спільного користування, носимих пристроях, ноутбуках і втілених роботах пристрій поєднує локальну ідентифікацію та контекст сенсорів з EverOS, щоб кожна людина мала власну ізольовану довготривалу пам'ять (див. [docs/device-assistant.md](../device-assistant.md)).
-
-#### Еталонна реалізація: EverOS Voiceprint + Memory
-
-Ми створили й відкрили повноцінний наскрізний еталонний стек **Voiceprint + Memory** на основі EverOS, а спеціалізовані еталонні реалізації для решти апаратних напрямів вийдуть згодом. Один мікрофон обслуговує одразу кількох співрозмовників у кімнаті: локальні безкоштовні голосові відбитки 3D-Speaker визначають, хто говорить, і прив'язують кожну репліку до відповідного ідентифікатора EverOS у Windows, macOS і Linux.
+Персональна довготривала пам'ять для пристроїв спільного користування — автомобілів, розумних окулярів, ноутбуків і роботів. Наш open-source еталонний стек **EverOS Voiceprint + Memory** локально ідентифікує кількох співрозмовників за допомогою 3D-Speaker і прив'язує кожну репліку до їхньої ізольованої пам'яті EverOS.
 
 <a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/voiceprint-room-en-v2.webp" alt="EverOS Voiceprint + Memory: локальна ідентифікація мовця в поєднанні з персональною пам'яттю EverOS" width="100%"></a>
 
-[Код](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Інтерактивна 3D-кімната](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [Матеріали релізу](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/handoff.html) · [API помічника на пристрої](../device-assistant.md)
-
-<br>
-
-#### Чотири цільові апаратні сценарії
+[Код Voiceprint →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Інтерактивна 3D-кімната →](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [API помічника на пристрої →](../../docs/device-assistant.md)
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
-[![Розумний салон автомобіля: демо голосової пам'яті для спільного авто](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-cockpit.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+[![Розумний салон автомобіля](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-cockpit.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
 
-#### Розумний салон автомобіля · «Мені так комфортно.»
-
-Поєднайте ідентифікацію за голосом із параметрами клімат-контролю, щоб під час наступної поїздки автоматично відновлювалася бажана температура для кожного водія.
+**Розумний салон автомобіля** · Автоматично відновлює налаштування салону для кожного водія.
 
 [Онлайн-демо](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
 
 </td>
 <td width="50%" valign="top">
 
-[![Носимі пристрої та розумні окуляри: демо запам'ятовування місця паркування за голосом](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-glasses.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+[![Носимі пристрої та розумні окуляри](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-glasses.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
 
-#### Носимі пристрої та розумні окуляри · «Запам'ятай, де я припаркувався.»
-
-Поєднайте голосові підказки з кадрами камери та контекстом розташування — збережіть місце паркування і фото, а потім покажіть обидва, коли власник повернеться.
+**Носимі пристрої та розумні окуляри** · Запам'ятовує місця паркування, фотографії та візуальні підказки.
 
 [Онлайн-демо](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
 
 </td>
 </tr>
-
 <tr>
 <td width="50%" valign="top">
 
-[![AI PC і ноутбуки: демо продовження роботи з презентацією на базі голосової пам'яті](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-pc.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+[![AI PC і ноутбуки](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-pc.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
 
-#### AI PC і ноутбуки · «Продовжимо завтра.»
-
-Поєднайте голосовий намір із контекстом активного екрана — збережіть презентацію та точний номер слайда, щоб наступного ранку безперервно продовжити роботу.
+**AI PC і ноутбуки** · Продовжує роботу з презентаціями та контекстом активного екрана наступного ранку.
 
 [Онлайн-демо](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
 
 </td>
 <td width="50%" valign="top">
 
-[![Втілений ШІ та роботи: демо запам'ятовування місця для чашки за голосом](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-robot.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+[![Втілений ШІ та роботи](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-robot.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
 
-#### Втілений ШІ та роботи · «Мою чашку став сюди.»
-
-Поєднайте ідентифікацію мовця з вказівними жестами та просторовими координатами — робот запам'ятовує улюблене місце кожної людини, перш ніж поставити чашку.
+**Втілений ШІ та роботи** · Запам'ятовує звичне місце кожної людини для повсякденних предметів.
 
 [Онлайн-демо](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
 
@@ -381,34 +275,18 @@ EverOS масштабується від щоденних персональни
 </tr>
 </table>
 
-[Інтерактивний перегляд у браузері](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [Демо-відео (42 сек.)](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4) · [API помічника на пристрої](../device-assistant.md)
-
-*Примітка: браузерні симуляції скидаються після оновлення сторінки, не записують дані в EverOS і не керують реальним обладнанням.*
-
-<details>
-<summary>Протестувати довготривалу голосову пам'ять локально з мікрофоном</summary>
-
-<br>
-
-Запустіть еталонний застосунок [EverOS Voiceprint](https://github.com/cyfyifanchen/EverOS-VoicePrint) локально разом з EverOS. Він зіставляє мовців безпосередньо на пристрої та пропускає читання й запис за невпевненого збігу; у промислових розгортаннях автентифікацію користувачів і контроль прав доступу потрібно реалізовувати окремо.
-
-</details>
-
-<br>
+[Інтерактивний перегляд →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [Відео 42 с →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 ### Проєкти спільноти
-
-Досліджуйте open-source-застосунки, робочі процеси та експерименти, створені спільнотою EverOS. Повну галерею — разом із прикладами з цього репозиторію — див. у [docs/use-cases.md](../use-cases.md).
 
 <table>
 <tr>
 <td width="240" valign="middle">
-<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-aiui.webp" alt="AIUI Sports Agents для розумних окулярів" width="224"></a>
+<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-aiui.webp" alt="AIUI Sports Agents" width="224"></a>
 </td>
 <td width="760" valign="middle">
-<strong><a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">AIUI Sports Agents</a></strong> &nbsp;<code>Розумні окуляри</code><br><br>
-Спортивні агенти для розумних окулярів для бігу, велоспорту та веслування в приміщенні з опціональним контрактом бекенду пам'яті, сумісним з EverOS, для підсумків після пробіжок.<br><br>
-<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">Код</a>
+<strong><a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">AIUI Sports Agents</a></strong> &nbsp;<code>Розумні окуляри</code><br>
+Агенти для бігу, велоспорту та веслування на розумних окулярах із бекендом пам'яті EverOS для підсумків після пробіжок. <a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">Код →</a>
 </td>
 </tr>
 <tr>
@@ -416,9 +294,8 @@ EverOS масштабується від щоденних персональни
 <a href="https://evermind.ai/usecase_reunite"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-reunite.webp" alt="Reunite — пошук з EverOS" width="224"></a>
 </td>
 <td width="760" valign="middle">
-<strong><a href="https://evermind.ai/usecase_reunite">Reunite — пошук з EverOS</a></strong> &nbsp;<code>Соціальний проєкт</code><br><br>
-Батьки описують те, що пам'ятають, а діти діляться власними спогадами; Reunite використовує семантичну пам'ять для виявлення можливих збігів.<br><br>
-<a href="https://evermind.ai/usecase_reunite">Дізнатися більше</a>
+<strong><a href="https://evermind.ai/usecase_reunite">Reunite — пошук з EverOS</a></strong> &nbsp;<code>Соціальний проєкт</code><br>
+Семантична пам'ять, що зіставляє описи батьків і дітей для виявлення можливих збігів. <a href="https://evermind.ai/usecase_reunite">Дізнатися більше →</a>
 </td>
 </tr>
 <tr>
@@ -426,9 +303,8 @@ EverOS масштабується від щоденних персональни
 <a href="https://github.com/tt-a1i/hive"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-hive.webp" alt="Hive Orchestrator" width="224"></a>
 </td>
 <td width="760" valign="middle">
-<strong><a href="https://github.com/tt-a1i/hive">Hive Orchestrator</a></strong> &nbsp;<code>Агенти для розробки</code><br><br>
-Браузерна платформа оркестрації для CLI-агентів розробки, у якій Claude Code, Codex, Gemini та OpenCode співпрацюють як реальні PTY-процеси.<br><br>
-<a href="https://github.com/tt-a1i/hive">Код</a>
+<strong><a href="https://github.com/tt-a1i/hive">Hive Orchestrator</a></strong> &nbsp;<code>Агенти для розробки</code><br>
+Браузерна платформа колективної роботи, у якій Claude Code, Codex, Gemini та OpenCode співпрацюють як реальні PTY-процеси. <a href="https://github.com/tt-a1i/hive">Код →</a>
 </td>
 </tr>
 <tr>
@@ -436,175 +312,78 @@ EverOS масштабується від щоденних персональни
 <a href="https://github.com/xunyud/Earth-Online"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-earth.webp" alt="Earth Online — гра на пам'ять" width="224"></a>
 </td>
 <td width="760" valign="middle">
-<strong><a href="https://github.com/xunyud/Earth-Online">Earth Online — гра на пам'ять</a></strong> &nbsp;<code>Гра на пам'ять</code><br><br>
-Гра для продуктивності з підтримкою пам'яті, що перетворює щоденне планування на живий журнал квестів.<br><br>
-<a href="https://github.com/xunyud/Earth-Online">Код</a>
+<strong><a href="https://github.com/xunyud/Earth-Online">Earth Online — гра на пам'ять</a></strong> &nbsp;<code>Гра на пам'ять</code><br>
+Гра для продуктивності з пам'яттю, що перетворює щоденне планування на живий журнал квестів. <a href="https://github.com/xunyud/Earth-Online">Код →</a>
 </td>
 </tr>
 </table>
 
-<br>
+[Повна галерея сценаріїв →](../../docs/use-cases.md)
 
-<a id="open-source-ecosystem"></a>
 ## Відкрита екосистема
 
-EverOS — базове середовище виконання **відкритої екосистеми EverMind**. Окремі спеціалізовані репозиторії охоплюють плагіни для агентів, SDK, платформні компоненти, алгоритми пам'яті, увагу для наддовгого контексту, корпуси навичок і лонгітюдні бенчмарки, які складаються в єдиний наскрізний стек пам'яті.
-
-### Репозиторії EverMind
-
 <table>
-<tr>
-<th colspan="2">Середовище виконання пам'яті, плагіни та SDK</th>
-</tr>
-<tr>
-<td width="26%"><strong>EverOS</strong> <em>(цей репозиторій)</em></td>
-<td>Локальне (local-first) середовище виконання довготривалої пам'яті на базі Markdown для агентів і пристроїв.</td>
-</tr>
-<tr>
-<td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>(у цьому репозиторії)</em></td>
-<td>Офіційний MCP-сервер (<code>uvx everos-mcp</code>) і 10 хост-плагінів для Claude Code, Codex, OpenClaw, Hermes Agent, DeepSeek Harness, Dify, Antigravity та VS Code / Copilot CLI.</td>
-</tr>
-<tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMe">EverMind-AI/EverMe</a></strong></td>
-<td>Відкритий CLI (<code>evercli</code>) і мультиагентний набір плагінів, що охоплюють 31 локальний ШІ-хост в EverMe та EverOS.</td>
-</tr>
-<tr>
-<td width="26%"><strong>SDK і компоненти</strong></td>
-<td><a href="https://github.com/EverMind-AI/everos-cloud-sdk-python">everos-cloud-sdk-python</a> (PyPI) · <a href="https://github.com/EverMind-AI/EverOS-Convex">EverOS-Convex</a> (<a href="https://www.convex.dev/components/everos-ai/convex">Convex Directory</a>) · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">astrbot_plugin_everos</a> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS-Tools</a></td>
-</tr>
-<tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td>
-<td>Відкрита платформа запуску агентів (agent harness) для дослідження проактивності на базі пам'яті та еволюції навичок.</td>
-</tr>
-<tr>
-<th colspan="2">Алгоритми, дослідження та оцінювання</th>
-</tr>
-<tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverAlgo">EverAlgo</a></strong></td>
-<td>Stateless-оператори видобування, ранжування, парсингу та роботи з пам'яттю, на яких працює EverOS.</td>
-</tr>
-<tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/HyperMem">HyperMem</a></strong></td>
-<td>Ієрархічна пам'ять на основі гіперграфів для багаторівневого (coarse-to-fine) пошуку в довгих діалогах.</td>
-</tr>
-<tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/MSA">MSA</a></strong></td>
-<td>Memory Sparse Attention для масштабованої латентної пам'яті та контекстів обсягом до 100 млн токенів.</td>
-</tr>
-<tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/SkillCorpus">SkillCorpus</a></strong></td>
-<td>Куровані, готові до пошуку корпуси агентних навичок з інструментами видобування та оцінювання.</td>
-</tr>
-<tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMemBench">EverMemBench</a></strong></td>
-<td>Бенчмарк для оцінювання фактичного пригадування, прикладних міркувань і персоналізованого узагальнення в системах пам'яті.</td>
-</tr>
-<tr>
-<td width="26%"><strong><a href="https://github.com/EverMind-AI/EvoAgentBench">EvoAgentBench</a></strong></td>
-<td>Лонгітюдне оцінювання саморозвитку агентів, ефективності перенесення досвіду, уникнення помилок і використання навичок.</td>
-</tr>
+<tr><th colspan="2">Середовище виконання, плагіни та SDK</th></tr>
+<tr><td width="26%"><strong>EverOS</strong> <em>(цей репозиторій)</em></td><td>Локальне (local-first) середовище виконання довготривалої пам'яті на базі Markdown для агентів і пристроїв.</td></tr>
+<tr><td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>(у цьому репозиторії)</em></td><td>Офіційний MCP-сервер (<code>uvx everos-mcp</code>) і 10 хост-плагінів для Claude Code, Codex, OpenClaw, Hermes, DSH, Dify, Antigravity та VS Code / Copilot CLI.</td></tr>
+<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMe">EverMe</a></strong></td><td>Єдиний CLI (<code>evercli</code>) і мультиагентний набір плагінів для 31 локального хоста.</td></tr>
+<tr><td width="26%"><strong>SDK і компоненти</strong></td><td><a href="https://github.com/EverMind-AI/everos-cloud-sdk-python">everos-cloud-sdk-python</a> · <a href="https://github.com/EverMind-AI/EverOS-Convex">EverOS-Convex</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">astrbot_plugin_everos</a> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS-Tools</a></td></tr>
+<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td><td>Відкрита платформа запуску агентів (agent harness) для дослідження проактивності на базі пам'яті та еволюції навичок.</td></tr>
+<tr><th colspan="2">Алгоритми, дослідження та оцінювання</th></tr>
+<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverAlgo">EverAlgo</a></strong></td><td>Stateless-оператори видобування, ранжування, парсингу та роботи з пам'яттю, на яких працює EverOS.</td></tr>
+<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/HyperMem">HyperMem</a></strong></td><td>Ієрархічна пам'ять на основі гіперграфів для багаторівневого (coarse-to-fine) довготривалого пошуку.</td></tr>
+<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/MSA">MSA</a></strong></td><td>Memory Sparse Attention для масштабованої латентної пам'яті та контекстів обсягом до 100 млн токенів.</td></tr>
+<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/SkillCorpus">SkillCorpus</a></strong></td><td>Куровані, готові до пошуку корпуси агентних навичок та інструменти оцінювання.</td></tr>
+<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMemBench">EverMemBench</a></strong> · <strong><a href="https://github.com/EverMind-AI/EvoAgentBench">EvoAgentBench</a></strong></td><td>Лонгітюдні бенчмарки для оцінювання фактичного пригадування, міркувань і саморозвитку агентів.</td></tr>
 </table>
-
-<br>
 
 ### Партнери запуску
 
-Офіційні та open-source-партнери екосистеми, які об'єднуються з EverMind та EverOS, щоб забезпечити спільну довготривалу пам'ять для агентів і робочих процесів. Натисніть на будь-який постер, щоб переглянути анонс в X.
-
 <table>
 <tr>
 <td width="50%" valign="top">
 
-[![EverMind × Lody: Змінюйте агентів. Зберігайте пам'ять.](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp)](https://x.com/evermind/status/2125079899857989769)
+[![EverMind × Lody](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp)](https://x.com/evermind/status/2125079899857989769)
 
-#### EverMind × Lody
-
-Змінюйте агентів, не втрачаючи пам'ять: контекст тепер безперервно слідує за вами між агентами розробки в Lody.
-
-[Анонс](https://x.com/evermind/status/2125079899857989769) · [Lody](https://github.com/LodyAI/Lody)
+**EverMind × Lody** · Змінюйте агентів, зберігайте пам'ять. ([X](https://x.com/evermind/status/2125079899857989769) · [Lody](https://github.com/LodyAI/Lody))
 
 </td>
 <td width="50%" valign="top">
 
-[![Пам'ять EverOS готова до OpenClaw 2.0](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp)](https://x.com/evermind/status/2094693219695255703)
+[![EverOS × OpenClaw 2.0](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp)](https://x.com/evermind/status/2094693219695255703)
 
-#### EverOS × OpenClaw 2.0
-
-Підтримка пам'яті EverOS із першого дня релізу OpenClaw 2.0: автоматичне пригадування перед кожною відповіддю та збереження після кожного кроку.
-
-[Анонс](https://x.com/evermind/status/2094693219695255703) · [Посібник із налаштування](../../plugins/openclaw/README.md)
+**EverOS × OpenClaw 2.0** · Автоматичне пригадування та збереження з першого дня. ([X](https://x.com/evermind/status/2094693219695255703) · [Налаштування](../../plugins/openclaw/README.md))
 
 </td>
 </tr>
-
 <tr>
 <td width="50%" valign="top">
 
-[![EverMind × Dify: Довготривала пам'ять для кожного робочого процесу Dify](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp)](https://x.com/evermind/status/2092916532045394307)
+[![EverMind × Dify](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp)](https://x.com/evermind/status/2092916532045394307)
 
-#### EverMind × Dify
-
-Довготривала пам'ять для кожного робочого процесу Dify — доступна як для self-hosted, так і для хмарних розгортань.
-
-[Анонс](https://x.com/evermind/status/2092916532045394307) · [Self-hosted плагін](../../plugins/dify/README.md) · [Хмарний плагін](../../plugins/dify_cloud/README.md)
+**EverMind × Dify** · Довготривала пам'ять для робочих процесів Dify. ([X](https://x.com/evermind/status/2092916532045394307) · [Self-Hosted](../../plugins/dify/README.md) · [Cloud](../../plugins/dify_cloud/README.md))
 
 </td>
 <td width="50%" valign="top">
 
-[![EverMind × Kimi Code: У Kimi Code з'явилася спільна пам'ять](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp)](https://x.com/evermind/status/2075084561558671838)
+[![EverMind × Kimi Code](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp)](https://x.com/evermind/status/2075084561558671838)
 
-#### EverMind × Kimi Code
-
-Спільна пам'ять для Kimi Code: налаштування в один промпт дає змогу повторно використовувати контекст, який уже знають інші ваші агенти.
-
-[Анонс](https://x.com/evermind/status/2075084561558671838) · [Kimi Code](https://github.com/MoonshotAI/kimi-code)
+**EverMind × Kimi Code** · Спільна пам'ять для вашого стека розробки. ([X](https://x.com/evermind/status/2075084561558671838) · [Kimi Code](https://github.com/MoonshotAI/kimi-code))
 
 </td>
 </tr>
 </table>
 
-<br>
+## Спільнота
 
-## Документація
-
-- [docs/agent-install.md](../agent-install.md) — Посібник із налаштування локального EverOS та EverOS Cloud за допомогою агента
-- [plugins/README.md](../../plugins/README.md) — Офіційні плагіни, команди встановлення та супутні пакети екосистеми
-- [QUICKSTART.md](../../QUICKSTART.md) — Детальний покроковий посібник і приклади відповідей API
-- [docs/api.md](../api.md) — Повний довідник HTTP API v2
-- [docs/storage_layout.md](../storage_layout.md) — Структура Markdown-файлів на диску, frontmatter і будова індексів
-- [docs/how-memory-works.md](../how-memory-works.md) — Markdown, SQLite, LanceDB і процес пригадування
-- [docs/mcp.md](../mcp.md) — Підключення Claude Code, Codex, Claude Desktop і Cursor через `everos-mcp`
-- [docs/multimodal.md](../multimodal.md) — Завантаження зображень, PDF, аудіо й офісних файлів
-- [docs/device-assistant.md](../device-assistant.md) — Шлях запису та правила володіння пам'яттю для багатокористувацьких пристроїв
-- [docs/use-cases.md](../use-cases.md) — Повна галерея сценаріїв використання та приклади інтеграцій
-- [benchmarks/README.md](../../benchmarks/README.md) — Відтворення результатів LoCoMo, LongMemEval, EverMemBench і SubtleMemory
-- [docs/engineering.md](../engineering.md) — Інженерний довідник для контрибьюторів: збірка, тести, CI, домовленості
-- [docs/migration-to-1.0.0.md](../migration-to-1.0.0.md) — Нотатки щодо міграції із застарілого API
-- [CHANGELOG.md](../../CHANGELOG.md) — Нотатки про релізи
-- [CONTRIBUTING.md](../../CONTRIBUTING.md) — Як долучитися до розробки
-
-<br>
-
-<a id="community--contributing"></a>
-## Спільнота та участь у розробці
-
-Долучайтеся до спільноти в [Discord](https://discord.gg/QHQ2YYp7cH), [WeCom](https://github.com/EverMind-AI/EverOS/discussions/67) або [X (@evermind)](https://x.com/evermind). Ми вітаємо будь-який внесок — у методи роботи з пам'яттю, бенчмарки, інтеграції, документацію та виправлення помилок: перегляньте [Issues](https://github.com/EverMind-AI/EverOS/issues) і прочитайте [CONTRIBUTING.md](../../CONTRIBUTING.md), перш ніж відкривати PR.
-
-Для обговорень, співпраці або демонстрації того, що ви створили з EverOS, зв'яжіться з мейнтейнером [@ElliotChen](https://x.com/ElliotChen) в X або [@cyfyifanchen](https://github.com/cyfyifanchen) на GitHub.
-
-### Налаштування середовища розробки
-
-```bash
-git clone https://github.com/EverMind-AI/EverOS.git && cd EverOS
-uv sync                   # створює ./.venv і встановлює залежності
-uv run everos init        # додайте ключ OpenRouter у ~/.everos/everos.toml
-uv run everos --help
-make test
-```
+- **Discord:** [Приєднатися до спільноти](https://discord.gg/QHQ2YYp7cH)
+- **WeCom:** [Група спільноти EverMind](https://github.com/EverMind-AI/EverOS/discussions/67)
+- **X:** [@evermind](https://x.com/evermind) · Мейнтейнер [@ElliotChen](https://x.com/ElliotChen) / [@cyfyifanchen](https://github.com/cyfyifanchen)
+- **Документація та релізи:** [docs.evermind.ai](https://docs.evermind.ai) · [Інженерний довідник](../../docs/engineering.md) · [Історія релізів](../../CHANGELOG.md)
 
 ### Учасники проєкту
 
-Дякуємо всім, хто долучається до розвитку EverOS! Хочете зробити внесок? Перегляньте [посібник для учасників](../../CONTRIBUTING.md).
+Дякуємо всім, хто долучився до розвитку EverOS! Хочете приєднатися? Ознайомтеся з [посібником для контрибьюторів](../../CONTRIBUTING.md).
 
 <!-- contributors:start -->
 <p>
@@ -658,8 +437,6 @@ make test
 
 ### Історія зірок
 
-Якщо EverOS допомагає вашому агентному стеку, поставте зірку репозиторію, щоб підтримати open-source-спільноту систем пам'яті.
-
 <a href="https://www.star-history.com/#EverMind-AI/EverOS&Date">
  <picture>
    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=EverMind-AI/EverOS&type=Date&theme=dark" />
@@ -670,8 +447,18 @@ make test
 
 ### Ліцензія
 
-[Apache License 2.0](../../LICENSE) — відомості про сторонні компоненти див. у [NOTICE](../../NOTICE).
+Apache 2.0 — див. [LICENSE](../../LICENSE).
 
-### Цитування
+<details>
+<summary>Цитування (BibTeX)</summary>
 
-Якщо ви використовуєте EverOS у дослідженнях, див. [CITATION.md](../../CITATION.md).
+```bibtex
+@misc{everos2026,
+  title={EverOS: The Self-Evolving Memory OS for AI Agents},
+  author={EverMind AI},
+  year={2026},
+  url={https://github.com/EverMind-AI/EverOS}
+}
+```
+
+</details>
