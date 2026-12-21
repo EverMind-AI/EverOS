@@ -236,24 +236,23 @@ class BoundaryDetection:
         result = await self._segment_or_quarantine(
             session, merged, buffered=buffered, mode=mode, is_final=is_final
         )
-        if (
-            not self._settings.per_document_episodes
-            and len(result.cells) == 1
-            and len(merged) > 1
-        ):
-            doc_count = _count_document_like_messages(merged)
-            if doc_count >= 2:
-                logger.warning(
-                    "boundary_multi_document_collapsed",
-                    session_id=session.session_id,
-                    document_messages=doc_count,
-                    total_messages=len(merged),
-                    cells=len(result.cells),
-                    hint=(
-                        "Set [boundary_detection] per_document_episodes = true "
-                        "or submit one document per session_id."
-                    ),
-                )
+        if not self._settings.per_document_episodes and len(result.cells) == 1:
+            cell_ids = set(result.message_ids[0])
+            cell_messages = [m for m in merged if m.message_id in cell_ids]
+            if len(cell_messages) > 1:
+                doc_count = _count_document_like_messages(cell_messages)
+                if doc_count >= 2:
+                    logger.warning(
+                        "boundary_multi_document_collapsed",
+                        session_id=session.session_id,
+                        document_messages=doc_count,
+                        total_messages=len(cell_messages),
+                        cells=len(result.cells),
+                        hint=(
+                            "Set [boundary_detection] per_document_episodes = true "
+                            "or submit one document per session_id."
+                        ),
+                    )
         detection["detection_performed"] = True
         detection["model_result"] = {
             "cell_message_ids": result.message_ids,
@@ -346,9 +345,7 @@ class BoundaryDetection:
         self._quarantine.reset(session)
         return result
 
-    def _segment_per_document(
-        self, merged: list[CanonicalMessage]
-    ) -> Segmentation:
+    def _segment_per_document(self, merged: list[CanonicalMessage]) -> Segmentation:
         """Cut every message into its own memcell without calling the boundary LLM."""
         items = [to_conversation_item(m) for m in merged]
         return apply_cuts(

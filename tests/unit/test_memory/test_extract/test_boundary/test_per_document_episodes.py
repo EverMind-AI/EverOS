@@ -251,3 +251,44 @@ async def test_collapsing_short_chat_messages_does_not_warn(
 
     collapsed = [w for w in warnings if w[0] == "boundary_multi_document_collapsed"]
     assert collapsed == []
+
+
+async def test_one_cell_plus_tail_does_not_warn(
+    monkeypatch: Any,
+) -> None:
+    warnings: list[tuple[str, dict[str, Any]]] = []
+
+    def _capture_warning(event: str, **kwargs: Any) -> None:
+        warnings.append((event, kwargs))
+
+    monkeypatch.setattr(detection_mod.logger, "warning", _capture_warning)
+
+    docs = [
+        {
+            "content": "# Doc 1\nFirst document.",
+            "timestamp": BASE_TS + 1,
+            "sender_id": "u1",
+            "role": "user",
+        },
+        {
+            "content": "# Doc 2\nSecond document.",
+            "timestamp": BASE_TS + 2,
+            "sender_id": "u1",
+            "role": "user",
+        },
+        {
+            "content": "# Doc 3\nThird document.",
+            "timestamp": BASE_TS + 3,
+            "sender_id": "u1",
+            "role": "user",
+        },
+    ]
+    async with _Stage(
+        per_document_episodes=False, cuts=Cuts(ends=[1], tail_start=1)
+    ) as stage:
+        outcome = await stage.add_messages(docs, final=False)
+        assert len(outcome.cells) == 1
+        assert len(await stage.buffered()) == 2
+
+    collapsed = [w for w in warnings if w[0] == "boundary_multi_document_collapsed"]
+    assert collapsed == []
