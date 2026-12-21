@@ -261,6 +261,19 @@ def test_queued_flush_does_not_confirm_partial_extraction(tool_client):
     assert paths(seen) == ["add", "flush"]
 
 
+def test_background_save_reports_a_queued_tail_once(tool_client):
+    seen = tool_client(
+        routes={
+            "add": {"data": {"status": "extracted"}},
+            "flush": {"data": {"status": "queued"}},
+        }
+    )
+    run(call_and_drain(server.add_memory(user_message="Window seat please")))
+    assert "queued" in server._local.reply("Next call")
+    assert server._local.reply("Later call") == "Later call"
+    assert paths(seen) == ["add", "flush"]
+
+
 @pytest.mark.parametrize("ephemeral", [True, False])
 @pytest.mark.parametrize("status", ["queued", "no_extraction", "extracted"])
 def test_foreground_trajectory_reports_its_own_status(tool_client, ephemeral, status):
