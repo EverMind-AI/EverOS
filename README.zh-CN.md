@@ -1,6 +1,6 @@
 <div align="center">
 
-![EverOS：面向所有 AI Agent 的共享、本地优先 Markdown 记忆](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified-v6.webp)
+![EverOS：面向所有 AI Agent 的共享、本地优先 Markdown 记忆](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified-v7.webp)
 
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
@@ -14,7 +14,7 @@
 <h2 align="center">从今天开始，在你所有的 Agent 里用上 EverOS。</h2>
 
 <p align="center">
-  Claude Code 记得你在 Cursor 里定下的方案，Codex 接着 OpenClaw 的进度继续干。<br>
+  Claude Code 记得你在 Codex 里定下的方案，OpenClaw 接着 Hermes 的进度继续干。<br>
   每一条记忆都以纯文本 Markdown 保存在你的本机 —— <strong>LoCoMo 94.61%</strong> 与 <strong>LongMemEval 94.00%</strong> 全球第一。
 </p>
 
@@ -27,7 +27,7 @@
 
 <br>
 
-把下面这段话直接发给 **Claude Code、Codex、Cursor、VS Code、Antigravity、Orca、Grok Build、OpenClaw 或 Hermes**：
+把下面这段话直接发给 **Claude Code、Codex、OpenClaw、Hermes、DeepSeek Harness、Kimi Code、OpenCode 或 WorkBuddy**：
 
 ```text
 Follow https://raw.githubusercontent.com/EverMind-AI/EverOS/main/docs/agent-install.md
@@ -51,8 +51,6 @@ claude plugin marketplace add EverMind-AI/EverOS && claude plugin install everos
 # Codex
 codex plugin marketplace add EverMind-AI/EverOS && codex plugin add everos@everos
 
-# VS Code 与 GitHub Copilot CLI
-copilot plugin install EverMind-AI/EverOS:plugins/agent-plugin
 
 # OpenClaw 与 LobsterAI
 npx --yes --package @everos-ai/openclaw-plugin everos-setup
@@ -63,11 +61,11 @@ dsh plugin --profile web add @everos-ai/dsh-plugin
 # Hermes Agent
 hermes plugins install EverMind-AI/EverOS/plugins/hermes
 
-# Cursor、Antigravity、Orca、Grok Build、Claude Desktop 或任意 stdio MCP 客户端
+# Claude Desktop 或任意 stdio MCP 客户端
 uvx everos-mcp
 ```
 
-**零本地部署：** 支持 OAuth MCP 的客户端（Claude、ChatGPT、OpenAI Dots、Grok Bot、Antigravity）可直接接入托管地址 `https://everos-mcp.evermind.ai/mcp`（[云端 MCP 指南](https://docs.evermind.ai/cloud/mcp)）。
+**零本地部署：** 支持 OAuth MCP 的客户端（Claude、ChatGPT）可直接接入托管地址 `https://everos-mcp.evermind.ai/mcp`（[云端 MCP 指南](https://docs.evermind.ai/cloud/mcp)）。
 
 </details>
 
@@ -75,12 +73,12 @@ uvx everos-mcp
 
 <table>
 <tr>
-<td width="28%" valign="top"><strong>编程 Agent 与 IDE</strong></td>
-<td><a href="plugins/claude-code/README_zh.md">Claude Code</a> · <a href="plugins/codex/README.md">Codex</a> · <a href="docs/mcp.md">Cursor</a> · <a href="plugins/agent-plugin/README.md">VS Code &amp; Copilot CLI</a> · <a href="plugins/antigravity/README.md">Antigravity</a> · <a href="docs/mcp.md">Orca</a> · <a href="docs/mcp.md">Grok Build</a> · <a href="plugins/dsh/README.md">DeepSeek Harness</a><br><sub>另通过 <a href="docs/mcp.md">MCP</a> 与 <a href="https://github.com/EverMind-AI/EverMe">统一 CLI</a> 兼容：OpenCode、Kimi Code、MiniMax Code、Devin、Pi、Kilo Code、Qwen Code、Cline CLI、Qoder CLI。</sub></td>
+<td width="28%" valign="top"><strong>编程 Agent</strong></td>
+<td><a href="plugins/claude-code/README_zh.md">Claude Code</a> · <a href="plugins/codex/README.md">Codex</a> · <a href="plugins/dsh/README.md">DeepSeek Harness</a> · <a href="docs/mcp.md">OpenCode</a> · <a href="docs/mcp.md">Kimi Code</a> · <a href="docs/mcp.md">MiniMax Code</a> · <a href="docs/mcp.md">Devin</a><br><sub>另通过 <a href="docs/mcp.md">MCP</a> 与 <a href="https://github.com/EverMind-AI/EverMe">统一 CLI</a> 兼容：Pi、Kilo Code、Qwen Code、Cline CLI、Qoder CLI。</sub></td>
 </tr>
 <tr>
-<td width="28%" valign="top"><strong>常驻与个人 Agent</strong></td>
-<td><a href="plugins/openclaw/README.md">OpenClaw &amp; LobsterAI</a> · <a href="plugins/hermes/README.md">Hermes</a> · <a href="https://docs.evermind.ai/cloud/mcp">OpenAI Dots &amp; ChatGPT</a> · <a href="https://docs.evermind.ai/cloud/mcp">Grok Bot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub>另通过 <a href="https://everos.evermind.ai">EverOS Cloud</a> 与 <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> 兼容：Meta Muse、LangBot、CowAgent、nanobot、oh-my-pi、ZeroClaw、PicoClaw、NanoClaw、千问办公。</sub></td>
+<td width="28%" valign="top"><strong>个人与自治 Agent</strong></td>
+<td><a href="plugins/openclaw/README.md">OpenClaw &amp; LobsterAI</a> · <a href="plugins/hermes/README.md">Hermes</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude 与 ChatGPT（OAuth MCP）</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub>另通过 <a href="https://everos.evermind.ai">EverOS Cloud</a> 与 <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> 兼容：LangBot、CowAgent、nanobot、oh-my-pi、ZeroClaw、PicoClaw、NanoClaw、千问办公。</sub></td>
 </tr>
 <tr>
 <td width="28%" valign="top"><strong>工作流、SDK 与可观测</strong></td>
@@ -88,7 +86,7 @@ uvx everos-mcp
 </tr>
 </table>
 
-[全部 30+ 插件 →](plugins/README.md) · [Agent 自动安装指南 →](docs/agent-install.md) · [MCP 接入 →](docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
+[全部插件 →](plugins/README.md) · [Agent 自动安装指南 →](docs/agent-install.md) · [MCP 接入 →](docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
 
 ## 本机纯文本 Markdown 记忆
 
