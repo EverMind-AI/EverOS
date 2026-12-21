@@ -2,7 +2,7 @@
 
 Atomic facts are ~28x denser than episodes, so a long episode whose single
 mean-pooled vector dilutes a specific topic is recovered through the
-matching fact's own embedding. When no fact in scope carries a parent --
+matching fact's own embedding. When no fact resolves to an active episode --
 extraction disabled, not caught up, or failing -- the VECTOR route falls
 back to ANN over the episode's own vector instead of returning nothing; the
 HYBRID fact lane does not, since HYBRID already has an episode-vector lane.
@@ -58,28 +58,32 @@ async def maxsim_episode_recall(
         entry_id = fact_pool.stored_by_id[fact.id].item.parent_id
         if entry_id and fact.score > best.get(entry_id, -1.0):
             best[entry_id] = fact.score
-    if not best:
-        if fallback_limit is None:
-            return RecallResult.empty()
-        fallback = await episodes.dense_recall(vector, where, limit=fallback_limit)
-        logger.info(
-            "vector_recall_fact_pool_empty",
-            owner_id=owner_id,
-            hits=len(fallback.candidates),
-        )
-        return fallback
-    ranked = sorted(best.items(), key=lambda kv: kv[1], reverse=True)[:top_k]
-    score_by_entry = dict(ranked)
-    parents = await episodes.fetch_by_entry_ids([eid for eid, _ in ranked], where)
-    rescored = [
-        c.model_copy(
-            update={
-                "score": score_by_entry.get(
-                    parents.stored_by_id[c.id].ref.entry_id, 0.0
-                )
-            }
-        )
-        for c in parents.candidates
-    ]
-    rescored.sort(key=lambda c: c.score, reverse=True)
-    return RecallResult(candidates=rescored, stored_by_id=parents.stored_by_id)
+    if best:
+        # Resolve from the entire bounded fact pool before cutting top-k.
+        # Missing/deprecated episodes and shared legacy memcells mean that
+        # a parent id is not necessarily one visible episode.
+        parents = await episodes.fetch_by_fact_parent_ids(list(best), where)
+        rescored = {}
+        for candidate in parents.candidates:
+            stored = parents.stored_by_id[candidate.id]
+            score = best.get(stored.ref.entry_id, -1.0)
+            if stored.item.parent_type == "memcell":
+                score = max(score, best.get(stored.item.parent_id, -1.0))
+            rescored[candidate.id] = candidate.model_copy(update={"score": score})
+        ranked = sorted(rescored.values(), key=lambda c: c.score, reverse=True)[:top_k]
+        if ranked:
+            return RecallResult(
+                candidates=ranked,
+                stored_by_id={c.id: parents.stored_by_id[c.id] for c in ranked},
+            )
+
+    if fallback_limit is None:
+        return RecallResult.empty()
+    fallback = await episodes.dense_recall(vector, where, limit=fallback_limit)
+    logger.info(
+        "vector_recall_fact_pool_empty",
+        owner_id=owner_id,
+        fact_hits=len(fact_pool.candidates),
+        hits=len(fallback.candidates),
+    )
+    return fallback

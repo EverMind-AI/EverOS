@@ -515,6 +515,21 @@ async def test_vector_maxsim_max_pools_facts_to_episodes() -> None:
     assert eps[1].score == pytest.approx(0.75)
 
 
+@pytest.mark.parametrize("method", [SearchMethod.VECTOR, SearchMethod.HYBRID])
+async def test_legacy_fact_recalls_episode_with_weak_body_vector(
+    method: SearchMethod,
+) -> None:
+    mgr = _build_manager(
+        episode_dense=[_episode_row("ep_legacy", score=0.2, memcell_id="mc_legacy")],
+        atomic_fact_dense=[
+            _atomic_fact_row("af_legacy", parent_id="mc_legacy", score=0.9)
+        ],
+        embedding=_StubEmbedding(),
+    )
+    resp = await mgr.search(_user_req(method=method, top_k=1, radius=0.5))
+    assert [episode.id for episode in resp.data.episodes] == ["ep_legacy"]
+
+
 async def test_vector_falls_back_to_episode_vector_when_no_facts() -> None:
     """No fact in scope -> ANN over the episode's own vector, radius still applied.
 
