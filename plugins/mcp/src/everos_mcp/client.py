@@ -95,6 +95,17 @@ class EverOSClient:
                 "unavailable", f"EverOS at {self.settings.base_url} timed out: {exc!r}"
             ) from exc
         except httpx.HTTPError as exc:
+            # A dropped response can follow a committed write. Connection
+            # setup failures still take the ordinary unavailable path.
+            if write and isinstance(
+                exc,
+                (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError, httpx.DecodingError),
+            ):
+                raise EverOSError(
+                    "invalid_response",
+                    "EverOS lost the response to a write. The outcome is unknown; "
+                    "please do not retry before checking it.",
+                ) from exc
             hint = ""
             if (self._http.base_url.host or "") in ("127.0.0.1", "localhost", "::1"):
                 hint = " — is the local server running? Start it with `everos server start`"

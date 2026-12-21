@@ -226,6 +226,39 @@ def test_write_read_timeout_warns_against_retry():
         run(client.add([], session_id="s1", sync=True))
 
 
+def test_disconnect_after_receiving_a_write_warns_against_retry():
+    received = []
+
+    async def disconnect(reader, writer):
+        headers = await reader.readuntil(b"\r\n\r\n")
+        length = re.search(rb"content-length: (\d+)", headers, re.I)
+        received.append(json.loads(await reader.readexactly(int(length[1]))))
+        writer.close()
+        await writer.wait_closed()
+
+    async def scenario():
+        listener = await asyncio.start_server(disconnect, "127.0.0.1", 0)
+        async with listener:
+            port = listener.sockets[0].getsockname()[1]
+            async with httpx.AsyncClient(
+                base_url=f"http://127.0.0.1:{port}", trust_env=False
+            ) as http:
+                client = EverOSClient(SETTINGS, http=http)
+                with pytest.raises(EverOSError, match="do not retry") as info:
+                    await client.flush("s1")
+                assert info.value.code == "invalid_response"
+
+    run(scenario())
+    assert [body["session_id"] for body in received] == ["s1"]
+
+
+def test_disconnect_on_search_is_plain_unavailable():
+    client, _ = make_client(raise_exc=httpx.RemoteProtocolError("disconnected"))
+    with pytest.raises(EverOSError) as info:
+        run(client.search("window seat"))
+    assert info.value.code == "unavailable"
+
+
 def test_connect_failure_on_write_is_plain_unavailable():
     client, _ = make_client(raise_exc=httpx.ConnectTimeout("down"))
     with pytest.raises(EverOSError) as info:
