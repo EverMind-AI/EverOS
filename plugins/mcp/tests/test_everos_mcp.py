@@ -231,7 +231,7 @@ def test_disconnect_after_receiving_a_write_warns_against_retry():
 
     async def disconnect(reader, writer):
         headers = await reader.readuntil(b"\r\n\r\n")
-        length = re.search(rb"content-length: (\d+)", headers, re.I)
+        length = re.search(rb"content-length: (\d+)", headers, re.IGNORECASE)
         received.append(json.loads(await reader.readexactly(int(length[1]))))
         writer.close()
         await writer.wait_closed()
