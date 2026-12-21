@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+
+manifest_version = 1
+
+[plugin]
+id = "evermind.everos"
+kind = "worker"
+
+[compat]
+relay = ">=1.0.0,<2.0"
+worker_protocol = "nvidia.nemo.relay.worker.v1"
+
+[defaults]
+enabled = false
+
+[capabilities]
+items = ["plugin_worker", "config_schema"]
+
+[config_schema]
+path = "config.schema.json"
+
+[source]
+manifest_root = "."
+artifact = "everos_nemo_relay/worker.py"
+
+[integrity]
+sha256 = "sha256:22b34212a5753a2fc2fa3d00b75986ef36266cd161ca418587e3a03d09fdd500"
+
+[load]
+runtime = "python"
+entrypoint = "everos_nemo_relay.worker:main"
+forward_env = [
+  "EVEROS_BASE_URL",
+  "EVEROS_API_KEY",
+  "EVEROS_USER_ID",
+  "EVEROS_APP_ID",
+  "EVEROS_PROJECT_ID",
+]

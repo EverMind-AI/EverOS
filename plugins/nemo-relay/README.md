@@ -1,0 +1,124 @@
+# EverOS Memory Plugin for NVIDIA NeMo Relay
+
+Official [EverOS](https://github.com/EverMind-AI/EverOS) long-term memory plugin for [NVIDIA NeMo Relay](https://github.com/NVIDIA/NeMo-Relay) (`>=1.0.0,<2.0`).
+
+It adds **local-first, Markdown-native persistent memory** to any agent, gateway, or framework running behind NeMo Relay — including **Claude Code**, **Codex CLI**, **Hermes Agent**, **LangChain**, **LangGraph**, **Deep Agents**, and **Google ADK** — without modifying agent code.
+
+## How It Works
+
+1. **Automatic Recall (`llm_request_intercept`)**: Before each managed LLM request leaves Relay, the plugin queries EverOS (`/api/v2/memory/search`, default `hybrid` at 0.27 s median latency) and injects a bounded `<everos-memory>` block.
+   - **Prompt-Cache safe by default** (`inject_position = "before_last_user"`): leaves static system prompt prefixes untouched so provider prompt caches and Relay's adaptive cache planner stay hot.
+   - **Strict fail-open**: if EverOS is unreachable or exceeds `recall.timeout_ms` (default `2500` ms), the LLM request proceeds untouched and a diagnostic mark (`evermind.everos.recall_skipped`) is emitted.
+   - **Multi-provider lossless codecs**: works with OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Gemini `generateContent` via Relay's `AnnotatedLlmRequest` codecs (with raw JSON fallback).
+2. **Asynchronous Capture (ATOF Subscriber)**: Subscribes to Relay's canonical ATOF event stream, strips previously injected `<everos-memory>` blocks to prevent echo loops, writes completed turns to `/api/v2/memory/add`, and flushes sessions via `/api/v2/memory/flush` when an agent scope ends or compaction fires.
+   - **PII-redaction friendly**: Relay's built-in PII Redaction and event sanitizers run before subscriber delivery, so redacted telemetry stays redacted before entering EverOS.
+
+## Option 1: Discoverable NeMo Relay Worker Plugin (CLI & Daemon)
+
+Install as an optional worker plugin (`evermind.everos`, disabled by default until enabled):
+
+```bash
+# 1. Start local EverOS (or point EVEROS_BASE_URL + EVEROS_API_KEY at EverOS Cloud)
+everos server start
+
+# 2. Validate, register, and enable the EverOS Relay worker plugin
+nemo-relay plugins validate ./plugins/nemo-relay/relay-plugin.toml
+nemo-relay plugins add --user ./plugins/nemo-relay/relay-plugin.toml
+nemo-relay plugins enable evermind.everos
+```
+
+Configure optional settings under `[plugins.dynamic.config]` in Relay's `plugins.toml`:
+
+```toml
+[[plugins.dynamic]]
+id = "evermind.everos"
+enabled = true
+
+[plugins.dynamic.config]
+base_url = "http://127.0.0.1:8000"
+app_id = "default"
+project_id = "default"
+user_id = "alice"
+
+[plugins.dynamic.config.recall]
+method = "hybrid"
+top_k = 5
+inject_mode = "per_turn"          # or "first_turn"
+inject_position = "before_last_user"  # or "instructions"
+timeout_ms = 2500
+
+[plugins.dynamic.config.capture]
+flush_on_session_end = true
+```
+
+Then run your agent through NeMo Relay as usual (`nemo-relay claude`, `nemo-relay codex`, Hermes Agent, or a managed Relay Daemon).
+
+### Using EverOS Cloud
+
+Never place API keys inside `plugins.toml`. Export `EVEROS_API_KEY` (forwarded by `relay-plugin.toml`) and set `base_url = "https://api.evermind.ai"`:
+
+```bash
+export EVEROS_BASE_URL="https://api.evermind.ai"
+export EVEROS_API_KEY="your-everos-cloud-key"
+```
+
+## Option 2: In-Process Python SDK (LangChain, LangGraph, Deep Agents, Google ADK)
+
+Install with the `sdk` extra (`pip install "everos-nemo-relay[sdk]"`) and attach EverOS directly to your in-process `nemo_relay` runtime:
+
+```python
+import nemo_relay
+from everos_nemo_relay.sdk import attach_everos_memory
+
+handle = attach_everos_memory({
+    "base_url": "http://127.0.0.1:8000",
+    "user_id": "alice",
+    "recall": {"method": "hybrid", "top_k": 5},
+})
+try:
+    with nemo_relay.scope.scope(
+        "agent_run",
+        nemo_relay.ScopeType.Agent,
+        metadata={"session_id": "sess-001", "user_id": "alice"},
+    ) as scope_handle:
+        # Run your Relay-instrumented LLM / LangChain / LangGraph / ADK calls here
+        ...
+finally:
+    await handle.aclose()
+```
+
+## Configuration Reference
+
+All fields are validated strictly against [`config.schema.json`](config.schema.json):
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `base_url` | `http://127.0.0.1:8000` | EverOS HTTP API v2 base URL (overridable via `EVEROS_BASE_URL`). |
+| `api_key_env` | `EVEROS_API_KEY` | Env var name read for optional Bearer auth (EverOS Cloud). |
+| `app_id` / `project_id` | `default` | EverOS namespace partition IDs (`PathSafeId`). |
+| `user_id` | `default` | Fallback user identity when scope metadata / headers do not supply one. |
+| `recall.enabled` | `true` | Enable automatic memory recall before LLM calls. |
+| `recall.method` | `hybrid` | EverOS search method (`hybrid`, `keyword`, `vector`, `agentic`). |
+| `recall.top_k` | `5` | Max episodes injected per call (`1..20`). |
+| `recall.include_profile` | `true` | Include evolving `user.md` profile in recalled context. |
+| `recall.inject_mode` | `per_turn` | Recall on every new user turn (`per_turn`) or once per session (`first_turn`). |
+| `recall.inject_position` | `before_last_user` | `before_last_user` (prompt-cache safe) or `instructions` (system prompt). |
+| `recall.timeout_ms` | `2500` | Fail-open recall timeout in milliseconds. |
+| `capture.enabled` | `true` | Enable async ATOF subscriber ingestion into EverOS. |
+| `capture.flush_on_session_end` | `true` | Flush buffered session turns on agent scope end / compaction marks. |
+| `capture.flush_every_n_turns` | `0` | Optional periodic flush interval (`0` = flush on session end only). |
+
+## Development & Tests
+
+```bash
+cd plugins/nemo-relay
+uv sync --dev --locked
+uv run ruff check .
+uv run pytest -q
+```
+
+If you edit `everos_nemo_relay/worker.py`, update the SHA-256 digest in `relay-plugin.toml` (enforced by `tests/test_manifest_and_config.py`).
+
+## License
+
+[Apache-2.0](../../LICENSE)
