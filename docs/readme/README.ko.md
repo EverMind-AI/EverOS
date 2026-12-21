@@ -125,27 +125,27 @@ uvx everos-mcp
 </thead>
 <tbody>
 <tr>
-<td><a href="../../benchmarks/locomo.md">LoCoMo</a></td>
+<td><a href="https://github.com/snap-research/locomo">LoCoMo</a></td>
 <td>1,540</td>
-<td><strong>94.61%</strong>*</td>
+<td><a href="../../benchmarks/locomo.md"><strong>94.61%</strong></a>*</td>
 <td><code>openai/gpt-4.1-mini</code></td>
 </tr>
 <tr>
-<td>LongMemEval</td>
+<td><a href="https://github.com/xiaowu0162/LongMemEval">LongMemEval</a></td>
 <td>500</td>
-<td><strong>94.00%</strong></td>
+<td><a href="../../benchmarks/configs/longmemeval.toml"><strong>94.00%</strong></a></td>
 <td><code>google/gemini-3.6-flash</code></td>
 </tr>
 <tr>
-<td>EverMemBench</td>
+<td><a href="https://github.com/EverMind-AI/EverMemBench">EverMemBench</a></td>
 <td>2,400</td>
-<td><strong>66.67%</strong></td>
+<td><a href="../../benchmarks/configs/evermembench.toml"><strong>66.67%</strong></a></td>
 <td><code>google/gemini-3-flash-preview</code></td>
 </tr>
 <tr>
-<td>SubtleMemory</td>
+<td><a href="https://huggingface.co/datasets/Yummytanmo/SubtleMemory">SubtleMemory</a></td>
 <td>1,522</td>
-<td><strong>71.75%</strong></td>
+<td><a href="../../benchmarks/configs/subtlememory.toml"><strong>71.75%</strong></a></td>
 <td><code>openai/gpt-5.4</code></td>
 </tr>
 </tbody>
