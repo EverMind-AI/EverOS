@@ -1,6 +1,6 @@
 <div align="center">
 
-![O EverOS traz memória persistente para agentes de IA](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-banner.webp)
+![O EverOS traz memória persistente para agentes de IA](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified.webp)
 
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
@@ -27,10 +27,6 @@ O Claude Code lembra o que você decidiu no Cursor. O Codex retoma de onde o Ope
 
 <a id="use-everos-in-your-agents-today"></a>
 ## Use o EverOS nos Seus Agentes Hoje
-
-<img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-works-with-agents.webp" alt="Uma memória para cada agente: Claude Code, Claude Desktop, Codex, Cursor, Devin, OpenCode, Kimi Code, DeepSeek Harness, Hermes, OpenClaw, Dify, WorkBuddy, Lody e MiniMax Code compartilham uma única camada de memória EverOS" width="100%">
-
-<br>
 
 Uma única camada de memória compartilhada entre **mais de 30 agentes de programação, hosts de agentes pessoais, plataformas de fluxo de trabalho e stacks de observabilidade** — com suporte tanto ao EverOS local de código aberto quanto ao [EverOS Cloud](https://everos.evermind.ai).
 

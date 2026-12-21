@@ -1,6 +1,6 @@
 <div align="center">
 
-![EverOS надає ШІ-агентам довготривалу пам'ять](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-banner.webp)
+![EverOS надає ШІ-агентам довготривалу пам'ять](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified.webp)
 
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
@@ -27,10 +27,6 @@ Claude Code пам'ятає рішення, ухвалені в Cursor. Codex п
 
 <a id="use-everos-in-your-agents-today"></a>
 ## Використовуйте EverOS у своїх агентах уже сьогодні
-
-<img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-works-with-agents.webp" alt="Єдина пам'ять для кожного агента: Claude Code, Claude Desktop, Codex, Cursor, Devin, OpenCode, Kimi Code, DeepSeek Harness, Hermes, OpenClaw, Dify, WorkBuddy, Lody та MiniMax Code спільно використовують один шар пам'яті EverOS" width="100%">
-
-<br>
 
 Єдиний спільний шар пам'яті для **понад 30 агентів розробки, персональних агентних хостів, платформ робочих процесів і стеків спостережуваності** — із підтримкою як локальної open-source-версії EverOS, так і [EverOS Cloud](https://everos.evermind.ai).
 

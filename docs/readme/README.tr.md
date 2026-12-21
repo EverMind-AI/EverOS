@@ -1,6 +1,6 @@
 <div align="center">
 
-![EverOS, yapay zeka ajanlarına kalıcı bellek kazandırır](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-banner.webp)
+![EverOS, yapay zeka ajanlarına kalıcı bellek kazandırır](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified.webp)
 
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
@@ -27,10 +27,6 @@ Claude Code, Cursor'da aldığınız kararları hatırlar. Codex, OpenClaw'ın b
 
 <a id="use-everos-in-your-agents-today"></a>
 ## EverOS'u Ajanlarınızda Bugün Kullanın
-
-<img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-works-with-agents.webp" alt="Her ajan için tek bellek: Claude Code, Claude Desktop, Codex, Cursor, Devin, OpenCode, Kimi Code, DeepSeek Harness, Hermes, OpenClaw, Dify, WorkBuddy, Lody ve MiniMax Code tek bir EverOS bellek katmanını paylaşır" width="100%">
-
-<br>
 
 **30'dan fazla kodlama ajanı, kişisel ajan ortamı, iş akışı platformu ve gözlemlenebilirlik yığını** arasında tek bir paylaşımlı bellek katmanı — hem yerel açık kaynaklı EverOS'u hem de [EverOS Cloud](https://everos.evermind.ai) hizmetini destekler.
 

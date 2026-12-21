@@ -1,6 +1,6 @@
 <div align="center">
 
-![EverOS 让 AI Agent 跨会话保留记忆](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-banner.webp)
+![EverOS 让 AI Agent 跨会话保留记忆](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified.webp)
 
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
@@ -26,10 +26,6 @@ Claude Code 记得你在 Cursor 里做过的决定，Codex 接着 OpenClaw 留�
 <br>
 
 ## 从今天开始，在你的 Agent 里用 EverOS
-
-<img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-works-with-agents.webp" alt="一份记忆，接入所有 Agent：Claude Code、Claude Desktop、Codex、Cursor、Devin、OpenCode、Kimi Code、DeepSeek Harness、Hermes、OpenClaw、Dify、WorkBuddy、Lody、MiniMax Code 共享同一个 EverOS 记忆层" width="100%">
-
-<br>
 
 一套共享记忆层，原生覆盖 **30+ 编程 Agent、个人自治 Agent 宿主、工作流平台与可观测栈**——同时支持本地开源 EverOS 与 [EverOS Cloud](https://everos.evermind.ai)。
 

@@ -1,6 +1,6 @@
 <div align="center">
 
-![AI 에이전트에 영구적인 기억을 제공하는 EverOS](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-banner.webp)
+![AI 에이전트에 영구적인 기억을 제공하는 EverOS](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified.webp)
 
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
@@ -27,10 +27,6 @@ Claude Code는 Cursor에서 내린 결정을 기억하고, Codex는 OpenClaw가 
 
 <a id="use-everos-in-your-agents-today"></a>
 ## 오늘 바로 내 에이전트에서 EverOS 사용하기
-
-<img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-works-with-agents.webp" alt="모든 에이전트를 위한 하나의 기억: Claude Code, Claude Desktop, Codex, Cursor, Devin, OpenCode, Kimi Code, DeepSeek Harness, Hermes, OpenClaw, Dify, WorkBuddy, Lody, MiniMax Code가 하나의 EverOS 메모리 레이어를 공유" width="100%">
-
-<br>
 
 **30개 이상의 코딩 에이전트, 개인용 에이전트 호스트, 워크플로우 플랫폼, 관측성(Observability) 스택**을 아우르는 하나의 공유 메모리 레이어로, 로컬 오픈소스 EverOS와 [EverOS Cloud](https://everos.evermind.ai)를 모두 지원합니다.
 
