@@ -15,6 +15,9 @@ the skill (see :attr:`AgentSkillHandler.content_change_keys`) is
 stored on the LanceDB row as ``content_sha256``. A re-process call
 recomputes the digest from the current md + references. When it matches,
 lineage changes in the same file can update the row using its stored vector.
+A directory rename keeps the same digest but moves the row's ``md_path``;
+a copied duplicate leaves the original path in place and does not take over
+the existing row.
 
 md contract:
 
@@ -119,27 +122,49 @@ class AgentSkillHandler(Handler):
             }
         )
 
+        # Skip only when the content and the path both still match.
+        # A directory rename keeps the content digest but changes md_path;
+        # the row must follow the file or the later old-path delete removes
+        # the only row. A copied duplicate (old path still present) must not
+        # take the existing row over, so it stays skipped as before.
         skill_id = f"{owner_id}_{name}"
         prior = await self.index_repo.find_one_where(
             primary_key(app_id, project_id, skill_id)
         )
-        if prior is not None and prior.content_sha256 == digest:
-            # Search filters use the indexed lineage even when the skill text
-            # and vector have not changed.
-            if prior.md_path == md_path and prior.source_case_ids != source_case_ids:
-                await self.index_repo.upsert(
-                    [prior.model_copy(update={"source_case_ids": source_case_ids})]
-                )
+        same_content = prior is not None and prior.content_sha256 == digest
+        if same_content and prior is not None:
+            if prior.md_path == md_path:
+                # Search filters use the indexed lineage even when the skill
+                # text and vector have not changed.
+                if prior.source_case_ids != source_case_ids:
+                    await self.index_repo.upsert(
+                        [prior.model_copy(update={"source_case_ids": source_case_ids})]
+                    )
+                    return HandlerOutcome(
+                        md_path=md_path,
+                        kind=self.kind,
+                        upserted=1,
+                        deleted=0,
+                        skipped=0,
+                    )
                 return HandlerOutcome(
-                    md_path=md_path, kind=self.kind, upserted=1, deleted=0, skipped=0
+                    md_path=md_path,
+                    kind=self.kind,
+                    upserted=0,
+                    deleted=0,
+                    skipped=1,
                 )
-            return HandlerOutcome(
-                md_path=md_path,
-                kind=self.kind,
-                upserted=0,
-                deleted=0,
-                skipped=1,
-            )
+            old_path = self._deps.memory_root.root / prior.md_path
+            if await anyio.Path(old_path).is_file():
+                # The old directory is still present: this is a copy of the
+                # same skill, not a rename. Keep the existing canonical row.
+                return HandlerOutcome(
+                    md_path=md_path,
+                    kind=self.kind,
+                    upserted=0,
+                    deleted=0,
+                    skipped=1,
+                )
 
         # Sweep row-level orphans on this md.
         #
@@ -167,7 +192,14 @@ class AgentSkillHandler(Handler):
             {"name": name, "description": description}
         )
         embedding = self._deps.embedding
-        vector = None if embedding is None else list(await embedding.embed(embed_text))
+        if same_content and prior is not None and prior.vector is not None:
+            # The path moved but the retrieval text did not: keep the stored
+            # vector instead of paying for the same embedding again.
+            vector = list(prior.vector)
+        else:
+            vector = (
+                None if embedding is None else list(await embedding.embed(embed_text))
+            )
         if vector is None:
             logger.debug(
                 "cascade_handler_embed_skipped",
