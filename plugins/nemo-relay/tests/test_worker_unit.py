@@ -231,6 +231,52 @@ async def test_atof_subscriber_captures_clean_turns_and_flushes_on_agent_end() -
     assert recorded[1][1]["session_id"] == "sess-99"
 
 
+async def test_gateway_session_header_overrides_default_gateway_scope_session() -> None:
+    recorded: list[tuple[str, dict[str, Any]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        recorded.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json={"request_id": "ok", "data": {"status": "ok"}})
+
+    ctx, bridge = _make_worker_with_mock_everos(handler)
+    try:
+        subscriber = _get_cb(ctx, "register_subscriber")
+        await subscriber(
+            {
+                "kind": "scope",
+                "scope_category": "start",
+                "category": "llm",
+                "name": "chat",
+                "uuid": "llm-hdr-1",
+                "parent_uuid": None,
+                "metadata": {"session_id": "gateway-gateway"},
+                "data": {
+                    "headers": {"x-session-id": "custom-http-session-7"},
+                    "content": {"messages": [{"role": "user", "content": "Remember my editor is Neovim"}]},
+                },
+                "category_profile": None,
+            }
+        )
+        await subscriber(
+            {
+                "kind": "scope",
+                "scope_category": "end",
+                "category": "llm",
+                "name": "chat",
+                "uuid": "llm-hdr-1",
+                "parent_uuid": None,
+                "metadata": {"session_id": "gateway-gateway"},
+                "data": {"choices": [{"message": {"role": "assistant", "content": "Noted."}}]},
+                "category_profile": {},
+            }
+        )
+    finally:
+        await bridge.aclose()
+
+    assert recorded[0][0] == "/api/v2/memory/add"
+    assert recorded[0][1]["session_id"] == "custom-http-session-7"
+
+
 async def test_worker_entrypoint_invokes_serve_plugin(monkeypatch: pytest.MonkeyPatch) -> None:
     import everos_nemo_relay.worker as worker_mod
 
