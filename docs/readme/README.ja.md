@@ -1,14 +1,12 @@
 <div align="center">
 
-![AI エージェントに永続的な記憶をもたらす EverOS](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified.webp)
+![AI エージェントに永続的な記憶をもたらす EverOS](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified-v2.webp)
 
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
   <a href="https://huggingface.co/EverMind-AI"><img src="https://img.shields.io/badge/🤗_HuggingFace-EverMind-F5C842?labelColor=gray&style=for-the-badge" alt="HuggingFace"></a>
   <a href="https://discord.gg/QHQ2YYp7cH"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdiscord.com%2Fapi%2Fv10%2Finvites%2FQHQ2YYp7cH%3Fwith_counts%3Dtrue&query=%24.approximate_presence_count&suffix=%20online&label=Discord&color=404EED&labelColor=gray&style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
   <a href="https://github.com/EverMind-AI/EverOS/discussions/67"><img src="https://img.shields.io/badge/WeCom-EverMind_社区-07C160?labelColor=gray&style=for-the-badge&logo=wechat&logoColor=white" alt="WeChat"></a> <!-- cjk-allow: community name -->
-  <br>
-  <a href="https://evermind.ai">公式サイト</a> · <a href="https://docs.evermind.ai">ドキュメント</a> · <a href="https://evermind.ai/blogs">ブログ</a>
   <br>
   <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <strong>日本語</strong> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a></sub>
 </p>
@@ -606,7 +604,7 @@ make test
 
 ### コントリビューター
 
-EverOS の開発に協力してくださったすべての皆さまに感謝します（Git 履歴整理以前のマージ済み PR 履歴から復元された初期コントリビューターを含みます。[リアルタイムのコミットグラフ](https://github.com/EverMind-AI/EverOS/graphs/contributors)）。
+EverOS に貢献してくださった皆さまに感謝いたします！参加をご希望の方は [コントリビューションガイド](../../CONTRIBUTING.md) をご覧ください。
 
 <!-- contributors:start -->
 <p>

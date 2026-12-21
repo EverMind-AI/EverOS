@@ -1,14 +1,12 @@
 <div align="center">
 
-![AI 에이전트에 영구적인 기억을 제공하는 EverOS](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified.webp)
+![AI 에이전트에 영구적인 기억을 제공하는 EverOS](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified-v2.webp)
 
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
   <a href="https://huggingface.co/EverMind-AI"><img src="https://img.shields.io/badge/🤗_HuggingFace-EverMind-F5C842?labelColor=gray&style=for-the-badge" alt="HuggingFace"></a>
   <a href="https://discord.gg/QHQ2YYp7cH"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdiscord.com%2Fapi%2Fv10%2Finvites%2FQHQ2YYp7cH%3Fwith_counts%3Dtrue&query=%24.approximate_presence_count&suffix=%20online&label=Discord&color=404EED&labelColor=gray&style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
   <a href="https://github.com/EverMind-AI/EverOS/discussions/67"><img src="https://img.shields.io/badge/WeCom-EverMind_社区-07C160?labelColor=gray&style=for-the-badge&logo=wechat&logoColor=white" alt="WeChat"></a> <!-- cjk-allow: community name -->
-  <br>
-  <a href="https://evermind.ai">웹사이트</a> · <a href="https://docs.evermind.ai">문서</a> · <a href="https://evermind.ai/blogs">블로그</a>
   <br>
   <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <strong>한국어</strong> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a></sub>
 </p>
@@ -606,7 +604,7 @@ make test
 
 ### 기여자
 
-EverOS를 함께 만들어 주신 모든 분께 감사드립니다(Git 히스토리 정리 이전의 병합된 PR 이력에서 복원된 초기 기여자분들도 포함됩니다. [실시간 커밋 그래프](https://github.com/EverMind-AI/EverOS/graphs/contributors)).
+EverOS에 기여해 주신 모든 분들께 감사드립니다! 함께 기여하고 싶다면 [기여 가이드](../../CONTRIBUTING.md)를 확인해 주세요.
 
 <!-- contributors:start -->
 <p>
