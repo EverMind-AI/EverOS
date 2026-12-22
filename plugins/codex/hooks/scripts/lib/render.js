@@ -109,8 +109,10 @@ function profileFactLine(key, value) {
   if (value && typeof value === "object" && !Array.isArray(value)) {
     // A list entry rather than a mapping entry: the key is a positional index,
     // so use the object's own fields instead of printing "0: [object Object]".
-    const label = oneLine(value.key ?? value.name ?? value.field);
-    const body = oneLine(value.value ?? value.content ?? value.text);
+    // The server files a fact under `category` and a trait under `trait`; both
+    // carry the sentence itself in `description`.
+    const label = oneLine(value.key ?? value.name ?? value.field ?? value.category ?? value.trait);
+    const body = oneLine(value.value ?? value.content ?? value.text ?? value.description);
     if (label && body) return `- ${label}: ${body}`;
     return body ? `- ${body}` : null;
   }
@@ -133,8 +135,8 @@ function renderProfile(item) {
     }
   }
   for (const trait of (Array.isArray(data.implicit_traits) ? data.implicit_traits : []).slice(0, PROFILE_TRAITS_MAX)) {
-    const rendered = oneLine(typeof trait === "string" ? trait : trait?.content ?? trait?.text);
-    if (rendered) lines.push(`- ${rendered}`);
+    const line = profileFactLine(0, trait);
+    if (line) lines.push(line);
   }
   return lines.length ? lines.join("\n") : null;
 }
