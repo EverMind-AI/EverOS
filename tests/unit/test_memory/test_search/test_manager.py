@@ -615,6 +615,34 @@ async def test_user_hybrid_episode_attaches_the_fact_it_ranked_on() -> None:
     assert by_id["ep_2"].atomic_facts == []
 
 
+@pytest.mark.parametrize(
+    ("scoped_score", "expected_ids"), [(0.7, []), (0.95, ["f_best"])]
+)
+async def test_hybrid_attaches_only_a_fact_supporting_the_episode_score(
+    monkeypatch: pytest.MonkeyPatch, scoped_score: float, expected_ids: list[str]
+) -> None:
+    original_dense_search = ScriptedIndex.dense_search
+
+    async def dense_search(self, vector, where, *, limit):
+        if limit == 20:  # The per-episode fact query for a single parent.
+            fact_id = "f_best" if scoped_score == 0.95 else "f_other"
+            return [_atomic_fact_row(fact_id, parent_id="ep_1", score=scoped_score)]
+        return await original_dense_search(self, vector, where, limit=limit)
+
+    monkeypatch.setattr(ScriptedIndex, "dense_search", dense_search)
+    mgr = _build_manager(
+        episode_dense=[_episode_row("ep_1", score=0.5, memcell_id="ep_1")],
+        atomic_fact_dense=[_atomic_fact_row("f_best", parent_id="ep_1", score=0.95)],
+        embedding=_StubEmbedding(),
+    )
+
+    response = await mgr.search(_user_req(method=SearchMethod.HYBRID, top_k=1))
+
+    [episode] = response.data.episodes
+    assert episode.score == pytest.approx(cosine_to_lr_score(0.95))
+    assert [fact.id for fact in episode.atomic_facts] == expected_ids
+
+
 async def test_hybrid_top_k_counts_episodes_each_with_one_fact() -> None:
     """``top_k`` counts episodes; an episode nests at most its best fact.
 
