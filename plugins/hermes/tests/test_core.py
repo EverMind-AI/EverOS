@@ -239,6 +239,12 @@ class TestProjectId(unittest.TestCase):
         for raw in (".", "..", "   ", "", 42, None, ["shared"]):
             self.assertIsNone(mod.Config({"project_id": raw}).project_id)
 
+    def test_config_override_refuses_everos_reserved_default_project_alias(self):
+        # EverOS's ProjectScopeId reserves this as the default scope's on-disk
+        # directory name; sending it makes search/add/flush fail for the profile.
+        self.assertIsNone(mod.normalize_project_id("default_project"))
+        self.assertIsNone(mod.Config({"project_id": "default_project"}).project_id)
+
 
 class TestHostLoaderContract(unittest.TestCase):
     def test_no_package_global_is_named_after_a_sibling_module(self):

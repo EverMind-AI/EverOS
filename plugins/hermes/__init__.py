@@ -303,9 +303,11 @@ def normalize_project_id(raw: str) -> str | None:
     Same shape as :func:`path_safe_project_id` (``PathSafeId``:
     ``[a-zA-Z0-9_.-]``, max 128 chars), except a value that cannot name a
     directory returns ``None`` so the profile-derived default still applies.
+    ``default_project`` is EverOS's reserved on-disk name for the ``default``
+    scope (``ProjectScopeId`` rejects it), so it is refused here too.
     """
     safe = re.sub(r"[^a-zA-Z0-9_.-]", "_", raw)
-    if not safe or safe in (".", ".."):
+    if not safe or safe in (".", "..") or safe == "default_project":
         return None
     return safe[:SCOPE_MAX]
 

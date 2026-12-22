@@ -419,6 +419,15 @@ class TestProjectOverride(unittest.TestCase):
         provider, _ = self._provider_with_config({"project_id": ".."})
         self.assertEqual(provider._project, mod.path_safe_project_id(self.tmp.name))
 
+    def test_reserved_default_project_alias_falls_back_to_profile_scope(self):
+        provider, fake = self._provider_with_config({"project_id": "default_project"})
+        expected = mod.path_safe_project_id(self.tmp.name)
+        self.assertEqual(provider._project, expected)
+        provider.sync_turn("q", "a", session_id="s")
+        for req in fake.of("add"):
+            self.assertEqual(req["project_id"], expected)
+            self.assertNotEqual(req["project_id"], "default_project")
+
 
 class TestRegister(unittest.TestCase):
     def test_register_wires_provider_and_cli(self):
