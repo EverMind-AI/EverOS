@@ -81,10 +81,10 @@
     }
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.2",
-    "@types/node": "^22.10.0",
-    "openclaw": "2026.8.1",
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "^26.6.12",
+    "openclaw": "2026.12.16",
     "tsx": "^4.19.0",
-    "typescript": "^5.6.0"
+    "typescript": "^7.1.2"
   }
 }
