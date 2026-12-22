@@ -354,6 +354,27 @@ def test_notices_are_attached_once(tool_client):
     assert "boom" in first and "boom" not in second
 
 
+@pytest.mark.parametrize("wait", [False, True])
+@pytest.mark.parametrize("user", ["", " \t\n"])
+def test_add_memory_requires_a_user_turn_before_storing(tool_client, wait, user):
+    seen = tool_client(routes={"flush": {"data": {"status": "extracted"}}})
+
+    async def scenario():
+        reply = await server.add_memory(
+            user_message=user, assistant_message="Understood.", wait=wait
+        )
+        await server._local.drain()
+        assert reply.startswith("Error:") and "user_message" in reply
+        assert seen == []
+
+        retry = await server.add_memory(user_message="Keep updates brief.", wait=True)
+        assert "Stored and extracted" in retry
+        assert paths(seen) == ["add", "flush"]
+        assert [m["role"] for m in sent(seen[0])["messages"]] == ["user"]
+
+    run(scenario())
+
+
 def test_add_memory_names_both_speakers(tool_client):
     # Extraction falls back to sender_id when there is no name, which puts
     # "default-user" or an opaque account id into the stored memory text.
