@@ -11,12 +11,10 @@ Implements the cluster main path from ``benchmarks/common/stages/search.py``
 Hyperparameters match benchmark ``config.py`` defaults and are frozen as
 module-level constants — no env/TOML knobs at this layer. Each MaxSim lane
 reads at most 500 atomic facts plus the episodes themselves (body vector and
-BM25), so an episode without atomic facts is still recalled. The cluster scope
-is the clustered episodes only and holds at most 100 of them: the base hits
-first, then the members closest to the query by body vector. An empty scope
-(no cluster yet, or no base hit in one) falls back to the un-scoped hybrid:
-``aagentic_retrieve`` returns nothing on an empty Round 1, so Round 2 would
-never get the chance.
+BM25), so an episode without atomic facts is still recalled. The first
+round keeps direct hits that are not yet clustered and expands selected
+clusters within a shared 100-candidate budget. An empty expansion falls
+back to the un-scoped hybrid results.
 
 id contract: candidates flowing through the pipeline are episodes keyed
 by ``entry_id`` (the MaxSim parent fetch and the cluster corpus both key
@@ -226,24 +224,47 @@ async def search_episodes_agentic(
         )
         return recalled.candidates
 
-    # 7. cluster_scoped: narrows hybrid_full to the top-K clusters' members.
+    # 7. Expand clustered hits while keeping direct hits that are not yet clustered.
     async def cluster_scoped(q: str, k: int) -> list[Candidate]:
-        # No recall span here: cluster_scoped delegates to hybrid_full, which
-        # owns the recall span (and does the embedding). Wrapping it too
-        # produced a duplicate, same-name everos.search.recall nested in itself.
         if not all_docs:
             return await hybrid_full(q, k)
+
+        seed_limit = (
+            len(all_docs)
+            if _CLUSTER_BASE_CANDIDATES is None
+            else _CLUSTER_BASE_CANDIDATES
+        )
+        base = await hybrid_full(q, max(k, seed_limit))
+        direct = base[:k]
+        unclustered_ids = {c.id for c in direct if c.id not in clustered}
+
+        async def cluster_seeds(_query: str, limit: int) -> list[Candidate]:
+            return base[:limit]
+
         candidates = await acluster_retrieve(
             q,
-            base_retrieve=hybrid_full,
-            base_candidates=_CLUSTER_BASE_CANDIDATES,
+            base_retrieve=cluster_seeds,
+            base_candidates=seed_limit,
             clusters=clusters,
             all_docs=all_docs,
             cluster_top_k=_CLUSTER_TOP_K,
-            max_members=_CLUSTER_MAX_MEMBERS,
+            max_members=_CLUSTER_MAX_MEMBERS - len(unclustered_ids),
             member_retrieve=member_retrieve,
         )
-        return candidates or await hybrid_full(q, k)
+        if not candidates:
+            return direct
+        if not unclustered_ids:
+            return candidates
+
+        # Keep the direct hits in their original order ahead of expansion.
+        by_id = {c.id: c for c in candidates}
+        kept = [
+            by_id.get(c.id, c)
+            for c in direct
+            if c.id in unclustered_ids or c.id in by_id
+        ]
+        kept_ids = {c.id for c in kept}
+        return [*kept, *(c for c in candidates if c.id not in kept_ids)]
 
     # 8. Cross-encoder rerank fn (2-arg RerankFn, no internal truncation).
     rerank_fn = build_rerank_fn(
