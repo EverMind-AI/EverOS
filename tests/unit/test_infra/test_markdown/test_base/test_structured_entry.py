@@ -212,3 +212,35 @@ def test_round_trip_episode_shape() -> None:
     # Scalars round-trip exactly.
     assert entry.inline["session_id"] == "sess_abc123"
     assert entry.sections == sections
+
+
+# ── fenced code blocks ──────────────────────────────────────────────────
+
+
+def test_parse_ignores_a_heading_inside_a_code_fence() -> None:
+    """An example heading in a fence is section text, not a second section."""
+    src = "### Summary\nthe real summary\n```md\n### Summary\nan example entry\n```"
+    entry = parse_structured_entry(src)
+    assert entry.sections == {
+        "Summary": "the real summary\n```md\n### Summary\nan example entry\n```"
+    }
+
+
+def test_parse_ignores_fields_inside_a_code_fence() -> None:
+    """Same for an H2 and a ``**key**: value`` line shown as an example."""
+    src = (
+        "## ep_001\n\n**k**: v\n\n"
+        "~~~md\n## ep_example\n**k**: example\n~~~\n\n"
+        "### Body\nthe body"
+    )
+    entry = parse_structured_entry(src)
+    assert entry.header == "ep_001"
+    assert entry.inline == {"k": "v"}
+    assert entry.sections == {"Body": "the body"}
+
+
+def test_parse_unclosed_fence_does_not_hide_later_sections() -> None:
+    """Only a closed fence is a code block — a stray one hides nothing."""
+    src = "### Summary\n```md\nstray fence\n\n### Body\nthe body"
+    entry = parse_structured_entry(src)
+    assert entry.sections == {"Summary": "```md\nstray fence", "Body": "the body"}
