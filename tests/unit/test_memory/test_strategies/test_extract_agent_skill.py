@@ -29,6 +29,8 @@ import structlog.testing
 from everalgo.agent_memory import OpOutcome, SkillExtractionResult
 from everalgo.types import AgentSkill as AlgoAgentSkill
 
+from everos.component.tokenizer import build_tokenizer
+from everos.infra.cascade._projections import AgentSkillHandler
 from everos.infra.persistence import MemoryRoot
 from everos.infra.persistence.markdown import MarkdownAgentSkillStore
 from everos.memory._partition_locks import _reset_for_tests
@@ -49,11 +51,13 @@ from everos.memory.strategies.extract_agent_skill import (
 from tests.fakes import (
     agent_track_llm,
     agent_track_script,
+    handler_deps,
     llm_clients,
     make_deps,
     make_indexes,
     make_stores,
 )
+from tests.fakes.storage import Storage
 
 _EXTRACTOR = "everos.memory.strategies.extract_agent_skill.AgentSkillExtractor"
 _AGENT = Scope(
@@ -420,6 +424,59 @@ async def test_extracts_and_persists_with_cluster_id_stamped() -> None:
         assert skill.cluster_id == "cl_xxxxxxxxxxx1"
         assert skill.confidence == expected.confidence
         assert skill.content == expected.content
+
+
+async def test_same_name_in_another_cluster_does_not_erase_skill_recall(
+    storage: Storage,
+) -> None:
+    await storage.index.ensure_business_indexes()
+    deps = _markdown_deps(storage.root.root)
+    store = deps.stores.agent_skill
+    _seed_cluster(deps, cluster_id="cl_old")
+    _seed_cluster(deps, cluster_id="cl_new")
+    original = _skill(
+        "restore_db",
+        agent_id=_AGENT.owner_id,
+        cluster_id="cl_old",
+        source_case_ids=["ac_old"],
+    ).model_copy(update={"content": "canary verification"})
+    prior = await store.write(_AGENT, original)
+    projection = AgentSkillHandler(
+        handler_deps(
+            memory_root=storage.root, tokenizer=build_tokenizer(), index=storage.repos
+        )
+    )
+    await projection.handle_added_or_modified(prior.md_path)
+
+    async def recall(term: str) -> list[str]:
+        hits = await storage.repos.agent_skill.sparse_search([term], None, limit=10)
+        return [row["id"] for row in hits]
+
+    assert await recall("canary") == [prior.id]
+    emitted = _algo_skill("restore_db").model_copy(
+        update={"content": "rollback procedure", "source_case_ids": ["ac_new"]}
+    )
+    with patch(_EXTRACTOR) as extractor_cls:
+        extractor_cls.return_value.aextract_with_reason = AsyncMock(
+            return_value=_produced(emitted)
+        )
+        await extract_agent_skill(_event(cluster_id="cl_new", quality_score=0.8), deps)
+        assert (
+            extractor_cls.return_value.aextract_with_reason.call_args.kwargs[
+                "existing_relevant_skills"
+            ]
+            == []
+        )
+
+    (new,) = await store.list_by_cluster(_AGENT, "cl_new")
+    await projection.handle_added_or_modified(new.ref.md_path)
+
+    assert await recall("canary") == [prior.id]
+    assert await recall("rollback") == [new.ref.id]
+    assert new.ref.id != prior.id
+    (old,) = await store.list_by_cluster(_AGENT, "cl_old")
+    assert old.item.source_case_ids == ["ac_old"]
+    assert new.item.source_case_ids == ["ac_new"]
 
 
 async def test_writes_the_skill_the_model_adds() -> None:

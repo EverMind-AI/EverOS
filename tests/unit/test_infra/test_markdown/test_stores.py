@@ -492,6 +492,62 @@ async def test_agent_skill_name_is_sanitized_for_storage(root: MemoryRoot) -> No
     assert ref.id == f"a1_{ref.entry_id}"
 
 
+async def test_extracted_skill_collision_keeps_suffix_within_name_limit(
+    root: MemoryRoot,
+) -> None:
+    store = MarkdownAgentSkillStore(root)
+    name = "x" * 50
+    old = AgentSkill(id="old", cluster_id="cl_1", name=name, content="existing")
+    new = AgentSkill(id="new", cluster_id="cl_2", name=name, content="new body")
+    old_ref = await store.write(_agent(), old)
+    new_ref = await store.write(_agent(), new, disambiguate=True)
+
+    assert new_ref.entry_id == "x" * 48 + "_2"
+    assert await store.write(_agent(), new, disambiguate=True) == new_ref
+
+    (stored,) = await store.list_by_cluster(_agent(), "cl_2")
+    updated = stored.item.model_copy(update={"content": "updated body"})
+    assert await store.write(_agent(), updated, disambiguate=True) == new_ref
+    (original,) = await store.list_by_cluster(_agent(), "cl_1")
+    (changed,) = await store.list_by_cluster(_agent(), "cl_2")
+    assert original.ref == old_ref and original.item.content == "existing"
+    assert changed.ref == new_ref and changed.item.content == "updated body"
+
+
+async def test_extracted_skill_respects_case_insensitive_paths(
+    root: MemoryRoot,
+) -> None:
+    store = MarkdownAgentSkillStore(root)
+    old = AgentSkill(id="old", cluster_id="cl_1", name="Fix_Django", content="existing")
+    new = AgentSkill(id="new", cluster_id="cl_2", name="fix_django", content="new body")
+    old_ref = await store.write(_agent(), old)
+    main = root.root / old_ref.md_path
+    alias_exists = main.parent.with_name("skill_fix_django").exists()
+
+    new_ref = await store.write(_agent(), new, disambiguate=True)
+
+    assert new_ref.entry_id == ("fix_django_2" if alias_exists else "fix_django")
+    (prior,) = await store.list_by_cluster(_agent(), "cl_1")
+    (created,) = await store.list_by_cluster(_agent(), "cl_2")
+    assert prior.ref == old_ref and prior.item.content == "existing"
+    assert created.ref == new_ref and created.item.content == "new body"
+
+
+async def test_extracted_skill_preserves_unparseable_target(root: MemoryRoot) -> None:
+    store = MarkdownAgentSkillStore(root)
+    old = AgentSkill(id="old", cluster_id="cl_1", name="restore", content="existing")
+    old_ref = await store.write(_agent(), old)
+    main = root.root / old_ref.md_path
+    malformed = "---\nname: [\n---\nRecovery notes."
+    main.write_text(malformed, encoding="utf-8")
+
+    new = AgentSkill(id="new", cluster_id="cl_2", name="restore", content="new body")
+    new_ref = await store.write(_agent(), new, disambiguate=True)
+
+    assert main.read_text(encoding="utf-8") == malformed
+    assert new_ref.entry_id == "restore_2"
+
+
 @pytest.mark.parametrize("store_type", [MarkdownEpisodeStore, MarkdownAtomicFactStore])
 @pytest.mark.parametrize("fail_path", [None, "b.md"])
 async def test_deprecation_groups_in_first_seen_order_and_preserves_partial_writes(
