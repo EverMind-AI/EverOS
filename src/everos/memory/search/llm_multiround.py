@@ -307,7 +307,8 @@ class LLMRoundDecider:
                 stop=True, queries=[], core=fallback, raw=raw, failed=True
             )
         core = _coerce_core_indices(reply.core, n_candidates)
-        queries = [q.strip() for q in reply.next_queries if q.strip()][
+        stripped_queries = (query.strip() for query in reply.next_queries)
+        queries = list(dict.fromkeys(filter(None, stripped_queries)))[
             : tune.max_subqueries
         ]
         return RoundDecision(stop=not queries, queries=queries, core=core, raw=raw)
