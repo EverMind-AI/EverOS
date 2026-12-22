@@ -33,6 +33,7 @@ from watchdog.observers import Observer
 
 from everos.core.observability.logging import get_logger
 from everos.infra.persistence import MemoryRoot
+from everos.infra.persistence.markdown import AgentSkillFrontmatter
 from everos.infra.persistence.sqlite import MdChangeStateRepo
 
 from .registry import KindSpec, match_kind
@@ -159,7 +160,7 @@ class _Handler(FileSystemEventHandler):
         # (src genuinely gone, dest the new home) keep both legs.
         if not Path(event.src_path).exists():
             self._enqueue(event.src_path, "deleted")
-        if isinstance(event, FileMovedEvent):
+        if isinstance(event, (FileMovedEvent, DirMovedEvent)):
             self._enqueue(event.dest_path, "added")
 
     def _enqueue(self, raw_path: str, change_type: str) -> None:
@@ -170,7 +171,26 @@ class _Handler(FileSystemEventHandler):
             self._loop.call_soon_threadsafe(self._on_md_change, rel)
         spec = match_kind(rel)
         if spec is None:
-            return
+            # A skill's indexed content includes its immediate Markdown
+            # references. Their events refresh the owning main file.
+            path = Path(rel)
+            references = AgentSkillFrontmatter.SKILL_REFERENCES_DIR_NAME
+            if path.parent.name == references and path.suffix == ".md":
+                skill_dir = path.parent.parent
+            elif path.name == references:
+                skill_dir = path.parent
+            else:
+                return
+            rel = (skill_dir / AgentSkillFrontmatter.SKILL_MAIN_FILENAME).as_posix()
+            spec = match_kind(rel)
+            raw_path = str(self._memory_root.root / rel)
+            if (
+                spec is None
+                or spec.name != "agent_skill"
+                or not Path(raw_path).is_file()
+            ):
+                return
+            change_type = "modified"
         # A late ``added`` / ``modified`` for a path that is already gone.
         # FSEvents coalesces and reorders: a create followed by an unlink
         # inside its latency window can deliver the modified leg last, and

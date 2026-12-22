@@ -31,6 +31,7 @@ from unittest.mock import patch
 import pytest
 from sqlmodel import SQLModel, select
 from watchdog.events import (
+    DirMovedEvent,
     FileCreatedEvent,
     FileDeletedEvent,
     FileModifiedEvent,
@@ -38,15 +39,19 @@ from watchdog.events import (
     FileSystemEvent,
 )
 
+from everos.component.tokenizer import build_tokenizer
+from everos.infra.cascade._projections import AgentSkillHandler
+from everos.infra.cascade._worker import CascadeWorker
 from everos.infra.cascade.registry import match_kind
 from everos.infra.cascade.scanner import CascadeScanner
 from everos.infra.cascade.watcher import CascadeWatcher, _enqueue_async, _Handler
 from everos.infra.persistence import MemoryRoot
+from everos.infra.persistence.markdown import AgentSkillFrontmatter, AgentSkillWriter
 from everos.infra.persistence.sqlite import (
     MdChangeState,
     session_scope,
 )
-from tests.fakes.storage import Storage
+from tests.fakes.storage import Storage, handler_deps
 
 _EPISODE_DIR = ("default_app", "default_project", "users", "u1", "episodes")
 # windows-latest delivers in about a second; the rest is margin for a loaded
@@ -149,6 +154,82 @@ async def test_created_enqueues_added(runtime: MemoryRoot, storage: Storage) -> 
     row = await _wait_row(storage, _rel(runtime.root, p), deadline=2)
     assert (row.kind, row.change_type, row.status) == ("episode", "added", "pending")
     assert row.mtime > 0
+
+
+async def test_skill_reference_changes_refresh_keyword_recall(
+    runtime: MemoryRoot, storage: Storage
+) -> None:
+    await storage.index.ensure_business_indexes()
+    ledger = storage.sqlite.md_change_state
+    handler = _Handler(runtime, asyncio.get_running_loop(), ledger)
+    projection = AgentSkillHandler(
+        handler_deps(
+            memory_root=runtime,
+            tokenizer=build_tokenizer(),
+            index=storage.repos,
+        )
+    )
+    worker = CascadeWorker({"agent_skill": projection}, ledger)
+    writer = AgentSkillWriter(runtime)
+    main = await writer.write_main(
+        "a1",
+        "rollout",
+        frontmatter=AgentSkillFrontmatter(
+            id="skill_rollout",
+            agent_id="a1",
+            name="rollout",
+            description="Verify deployment",
+            confidence=0.8,
+            maturity_score=0.6,
+        ),
+        body="Check service health.",
+    )
+    main_rel = _rel(runtime.root, main)
+    handler.on_created(FileCreatedEvent(str(main)))
+    await _settle()
+    assert await worker.drain_once() == 1
+
+    async def recall(term: str) -> list[str]:
+        hits = await storage.repos.agent_skill.sparse_search([term], None, limit=10)
+        return [row["id"] for row in hits]
+
+    assert await recall("canary") == []
+    ref = await writer.write_reference("a1", "rollout", "details", "canary")
+    handler.on_created(FileCreatedEvent(str(ref)))
+    await _settle()
+    assert await worker.drain_once() == 1
+    assert await recall("canary") == ["a1_rollout"]
+
+    ref.write_text("rollback", encoding="utf-8")
+    handler.on_modified(FileModifiedEvent(str(ref)))
+    await _settle()
+    assert await worker.drain_once() == 1
+    assert await recall("canary") == []
+    assert await recall("rollback") == ["a1_rollout"]
+
+    ref.unlink()
+    handler.on_deleted(FileDeletedEvent(str(ref)))
+    await _settle()
+    assert await worker.drain_once() == 1
+    assert await recall("rollback") == []
+    assert await recall("deployment") == ["a1_rollout"]
+
+    ref = await writer.write_reference("a1", "rollout", "details", "canary")
+    handler.on_created(FileCreatedEvent(str(ref)))
+    await _settle()
+    assert await worker.drain_once() == 1
+    moved = ref.parent.with_name("saved_references")
+    ref.parent.rename(moved)
+    handler.on_moved(DirMovedEvent(str(ref.parent), str(moved)))
+    await _settle()
+    assert await worker.drain_once() == 1
+    assert await recall("canary") == []
+    moved.rename(ref.parent)
+    handler.on_moved(DirMovedEvent(str(moved), str(ref.parent)))
+    await _settle()
+    assert await worker.drain_once() == 1
+    assert await recall("canary") == ["a1_rollout"]
+    assert await _all_paths(storage) == [main_rel]
 
 
 async def test_modified_enqueues_modified(
