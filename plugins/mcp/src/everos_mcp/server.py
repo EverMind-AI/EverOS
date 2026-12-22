@@ -231,8 +231,8 @@ async def add_memory(
 
     Use this when the user shares something that should outlast this
     conversation: a preference ("I want reports in Chinese"), a habit, a
-    decision, or a long-term goal. Pass what the user said as user_message
-    and/or your reply as assistant_message.
+    decision, or a long-term goal. Pass the user's own words in user_message
+    (required). You may include your reply in assistant_message for context.
 
     By default it returns at once and extraction runs in the background,
     and a failure is reported on a later tool result. Set wait=true to block
@@ -241,24 +241,25 @@ async def add_memory(
     list_memories shows them sooner than search_memory.
     """
     conv = _conversation(ctx)
-    if not user_message and not assistant_message:
-        return conv.reply("Error: provide user_message and/or assistant_message.")
+    if not user_message.strip():
+        return conv.reply(
+            "Error: provide the user's own words in user_message. "
+            "An assistant reply alone cannot create a personal memory."
+        )
     finding = find_secret_in([user_message, assistant_message])
     if finding:
         return conv.reply(refusal(finding))
     s = conv.settings
     ts = now_ms()
-    messages = []
-    if user_message:
-        messages.append(
-            {
-                "sender_id": s.user_id,
-                "sender_name": USER_SENDER_NAME,
-                "role": "user",
-                "timestamp": ts,
-                "content": user_message,
-            }
-        )
+    messages = [
+        {
+            "sender_id": s.user_id,
+            "sender_name": USER_SENDER_NAME,
+            "role": "user",
+            "timestamp": ts,
+            "content": user_message,
+        }
+    ]
     if assistant_message:
         messages.append(
             {
@@ -596,7 +597,9 @@ async def recall_agent_experience(
     conv = _conversation(ctx)
     if not task.strip():
         return conv.reply("Error: task must describe the task at hand in a few keywords.")
-    data = await conv.client.search(task, top_k=_top_k(top_k), agent=True)
+    # Case-only hybrid search works without the skill reranker. Keep the
+    # output filter too for older servers that still return both kinds.
+    data = await conv.client.search(task, top_k=_top_k(top_k), agent=True, agent_kind=kind)
     parts: list[str] = []
     if kind in ("case", "both"):
         cases = data.get("agent_cases") or []

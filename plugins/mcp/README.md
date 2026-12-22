@@ -95,7 +95,7 @@ about it.
 | Tool | Purpose |
 |---|---|
 | `search_memory` | Relevance search over stored memories (optionally with the user profile) |
-| `add_memory` | Store a durable fact or exchange; saves in the background by default (`wait=true` to wait for the flush response, which can still be queued) |
+| `add_memory` | Provide the user's own words in `user_message`. An optional `assistant_message` adds context. Saves run in the background by default. With `wait=true`, the tool waits for the flush response, which can still be `queued`. |
 | `get_profile` | The synthesized user profile (facts, traits, preferences) |
 | `list_memories` | Chronological, paginated browsing; each memory shows its id |
 | `delete_session` | Delete what this connection stored (memories + cases distilled from its trajectories); the profile and learned skills are kept |
@@ -117,6 +117,9 @@ permission prompt; `delete_session` and `delete_memories` are marked destructive
   silently believes something was remembered.
 - Trajectories need more than three tool-call rounds to pass the distillation quality
   gate; shorter ones are stored as episodes but produce no case.
+- On servers with single-kind search, `recall_agent_experience(kind="case")`
+  skips skill retrieval and works without a skill reranker. An older server
+  that rejects the selector receives the original combined search request.
 
 ## Configuration
 
@@ -134,6 +137,9 @@ permission prompt; `delete_session` and `delete_memories` are marked destructive
 Set `EVEROS_BASE_URL` to your own [EverOS](https://github.com/EverMind-AI/EverOS)
 deployment. No API key is required when the URL is not an evermind.ai host.
 `delete_session` and `delete_memories` need EverOS 1.6.0 or later.
+
+Use the final API URL. A redirect or a maintenance page raises a tool error.
+If a write returns an unexpected response, check the stored memories before retrying.
 
 ```bash
 claude mcp add everos -e EVEROS_BASE_URL=http://127.0.0.1:8000 -- uvx everos-mcp

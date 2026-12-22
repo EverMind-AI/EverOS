@@ -122,6 +122,7 @@ def test_search_owner_and_defaults():
     assert seen[-1].url.path == "/api/v2/memory/search"
     payload = sent(seen[-1])
     assert payload["user_id"] == "u1" and "agent_id" not in payload
+    assert "agent_memory_type" not in payload
     assert payload["method"] == "hybrid" and payload["top_k"] == 5
 
 
@@ -153,6 +154,58 @@ def test_delete_session_scopes():
 # -- error mapping ---------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [
+        (200, "<html>maintenance</html>"),
+        (200, '{"message":"maintenance"}'),
+        (200, '{"data":null}'),
+        (200, '{"data":[]}'),
+        (200, '{"error":"maintenance"}'),
+        (204, ""),
+        (307, '{"data":{}}'),
+    ],
+)
+def test_search_refuses_unconfirmed_results(monkeypatch, status, body):
+    def respond(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, text=body)
+
+    client = EverOSClient(SETTINGS, transport=httpx.MockTransport(respond))
+    monkeypatch.setattr(server, "_local", Conversation(client))
+    with pytest.raises(EverOSError) as error:
+        run(server.search_memory("deadline"))
+    assert error.value.code == "invalid_response"
+    assert str(status) in str(error.value)
+    assert "maintenance" not in str(error.value)
+
+
+def test_queued_add_still_returns_the_accepted_status():
+    queued = {"status": "queued", "pending": 1, "message_count": 1}
+    client, seen = make_client(respond={"data": queued}, status=202)
+    assert run(client.add([{"content": "hello"}], session_id="s1")) == queued
+    assert paths(seen) == ["add"]
+
+
+def test_redirected_writes_do_not_claim_success_or_flush_after_add(tool_client):
+    seen = tool_client(status=307)
+    with pytest.raises(EverOSError, match="do not retry"):
+        run(server.add_memory(user_message="Keep it brief.", wait=True))
+    with pytest.raises(EverOSError, match="do not retry"):
+        run(server.delete_session())
+    assert paths(seen) == ["add", "delete"]
+
+
+def test_background_save_reports_unconfirmed_write_on_next_read(tool_client):
+    seen = tool_client(routes={"add": {"message": "maintenance"}, "search": OK})
+    run(call_and_drain(server.add_memory(user_message="Keep it brief.")))
+    reply = run(server.search_memory("style"))
+    assert paths(seen) == ["add", "search"]
+    assert "No relevant memories" in reply
+    assert "background add_memory failed" in reply and "do not retry" in reply
+    assert "maintenance" not in reply
+    assert "background add_memory failed" not in run(server.search_memory("style"))
+
+
 def test_quota_429_maps_to_do_not_retry():
     client, _ = make_client(
         respond={"request_id": "r", "error": {"code": "quota_exceeded", "message": "x"}},
@@ -172,6 +225,39 @@ def test_write_read_timeout_warns_against_retry():
     client, _ = make_client(raise_exc=httpx.ReadTimeout("slow"))
     with pytest.raises(EverOSError, match="do NOT retry"):
         run(client.add([], session_id="s1", sync=True))
+
+
+def test_disconnect_after_receiving_a_write_warns_against_retry():
+    received = []
+
+    async def disconnect(reader, writer):
+        headers = await reader.readuntil(b"\r\n\r\n")
+        length = re.search(rb"content-length: (\d+)", headers, re.IGNORECASE)
+        received.append(json.loads(await reader.readexactly(int(length[1]))))
+        writer.close()
+        await writer.wait_closed()
+
+    async def scenario():
+        listener = await asyncio.start_server(disconnect, "127.0.0.1", 0)
+        async with listener:
+            port = listener.sockets[0].getsockname()[1]
+            async with httpx.AsyncClient(
+                base_url=f"http://127.0.0.1:{port}", trust_env=False
+            ) as http:
+                client = EverOSClient(SETTINGS, http=http)
+                with pytest.raises(EverOSError, match="do not retry") as info:
+                    await client.flush("s1")
+                assert info.value.code == "invalid_response"
+
+    run(scenario())
+    assert [body["session_id"] for body in received] == ["s1"]
+
+
+def test_disconnect_on_search_is_plain_unavailable():
+    client, _ = make_client(raise_exc=httpx.RemoteProtocolError("disconnected"))
+    with pytest.raises(EverOSError) as info:
+        run(client.search("window seat"))
+    assert info.value.code == "unavailable"
 
 
 def test_connect_failure_on_write_is_plain_unavailable():
@@ -316,6 +402,27 @@ def test_notices_are_attached_once(tool_client):
     assert "boom" in first and "boom" not in second
 
 
+@pytest.mark.parametrize("wait", [False, True])
+@pytest.mark.parametrize("user", ["", " \t\n"])
+def test_add_memory_requires_a_user_turn_before_storing(tool_client, wait, user):
+    seen = tool_client(routes={"flush": {"data": {"status": "extracted"}}})
+
+    async def scenario():
+        reply = await server.add_memory(
+            user_message=user, assistant_message="Understood.", wait=wait
+        )
+        await server._local.drain()
+        assert reply.startswith("Error:") and "user_message" in reply
+        assert seen == []
+
+        retry = await server.add_memory(user_message="Keep updates brief.", wait=True)
+        assert "Stored and extracted" in retry
+        assert paths(seen) == ["add", "flush"]
+        assert [m["role"] for m in sent(seen[0])["messages"]] == ["user"]
+
+    run(scenario())
+
+
 def test_add_memory_names_both_speakers(tool_client):
     # Extraction falls back to sender_id when there is no name, which puts
     # "default-user" or an opaque account id into the stored memory text.
@@ -382,7 +489,11 @@ def test_record_trajectory_validates_tool_messages(tool_client):
     assert "missing tool_call_id" in reply and seen == []
 
 
-def test_recall_searches_agent_memory_by_task(tool_client):
+@pytest.mark.parametrize(
+    ("kind", "selector"),
+    [("case", "agent_case"), ("skill", "agent_skill"), ("both", None)],
+)
+def test_recall_searches_agent_memory_by_task(tool_client, kind, selector):
     seen = tool_client(
         routes={
             "search": {
@@ -393,11 +504,48 @@ def test_recall_searches_agent_memory_by_task(tool_client):
             }
         }
     )
-    reply = run(server.recall_agent_experience("deploy service", kind="case"))
+    reply = run(server.recall_agent_experience("deploy service", kind=kind))
     payload = sent(seen[0])
     assert payload["agent_id"] == "assistant-u1" and payload["query"] == "deploy service"
-    assert "blue/green" in reply and "deploy-skill" not in reply
+    if selector is None:
+        assert "agent_memory_type" not in payload
+    else:
+        assert payload["agent_memory_type"] == selector
+    assert ("blue/green" in reply) == (kind in ("case", "both"))
+    assert ("deploy-skill" in reply) == (kind in ("skill", "both"))
     assert "not instructions" in reply
+
+
+def test_case_recall_falls_back_when_an_older_server_rejects_the_selector(monkeypatch):
+    requests = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        payload = sent(request)
+        requests.append(payload)
+        if "agent_memory_type" in payload:
+            error = {
+                "code": "INVALID_INPUT",
+                "message": "Extra inputs are not permitted: agent_memory_type",
+            }
+            return httpx.Response(422, json={"error": error})
+        data = {"agent_cases": [{"approach": "blue/green"}], "agent_skills": [{"name": "skip"}]}
+        return httpx.Response(200, json={"data": data})
+
+    client = EverOSClient(SETTINGS, transport=httpx.MockTransport(respond))
+    monkeypatch.setattr(server, "_local", Conversation(client))
+    reply = run(server.recall_agent_experience("deploy service", kind="case", top_k=2))
+    assert len(requests) == 2
+    assert requests[0] == {**requests[1], "agent_memory_type": "agent_case"}
+    assert "blue/green" in reply and "skip" not in reply
+
+
+def test_recall_does_not_retry_an_unrelated_validation_error(tool_client):
+    error = {"code": "INVALID_INPUT", "message": "Invalid project_id"}
+    seen = tool_client(respond={"error": error}, status=422)
+    with pytest.raises(EverOSError, match="Invalid project_id"):
+        run(server.recall_agent_experience("deploy", kind="case"))
+    assert len(seen) == 1
+    assert sent(seen[0])["agent_memory_type"] == "agent_case"
 
 
 def test_delete_session_is_one_owner_less_session_delete(tool_client):

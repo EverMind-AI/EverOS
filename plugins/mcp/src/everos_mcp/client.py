@@ -10,7 +10,7 @@ Envelope: success `{"request_id": ..., "data": {...}}`, error
 from __future__ import annotations
 
 import time
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -95,6 +95,17 @@ class EverOSClient:
                 "unavailable", f"EverOS at {self.settings.base_url} timed out: {exc!r}"
             ) from exc
         except httpx.HTTPError as exc:
+            # A dropped response can follow a committed write. Connection
+            # setup failures still take the ordinary unavailable path.
+            if write and isinstance(
+                exc,
+                (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError, httpx.DecodingError),
+            ):
+                raise EverOSError(
+                    "invalid_response",
+                    "EverOS lost the response to a write. The outcome is unknown; "
+                    "please do not retry before checking it.",
+                ) from exc
             hint = ""
             if (self._http.base_url.host or "") in ("127.0.0.1", "localhost", "::1"):
                 hint = " — is the local server running? Start it with `everos server start`"
@@ -108,12 +119,25 @@ class EverOSClient:
         except ValueError:
             body = {}
 
-        error = body.get("error") if isinstance(body, dict) else None
+        if not isinstance(body, dict):
+            body = {}
+        error = body.get("error")
+        if resp.is_success and not error and isinstance(body.get("data"), dict):
+            return body["data"]
+        if not isinstance(error, dict):
+            error = {}
         if resp.status_code < 400 and not error:
-            return (body.get("data") or {}) if isinstance(body, dict) else {}
+            # A proxy can send a redirect or a 200 maintenance page instead
+            # of an API response. Neither confirms a read or a write.
+            message = (
+                f"Unexpected EverOS response (HTTP {resp.status_code}). Check EVEROS_BASE_URL."
+            )
+            if write:
+                message += " The write outcome is unknown. Please do not retry before checking it."
+            raise EverOSError("invalid_response", message)
 
-        code = (error or {}).get("code") or str(resp.status_code)
-        message = (error or {}).get("message") or resp.text[:300]
+        code = error.get("code") or str(resp.status_code)
+        message = error.get("message") or resp.text[:300]
         if resp.status_code == 429 and code in ("resource_exhausted", "quota_exceeded"):
             message = (
                 "the EverOS account's usage quota (MCU) is exhausted; writing/reading "
@@ -164,18 +188,29 @@ class EverOSClient:
         method: str = "hybrid",
         include_profile: bool = False,
         agent: bool = False,
+        agent_kind: Literal["case", "skill", "both"] = "both",
     ) -> dict[str, Any]:
-        return await self._post(
-            "/api/v2/memory/search",
-            {
-                **self._scope(),
-                **self._owner(agent),
-                "query": query,
-                "method": method,
-                "top_k": top_k,
-                "include_profile": include_profile,
-            },
-        )
+        path = "/api/v2/memory/search"
+        payload = {
+            **self._scope(),
+            **self._owner(agent),
+            "query": query,
+            "method": method,
+            "top_k": top_k,
+            "include_profile": include_profile,
+        }
+        if agent and agent_kind != "both":
+            try:
+                return await self._post(
+                    path, {**payload, "agent_memory_type": f"agent_{agent_kind}"}
+                )
+            except EverOSError as exc:
+                # Older v2 servers reject extra fields. Retry this read with
+                # the original payload only when they reject the selector.
+                invalid_input = exc.code in ("INVALID_INPUT", "invalid_argument")
+                if not invalid_input or "agent_memory_type" not in str(exc):
+                    raise
+        return await self._post(path, payload)
 
     async def get(
         self,
