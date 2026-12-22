@@ -95,6 +95,17 @@ class EverOSClient:
                 "unavailable", f"EverOS at {self.settings.base_url} timed out: {exc!r}"
             ) from exc
         except httpx.HTTPError as exc:
+            # A dropped response can follow a committed write. Connection
+            # setup failures still take the ordinary unavailable path.
+            if write and isinstance(
+                exc,
+                (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError, httpx.DecodingError),
+            ):
+                raise EverOSError(
+                    "invalid_response",
+                    "EverOS lost the response to a write. The outcome is unknown; "
+                    "please do not retry before checking it.",
+                ) from exc
             hint = ""
             if (self._http.base_url.host or "") in ("127.0.0.1", "localhost", "::1"):
                 hint = " — is the local server running? Start it with `everos server start`"
@@ -108,12 +119,25 @@ class EverOSClient:
         except ValueError:
             body = {}
 
-        error = body.get("error") if isinstance(body, dict) else None
+        if not isinstance(body, dict):
+            body = {}
+        error = body.get("error")
+        if resp.is_success and not error and isinstance(body.get("data"), dict):
+            return body["data"]
+        if not isinstance(error, dict):
+            error = {}
         if resp.status_code < 400 and not error:
-            return (body.get("data") or {}) if isinstance(body, dict) else {}
+            # A proxy can send a redirect or a 200 maintenance page instead
+            # of an API response. Neither confirms a read or a write.
+            message = (
+                f"Unexpected EverOS response (HTTP {resp.status_code}). Check EVEROS_BASE_URL."
+            )
+            if write:
+                message += " The write outcome is unknown. Please do not retry before checking it."
+            raise EverOSError("invalid_response", message)
 
-        code = (error or {}).get("code") or str(resp.status_code)
-        message = (error or {}).get("message") or resp.text[:300]
+        code = error.get("code") or str(resp.status_code)
+        message = error.get("message") or resp.text[:300]
         if resp.status_code == 429 and code in ("resource_exhausted", "quota_exceeded"):
             message = (
                 "the EverOS account's usage quota (MCU) is exhausted; writing/reading "

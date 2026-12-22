@@ -154,6 +154,58 @@ def test_delete_session_scopes():
 # -- error mapping ---------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [
+        (200, "<html>maintenance</html>"),
+        (200, '{"message":"maintenance"}'),
+        (200, '{"data":null}'),
+        (200, '{"data":[]}'),
+        (200, '{"error":"maintenance"}'),
+        (204, ""),
+        (307, '{"data":{}}'),
+    ],
+)
+def test_search_refuses_unconfirmed_results(monkeypatch, status, body):
+    def respond(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, text=body)
+
+    client = EverOSClient(SETTINGS, transport=httpx.MockTransport(respond))
+    monkeypatch.setattr(server, "_local", Conversation(client))
+    with pytest.raises(EverOSError) as error:
+        run(server.search_memory("deadline"))
+    assert error.value.code == "invalid_response"
+    assert str(status) in str(error.value)
+    assert "maintenance" not in str(error.value)
+
+
+def test_queued_add_still_returns_the_accepted_status():
+    queued = {"status": "queued", "pending": 1, "message_count": 1}
+    client, seen = make_client(respond={"data": queued}, status=202)
+    assert run(client.add([{"content": "hello"}], session_id="s1")) == queued
+    assert paths(seen) == ["add"]
+
+
+def test_redirected_writes_do_not_claim_success_or_flush_after_add(tool_client):
+    seen = tool_client(status=307)
+    with pytest.raises(EverOSError, match="do not retry"):
+        run(server.add_memory(user_message="Keep it brief.", wait=True))
+    with pytest.raises(EverOSError, match="do not retry"):
+        run(server.delete_session())
+    assert paths(seen) == ["add", "delete"]
+
+
+def test_background_save_reports_unconfirmed_write_on_next_read(tool_client):
+    seen = tool_client(routes={"add": {"message": "maintenance"}, "search": OK})
+    run(call_and_drain(server.add_memory(user_message="Keep it brief.")))
+    reply = run(server.search_memory("style"))
+    assert paths(seen) == ["add", "search"]
+    assert "No relevant memories" in reply
+    assert "background add_memory failed" in reply and "do not retry" in reply
+    assert "maintenance" not in reply
+    assert "background add_memory failed" not in run(server.search_memory("style"))
+
+
 def test_quota_429_maps_to_do_not_retry():
     client, _ = make_client(
         respond={"request_id": "r", "error": {"code": "quota_exceeded", "message": "x"}},
@@ -173,6 +225,39 @@ def test_write_read_timeout_warns_against_retry():
     client, _ = make_client(raise_exc=httpx.ReadTimeout("slow"))
     with pytest.raises(EverOSError, match="do NOT retry"):
         run(client.add([], session_id="s1", sync=True))
+
+
+def test_disconnect_after_receiving_a_write_warns_against_retry():
+    received = []
+
+    async def disconnect(reader, writer):
+        headers = await reader.readuntil(b"\r\n\r\n")
+        length = re.search(rb"content-length: (\d+)", headers, re.IGNORECASE)
+        received.append(json.loads(await reader.readexactly(int(length[1]))))
+        writer.close()
+        await writer.wait_closed()
+
+    async def scenario():
+        listener = await asyncio.start_server(disconnect, "127.0.0.1", 0)
+        async with listener:
+            port = listener.sockets[0].getsockname()[1]
+            async with httpx.AsyncClient(
+                base_url=f"http://127.0.0.1:{port}", trust_env=False
+            ) as http:
+                client = EverOSClient(SETTINGS, http=http)
+                with pytest.raises(EverOSError, match="do not retry") as info:
+                    await client.flush("s1")
+                assert info.value.code == "invalid_response"
+
+    run(scenario())
+    assert [body["session_id"] for body in received] == ["s1"]
+
+
+def test_disconnect_on_search_is_plain_unavailable():
+    client, _ = make_client(raise_exc=httpx.RemoteProtocolError("disconnected"))
+    with pytest.raises(EverOSError) as info:
+        run(client.search("window seat"))
+    assert info.value.code == "unavailable"
 
 
 def test_connect_failure_on_write_is_plain_unavailable():
