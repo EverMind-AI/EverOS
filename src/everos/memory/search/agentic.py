@@ -282,14 +282,23 @@ def _with_doc_metadata(candidate: Candidate) -> Candidate:
     reads ``metadata["episode"]`` as a dict with ``subject`` + ``content``
     and the date from a ms-epoch ``metadata["timestamp"]``. The recalled
     metadata carries the body as a flat ``episode`` string; the flat body is
-    also kept as ``text`` for the cross-encoder.
+    also kept as ``text`` for the cross-encoder. For an empty body (recallable
+    by its subject or atomic facts), both consumers use the same nonempty
+    passage, so one incomplete episode cannot abort the entire search.
     """
     metadata: dict[str, Any] = dict(candidate.metadata)
     episode = metadata.get("episode")
     if isinstance(episode, str):
-        metadata["text"] = episode
+        passage = episode
+        if not passage.strip():
+            passage = (
+                (metadata.get("summary") or "").strip()
+                or (metadata.get("subject") or "").strip()
+                or "(empty)"
+            )
+        metadata["text"] = passage
         metadata["episode"] = {
             "subject": metadata.get("subject", ""),
-            "content": episode,
+            "content": passage,
         }
     return candidate.model_copy(update={"metadata": metadata})
