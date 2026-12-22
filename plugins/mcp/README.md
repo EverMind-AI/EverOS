@@ -106,6 +106,9 @@ about it.
 Read-only tools carry the MCP `readOnlyHint` annotation, so hosts can run them without a
 permission prompt; `delete_session` and `delete_memories` are marked destructive.
 
+If the server does not confirm the deletion count, the tool reports an
+unknown outcome. Check the stored memories before repeating the request.
+
 **After deletion**
 
 On EverOS Cloud, a delete can leave derived memories such as the profile or
@@ -125,7 +128,8 @@ Servers that omit the stale flag retain their existing profile behavior.
   the last minute may not be indexed yet, and `list_memories` shows new entries sooner than
   `search_memory`.
 - The next tool result reports queued or unsuccessful background saves. A queued
-  write is already accepted. Do not resubmit it.
+  write is already accepted. Do not resubmit it. Both Cloud's `queued: true`
+  and a self-hosted `status: "queued"` indicate pending extraction.
 - If an add or flush response has a missing or unrecognized status, the write
   outcome is unknown. Check stored memories before retrying.
 - Trajectories need more than three tool-call rounds to pass the distillation quality

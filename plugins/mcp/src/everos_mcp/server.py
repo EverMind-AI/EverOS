@@ -397,7 +397,7 @@ async def delete_session(ctx: Context | None = None) -> str:
                 "Nothing was deleted; call delete_session again in a minute."
             )
         raise
-    count = result.get("count", 0)
+    count = result["count"]
     pending_cases = ""
     if conv.last_trajectory_at is not None and time.monotonic() - conv.last_trajectory_at < 600:
         pending_cases = (
@@ -470,7 +470,7 @@ async def delete_memories(memory_ids: list[str], ctx: Context | None = None) -> 
                 "search_memory show it inside [id ...]."
             )
         raise
-    deleted = result.get("deleted", 0)
+    deleted = result["deleted"]
     missing = (
         "already deleted, not this user's, outside the configured app and project, or "
         "not a memory id from list_memories/search_memory"

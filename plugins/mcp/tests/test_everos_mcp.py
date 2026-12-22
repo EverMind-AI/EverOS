@@ -147,7 +147,7 @@ def test_flush_path():
 
 
 def test_delete_session_scopes():
-    client, seen = make_client()
+    client, seen = make_client(respond={"data": {"count": 0}})
     run(client.delete_session("s1"))
     run(client.delete_session("traj-x", owner=False))
     first, second = sent(seen[0]), sent(seen[1])
@@ -230,6 +230,22 @@ def test_write_read_timeout_warns_against_retry():
     client, _ = make_client(raise_exc=httpx.ReadTimeout("slow"))
     with pytest.raises(EverOSError, match="do NOT retry"):
         run(client.add([], session_id="s1", sync=True))
+
+
+@pytest.mark.parametrize("error", [httpx.ReadTimeout, httpx.WriteTimeout])
+def test_background_write_timeout_is_unconfirmed(tool_client, error):
+    seen = tool_client(raise_exc=error("slow"))
+    run(call_and_drain(server.add_memory(user_message="Keep it brief.")))
+    note = server._local.reply("Next call")
+    assert "unconfirmed" in note and "failed" not in note and "do NOT retry" in note
+    assert paths(seen) == ["add"]
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectTimeout, httpx.PoolTimeout])
+def test_background_setup_timeout_is_a_failure(tool_client, error):
+    tool_client(raise_exc=error("busy"))
+    run(call_and_drain(server.add_memory(user_message="Keep it brief.")))
+    assert "add_memory failed" in server._local.reply("Next call")
 
 
 def test_disconnect_after_receiving_a_write_warns_against_retry():
@@ -383,6 +399,33 @@ def test_queued_flush_does_not_confirm_partial_extraction(tool_client):
     assert "queued" in reply
     assert "Stored and extracted" not in reply
     assert paths(seen) == ["add", "flush"]
+
+
+@pytest.mark.parametrize("added", ["accumulated", "extracted", "queued"])
+def test_cloud_flush_queued_flag_takes_precedence(tool_client, added):
+    seen = tool_client(
+        routes={
+            "add": {"data": {"status": added}},
+            "flush": {"data": {"status": "no_extraction", "queued": True, "task_id": "task-1"}},
+        }
+    )
+    reply = run(server.add_memory(user_message="Keep it brief.", wait=True))
+    assert "queued" in reply and "Do not resubmit" in reply
+    assert "Stored and extracted" not in reply and "task-1" not in reply
+    assert paths(seen) == ["add", "flush"]
+
+
+@pytest.mark.parametrize("queued", [None, False])
+def test_inline_flush_preserves_no_extraction(queued):
+    client, _ = make_client(respond={"data": {"status": "no_extraction", "queued": queued}})
+    assert run(client.flush("s1"))["status"] == "no_extraction"
+
+
+@pytest.mark.parametrize("data", [{"queued": True}, {"status": "extracted", "queued": "false"}])
+def test_malformed_flush_is_not_confirmed(data):
+    client, _ = make_client(respond={"data": data})
+    with pytest.raises(EverOSError, match="do not retry"):
+        run(client.flush("s1"))
 
 
 def test_background_save_reports_a_queued_tail_once(tool_client):
@@ -586,6 +629,31 @@ def test_recall_does_not_retry_an_unrelated_validation_error(tool_client):
         run(server.recall_agent_experience("deploy", kind="case"))
     assert len(seen) == 1
     assert sent(seen[0])["agent_memory_type"] == "agent_case"
+
+
+@pytest.mark.parametrize("session", [True, False])
+@pytest.mark.parametrize("count", [None, True, -1, "1", 1.5])
+def test_invalid_delete_counts_are_unconfirmed(tool_client, session, count):
+    field = "count" if session else "deleted"
+    seen = tool_client(respond={"data": {field: count}})
+    with pytest.raises(EverOSError, match="do not retry") as error:
+        run(server.delete_session() if session else server.delete_memories(["a"]))
+    assert error.value.code == "invalid_response"
+    assert paths(seen) == (["delete"] if session else ["delete_by_ids"])
+
+
+@pytest.mark.parametrize("data", [{}, {"success": False, "deleted": 1}, {"deleted": 2}])
+def test_delete_rejects_missing_or_contradictory_results(tool_client, data):
+    seen = tool_client(respond={"data": data})
+    with pytest.raises(EverOSError, match="do not retry"):
+        run(server.delete_memories(["a", "a"]))
+    assert paths(seen) == ["delete_by_ids"]
+
+
+def test_session_delete_requires_count(tool_client):
+    tool_client(respond={"data": {}})
+    with pytest.raises(EverOSError, match="do not retry"):
+        run(server.delete_session())
 
 
 def test_delete_session_is_one_owner_less_session_delete(tool_client):

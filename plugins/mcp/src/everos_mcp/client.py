@@ -84,12 +84,11 @@ class EverOSClient:
             # Connect and pool timeouts happen before the request is sent, so
             # nothing can have been stored and a retry is safe.
             if write and not isinstance(exc, (httpx.ConnectTimeout, httpx.PoolTimeout)):
-                # The request reached the server; it may well have been applied.
+                # The server may already have applied the write.
                 raise EverOSError(
                     "timeout",
-                    "EverOS did not answer in time, but the write may still have "
-                    "been stored — do NOT retry (that would duplicate it); check "
-                    "with list_memories in a minute instead",
+                    "EverOS did not answer in time. The write outcome is unknown. "
+                    "Please do NOT retry before checking it.",
                 ) from exc
             raise EverOSError(
                 "unavailable", f"EverOS at {self.settings.base_url} timed out: {exc!r}"
@@ -192,6 +191,17 @@ class EverOSClient:
             write=True,
         )
         self._check_status(data, "flush", ("extracted", "no_extraction", "queued"))
+        # Cloud uses a separate flag alongside no_extraction. Normalize it to
+        # the self-hosted status before combining the add and flush outcomes.
+        queued = data.get("queued")
+        if queued is not None and not isinstance(queued, bool):
+            raise EverOSError(
+                "invalid_response",
+                "Invalid flush queue flag. The write outcome is unknown. "
+                "Please do not retry before checking it.",
+            )
+        if queued:
+            return {**data, "status": "queued"}
         return data
 
     async def search(
@@ -245,6 +255,20 @@ class EverOSClient:
             },
         )
 
+    @staticmethod
+    def _check_delete(data: dict[str, Any], field: str, *, limit: int | None = None) -> None:
+        count = data.get(field)
+        if (
+            data.get("success", True) is not True
+            or type(count) is not int
+            or count < 0
+            or (limit is not None and count > limit)
+        ):
+            raise EverOSError(
+                "invalid_response",
+                "EverOS did not confirm the deletion. Please do not retry before checking it.",
+            )
+
     async def delete_session(self, session_id: str, *, owner: bool = True) -> dict[str, Any]:
         """Delete what one session produced. The user profile survives: it is
         not session-derived (v2 API-009). With owner=False the delete is keyed
@@ -252,14 +276,16 @@ class EverOSClient:
         payload = {**self._scope(), "session_id": session_id}
         if owner:
             payload.update(self._owner(False))
-        return await self._post("/api/v2/memory/delete", payload, write=True)
+        data = await self._post("/api/v2/memory/delete", payload, write=True)
+        self._check_delete(data, "count")
+        return data
 
     async def delete_by_ids(self, memory_ids: list[str]) -> dict[str, Any]:
         """Delete episodes by id, guarded to this user and scope: an id another
         user owns, or one in another app or project, counts as not found.
         Self-hosted EverOS locates the files by the scope; the cloud checks it
         as a guard."""
-        return await self._post(
+        data = await self._post(
             "/api/v2/memory/delete_by_ids",
             {
                 **self._scope(),
@@ -269,3 +295,5 @@ class EverOSClient:
             },
             write=True,
         )
+        self._check_delete(data, "deleted", limit=len(set(memory_ids)))
+        return data

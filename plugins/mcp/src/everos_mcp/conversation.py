@@ -82,7 +82,7 @@ class Conversation:
             try:
                 await coro
             except EverOSError as exc:
-                outcome = "unconfirmed" if exc.code == "invalid_response" else "failed"
+                outcome = "unconfirmed" if exc.code in ("invalid_response", "timeout") else "failed"
                 self.note(f"background {label} {outcome}: {exc}")
             except Exception as exc:  # never let a background task die silently
                 log.exception("background %s crashed", label)
