@@ -33,7 +33,7 @@ def format_memory_block(search_data: dict[str, Any], *, max_chars: int = 4000) -
     """
     sections: list[str] = []
 
-    profile = _extract_profile_text(search_data.get("profile"))
+    profile = _format_profiles(search_data.get("profiles"))
     if profile:
         sections.append(f"User profile:\n{profile}")
 
@@ -72,12 +72,24 @@ def format_memory_block(search_data: dict[str, Any], *, max_chars: int = 4000) -
     return f"{header}{body}{footer}"
 
 
-def _extract_profile_text(profile: Any) -> str:
-    if isinstance(profile, str):
-        return profile.strip()
-    if isinstance(profile, dict):
-        for key in ("content", "summary", "text", "profile", "markdown"):
-            val = profile.get(key)
-            if isinstance(val, str) and val.strip():
-                return val.strip()
-    return ""
+def _format_profiles(profiles: Any) -> str:
+    """Render the search response's ``profiles`` (at most one per user) as text lines."""
+    lines: list[str] = []
+    for item in profiles if isinstance(profiles, list) else []:
+        data = item.get("profile_data") if isinstance(item, dict) else None
+        if not isinstance(data, dict):
+            continue
+        summary = str(data.get("summary") or "").strip()
+        if summary:
+            lines.append(summary)
+        for key, label_key in (("explicit_info", "category"), ("implicit_traits", "trait")):
+            entries = data.get(key)
+            for entry in entries if isinstance(entries, list) else []:
+                # Early profiles stored an entry as a bare sentence.
+                if not isinstance(entry, dict):
+                    entry = {"description": entry}
+                description = str(entry.get("description") or "").strip()
+                label = str(entry.get(label_key) or "").strip()
+                if description:
+                    lines.append(f"- {label}: {description}" if label else f"- {description}")
+    return "\n".join(lines)

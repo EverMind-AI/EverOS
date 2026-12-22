@@ -17,7 +17,22 @@ def test_format_memory_block_respects_budget_and_handles_empty() -> None:
 
     block = format_memory_block(
         {
-            "profile": {"summary": "Prefers concise answers and 22C cabin temp."},
+            "profiles": [
+                {
+                    "id": "alice",
+                    "user_id": "alice",
+                    "profile_data": {
+                        "summary": "Prefers concise answers and 22C cabin temp.",
+                        "explicit_info": [
+                            {"category": "diet", "description": "Is vegetarian."},
+                            "Lives in Bern.",
+                        ],
+                        "implicit_traits": [
+                            {"trait": "planner", "description": "Books trips early."}
+                        ],
+                    },
+                }
+            ],
             "episodes": [
                 {
                     "timestamp": "2026-12-20T09:00:00Z",
@@ -31,7 +46,8 @@ def test_format_memory_block_respects_budget_and_handles_empty() -> None:
     assert block is not None
     assert block.startswith("<everos-memory>")
     assert block.endswith("</everos-memory>")
-    assert "Prefers concise answers" in block
+    assert "User profile:\nPrefers concise answers" in block
+    assert "- diet: Is vegetarian.\n- Lives in Bern.\n- planner: Books trips early." in block
     assert "[2026-12-20] Cabin settings:" in block
     assert len(block) <= 500
 

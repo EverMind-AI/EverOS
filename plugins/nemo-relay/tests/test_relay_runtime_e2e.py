@@ -70,7 +70,15 @@ async def test_live_nemo_relay_managed_llm_recall_and_capture(
                 json={
                     "request_id": f"search-{provider}",
                     "data": {
-                        "profile": {"summary": "Driver Alice prefers 22 degrees Celsius."},
+                        "profiles": [
+                            {
+                                "id": "alice",
+                                "user_id": "alice",
+                                "profile_data": {
+                                    "summary": "Driver Alice prefers 22 degrees Celsius."
+                                },
+                            }
+                        ],
                         "episodes": [
                             {
                                 "timestamp": "2026-12-20T08:00:00Z",
