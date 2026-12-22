@@ -245,33 +245,57 @@ _H3_RE = re.compile(r"^###\s+(.+?)\s*$", re.MULTILINE)
 _FENCE_RE = re.compile(r"^ {0,3}(?P<fence>`{3,}|~{3,})(?P<info>[^\n]*)$", re.MULTILINE)
 
 
+def _opens(fence: re.Match[str]) -> bool:
+    """Whether a fence line can open a block.
+
+    A backtick fence's info string may not contain a backtick.
+    """
+    marker, info = fence.group("fence"), fence.group("info")
+    return not (marker[0] == "`" and "`" in info)
+
+
+def _closes(fence: re.Match[str], opener: re.Match[str]) -> bool:
+    """Whether a fence line closes ``opener``.
+
+    Per CommonMark: the same fence character, at least as long as the
+    opener, and no info string of its own.
+    """
+    marker, info = fence.group("fence"), fence.group("info")
+    return (
+        marker[0] == opener.group("fence")[0]
+        and len(marker) >= len(opener.group("fence"))
+        and not info.strip()
+    )
+
+
 def _fenced_spans(
     text: str, start: int = 0, end: int | None = None
 ) -> list[tuple[int, int]]:
     """Spans of closed fenced code blocks within ``text[start:end]``.
 
     A heading or an inline field written inside one is an example, not a
-    field of this entry. Fence matching follows CommonMark: only a fence
-    of the same character, at least as long as the opener and with no
-    info string of its own, closes a block. A fence left unclosed opens
-    nothing: a stray fence line in a value would otherwise hide every
-    field below it, which costs more than the example it protects.
+    field of this entry. A fence left unclosed opens nothing: a stray
+    fence line in a value would otherwise hide every field below it,
+    which costs more than the example it protects. Nor does it consume
+    the fence lines that follow it — the scan resumes at the next one, so
+    a later block that closes independently (a tilde fence after a stray
+    backtick one, say) still protects the example inside it.
     """
+    fences = list(_FENCE_RE.finditer(text, start, len(text) if end is None else end))
     spans: list[tuple[int, int]] = []
-    opener: re.Match[str] | None = None
-    for match in _FENCE_RE.finditer(text, start, len(text) if end is None else end):
-        fence, info = match.group("fence"), match.group("info")
-        if opener is None:
-            # A backtick fence's info string may not contain a backtick.
-            if not (fence[0] == "`" and "`" in info):
-                opener = match
-        elif (
-            fence[0] == opener.group("fence")[0]
-            and len(fence) >= len(opener.group("fence"))
-            and not info.strip()
-        ):
-            spans.append((opener.start(), match.end()))
-            opener = None
+    i = 0
+    while i < len(fences):
+        opener = fences[i]
+        if _opens(opener):
+            closer = next(
+                (j for j in range(i + 1, len(fences)) if _closes(fences[j], opener)),
+                None,
+            )
+            if closer is not None:
+                spans.append((opener.start(), fences[closer].end()))
+                i = closer + 1
+                continue
+        i += 1
     return spans
 
 

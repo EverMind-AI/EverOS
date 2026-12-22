@@ -244,3 +244,19 @@ def test_parse_unclosed_fence_does_not_hide_later_sections() -> None:
     src = "### Summary\n```md\nstray fence\n\n### Body\nthe body"
     entry = parse_structured_entry(src)
     assert entry.sections == {"Summary": "```md\nstray fence", "Body": "the body"}
+
+
+def test_parse_unclosed_fence_leaves_a_later_closed_fence_intact() -> None:
+    """A stray fence does not consume the fence lines that follow it."""
+    src = (
+        "### Summary\n```md\nstray fence\n"
+        "### Body\nthe body\n"
+        "~~~md\n### Summary\nan example\n~~~\n"
+        "### Notes\nthe notes"
+    )
+    entry = parse_structured_entry(src)
+    assert entry.sections == {
+        "Summary": "```md\nstray fence",
+        "Body": "the body\n~~~md\n### Summary\nan example\n~~~",
+        "Notes": "the notes",
+    }
