@@ -292,6 +292,24 @@ class TestSeals(unittest.TestCase):
         self.assertEqual(out, "")
         self.assertEqual(len(self.fake.of("flush")), 1)
 
+    def test_pre_compress_keeps_its_session_while_waiting_for_capture(self):
+        provider = self.provider
+
+        class ResumeDuringWait:
+            def wait(self, timeout=None):
+                provider.on_session_switch("session-2", reset=False)
+                return True
+
+        provider._pending.append(ResumeDuringWait())
+        provider.on_pre_compress([])
+        provider._pending.clear()
+        provider.on_session_end([])
+
+        self.assertEqual(
+            [req["session_id"] for req in self.fake.of("flush")],
+            ["session-1", "session-2"],
+        )
+
     def test_session_switch_reset_seals_old_then_swaps(self):
         self.provider.on_session_switch("session-2", reset=True)
         flushes = self.fake.of("flush")
