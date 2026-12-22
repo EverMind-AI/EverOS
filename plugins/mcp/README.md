@@ -113,8 +113,10 @@ permission prompt; `delete_session` and `delete_memories` are marked destructive
 - Extraction finishing and the memory becoming searchable are two steps: memories saved in
   the last minute may not be indexed yet, and `list_memories` shows new entries sooner than
   `search_memory`.
-- A background save that fails is reported on the next tool result, so the model never
-  silently believes something was remembered.
+- The next tool result reports queued or unsuccessful background saves. A queued
+  write is already accepted. Do not resubmit it.
+- If an add or flush response has a missing or unrecognized status, the write
+  outcome is unknown. Check stored memories before retrying.
 - Trajectories need more than three tool-call rounds to pass the distillation quality
   gate; shorter ones are stored as episodes but produce no case.
 - On servers with single-kind search, `recall_agent_experience(kind="case")`

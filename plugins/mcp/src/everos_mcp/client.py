@@ -163,6 +163,16 @@ class EverOSClient:
             return {"agent_id": self.settings.assistant_sender_id}
         return {"user_id": self.settings.user_id}
 
+    @staticmethod
+    def _check_status(data: dict[str, Any], operation: str, allowed: tuple[str, ...]) -> None:
+        # Never echo an unrecognized server value into a tool result.
+        if data.get("status") not in allowed:
+            raise EverOSError(
+                "invalid_response",
+                f"EverOS did not confirm the {operation} status. The write outcome is unknown. "
+                "Please do not retry before checking it.",
+            )
+
     async def add(
         self, messages: list[dict[str, Any]], session_id: str, *, sync: bool = False
     ) -> dict[str, Any]:
@@ -171,14 +181,18 @@ class EverOSClient:
             # Gateway-level flag: without it the gateway queues the add and
             # returns "queued", so an immediate flush races the buffer write.
             payload["async_mode"] = False
-        return await self._post("/api/v2/memory/add", payload, write=True)
+        data = await self._post("/api/v2/memory/add", payload, write=True)
+        self._check_status(data, "add", ("accumulated", "extracted", "queued"))
+        return data
 
     async def flush(self, session_id: str) -> dict[str, Any]:
-        return await self._post(
+        data = await self._post(
             "/api/v2/memory/flush",
             {**self._scope(), "session_id": session_id},
             write=True,
         )
+        self._check_status(data, "flush", ("extracted", "no_extraction", "queued"))
+        return data
 
     async def search(
         self,

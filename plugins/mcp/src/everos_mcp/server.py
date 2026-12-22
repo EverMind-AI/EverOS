@@ -287,7 +287,7 @@ async def add_memory(
             "NOT searchable yet — do not tell the user it was remembered."
         )
     conv.spawn(conv.store_in_background(messages, s.session_id, label="add_memory"), "add_memory")
-    return conv.reply("Saved. Extraction is running in the background; searchable shortly.")
+    return conv.reply("Saving in the background. Do not resubmit it.")
 
 
 @mcp.tool(title="Get user profile", annotations=_READ_ONLY)
@@ -557,8 +557,7 @@ async def record_trajectory(messages: list[dict[str, Any]], ctx: Context | None 
                 return conv.reply(f"Error: tool message {i} is missing tool_call_id.")
             item["tool_call_id"] = m["tool_call_id"]
         wire.append(item)
-    # The conversation's own session: every store ends fully extracted, so
-    # the trajectory is extracted as one unit, and delete_session reaches it.
+    # Use the conversation's own session so delete_session reaches the trajectory.
     conv.last_trajectory_at = time.monotonic()
     if conv.ephemeral or conv.saturated:
         status = await conv.store(wire, conv.session_id)

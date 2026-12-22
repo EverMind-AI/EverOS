@@ -44,9 +44,14 @@ def make_client(respond=None, status=200, routes=None, raise_exc=None):
         seen.append(request)
         if raise_exc is not None:
             raise raise_exc
-        body = respond if respond is not None else OK
+        endpoint = request.url.path.rsplit("/", 1)[-1]
+        defaults = {
+            "add": {"data": {"status": "accumulated"}},
+            "flush": {"data": {"status": "extracted"}},
+        }
+        body = respond if respond is not None else defaults.get(endpoint, OK)
         if routes:
-            body = routes.get(request.url.path.rsplit("/", 1)[-1], OK)
+            body = routes.get(endpoint, body)
         return httpx.Response(status, json=body)
 
     return EverOSClient(SETTINGS, transport=httpx.MockTransport(handler)), seen
@@ -201,9 +206,9 @@ def test_background_save_reports_unconfirmed_write_on_next_read(tool_client):
     reply = run(server.search_memory("style"))
     assert paths(seen) == ["add", "search"]
     assert "No relevant memories" in reply
-    assert "background add_memory failed" in reply and "do not retry" in reply
+    assert "background add_memory unconfirmed" in reply and "do not retry" in reply
     assert "maintenance" not in reply
-    assert "background add_memory failed" not in run(server.search_memory("style"))
+    assert "background add_memory" not in run(server.search_memory("style"))
 
 
 def test_quota_429_maps_to_do_not_retry():
@@ -309,7 +314,7 @@ def test_add_memory_background_returns_then_extracts(tool_client):
 
     async def scenario():
         reply = await server.add_memory(user_message="I prefer dark mode")
-        assert "background" in reply
+        assert "background" in reply and "Saved." not in reply
         await server._local.drain()
 
     run(scenario())
@@ -334,6 +339,39 @@ def test_add_memory_always_flushes_the_open_tail(tool_client):
     assert paths(seen) == ["add", "flush"]
 
 
+@pytest.mark.parametrize("endpoint", ["add", "flush"])
+@pytest.mark.parametrize("data", [{}, {"status": None}, {"status": "unexpected"}, {"status": []}])
+def test_unconfirmed_status_never_reports_extraction(tool_client, endpoint, data):
+    routes = {"add": {"data": {"status": "extracted"}}}
+    routes[endpoint] = {"data": data}
+    seen = tool_client(routes=routes)
+    with pytest.raises(EverOSError, match="do not retry") as exc:
+        run(server.add_memory(user_message="Keep it brief.", wait=True))
+    assert exc.value.code == "invalid_response"
+    assert "unexpected" not in str(exc.value)
+    assert paths(seen) == (["add"] if endpoint == "add" else ["add", "flush"])
+
+
+def test_recovery_flush_must_confirm_before_next_add(tool_client):
+    routes = {"add": {"data": {"status": "no_extraction"}}}
+    seen = tool_client(routes=routes)
+    with pytest.raises(EverOSError, match="do not retry"):
+        run(server.add_memory(user_message="First", wait=True))
+    routes["flush"] = {"data": {"status": "accumulated"}}
+    with pytest.raises(EverOSError, match="do not retry"):
+        run(server.add_memory(user_message="Second", wait=True))
+    assert paths(seen) == ["add", "flush"]
+
+
+def test_background_trajectory_reports_unknown_flush_once(tool_client):
+    seen = tool_client(routes={"add": {"data": {"status": "extracted"}}, "flush": OK})
+    run(call_and_drain(server.record_trajectory([{"role": "user", "content": "Plan a trip"}])))
+    note = server._local.reply("Next call")
+    assert "record_trajectory unconfirmed" in note and "unknown" in note and "do not retry" in note
+    assert server._local.reply("Later call") == "Later call"
+    assert paths(seen) == ["add", "flush"]
+
+
 def test_queued_flush_does_not_confirm_partial_extraction(tool_client):
     seen = tool_client(
         routes={
@@ -355,7 +393,9 @@ def test_background_save_reports_a_queued_tail_once(tool_client):
         }
     )
     run(call_and_drain(server.add_memory(user_message="Window seat please")))
-    assert "queued" in server._local.reply("Next call")
+    note = server._local.reply("Next call")
+    assert "queued" in note and "Do not resubmit" in note
+    assert "problems" not in note and "failed" not in note
     assert server._local.reply("Later call") == "Later call"
     assert paths(seen) == ["add", "flush"]
 
@@ -376,7 +416,7 @@ def test_foreground_trajectory_reports_its_own_status(tool_client, ephemeral, st
             conv._pending.add(object())  # saturate the background queue
     reply = run(server.record_trajectory([{"role": "user", "content": "Plan a trip"}]))
     assert paths(seen) == ["add", "flush"]
-    assert "Earlier background" not in reply
+    assert "Background save updates" not in reply
     assert ("Trajectory recorded." in reply) == (status == "extracted")
     if status != "extracted":
         assert status in reply
@@ -1092,7 +1132,8 @@ def test_delete_session_waits_for_a_foreground_save(monkeypatch):
         if ep == "add":
             await asyncio.sleep(0.05)
         order.append(ep)
-        return httpx.Response(200, json={"data": {"status": "accumulated", "count": 1}})
+        status = "accumulated" if ep == "add" else "extracted"
+        return httpx.Response(200, json={"data": {"status": status, "count": 1}})
 
     client = EverOSClient(SETTINGS, transport=httpx.MockTransport(handler))
     monkeypatch.setattr(server, "_local", Conversation(client))
