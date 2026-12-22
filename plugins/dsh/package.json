@@ -66,13 +66,13 @@
     "@deepseek-ai/dsh-session": ">=0.1.0-rc.6 <0.3.0-0"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.2.0",
-    "@deepseek-ai/cordis": "4.1.0",
-    "@deepseek-ai/dsh-agent": "0.2.2-rc.1",
-    "@deepseek-ai/dsh-llm": "0.2.2-rc.1",
-    "@deepseek-ai/dsh-session": "0.2.2-rc.1",
-    "@types/node": "^22.10.0",
+    "@biomejs/biome": "2.6.11",
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session": "0.2.2-rc.5",
+    "@types/node": "^26.6.12",
     "tsx": "^4.20.0",
-    "typescript": "^5.9.0"
+    "typescript": "^7.1.2"
   }
 }
