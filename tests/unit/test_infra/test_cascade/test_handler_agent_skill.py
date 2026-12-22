@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from everos.component.embedding import EmbeddingProvider
 from everos.component.tokenizer import Tokenizer
@@ -388,10 +389,18 @@ async def test_delete_preserves_row_when_survivor_scan_is_incomplete(
     assert rows[0].md_path == copy_md_path
 
 
+@pytest.mark.parametrize(
+    "broken_content",
+    [
+        "not a skill frontmatter",
+        "---\nname: [bad\n---\n",
+    ],
+    ids=["missing-frontmatter", "invalid-yaml"],
+)
 async def test_unrelated_malformed_skill_does_not_block_delete(
-    memory_root: MemoryRoot, storage: Storage
+    memory_root: MemoryRoot, storage: Storage, broken_content: str
 ) -> None:
-    """A sibling with unparsable frontmatter is skipped, not a delete blocker."""
+    """A provably unrelated broken sibling is skipped, not a delete blocker."""
     md_path = await _write_skill(memory_root, "a1", "contract_scan", body="step one\n")
     handler = AgentSkillHandler(
         handler_deps(
@@ -407,13 +416,46 @@ async def test_unrelated_malformed_skill_does_not_block_delete(
         memory_root.root / "default_app/default_project/agents/a1/skills/skill_broken"
     )
     broken.mkdir(parents=True)
-    (broken / "SKILL.md").write_text("not a skill frontmatter", encoding="utf-8")
+    (broken / "SKILL.md").write_text(broken_content, encoding="utf-8")
     shutil.rmtree(memory_root.root / Path(md_path).parent)
 
     outcome = await handler.handle_deleted(md_path)
 
     assert outcome.deleted == 1
     assert not await storage.repos.agent_skill.find_where(eq("id", "a1_contract_scan"))
+
+
+async def test_malformed_same_name_candidate_preserves_the_old_row(
+    memory_root: MemoryRoot, storage: Storage
+) -> None:
+    """A broken candidate that still names this skill is not safe to skip."""
+    md_path = await _write_skill(memory_root, "a1", "contract_scan", body="step one\n")
+    handler = AgentSkillHandler(
+        handler_deps(
+            memory_root=memory_root,
+            tokenizer=_StubTokenizer(),
+            embedding=_StubEmbedder(),
+            index=storage.repos,
+        )
+    )
+    await handler.handle_added_or_modified(md_path)
+
+    broken = (
+        memory_root.root / "default_app/default_project/agents/a1/skills/skill_copy"
+    )
+    broken.mkdir(parents=True)
+    (broken / "SKILL.md").write_text(
+        "---\nagent_id: a1\nname: contract_scan\nconfidence: [bad\n---\n",
+        encoding="utf-8",
+    )
+    shutil.rmtree(memory_root.root / Path(md_path).parent)
+
+    with pytest.raises(yaml.YAMLError):
+        await handler.handle_deleted(md_path)
+
+    rows = await storage.repos.agent_skill.find_where(eq("id", "a1_contract_scan"))
+    assert len(rows) == 1
+    assert rows[0].md_path == md_path
 
 
 async def test_same_name_with_different_content_is_not_selected_as_survivor(

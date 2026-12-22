@@ -86,7 +86,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   copy keeps the existing row while the original exists, and deleting that
   original re-indexes the surviving identical copy through a strict directory
   scan. A stat error on the old path or an incomplete survivor scan propagates
-  instead of looking like a rename or an empty directory.
+  instead of looking like a rename or an empty directory. A malformed
+  unrelated `SKILL.md` is logged and skipped, while an unparseable candidate
+  that still names the same skill keeps the old row.
 
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer

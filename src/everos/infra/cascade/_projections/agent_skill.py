@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import anyio
+import yaml
 
 from everos.core.observability.logging import get_logger
 from everos.infra.persistence.index import (
@@ -264,6 +265,22 @@ class AgentSkillHandler(Handler):
                 parsed = await MarkdownReader.read(candidate)
             except FileNotFoundError:
                 continue
+            except yaml.YAMLError:
+                try:
+                    raw = await MarkdownReader.read_text(candidate)
+                except FileNotFoundError:
+                    continue
+                if _malformed_skill_is_unrelated(candidate, raw, row.name):
+                    logger.warning(
+                        "cascade_skill_survivor_malformed_skipped",
+                        md_path=candidate.relative_to(root).as_posix(),
+                    )
+                    continue
+                logger.warning(
+                    "cascade_skill_survivor_malformed_unresolved",
+                    md_path=candidate.relative_to(root).as_posix(),
+                )
+                raise
             fm = parsed.frontmatter
             if (
                 str(fm.get("agent_id", "")) != row.owner_id
@@ -335,6 +352,35 @@ def _skill_candidates(skills_dir: Path) -> list[Path]:
         if is_dir:
             candidates.append(Path(entry.path) / "SKILL.md")
     return sorted(candidates, key=lambda path: str(path))
+
+
+def _malformed_skill_is_unrelated(candidate: Path, raw: str, row_name: str) -> bool:
+    """Whether an invalid YAML skill is provably a different skill.
+
+    Invalid YAML cannot be parsed into ``name`` reliably. A raw ``name:``
+    line that differs from the row's name proves it is unrelated. With no
+    name line, only a non-canonical ``skill_<other>`` directory is treated as
+    unrelated; anything else is kept unresolved so the old row survives.
+    """
+    lines = raw.removeprefix("\ufeff").splitlines()
+    block: list[str] = []
+    if lines and lines[0].strip() == "---":
+        for line in lines[1:]:
+            if line.strip() == "---":
+                break
+            block.append(line)
+    for line in block:
+        if not line.startswith("name:"):
+            continue
+        value = line.split(":", 1)[1].strip()
+        value = value.split(" #", 1)[0].strip().strip("\"'")
+        return value != row_name
+    expected_dir = AgentSkillFrontmatter.skill_dir_name(row_name)
+    prefix = AgentSkillFrontmatter.SKILL_DIR_PREFIX
+    return (
+        candidate.parent.name.startswith(prefix)
+        and candidate.parent.name != expected_dir
+    )
 
 
 def _skill_content_digest(parsed: Any, references_content: str) -> str:
