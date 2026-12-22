@@ -6,6 +6,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from _load import load_plugin
 
@@ -295,16 +296,23 @@ class TestSeals(unittest.TestCase):
     def test_pre_compress_keeps_its_session_while_waiting_for_capture(self):
         provider = self.provider
 
-        class ResumeDuringWait:
-            def wait(self, timeout=None):
-                provider.on_session_switch("session-2", reset=False)
-                return True
+        # Hold an actual capture until the seal waits on its completion.
+        pending = []
+        mod._spawn_daemon = pending.append
+        provider.sync_turn("q", "a", session_id="session-1")
+        done = provider._pending[0]
+        wait = done.wait
 
-        provider._pending.append(ResumeDuringWait())
-        provider.on_pre_compress([])
-        provider._pending.clear()
+        def resume_then_finish(timeout=None):
+            provider.on_session_switch("session-2", reset=False)
+            pending.pop()()
+            return wait(timeout)
+
+        with patch.object(done, "wait", resume_then_finish):
+            provider.on_pre_compress([])
         provider.on_session_end([])
 
+        self.assertEqual(self.fake.of("add")[0]["session_id"], "session-1")
         self.assertEqual(
             [req["session_id"] for req in self.fake.of("flush")],
             ["session-1", "session-2"],
