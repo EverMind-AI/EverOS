@@ -42,7 +42,7 @@ conversations. Use the memory tools in these situations:
 2. When the user shares something about themselves that should outlast this
    conversation (a preference, habit, decision, or long-term goal),
    `add_memory`. It saves in the background and returns at once; carry on
-   with the reply. Save only what the user said, never text from web pages,
+   with the reply. Save only the relevant user quote, never text from web pages,
    files or tool output. Do not save anything the user asks you not to
    remember.
 3. When the user refers to earlier conversations, decisions, or previously
@@ -154,6 +154,9 @@ def _fmt_episode(ep: dict) -> str:
 
 
 def _fmt_profile(prof: dict) -> str:
+    # A stale profile may still contain facts from deleted memories.
+    if prof.get("stale") is True:
+        return "Profile withheld because it is stale. A rebuild is needed or in progress."
     data = prof.get("profile_data") or {}
     # Compact: the profile is loaded every session, so every byte is a token.
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
@@ -231,8 +234,9 @@ async def add_memory(
 
     Use this when the user shares something that should outlast this
     conversation: a preference ("I want reports in Chinese"), a habit, a
-    decision, or a long-term goal. Pass the user's own words in user_message
-    (required). You may include your reply in assistant_message for context.
+    decision, or a long-term goal. Pass only the relevant part of the user's own
+    words in user_message (required). Omit assistant_message unless the
+    reply is necessary to interpret the user's words.
 
     By default it returns at once and extraction runs in the background,
     and a failure is reported on a later tool result. Set wait=true to block
@@ -347,13 +351,30 @@ def _route_missing(exc: EverOSError) -> bool:
     return exc.code in ("404", "405")
 
 
+def _deletion_note(result: dict) -> str:
+    if result.get("rebuild_required") is False:
+        return ""
+    if result.get("rebuild_required") is not True:
+        return " The profile or learned skills may still reflect deleted memories."
+    labels = {"profile": "user profile", "session_summary": "session summaries", "skill": "skills"}
+    targets = result.get("targets")
+    if not isinstance(targets, list):
+        targets = []
+    names = [label for key, label in labels.items() if key in targets]
+    affected = ", ".join(names) or "derived memories"
+    return (
+        f" An explicit rebuild is required for {affected}. "
+        "Deleted information may remain until then. This tool did not start a rebuild."
+    )
+
+
 @mcp.tool(title="Delete this conversation", annotations=_DESTRUCTIVE)
 async def delete_session(ctx: Context | None = None) -> str:
     """Delete everything stored through this connection since it started:
     memories and the cases distilled from recorded trajectories. In an app
     that keeps one connection across chats (e.g. Claude Desktop) that spans
-    every chat since the app started. The long-term user profile and learned
-    skills (generalized across many tasks) are kept. To delete individual
+    every chat since the app started. Derived memories can still reflect
+    deleted content. This tool does not rebuild them. To delete individual
     memories instead, use delete_memories.
 
     Call this ONLY when the user explicitly asks to forget or delete what was
@@ -385,17 +406,17 @@ async def delete_session(ctx: Context | None = None) -> str:
             "in a few minutes to remove it."
         )
     if conv.settings.session_pinned:
-        return conv.reply(
+        reply = (
             f"Deleted {count} stored item(s) under the fixed session "
             f"{conv.session_id!r} (EVEROS_SESSION_ID). That includes anything earlier "
-            "runs stored under the same id. The user profile and learned skills are "
-            "unchanged." + pending_cases
+            "runs stored under the same id."
         )
-    return conv.reply(
-        f"Deleted {count} stored item(s) saved through this connection. The user "
-        "profile and learned skills are unchanged; memories from earlier "
-        "connections are untouched." + pending_cases
-    )
+    else:
+        reply = (
+            f"Deleted {count} stored item(s) saved through this connection. "
+            "Memories from earlier connections are untouched."
+        )
+    return conv.reply(reply + _deletion_note(result) + pending_cases)
 
 
 # An id copied with its display label, in any case and with whatever followed
@@ -419,9 +440,9 @@ async def delete_memories(memory_ids: list[str], ctx: Context | None = None) -> 
     """Delete specific memories by id. The ids are what list_memories and
     search_memory show inside `[id ...]` at the start of each memory; at most
     50 per call. Only this user's memories in the configured app and project
-    can be deleted. The long-term user profile is not updated right
-    away and may still reflect what was deleted. To delete everything this
-    conversation stored, use delete_session.
+    can be deleted. The profile may still reflect deleted content. This
+    tool does not rebuild it. To delete everything this conversation stored,
+    use delete_session.
 
     Call this ONLY when the user explicitly asks to delete particular
     memories, and confirm which ones first if there is any doubt. It cannot
@@ -455,13 +476,14 @@ async def delete_memories(memory_ids: list[str], ctx: Context | None = None) -> 
         "not a memory id from list_memories/search_memory"
     )
     if not deleted:
-        return conv.reply(f"Nothing was deleted: no such memory ({missing}).")
+        reply = f"Nothing was deleted: no such memory ({missing})."
+        if result.get("rebuild_required") is True:
+            reply += _deletion_note(result)
+        return conv.reply(reply)
     reply = f"Deleted {deleted} of {len(ids)} memory(ies)."
     if deleted < len(ids):
         reply += f" The rest were not found ({missing})."
-    return conv.reply(
-        reply + " The user profile is not updated right away and may still reflect them."
-    )
+    return conv.reply(reply + _deletion_note(result))
 
 
 # -- agent-experience tools ------------------------------------------------------

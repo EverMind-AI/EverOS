@@ -749,6 +749,7 @@ def test_tool_descriptions_keep_model_guidance():
     assert "KEYWORDS ONLY" in desc["search_memory"]
     assert "MORE THAN THREE tool-call rounds" in desc["record_trajectory"]
     assert "wait=true" in desc["add_memory"]
+    assert "Omit assistant_message unless" in desc["add_memory"]
     assert "ONLY when the user explicitly asks" in desc["delete_session"]
     assert "ONLY when the user explicitly asks" in desc["delete_memories"]
 
@@ -1403,3 +1404,70 @@ def test_leftover_from_a_failed_flush_is_flushed_on_its_own(monkeypatch):
 )
 def test_memory_id_strips_the_display_label(raw, want):
     assert server._memory_id(raw) == want
+
+
+@pytest.mark.parametrize("tool", ["get", "list", "search"])
+def test_stale_profile_content_is_withheld(tool_client, tool):
+    data = {
+        "profiles": [
+            {"stale": True, "profile_data": {"fact": "removed detail"}},
+            {"stale": False, "profile_data": {"fact": "current detail"}},
+        ],
+        "episodes": [{"episode": "matching episode"}],
+    }
+    seen = tool_client(respond={"data": data})
+    if tool == "search":
+        reply = run(server.search_memory("topic", include_profile=True))
+        assert "matching episode" in reply
+    elif tool == "list":
+        reply = run(server.list_memories(memory_type="profile"))
+    else:
+        reply = run(server.get_profile())
+    assert "removed detail" not in reply
+    assert "current detail" in reply
+    assert "stale" in reply and "rebuild" in reply
+    assert len(seen) == 1
+
+
+def test_stale_profile_is_distinct_from_empty_profile(tool_client):
+    tool_client(
+        respond={"data": {"profiles": [{"stale": True, "profile_data": {"name": "Alice"}}]}}
+    )
+    reply = run(server.get_profile())
+    assert "Alice" not in reply and "No profile yet" not in reply
+    assert "stale" in reply
+
+
+@pytest.mark.parametrize("session", [False, True])
+def test_delete_reports_rebuild_without_starting_it(tool_client, session):
+    data = {
+        "count": 1,
+        "deleted": 1,
+        "rebuild_required": True,
+        "targets": ["profile", "session_summary", "skill", "untrusted value"],
+    }
+    seen = tool_client(respond={"data": data})
+    reply = run(server.delete_session() if session else server.delete_memories(["a"]))
+    assert "Deleted 1" in reply and "rebuild" in reply
+    assert "profile" in reply and "session summaries" in reply and "skills" in reply
+    assert "untrusted value" not in reply and "unchanged" not in reply
+    assert paths(seen) == (["delete"] if session else ["delete_by_ids"])
+
+
+def test_delete_without_stale_targets_does_not_suggest_rebuild(tool_client):
+    tool_client(respond={"data": {"deleted": 1, "rebuild_required": False}})
+    reply = run(server.delete_memories(["a"]))
+    assert "Deleted 1" in reply and "rebuild" not in reply and "right away" not in reply
+
+
+def test_legacy_delete_does_not_promise_profile_refresh(tool_client):
+    tool_client(respond={"data": {"deleted": 1}})
+    reply = run(server.delete_memories(["a"]))
+    assert "profile" in reply and "right away" not in reply and "rebuild" not in reply
+
+
+def test_delete_handles_unknown_rebuild_targets_without_echoing_them(tool_client):
+    tool_client(respond={"data": {"deleted": 0, "rebuild_required": True, "targets": ["other"]}})
+    reply = run(server.delete_memories(["a"]))
+    assert "Nothing was deleted" in reply and "derived memories" in reply
+    assert "other" not in reply

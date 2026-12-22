@@ -95,16 +95,27 @@ about it.
 | Tool | Purpose |
 |---|---|
 | `search_memory` | Relevance search over stored memories (optionally with the user profile) |
-| `add_memory` | Provide the user's own words in `user_message`. An optional `assistant_message` adds context. Saves run in the background by default. With `wait=true`, the tool waits for the flush response, which can still be `queued`. |
+| `add_memory` | Provide the user's own words in `user_message`. Include `assistant_message` only if needed to interpret the user’s words. Saves run in the background by default. With `wait=true`, the tool waits for the flush response, which can still be `queued`. |
 | `get_profile` | The synthesized user profile (facts, traits, preferences) |
 | `list_memories` | Chronological, paginated browsing; each memory shows its id |
-| `delete_session` | Delete what this connection stored (memories + cases distilled from its trajectories); the profile and learned skills are kept |
-| `delete_memories` | Delete specific memories by id (up to 50, this user's only); the profile is not updated right away |
+| `delete_session` | Delete what this connection stored (memories + cases distilled from its trajectories) |
+| `delete_memories` | Delete specific memories by id (up to 50, this user's only) |
 | `record_trajectory` | Record how a task was solved (incl. tool calls) for future reuse. A queued result needs no resubmission. |
 | `recall_agent_experience` | Search distilled cases/skills relevant to the task at hand |
 
 Read-only tools carry the MCP `readOnlyHint` annotation, so hosts can run them without a
 permission prompt; `delete_session` and `delete_memories` are marked destructive.
+
+**After deletion**
+
+On EverOS Cloud, a delete can leave derived memories such as the profile or
+learned skills out of date. If the server reports that a rebuild is required,
+use the Cloud memory rebuild API after you finish deleting. Waiting alone
+does not start a rebuild. Neither delete tool starts one.
+
+The MCP server withholds profiles marked stale from `get_profile`,
+`list_memories` and `search_memory`. Other results remain available.
+Servers that omit the stale flag retain their existing profile behavior.
 
 **Good to know**
 
