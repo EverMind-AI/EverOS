@@ -121,13 +121,17 @@ class Conversation:
             await self.client.flush(session_id)
             self._unflushed = False
         self._unflushed = True
-        # Synchronous add: the buffer write has landed before the flush runs.
+        # Request an inline add. A busy session can still queue both operations.
         added = (await self.client.add(messages, session_id=session_id, sync=True)).get("status")
         # Always flush: an add answering "extracted" only means at least one
         # cell closed — boundary detection leaves the open tail buffered. The
-        # flush closes it, so every store ends with an empty buffer.
+        # flush closes it inline or joins the queue after the add.
         flushed = (await self.client.flush(session_id)).get("status")
         self._unflushed = False
+        # A concurrent writer can create a backlog after an inline add.
+        # A closed cell does not confirm extraction of the queued tail.
+        if flushed == "queued":
+            return flushed
         return "extracted" if "extracted" in (added, flushed) else flushed or added
 
     async def store_in_background(
