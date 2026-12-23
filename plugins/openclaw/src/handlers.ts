@@ -562,6 +562,11 @@ export function createHandlers(deps: HandlerDeps): Handlers {
   // session_end/before_reset, and strand a turn that was still running at the switch.
   // Kept apart, a switch seal never blocks a real end.
   const switchFlushed = new Set<string>();
+  // Seals and capture /adds currently in flight. The marks above only dedup hooks;
+  // they cannot tell whether a seal drained the buffer before a turn reached it,
+  // because a capture clears them (see sendFlush).
+  const sealsInFlight = new Set<{ sessionId: string }>();
+  const addsInFlight = new Set<{ sessionId: string; overlapped: boolean }>();
   // Session-switch tracking — the safety net for a client-side `/new` (see
   // noteActiveSession). `activeSessionId` is the most recent turn's session;
   // `seenSessions` lets us tell a brand-new id (a real `/new` mints a fresh one)
@@ -613,6 +618,25 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     retireScope?: boolean;
   }
 
+  /** Send one flush, and note on every /add of the session it overlaps that it did. */
+  async function sendFlush(sessionId: string, projectId: string | undefined, reason: string): Promise<void> {
+    if (projectId) assertScopeId(projectId, "project_id");
+    const seal = { sessionId };
+    sealsInFlight.add(seal);
+    for (const add of addsInFlight) if (add.sessionId === sessionId) add.overlapped = true;
+    try {
+      await deps.client.flush({
+        session_id: sessionId,
+        app_id: deps.appId,
+        ...(projectId ? { project_id: projectId } : {}),
+      });
+    } finally {
+      sealsInFlight.delete(seal);
+    }
+    // project="-" in the log means no scope could be recovered for this id.
+    deps.logger?.info?.(`[everos] flush session=${sessionId.slice(0, 8)} project=${projectId ?? "-"} reason=${reason}`);
+  }
+
   /**
    * Force-extract a session's buffered tail. Deduped so /new (which fires
    * before_reset AND session_end) doesn't double-flush; a FAILED attempt is
@@ -649,12 +673,7 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     }
     const project_id = sessionProject.get(sessionId) ?? fallbackProjectId;
     try {
-      if (project_id) assertScopeId(project_id, "project_id");
-      // project="-" in the log means no scope could be recovered for this id.
-      await deps.client.flush({ session_id: sessionId, app_id: deps.appId, ...(project_id ? { project_id } : {}) });
-      deps.logger?.info?.(
-        `[everos] flush session=${sessionId.slice(0, 8)} project=${project_id ?? "-"} reason=${reason}`,
-      );
+      await sendFlush(sessionId, project_id, reason);
       // A real end retires the scope; a switch seal keeps it. So does a turn captured
       // while this flush ran (it cleared the mark): its own seal still needs the scope.
       if (retireScope && mark.has(sessionId)) sessionProject.delete(sessionId);
@@ -665,17 +684,21 @@ export function createHandlers(deps: HandlerDeps): Handlers {
   }
 
   /**
-   * Seal again when a seal ran while a capture's /add was still in flight: OpenClaw
-   * does not wait for `agent_end` before it fires the end hooks, so that seal may have
-   * flushed the buffer before the turn reached it, and no later end has to follow.
-   * `capture` clears both marks before its /add, so a mark present here is newer.
+   * Seal once more after an /add that overlapped a seal, whichever of the two started
+   * first: OpenClaw does not wait for `agent_end` before it fires the end hooks, so that
+   * seal may have drained the buffer before the turn reached it, and no later end has to
+   * follow. Never deduped: each overlapped /add needs a flush that starts after it.
    */
   async function resealAfterAdd(sessionId: string, projectId: string): Promise<void> {
-    const ended = flushed.delete(sessionId);
-    const switched = switchFlushed.delete(sessionId);
-    if (!ended && !switched) return;
-    sessionProject.set(sessionId, projectId); // the earlier seal may have retired it
-    await doFlush(sessionId, "late_capture", projectId, ended ? {} : { mark: switchFlushed, retireScope: false });
+    try {
+      await sendFlush(sessionId, projectId, "late_capture");
+    } catch (err) {
+      // As in doFlush: let a later hook retry, with the scope the earlier seal may have retired.
+      flushed.delete(sessionId);
+      switchFlushed.delete(sessionId);
+      sessionProject.set(sessionId, projectId);
+      deps.logger?.warn(`[everos] flush failed (will retry on a later hook): ${(err as Error).message}`);
+    }
   }
 
   /**
@@ -866,12 +889,15 @@ export function createHandlers(deps: HandlerDeps): Handlers {
         // Chunk oversized turns into ≤500-message batches, posted sequentially so the
         // buffer accumulates in order. If a later batch throws, earlier ones already
         // landed → a contiguous prefix, no gaps.
+        const add = { sessionId, overlapped: [...sealsInFlight].some((seal) => seal.sessionId === sessionId) };
+        addsInFlight.add(add);
         try {
           for (let i = 0; i < items.length; i += ADD_MAX_MESSAGES) {
             await addBatch(items.slice(i, i + ADD_MAX_MESSAGES));
           }
         } finally {
-          await resealAfterAdd(sessionId, project_id);
+          addsInFlight.delete(add);
+          if (add.overlapped) await resealAfterAdd(sessionId, project_id);
         }
       } catch (err) {
         deps.logger?.warn(`[everos] capture failed (ignored): ${(err as Error).message}`);

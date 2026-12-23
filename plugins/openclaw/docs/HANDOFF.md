@@ -88,7 +88,8 @@ which requires EverOS running `mode = "agent"`. The loop the host drives:
   **separate** `switchFlushed` set with `retireScope: false`, so a switch-seal
   never suppresses that session's genuine later end-flush. A capture clears the
   id from both sets: a session that goes on after a seal is sealed again. If a seal
-  runs while a capture's `/add` is in flight, the capture seals once more afterwards.
+  and a capture's `/add` overlap, whichever starts first, the capture seals once
+  more afterwards.
 - **Capture the full trajectory** (`toMessageItems`): user/assistant/tool text,
   **images/audio/documents** (inline content or staged URI), and **tool calls/results** chained by
   `tool_call_id` (an orphan tool row is dropped — EverOS 5xxs it). Chunked into
