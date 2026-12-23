@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from everos_nemo_relay.codec_utils import (
     extract_assistant_text_from_response,
     extract_last_user_query,
@@ -157,3 +159,72 @@ def test_extract_assistant_text_across_providers() -> None:
         )
         == "Gemini reply"
     )
+
+
+_QUESTION = {"role": "user", "content": "What does config.py do?"}
+_TOOL_CALL = {
+    "role": "assistant",
+    "content": [{"type": "tool_use", "id": "t1", "name": "read", "input": {}}],
+}
+_TOOL_RESULT = {"type": "tool_result", "tool_use_id": "t1", "content": "PORT = 8000"}
+_BLOCK = "<everos-memory>\nPrefers short answers\n</everos-memory>"
+
+
+@pytest.mark.parametrize("annotated", [True, False])
+def test_anthropic_tool_result_is_not_the_user_message(annotated: bool) -> None:
+    body = {
+        "messages": [
+            _QUESTION,
+            _TOOL_CALL,
+            {"role": "user", "content": [_TOOL_RESULT]},
+        ]
+    }
+    request = {"content": {} if annotated else body}
+    ann = body if annotated else None
+
+    assert extract_last_user_query(request, ann) == "What does config.py do?"
+
+    new_req, new_ann, changed = inject_memory_into_request(request, ann, _BLOCK)
+    assert changed is True
+    messages = (new_ann if annotated else new_req["content"])["messages"]
+    assert messages[0]["content"] == f"{_BLOCK}\n\nWhat does config.py do?"
+    assert messages[1:] == body["messages"][1:]
+
+
+def test_text_next_to_an_anthropic_tool_result_is_the_user_message() -> None:
+    follow_up = {"type": "text", "text": "Now check the tests"}
+    ann = {
+        "messages": [
+            _QUESTION,
+            _TOOL_CALL,
+            {"role": "user", "content": [_TOOL_RESULT, follow_up]},
+        ]
+    }
+
+    assert extract_last_user_query({}, ann) == "Now check the tests"
+
+    _, new_ann, changed = inject_memory_into_request({}, ann, _BLOCK)
+    assert changed is True
+    assert new_ann is not None
+    assert new_ann["messages"][0] == _QUESTION
+    assert new_ann["messages"][-1]["content"] == [
+        _TOOL_RESULT,
+        {"type": "text", "text": _BLOCK},
+        follow_up,
+    ]
+
+
+def test_raw_gemini_function_response_turn_is_left_alone() -> None:
+    contents = [
+        {"role": "user", "parts": [{"text": "What does config.py do?"}]},
+        {"role": "model", "parts": [{"functionCall": {"name": "read", "args": {}}}]},
+        {"role": "user", "parts": [{"functionResponse": {"name": "read", "response": {}}}]},
+    ]
+
+    new_req, _, changed = inject_memory_into_request(
+        {"content": {"contents": contents}}, None, _BLOCK
+    )
+    assert changed is True
+    new_contents = new_req["content"]["contents"]
+    assert new_contents[0]["parts"] == [{"text": _BLOCK}, {"text": "What does config.py do?"}]
+    assert new_contents[1:] == contents[1:]

@@ -15,13 +15,31 @@ from typing import Any
 from .formatting import has_memory_block, strip_memory_blocks
 
 
+def _is_tool_result(item: Any) -> bool:
+    """Whether a content part is tool output that the provider carries in a ``user`` message."""
+    return isinstance(item, dict) and (
+        item.get("type") == "tool_result"  # Anthropic Messages
+        or "functionResponse" in item  # Gemini generateContent
+        or "function_response" in item
+    )
+
+
+def _only_tool_results(content: Any) -> bool:
+    return isinstance(content, list) and bool(content) and all(map(_is_tool_result, content))
+
+
 def extract_text_from_content(content: Any) -> str:
-    """Flatten string or normalized multimodal content parts into plain text."""
+    """Flatten string or normalized multimodal content parts into plain text.
+
+    Tool results are left out: nobody in the conversation wrote them.
+    """
     if isinstance(content, str):
         return content
     if isinstance(content, list):
         parts: list[str] = []
         for item in content:
+            if _is_tool_result(item):
+                continue
             if isinstance(item, str):
                 parts.append(item)
             elif isinstance(item, dict):
@@ -89,7 +107,8 @@ def inject_memory_into_request(
 
     When ``position == "before_last_user"`` (the default), memory is prepended to the
     latest user message so static system-prompt prefixes remain cache-eligible for
-    Anthropic/OpenAI prompt caching and NeMo Relay's adaptive cache planner.
+    Anthropic/OpenAI prompt caching and NeMo Relay's adaptive cache planner. A user
+    message that only returns tool results does not count as one.
     """
     if isinstance(annotated, dict):
         updated_ann = deepcopy(annotated)
@@ -103,6 +122,15 @@ def inject_memory_into_request(
     return deepcopy(request), None, False
 
 
+def _is_user_turn(msg: Any) -> bool:
+    """Whether ``msg`` is a user message that holds more than tool results."""
+    return (
+        isinstance(msg, dict)
+        and msg.get("role") == "user"
+        and not _only_tool_results(msg.get("content"))
+    )
+
+
 def _prepend_to_message_content(content: Any, memory_block: str) -> tuple[Any, bool]:
     if isinstance(content, str):
         if has_memory_block(content):
@@ -112,8 +140,14 @@ def _prepend_to_message_content(content: Any, memory_block: str) -> tuple[Any, b
         existing = extract_text_from_content(content)
         if has_memory_block(existing):
             return content, False
-        return [{"type": "text", "text": memory_block}, *content], True
+        return _insert_after_tool_results(content, {"type": "text", "text": memory_block}), True
     return content, False
+
+
+def _insert_after_tool_results(parts: list[Any], part: dict[str, Any]) -> list[Any]:
+    """Put ``part`` first, but behind tool results: Anthropic wants those before any text."""
+    start = max((i + 1 for i, item in enumerate(parts) if _is_tool_result(item)), default=0)
+    return [*parts[:start], part, *parts[start:]]
 
 
 def _append_to_instructions(instructions: Any, memory_block: str) -> tuple[Any, bool]:
@@ -165,7 +199,7 @@ def _inject_annotated(annotated: dict[str, Any], memory_block: str, *, position:
     if isinstance(messages, list):
         for idx in range(len(messages) - 1, -1, -1):
             msg = messages[idx]
-            if isinstance(msg, dict) and msg.get("role") == "user":
+            if _is_user_turn(msg):
                 updated, changed = _prepend_to_message_content(msg.get("content"), memory_block)
                 if changed:
                     msg["content"] = updated
@@ -200,7 +234,7 @@ def _inject_raw(request: dict[str, Any], memory_block: str, *, position: str) ->
 
         for idx in range(len(messages) - 1, -1, -1):
             msg = messages[idx]
-            if isinstance(msg, dict) and msg.get("role") == "user":
+            if _is_user_turn(msg):
                 updated, changed = _prepend_to_message_content(msg.get("content"), memory_block)
                 if changed:
                     msg["content"] = updated
@@ -223,7 +257,7 @@ def _inject_raw(request: dict[str, Any], memory_block: str, *, position: str) ->
         if isinstance(inp, list):
             for idx in range(len(inp) - 1, -1, -1):
                 item = inp[idx]
-                if isinstance(item, dict) and item.get("role") == "user":
+                if _is_user_turn(item):
                     updated, changed = _prepend_to_message_content(
                         item.get("content"), memory_block
                     )
@@ -239,10 +273,12 @@ def _inject_raw(request: dict[str, Any], memory_block: str, *, position: str) ->
             item = contents[idx]
             if isinstance(item, dict) and item.get("role", "user") == "user":
                 parts = item.get("parts")
+                if _only_tool_results(parts):
+                    continue
                 if isinstance(parts, list):
                     if has_memory_block(extract_text_from_content(parts)):
                         return False
-                    item["parts"] = [{"text": memory_block}, *parts]
+                    item["parts"] = _insert_after_tool_results(parts, {"text": memory_block})
                     return True
         return False
 
