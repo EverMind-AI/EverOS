@@ -224,56 +224,56 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 ### Корпоративні сценарії
 
-Персональна довготривала пам'ять для пристроїв спільного користування — автомобілів, розумних окулярів, ноутбуків і роботів. Наш open-source еталонний стек **EverOS Voiceprint + Memory** локально ідентифікує кількох співрозмовників за допомогою 3D-Speaker і прив'язує кожну репліку до їхньої ізольованої пам'яті EverOS.
+Довготривала пам'ять для edge- та спільних пристроїв — переговорних із розпізнаванням голосу, розумних салонів авто, окулярів із відео від першої особи, AI PC і втілених роботів. Наш open-source еталонний стек **EverOS Voiceprint + Memory** поєднує локальну ідентифікацію голосу 3D-Speaker, захоплення егоцентричного відео та міжсесійний робочий контекст з ізольованою пам'яттю EverOS.
 
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/voiceprint-room-en-v2.webp" alt="EverOS Voiceprint + Memory: локальна ідентифікація мовця в поєднанні з персональною пам'яттю EverOS" width="100%"></a>
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v5.webp" alt="EverOS Voiceprint + Memory: локальна ідентифікація мовця в поєднанні з персональною пам'яттю EverOS" width="100%"></a>
 
-[Код Voiceprint →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Інтерактивна 3D-кімната →](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [API помічника на пристрої →](../../docs/device-assistant.md)
+[Код Voiceprint →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Інтерактив 5 сцен →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Інтерактивна 3D-кімната →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [API помічника на пристрої →](../../docs/device-assistant.md)
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
-[![Розумний салон автомобіля](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-cockpit.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+[![Розумний салон автомобіля](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
 
-**Розумний салон автомобіля** · Автоматично відновлює налаштування салону для кожного водія.
+**Розумний салон автомобіля** · Локальний голосовий відбиток ідентифікує кожного водія й автоматично відновлює клімат і навігацію.
 
-[Онлайн-демо](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+[Онлайн-демо](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
 
 </td>
 <td width="50%" valign="top">
 
-[![Носимі пристрої та розумні окуляри](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-glasses.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+[![Носимі пристрої та розумні окуляри](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
-**Носимі пристрої та розумні окуляри** · Запам'ятовує місця паркування, фотографії та візуальні підказки.
+**Носимі пристрої та розумні окуляри** · Відео від першої особи фіксує знаки паркування та орієнтири, а за кілька годин проєктує 3D AR-маршрут до авто.
 
-[Онлайн-демо](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+[Онлайн-демо](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-[![AI PC і ноутбуки](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-pc.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+[![AI PC і ноутбуки](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
-**AI PC і ноутбуки** · Продовжує роботу з презентаціями та контекстом активного екрана наступного ранку.
+**AI PC і ноутбуки** · Міжсесійна пам'ять робочого простору наступного ранку відновлює ваш активний слайд і відкриті завдання.
 
-[Онлайн-демо](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+[Онлайн-демо](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
 </td>
 <td width="50%" valign="top">
 
-[![Втілений ШІ та роботи](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-robot.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+[![Втілений ШІ та роботи](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
-**Втілений ШІ та роботи** · Запам'ятовує звичне місце кожної людини для повсякденних предметів.
+**Втілений ШІ та роботи** · Голосовий відбиток і просторова пам'ять пам'ятають звичний лоток і траєкторію передачі для кожного інженера.
 
-[Онлайн-демо](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+[Онлайн-демо](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
 </td>
 </tr>
 </table>
 
-[Інтерактивний перегляд →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [Відео 42 с →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+[Інтерактивна вітрина 5 сцен →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Окремий перегляд пристроїв →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [Відео 42 с →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 ### Проєкти спільноти
 

@@ -224,56 +224,56 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 ### Kurumsal Senaryolar
 
-Paylaşımlı donanımlar için kullanıcı bazlı kalıcı bellek — araçlar, akıllı gözlükler, dizüstü bilgisayarlar ve robotlar. Açık kaynaklı **EverOS Voiceprint + Bellek** referans yığınımız, 3D-Speaker ile birden fazla konuşmacıyı yerel olarak tanır ve her konuşma turunu ilgili kişinin yalıtılmış EverOS belleğine bağlar.
+Uç ve paylaşımlı donanımlar için kalıcı bellek — ses izi toplantı odaları, akıllı kokpitler, birinci şahıs video akıllı gözlükler, AI PC'ler ve bedenlenmiş robotlar. Açık kaynaklı **EverOS Voiceprint + Bellek** referans yığınımız, yerel 3D-Speaker ses izi tanımayı, birinci şahıs görsel yakalamayı ve oturumlar arası çalışma alanı bağlamını yalıtılmış EverOS belleği ile birleştirir.
 
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/voiceprint-room-en-v2.webp" alt="EverOS Voiceprint + Bellek: kullanıcı bazlı EverOS belleği ile eşleştirilmiş yerel konuşmacı tanıma" width="100%"></a>
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v5.webp" alt="EverOS Voiceprint + Bellek: kullanıcı bazlı EverOS belleği ile eşleştirilmiş yerel konuşmacı tanıma" width="100%"></a>
 
-[Voiceprint Kodu →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Canlı 3D Oda →](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [Cihaz Asistanı API'si →](../../docs/device-assistant.md)
+[Voiceprint Kodu →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [5 Sahneli Canlı Vitrin →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Canlı 3D Oda →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [Cihaz Asistanı API'si →](../../docs/device-assistant.md)
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
-[![Akıllı Kokpit](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-cockpit.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+[![Akıllı Kokpit](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
 
-**Akıllı Kokpit** · Her sürücünün tercih ettiği kabin ayarlarını otomatik olarak hatırlayın.
+**Akıllı Kokpit** · Yerel ses izi her sürücüyü tanır ve klima ile navigasyon ayarlarını otomatik geri yükler.
 
-[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
 
 </td>
 <td width="50%" valign="top">
 
-[![Giyilebilir Cihazlar ve Akıllı Gözlükler](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-glasses.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+[![Giyilebilir Cihazlar ve Akıllı Gözlükler](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
-**Giyilebilir Cihazlar ve Akıllı Gözlükler** · Park yerlerini, fotoğrafları ve görsel ipuçlarını hatırlayın.
+**Giyilebilir Cihazlar ve Akıllı Gözlükler** · Birinci şahıs egosantrik video park tabelalarını yakalar ve saatler sonra 3B AR rotası sunar.
 
-[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-[![AI PC ve Dizüstü Bilgisayarlar](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-pc.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+[![AI PC ve Dizüstü Bilgisayarlar](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
-**AI PC ve Dizüstü Bilgisayarlar** · Sunumlara ve etkin ekran bağlamına ertesi sabah kaldığınız yerden devam edin.
+**AI PC ve Dizüstü Bilgisayarlar** · Oturumlar arası çalışma alanı belleği ertesi sabah etkin slaytı ve açık görevleri kaldığı yerden sürdürür.
 
-[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
 </td>
 <td width="50%" valign="top">
 
-[![Bedenlenmiş Yapay Zeka ve Robotlar](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-robot.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+[![Bedenlenmiş Yapay Zeka ve Robotlar](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
-**Bedenlenmiş Yapay Zeka ve Robotlar** · Günlük nesneler için her kişinin tercih ettiği noktayı hatırlayın.
+**Bedenlenmiş Yapay Zeka ve Robotlar** · Ses izi ve uzamsal bellek her mühendisin tercih ettiği aktarım tepsisini ve rotasını hatırlar.
 
-[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
 </td>
 </tr>
 </table>
 
-[Etkileşimli önizleme →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42 sn video →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+[Etkileşimli 5 sahneli vitrin →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Bağımsız cihaz görünümü →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42 sn video →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 ### Topluluk Projeleri
 
