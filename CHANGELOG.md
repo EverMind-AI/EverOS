@@ -67,16 +67,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A purge that fails after moving Markdown no longer lets later writes reuse
-  purged ids after a restart.** The startup sweep removed leftover
-  `.tmp/purge-*` folders without restoring the today counters those folders
-  hold. It now restores the counters before removing a folder and fails closed
-  when restoration fails, keeping the trash for the next startup; a failed
-  removal after restoration is logged without stopping the sweep. A failed job
-  also puts the counters back before lifting its write fence, so a live append
-  in the same process cannot reuse a purged id either. This closes the same
-  id-reuse window that owner deletion closed, on the purge recovery path.
-
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer
   English for a mixed CJK conversation, and a failed or slow call previously
@@ -149,6 +139,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   returns `422`. A skill filter may match at most 10,000 agent cases; the
   lookup intersects `source_case_ids` in one condition, so the bound is a
   resource cap rather than a per-case condition limit.
+- **A purge that fails after moving Markdown no longer lets later writes reuse
+  purged ids after a restart.** The startup sweep removed leftover
+  `.tmp/purge-*` folders without restoring the today counters those folders
+  hold. It now restores the counters before removing a folder and fails closed
+  when restoration fails, keeping the trash for the next startup; a failed
+  removal after restoration is logged without stopping the sweep. A failed job
+  also puts the counters back before lifting its write fence, so a live append
+  in the same process cannot reuse a purged id either. This closes the same
+  id-reuse window that owner deletion closed, on the purge recovery path.
+
 - **A purge's running time now counts the whole attempt.** `run_seconds` added
   up only the step bodies, so the counts before step 1, each step's progress
   write and the time between steps were missed; a purge that retried could
