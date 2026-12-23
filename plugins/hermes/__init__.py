@@ -324,6 +324,13 @@ def _tool_calls_of(m: dict[str, Any]) -> list[dict[str, Any]] | None:
     return out or None
 
 
+def _ext_from_mime(mime: str) -> str | None:
+    """``image/png`` -> ``png``, ``image/svg+xml`` -> ``svg``. EverOS picks the
+    parser for an inline payload by ``ext`` and answers 415 without one."""
+    m = re.fullmatch(r"image/([a-z0-9]+)(?:\+xml)?", mime.strip().lower())
+    return m.group(1) if m else None
+
+
 def _content_of(m: dict[str, Any]) -> str | list[dict[str, Any]] | None:
     """Text (with our injected block stripped) or structured content when an
     image is present. Returns ``None`` when nothing capturable remains."""
@@ -347,7 +354,11 @@ def _content_of(m: dict[str, Any]) -> str | list[dict[str, Any]] | None:
             if isinstance(url, str) and url:
                 dm = re.match(r"^data:([^;,]*)?;base64,(.*)$", url, re.S)
                 if dm:
-                    items.append({"type": "image", "base64": dm.group(2) or ""})
+                    image = {"type": "image", "base64": dm.group(2) or ""}
+                    ext = _ext_from_mime(dm.group(1) or "")
+                    if ext:
+                        image["ext"] = ext
+                    items.append(image)
                 else:
                     items.append({"type": "image", "uri": url})
                 has_image = True
