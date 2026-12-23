@@ -92,7 +92,7 @@ uvx everos-mcp
 
 大多数记忆工具把 Agent 记住的内容锁进向量库、Postgres 数据库，或是必须通过专用 CLI 才能看到的虚拟文件系统 —— 你既看不见、改不动，也带不走。
 
-EverOS 把所有记忆存成 **`~/.everos/` 里的真实 `.md` 文件**：用 VS Code 直接编辑、用 Obsidian 浏览、用 Git 管理版本；哪怕删掉 `.index/`，也能从 Markdown 完整重建索引。
+EverOS 把持久化记忆存成 **`~/.everos/` 里的真实 `.md` 文件**：用 VS Code 直接编辑、用 Obsidian 浏览、用 Git 管理版本；随时可用 `everos cascade rebuild` 重建派生检索索引，同时保留 SQLite 运行状态。
 
 ```text
 ~/.everos/
@@ -105,7 +105,7 @@ EverOS 把所有记忆存成 **`~/.everos/` 里的真实 `.md` 文件**：用 VS
 │   │   └── skills/
 │   │       └── skill_<name>/SKILL.md    # 可复用的 Agent 技能
 │   └── knowledge/                       # 共享知识库与 Wiki
-└── .index/                              # 衍生索引 SQLite + LanceDB（随时可重建）
+└── .index/                              # SQLite 状态 + 可重建的 LanceDB 索引
 ```
 
 - **真正属于你的文件** — 改一行 `.md`，所有接入的 Agent 立刻同步；无需部署 Postgres、MongoDB、Redis 或 Qdrant。
@@ -116,7 +116,7 @@ EverOS 把所有记忆存成 **`~/.everos/` 里的真实 `.md` 文件**：用 VS
 
 | | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
 | :--- | :--- | :--- | :--- | :--- |
-| **底层数据归属** | **磁盘真实 `.md` 文件**（`~/.everos/`，原生兼容 Git 与 Obsidian） | 服务端虚拟 `viking://` 文件系统（需经 `ov` CLI / Studio 查看） | PostgreSQL（`pg0` 或外置 Postgres / Oracle） | 向量库（Qdrant / Chroma）+ 可选图数据库 |
+| **底层数据归属** | **磁盘真实 `.md` 文件**（`~/.everos/`，原生兼容 Git 与 Obsidian） | 虚拟 `viking://` 文件系统（AGFS 存本地或 S3 + 向量索引；经 `ov` CLI / Studio 访问） | PostgreSQL（`pg0` 或外置 Postgres / Oracle） | 向量库（Qdrant / Chroma 等；云端内置 Graph Memory） |
 | **开源协议** | **Apache-2.0** | AGPL-3.0 | MIT | Apache-2.0 |
 | **沉淀内容** | 用户画像 + 情景记忆 + **可复用 `SKILL.md`** + 知识库 | 文档资源 + L0/L1/L2 摘要 + 记忆与技能 | 事实 + 观察结论 + 认知模型 | 抽取的用户 / 会话事实 |
 | **模态与设备** | 文本 + **图片 / PDF / 音频 / Office + 声纹与端侧硬件** | 文本、文档、代码库与 VLM 资源 | 对话与文本 | 对话与应用状态 |

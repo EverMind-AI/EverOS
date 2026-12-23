@@ -92,7 +92,7 @@ uvx everos-mcp
 
 Most memory tools trap what your agents know inside a vector store, a Postgres database, or a virtual filesystem behind a custom CLI. You cannot open it, diff it, or take it with you.
 
-EverOS stores memory as **real `.md` files in `~/.everos/`** — inspect in VS Code, browse in Obsidian, version with Git, or delete `.index/` anytime and rebuild cleanly from Markdown.
+EverOS stores persisted memory as **real `.md` files in `~/.everos/`** — inspect in VS Code, browse in Obsidian, version with Git, and rebuild the derived search index anytime with `everos cascade rebuild` while preserving SQLite runtime state.
 
 ```text
 ~/.everos/
@@ -105,7 +105,7 @@ EverOS stores memory as **real `.md` files in `~/.everos/`** — inspect in VS C
 │   │   └── skills/
 │   │       └── skill_<name>/SKILL.md    # reusable agent skills
 │   └── knowledge/                       # shared knowledge & wiki
-└── .index/                              # derived SQLite + LanceDB (rebuildable)
+└── .index/                              # SQLite state + rebuildable LanceDB index
 ```
 
 - **Files you actually own** — edit a `.md` file and every connected agent sees the update; zero external database servers (no Postgres, MongoDB, Redis, or Qdrant required).
@@ -116,7 +116,7 @@ EverOS stores memory as **real `.md` files in `~/.everos/`** — inspect in VS C
 
 | | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
 | :--- | :--- | :--- | :--- | :--- |
-| **Source of truth** | **Real `.md` files on disk** (`~/.everos/`, Git &amp; Obsidian native) | Virtual `viking://` FS over database (`ov` CLI / Studio) | PostgreSQL (`pg0` or external Postgres / Oracle) | Vector DB (Qdrant / Chroma) + optional graph DB |
+| **Source of truth** | **Real `.md` files on disk** (`~/.everos/`, Git &amp; Obsidian native) | Virtual `viking://` FS (AGFS over local FS / S3 + vector index; `ov` CLI / Studio) | PostgreSQL (`pg0` or external Postgres / Oracle) | Vector DB (Qdrant / Chroma, etc.; built-in Graph Memory on Cloud) |
 | **License** | **Apache-2.0** | AGPL-3.0 | MIT | Apache-2.0 |
 | **What it evolves** | User profile + episodes + **reusable `SKILL.md`** + wiki | Resources + L0/L1/L2 summaries + memories &amp; skills | Facts + observations + mental models | Extracted user / session facts |
 | **Modalities &amp; devices** | Text + **images, PDF, audio, Office + voiceprint / edge devices** | Text, docs, repos &amp; VLM resources | Conversations &amp; text | Conversations &amp; app state |
