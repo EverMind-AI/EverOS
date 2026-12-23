@@ -49,9 +49,9 @@ runHook("Stop", async (input, ctx) => {
   // What the user actually typed, as the host reported it at UserPromptSubmit.
   // Without it every `<recommended_plugins>` block and every AGENTS.md dump
   // Codex posts as role:"user" would be stored as the user's own words.
-  const userPrompt = readState(config.dataDir, sessionId).prompts?.[turnId];
-  if (!userPrompt) debug(`no recorded prompt for ${turnId}; falling back to shape matching`);
-  const messages = toEverosMessages(turn, { ...identity, userPrompt });
+  const userPrompts = readState(config.dataDir, sessionId).prompts?.[turnId];
+  if (!userPrompts?.length) debug(`no recorded prompt for ${turnId}; falling back to shape matching`);
+  const messages = toEverosMessages(turn, { ...identity, userPrompts });
   if (messages.length === 0) {
     debug(`nothing to capture for ${turnId}`);
     return undefined;
