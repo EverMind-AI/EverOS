@@ -421,10 +421,13 @@ async def test_cross_encoder_scores_the_episode_text(
     assert passages == ["body ep_1"]
 
 
-@pytest.mark.parametrize("size", [99, 100, 101, 300])
+@pytest.mark.parametrize(
+    ("size", "unclustered"), [(99, 0), (100, 0), (101, 0), (300, 0), (101, 1)]
+)
 @pytest.mark.parametrize("sufficient", [True, False])
 async def test_cluster_scope_keeps_the_100_members_closest_to_the_query(
     size: int,
+    unclustered: int,
     sufficient: bool,
 ) -> None:
     """Run real cluster/agentic algorithms; fake only storage and model ports.
@@ -442,6 +445,7 @@ async def test_cluster_scope_keeps_the_100_members_closest_to_the_query(
         filter_found=True,
         filter_dense=True,
     )
+    clustered = records[: size - unclustered]
     target = records[-1].item.episode
     batches: list[list[str]] = []
 
@@ -482,7 +486,7 @@ async def test_cluster_scope_keeps_the_100_members_closest_to_the_query(
             [
                 Cluster(
                     id="large",
-                    members=[record.ref.entry_id for record in records],
+                    members=[record.ref.entry_id for record in clustered],
                     centroid=np.zeros(4, dtype=np.float32),
                     last_ts=0,
                 )
@@ -563,6 +567,23 @@ async def test_empty_cluster_scope_falls_back_to_unscoped_hybrid(
     )
     result = await _search_three_episodes(clusters, ScriptedIndex())
     assert len(result) == 3
+
+
+async def test_cluster_expansion_keeps_unclustered_hybrid_hits() -> None:
+    clusters = [
+        Cluster(
+            id="history",
+            members=["ep_1", "ep_2"],
+            centroid=np.zeros(4, dtype=np.float32),
+            last_ts=0,
+        )
+    ]
+
+    result = await _search_three_episodes(clusters, ScriptedIndex())
+
+    assert [item.id for item in result] == [
+        stored_episode(f"ep_{i}").ref.id for i in range(3)
+    ]
 
 
 async def test_fact_lanes_read_at_most_500_facts() -> None:
