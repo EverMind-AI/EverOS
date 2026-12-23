@@ -31,7 +31,7 @@ from everos.component.tokenizer import Tokenizer
 from everos.config import load_settings
 from everos.core.errors import ProviderNotConfiguredError
 from everos.memory.models import CanonicalMessage, Cluster
-from everos.memory.ports import Scope, SearchHit, SessionKey
+from everos.memory.ports import All, Scope, SearchHit, SessionKey, one_of
 from everos.memory.search import FilterError, FilterNode
 from everos.memory.search.dto import SearchMethod, SearchProfileItem, SearchRequest
 from everos.memory.search.manager import SearchManager
@@ -624,7 +624,7 @@ async def test_hybrid_attaches_only_a_fact_supporting_the_episode_score(
     original_dense_search = ScriptedIndex.dense_search
 
     async def dense_search(self, vector, where, *, limit):
-        if limit == 20:  # The per-episode fact query for a single parent.
+        if isinstance(where, All) and one_of("parent_id", ["ep_1"]) in where.children:
             fact_id = "f_best" if scoped_score == 0.95 else "f_other"
             return [_atomic_fact_row(fact_id, parent_id="ep_1", score=scoped_score)]
         return await original_dense_search(self, vector, where, limit=limit)
