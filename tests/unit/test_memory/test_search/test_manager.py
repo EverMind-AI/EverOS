@@ -33,7 +33,7 @@ from everos.component.tokenizer import Tokenizer
 from everos.config import load_settings
 from everos.core.errors import ProviderNotConfiguredError
 from everos.memory.models import CanonicalMessage, Cluster
-from everos.memory.ports import Scope, SearchHit, SessionKey
+from everos.memory.ports import All, Scope, SearchHit, SessionKey, one_of
 from everos.memory.search import FilterError, FilterNode
 from everos.memory.search.dto import SearchMethod, SearchProfileItem, SearchRequest
 from everos.memory.search.manager import SearchManager
@@ -615,6 +615,34 @@ async def test_user_hybrid_episode_attaches_the_fact_it_ranked_on() -> None:
     assert [f.id for f in by_id["ep_1"].atomic_facts] == ["f1"]
     assert by_id["ep_1"].atomic_facts[0].score == by_id["ep_1"].score
     assert by_id["ep_2"].atomic_facts == []
+
+
+@pytest.mark.parametrize(
+    ("scoped_score", "expected_ids"), [(0.7, []), (0.95, ["f_best"])]
+)
+async def test_hybrid_attaches_only_a_fact_supporting_the_episode_score(
+    monkeypatch: pytest.MonkeyPatch, scoped_score: float, expected_ids: list[str]
+) -> None:
+    original_dense_search = ScriptedIndex.dense_search
+
+    async def dense_search(self, vector, where, *, limit):
+        if isinstance(where, All) and one_of("parent_id", ["ep_1"]) in where.children:
+            fact_id = "f_best" if scoped_score == 0.95 else "f_other"
+            return [_atomic_fact_row(fact_id, parent_id="ep_1", score=scoped_score)]
+        return await original_dense_search(self, vector, where, limit=limit)
+
+    monkeypatch.setattr(ScriptedIndex, "dense_search", dense_search)
+    mgr = _build_manager(
+        episode_dense=[_episode_row("ep_1", score=0.5, memcell_id="ep_1")],
+        atomic_fact_dense=[_atomic_fact_row("f_best", parent_id="ep_1", score=0.95)],
+        embedding=_StubEmbedding(),
+    )
+
+    response = await mgr.search(_user_req(method=SearchMethod.HYBRID, top_k=1))
+
+    [episode] = response.data.episodes
+    assert episode.score == pytest.approx(cosine_to_lr_score(0.95))
+    assert [fact.id for fact in episode.atomic_facts] == expected_ids
 
 
 async def test_hybrid_top_k_counts_episodes_each_with_one_fact() -> None:
