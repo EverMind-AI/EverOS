@@ -14,7 +14,7 @@ EverOS is the context and memory layer for your organization's AI agents. This p
 Install EverOS from the Antigravity Plugin Marketplace, or from this folder:
 
 ```
-agy plugin install ./antigravity
+agy plugin install ./plugins/antigravity
 ```
 
 Then sign in to EverOS in the browser window that opens and choose the memory space to use. You need an EverOS account. Create one at https://evermind.ai/everos.
