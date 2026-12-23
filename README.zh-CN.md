@@ -15,7 +15,8 @@
 
 <p align="center">
   Claude Code 记得你在 Codex 里定下的方案，OpenClaw 接着 Hermes 的进度继续干。<br>
-  每一条记忆都以纯文本 Markdown 保存在你的本机 —— <strong>LoCoMo 94.61%</strong> 与 <strong>LongMemEval 94.00%</strong> 全球第一。
+  真正的本机 Markdown 文件 —— 不是数据库黑盒，也不是虚拟文件系统。<br>
+  Apache-2.0 · 覆盖 31 个 Agent 与端侧硬件 · <strong>LoCoMo 94.61%</strong> 与 <strong>LongMemEval 94.00%</strong> 第一。
 </p>
 
 </div>
@@ -64,7 +65,7 @@ hermes plugins install EverMind-AI/EverOS/plugins/hermes
 uvx everos-mcp
 ```
 
-**零本地部署：** 支持 OAuth MCP 的客户端（Claude、ChatGPT）可直接接入托管地址 `https://everos-mcp.evermind.ai/mcp`（[云端 MCP 指南](https://docs.evermind.ai/cloud/mcp)）。
+**零本地部署：** 支持 OAuth MCP 的客户端（Claude、ChatGPT，以及通过官方 MCP Registry `io.github.EverMind-AI/everos` 接入的 VS Code）可直接连接托管地址 `https://everos-mcp.evermind.ai/mcp`（[云端 MCP 指南](https://docs.evermind.ai/cloud/mcp)）。
 
 </details>
 
@@ -87,9 +88,11 @@ uvx everos-mcp
 
 [全部插件 →](plugins/README.md) · [Agent 自动安装指南 →](docs/agent-install.md) · [MCP 接入 →](docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
 
-## 本机纯文本 Markdown 记忆
+## 为什么选 EverOS
 
-所有记忆都以可读、可编辑的 `.md` 文件保存在 `~/.everos/` —— 可直接用编辑器修改、用 Obsidian 浏览或纳入 Git 版本管理，本地 SQLite 与 LanceDB 索引自动同步。
+大多数记忆工具把 Agent 记住的内容锁进向量库、Postgres 数据库，或是必须通过专用 CLI 才能看到的虚拟文件系统 —— 你既看不见、改不动，也带不走。
+
+EverOS 把所有记忆存成 **`~/.everos/` 里的真实 `.md` 文件**：用 VS Code 直接编辑、用 Obsidian 浏览、用 Git 管理版本；哪怕删掉 `.index/`，也能从 Markdown 完整重建索引。
 
 ```text
 ~/.everos/
@@ -105,9 +108,19 @@ uvx everos-mcp
 └── .index/                              # 衍生索引 SQLite + LanceDB（随时可重建）
 ```
 
-- **跨 Agent 共享** — 按 `user_id`、`app_id`、`project_id` 清晰隔离，用户偏好与 Agent 经验互不污染。
-- **零外部中间件** — 仅依赖本地文件 + SQLite + LanceDB，无需 MongoDB、Redis 或外部向量集群。
-- **多模态与持续演化** — 支持文本、图片、PDF、音频与 Office 文档，后台反思持续提炼画像与技能。
+- **真正属于你的文件** — 改一行 `.md`，所有接入的 Agent 立刻同步；无需部署 Postgres、MongoDB、Redis 或 Qdrant。
+- **记住用户，也让 Agent 进化** — 按 `user_id`、`app_id`、`project_id` 清晰隔离，把用户画像（`user.md`）、日常记忆与可复用的 Agent 技能（`SKILL.md`）分开沉淀。
+- **从编码 Agent 到端侧硬件** — 一套体系打通 31 个本机 Agent、多模态文件（图片 / PDF / 音频 / Office）与声纹、座舱、眼镜、AI PC、机械臂等共享设备。
+
+### 横向对比
+
+| | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
+| :--- | :--- | :--- | :--- | :--- |
+| **底层数据归属** | **磁盘真实 `.md` 文件**（`~/.everos/`，原生兼容 Git 与 Obsidian） | 服务端虚拟 `viking://` 文件系统（需经 `ov` CLI / Studio 查看） | PostgreSQL（`pg0` 或外置 Postgres / Oracle） | 向量库（Qdrant / Chroma）+ 可选图数据库 |
+| **开源协议** | **Apache-2.0** | AGPL-3.0 | MIT | Apache-2.0 |
+| **沉淀内容** | 用户画像 + 情景记忆 + **可复用 `SKILL.md`** + 知识库 | 文档资源 + L0/L1/L2 摘要 + 记忆与技能 | 事实 + 观察结论 + 认知模型 | 抽取的用户 / 会话事实 |
+| **模态与设备** | 文本 + **图片 / PDF / 音频 / Office + 声纹与端侧硬件** | 文本、文档、代码库与 VLM 资源 | 对话与文本 | 对话与应用状态 |
+| **本地零中间件** | **支持**（本机文件 + 内嵌 SQLite 与 LanceDB） | 本地服务（需配 Embedding + VLM） | 内嵌 `pg0` 或 Docker | 内嵌库或 Docker / 云端 |
 
 [存储结构 →](docs/storage_layout.md) · [记忆机制 →](docs/how-memory-works.md)
 

@@ -15,7 +15,8 @@
 
 <p align="center">
   Claude Code remembers what you decided in Codex. OpenClaw picks up where Hermes left off.<br>
-  Plain, editable Markdown on your machine — <strong>#1 on LoCoMo (94.61%)</strong> and <strong>LongMemEval (94.00%)</strong>.
+  Real Markdown files on your disk — not a database black box, not a virtual filesystem.<br>
+  Apache-2.0 · 31 agents + edge hardware · <strong>#1 on LoCoMo (94.61%)</strong> &amp; <strong>LongMemEval (94.00%)</strong>.
 </p>
 
 </div>
@@ -64,7 +65,7 @@ hermes plugins install EverMind-AI/EverOS/plugins/hermes
 uvx everos-mcp
 ```
 
-**Zero local setup:** connect OAuth MCP clients (Claude, ChatGPT) directly to `https://everos-mcp.evermind.ai/mcp` ([Cloud MCP guide](https://docs.evermind.ai/cloud/mcp)).
+**Zero local setup:** connect OAuth MCP clients (Claude, ChatGPT, or VS Code via Official MCP Registry `io.github.EverMind-AI/everos`) directly to `https://everos-mcp.evermind.ai/mcp` ([Cloud MCP guide](https://docs.evermind.ai/cloud/mcp)).
 
 </details>
 
@@ -87,9 +88,11 @@ uvx everos-mcp
 
 [All plugins →](plugins/README.md) · [Agent setup guide →](docs/agent-install.md) · [MCP setup →](docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
 
-## Plain Markdown on Your Machine
+## Why EverOS
 
-Every memory is stored as readable `.md` files in `~/.everos/` — inspect in your editor, browse in Obsidian, or version with Git while local SQLite and LanceDB stay in sync automatically.
+Most memory tools trap what your agents know inside a vector store, a Postgres database, or a virtual filesystem behind a custom CLI. You cannot open it, diff it, or take it with you.
+
+EverOS stores memory as **real `.md` files in `~/.everos/`** — inspect in VS Code, browse in Obsidian, version with Git, or delete `.index/` anytime and rebuild cleanly from Markdown.
 
 ```text
 ~/.everos/
@@ -105,9 +108,19 @@ Every memory is stored as readable `.md` files in `~/.everos/` — inspect in yo
 └── .index/                              # derived SQLite + LanceDB (rebuildable)
 ```
 
-- **Shared across agents** — scoped cleanly by `user_id`, `app_id`, and `project_id`, separating user preferences from agent skills.
-- **Zero infrastructure** — Markdown + SQLite + LanceDB on disk; no MongoDB, Redis, or external vector database required.
-- **Multimodal & self-evolving** — ingests text, images, PDFs, audio, and Office files; background reflection refines profiles and skills over time.
+- **Files you actually own** — edit a `.md` file and every connected agent sees the update; zero external database servers (no Postgres, MongoDB, Redis, or Qdrant required).
+- **Remembers the user, evolves the agent** — keeps user preferences (`user.md`) cleanly separated from reusable agent skills (`SKILL.md`) and shared knowledge, scoped by `user_id`, `app_id`, and `project_id`.
+- **Agents, files, and edge hardware** — works across 31 local agents, multimodal inputs (images, PDFs, audio, Office docs), and shared physical devices (voiceprint rooms, cockpits, smart glasses, AI PCs, robots).
+
+### How EverOS Compares
+
+| | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
+| :--- | :--- | :--- | :--- | :--- |
+| **Source of truth** | **Real `.md` files on disk** (`~/.everos/`, Git &amp; Obsidian native) | Virtual `viking://` FS over database (`ov` CLI / Studio) | PostgreSQL (`pg0` or external Postgres / Oracle) | Vector DB (Qdrant / Chroma) + optional graph DB |
+| **License** | **Apache-2.0** | AGPL-3.0 | MIT | Apache-2.0 |
+| **What it evolves** | User profile + episodes + **reusable `SKILL.md`** + wiki | Resources + L0/L1/L2 summaries + memories &amp; skills | Facts + observations + mental models | Extracted user / session facts |
+| **Modalities &amp; devices** | Text + **images, PDF, audio, Office + voiceprint / edge devices** | Text, docs, repos &amp; VLM resources | Conversations &amp; text | Conversations &amp; app state |
+| **Zero-infra local mode** | **Yes** (files + embedded SQLite &amp; LanceDB) | Local server (embedding + VLM required) | Embedded `pg0` or Docker | Embedded lib or Docker / Cloud |
 
 [Storage layout →](docs/storage_layout.md) · [How memory works →](docs/how-memory-works.md)
 
