@@ -67,14 +67,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **MemTrace deletion no longer reports success when its export directory
-  cannot be read.** `forget()` discovered persisted graphs with `Path.glob`,
-  which silently skipped an unreadable output directory after a restart and
-  left the deleted owner's raw history on disk. It now enumerates the export
-  directory strictly, propagates PermissionError/I/O errors, and allows the
-  cleanup to be retried once access returns; a genuinely absent directory
-  stays idempotent.
-
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer
   English for a mixed CJK conversation, and a failed or slow call previously
@@ -158,6 +150,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   measured with `time.monotonic()`, which on Windows before Python 3.13
   advances in ticks of about 15 ms, so a fast search reported `0.0`. It now
   uses `time.perf_counter()`.
+- **MemTrace deletion no longer reports success when its export directory
+  cannot be read.** `forget()` discovered persisted graphs with `Path.glob`,
+  which silently skipped an unreadable output directory after a restart and
+  left the deleted owner's raw history on disk. It now enumerates the export
+  directory strictly, propagates PermissionError/I/O errors, and allows the
+  cleanup to be retried once access returns; a genuinely absent directory
+  stays idempotent.
+
 - **An owner-only deletion now removes the owner's raw input-log lines.**
   `/memory/delete` with `user_id` or `agent_id` previously left those lines
   behind, including assistant replies that can quote the deleted user. A line
