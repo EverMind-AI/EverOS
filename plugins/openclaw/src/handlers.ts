@@ -553,13 +553,14 @@ export function createHandlers(deps: HandlerDeps): Handlers {
   const recallTimeoutMs = deps.recallTimeoutMs ?? 5000;
   // Per-session project scope (captured on /add) so a later flush hits the same
   // tree, and a dedup set so the /new pair (before_reset + session_end) flushes once.
+  // A seal covers what was captured before it: `capture` removes the id from both
+  // dedup sets, so a session that goes on after a seal is sealed again.
   const sessionProject = new Map<string, string>();
   const flushed = new Set<string>();
   // A SEPARATE dedup for session_switch seals (see noteActiveSession). A switch
-  // seal must NOT enter `flushed` — that set is permanent (a sealed id stays
-  // deduped), so a switch seal of a still-live session would suppress that
-  // session's genuine later session_end/before_reset and re-strand its tail. Kept
-  // apart, a switch seal fires at most once per session yet never blocks a real end.
+  // seal must NOT enter `flushed`: it would suppress a still-live session's genuine
+  // session_end/before_reset, and strand a turn that was still running at the switch.
+  // Kept apart, a switch seal never blocks a real end.
   const switchFlushed = new Set<string>();
   // Session-switch tracking — the safety net for a client-side `/new` (see
   // noteActiveSession). `activeSessionId` is the most recent turn's session;
@@ -654,7 +655,9 @@ export function createHandlers(deps: HandlerDeps): Handlers {
       deps.logger?.info?.(
         `[everos] flush session=${sessionId.slice(0, 8)} project=${project_id ?? "-"} reason=${reason}`,
       );
-      if (retireScope) sessionProject.delete(sessionId); // real end retires it; a switch seal keeps it
+      // A real end retires the scope; a switch seal keeps it. So does a turn captured
+      // while this flush ran (it cleared the mark): its own seal still needs the scope.
+      if (retireScope && mark.has(sessionId)) sessionProject.delete(sessionId);
     } catch (err) {
       mark.delete(sessionId); // failed → allow the paired hook (or a later end) to retry
       deps.logger?.warn(`[everos] flush failed (will retry on the paired hook): ${(err as Error).message}`);
@@ -811,6 +814,10 @@ export function createHandlers(deps: HandlerDeps): Handlers {
           const oldest = sessionProject.keys().next().value; // least-recently-captured
           if (oldest !== undefined && oldest !== sessionId) sessionProject.delete(oldest);
         }
+        // New content reopens a sealed session. Before the add, not after: an add that
+        // fails may still have been committed, and flushing an empty buffer is a no-op.
+        flushed.delete(sessionId);
+        switchFlushed.delete(sessionId);
 
         // Post one ≤500-message batch. If it carries structured media and the
         // server DEFINITIVELY rejects it — 415 (unsupported format), 422 (an older

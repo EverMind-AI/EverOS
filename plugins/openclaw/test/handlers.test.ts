@@ -1017,3 +1017,63 @@ test("session scope: a live, re-captured session is not FIFO-evicted from the bo
   assert.ok(lFlush, "L must be flushed");
   assert.equal(lFlush!.project_id, "RepoL"); // scope survived the flood because L stayed recent
 });
+
+test("session switch: a session resumed after a switch seal is sealed again by the next switch", async () => {
+  // The TUI never reports an end for either session, so the switch is A's only seal.
+  const spy = spyClient();
+  const h = createHandlers(baseDeps(spy.client));
+  const turn = async (sessionId: string) => {
+    await h.recall({ prompt: "q", messages: [] }, ctx({ sessionId }));
+    await h.capture({ messages: [{ role: "user", content: "x" }], success: true }, ctx({ sessionId }));
+  };
+  await turn("A");
+  await turn("B"); // seals A
+  await turn("A"); // the user goes back to A
+  await turn("C"); // seals A's new tail
+  assert.deepEqual(
+    spy.flushes.map((f) => f.session_id),
+    ["A", "A"],
+  );
+});
+
+test("flush: a session that continues after before_reset is sealed again at its real end", async () => {
+  // OpenClaw also fires before_reset for a parent that stays open next to a new
+  // child session (sessions.create with succeedsParent: false).
+  const spy = spyClient();
+  const h = createHandlers(baseDeps(spy.client));
+  const event = { messages: [{ role: "user", content: "x" }], success: true };
+  await h.capture(event, ctx());
+  await h.reset({ reason: "new" }, ctx());
+  await h.capture(event, ctx());
+  await h.flush({ sessionId: "sess-1", reason: "deleted", messageCount: 2 }, { sessionId: "sess-1" });
+  await h.flush({ sessionId: "sess-1", reason: "deleted", messageCount: 2 }, { sessionId: "sess-1" }); // still deduped
+  assert.equal(spy.flushes.length, 2);
+  assert.equal(spy.flushes[1]!.project_id, "EverOS");
+});
+
+test("flush: a turn captured while a seal is in flight keeps its scope for the next seal", async () => {
+  const spy = spyClient();
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const client: EverosClient = {
+    ...spy.client,
+    async flush(req) {
+      const first = spy.flushes.length === 0;
+      const result = await spy.client.flush(req);
+      if (first) await gate;
+      return result;
+    },
+  };
+  const h = createHandlers(baseDeps(client));
+  const event = { messages: [{ role: "user", content: "x" }], success: true };
+  await h.capture(event, ctx());
+  const sealing = h.reset({ reason: "new" }, ctx());
+  await h.capture(event, ctx());
+  release();
+  await sealing;
+  await h.flush({ sessionId: "sess-1", reason: "deleted", messageCount: 2 }, { sessionId: "sess-1" });
+  assert.equal(spy.flushes.length, 2);
+  assert.equal(spy.flushes[1]!.project_id, "EverOS");
+});

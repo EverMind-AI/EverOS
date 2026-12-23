@@ -77,6 +77,7 @@ nothing"*）加五个 hook handler，架在 EverOS 本地 HTTP API 之上。它
   会话切换安全网（`noteActiveSession`，在召回里跑）封存 TUI 客户端用 `/new`
   丢弃、却没通知 gateway 的那个会话 —— 用一个**单独的** `switchFlushed` 集合
   加 `retireScope: false`，这样切换封存绝不会压掉该会话真正的结束 flush。
+  每次捕获都会把该会话 id 从两个集合中移除：封存后继续的会话会再次封存。
 - **捕获完整轨迹**（`toMessageItems`）：user/assistant/tool 文本、**图片、音频、
   文档**（内联内容或 OpenClaw 2.0 暂存 URI）、以及按 `tool_call_id` 串起来的 **tool 调用/结果**
   （孤儿 tool 行会被丢弃 —— EverOS 会对它 5xx）。切成有序的 ≤500 条批次
