@@ -15,7 +15,8 @@
 
 <p align="center">
   Claude Code が Codex での判断を覚え、OpenClaw が Hermes の続きから引き継ぎます。<br>
-  マシン上のプレーンで編集可能な Markdown — <strong>LoCoMo（94.61%）</strong>および <strong>LongMemEval（94.00%）で No.1</strong>。
+  ディスク上の本物の Markdown ファイル — データベースのブラックボックスでも、仮想ファイルシステムでもありません。<br>
+  Apache-2.0 · 31 エージェント + エッジハードウェア · <strong>LoCoMo（94.61%）</strong>＆<strong>LongMemEval（94.00%）で No.1</strong>。
 </p>
 
 </div>
@@ -64,7 +65,7 @@ hermes plugins install EverMind-AI/EverOS/plugins/hermes
 uvx everos-mcp
 ```
 
-**ローカル設定不要：** OAuth MCP クライアント（Claude、ChatGPT）から `https://everos-mcp.evermind.ai/mcp` に直接接続できます（[Cloud MCP ガイド](https://docs.evermind.ai/cloud/mcp)）。
+**ローカル設定不要：** OAuth MCP クライアント（Claude、ChatGPT、または公式 MCP Registry `io.github.EverMind-AI/everos` 経由の VS Code）から `https://everos-mcp.evermind.ai/mcp` に直接接続できます（[Cloud MCP ガイド](https://docs.evermind.ai/cloud/mcp)）。
 
 </details>
 
@@ -72,24 +73,26 @@ uvx everos-mcp
 
 <table>
 <tr>
-<td width="28%" valign="top"><strong>コーディングエージェント＆IDE</strong></td>
-<td><a href="../../plugins/claude-code/README.md">Claude Code</a> · <a href="../../plugins/codex/README.md">Codex</a> · <a href="../../plugins/dsh/README.md">DeepSeek Harness</a> · <a href="../../docs/mcp.md">OpenCode</a> · <a href="../../docs/mcp.md">Kimi Code</a> · <a href="../../docs/mcp.md">MiniMax Code</a> · <a href="../../docs/mcp.md">Devin</a><br><sub><a href="../../docs/mcp.md">MCP</a>・<a href="https://github.com/EverMind-AI/EverMe">統合 CLI</a> 経由でも対応：Pi、Kilo Code、Qwen Code、Cline CLI、Qoder CLI。</sub></td>
+<td width="21%" valign="middle"><strong>コーディングエージェント</strong></td>
+<td><a href="../../plugins/claude-code/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-claude.png" alt="Claude Code" width="14" height="14" valign="middle" /> Claude Code</kbd></a> <a href="../../plugins/codex/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-codex.png" alt="Codex" width="14" height="14" valign="middle" /> Codex</kbd></a> <a href="../../plugins/dsh/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-dsh.png" alt="DeepSeek Harness" width="14" height="14" valign="middle" /> DeepSeek Harness</kbd></a> <a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-opencode.png" alt="OpenCode" width="14" height="14" valign="middle" /> OpenCode</kbd></a> <a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-kimi.png" alt="Kimi Code" width="14" height="14" valign="middle" /> Kimi Code</kbd></a> <a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-minimax.png" alt="MiniMax Code" width="14" height="14" valign="middle" /> MiniMax Code</kbd></a><br><a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-devin.png" alt="Devin" width="14" height="14" valign="middle" /> Devin</kbd></a> <a href="../../plugins/agent-plugin/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-vscode.png" alt="VS Code / Copilot" width="14" height="14" valign="middle" /> VS Code / Copilot</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-pi.png" alt="Pi" width="14" height="14" valign="middle" /> Pi</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-kilo.png" alt="Kilo Code" width="14" height="14" valign="middle" /> Kilo Code</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-qwen.png" alt="Qwen Code" width="14" height="14" valign="middle" /> Qwen Code</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-cline.png" alt="Cline" width="14" height="14" valign="middle" /> Cline</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-qoder.png" alt="Qoder" width="14" height="14" valign="middle" /> Qoder</kbd></a></td>
 </tr>
 <tr>
-<td width="28%" valign="top"><strong>常駐＆パーソナルエージェント</strong></td>
-<td><a href="../../plugins/openclaw/README.md">OpenClaw &amp; LobsterAI</a> · <a href="../../plugins/hermes/README.md">Hermes</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude &amp; ChatGPT (OAuth MCP)</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub><a href="https://everos.evermind.ai">EverOS Cloud</a>・<a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> 経由でも対応：LangBot、CowAgent、nanobot、oh-my-pi、ZeroClaw、PicoClaw、NanoClaw、Qwen Office。</sub></td>
+<td width="21%" valign="middle"><strong>パーソナル＆自律エージェント</strong></td>
+<td><a href="../../plugins/openclaw/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-openclaw.png" alt="OpenClaw" width="14" height="14" valign="middle" /> OpenClaw &amp; LobsterAI</kbd></a> <a href="../../plugins/hermes/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-hermes.png" alt="Hermes" width="14" height="14" valign="middle" /> Hermes</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-workbuddy.png" alt="WorkBuddy" width="14" height="14" valign="middle" /> WorkBuddy</kbd></a> <a href="https://github.com/EverMind-AI/astrbot_plugin_everos"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-astrbot.png" alt="AstrBot" width="14" height="14" valign="middle" /> AstrBot</kbd></a> <a href="https://docs.evermind.ai/cloud/mcp"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-claude.png" alt="Claude" width="14" height="14" valign="middle" /> Claude</kbd></a><br><a href="https://docs.evermind.ai/cloud/mcp"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-openai.png" alt="ChatGPT" width="14" height="14" valign="middle" /> ChatGPT</kbd></a> <a href="https://github.com/EverMind-AI/Raven"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-raven.png" alt="Raven" width="14" height="14" valign="middle" /> Raven</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-langbot.png" alt="LangBot" width="14" height="14" valign="middle" /> LangBot</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-omp.png" alt="oh-my-pi" width="14" height="14" valign="middle" /> oh-my-pi</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-everme.png" alt="EverMe CLI" width="14" height="14" valign="middle" /> EverMe CLI</kbd></a></td>
 </tr>
 <tr>
-<td width="28%" valign="top"><strong>ワークフロー・SDK＆トレーシング</strong></td>
-<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify セルフホスト版</a>＆<a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">クラウド版</a> · <a href="https://www.convex.dev/components/everos-ai/convex">Convex コンポーネント</a> · <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a> · <a href="../../examples/langfuse/README.md">Langfuse</a> · <a href="../../examples/memtrace/README.md">MemTrace</a> · <a href="../../plugins/nemo-relay/README.md">NVIDIA NeMo Relay</a></td>
+<td width="21%" valign="middle"><strong>ワークフロー＆SDK</strong></td>
+<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-dify.png" alt="Dify セルフホスト版" width="14" height="14" valign="middle" /> Dify セルフホスト版</kbd></a> <a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-dify.png" alt="Dify クラウド版" width="14" height="14" valign="middle" /> Dify クラウド版</kbd></a> <a href="https://www.convex.dev/components/everos-ai/convex"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-convex.png" alt="Convex" width="14" height="14" valign="middle" /> Convex</kbd></a> <a href="../../plugins/nemo-relay/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-nvidia.png" alt="NVIDIA NeMo Relay" width="14" height="14" valign="middle" /> NVIDIA NeMo Relay</kbd></a><br><a href="../../plugins/mcp/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-mcp.png" alt="everos-mcp" width="14" height="14" valign="middle" /> everos-mcp</kbd></a> <a href="https://pypi.org/project/everos-cloud/"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-python.png" alt="everos-cloud" width="14" height="14" valign="middle" /> everos-cloud</kbd></a> <a href="../../examples/langfuse/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-langfuse.png" alt="Langfuse" width="14" height="14" valign="middle" /> Langfuse</kbd></a> <a href="../../examples/memtrace/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-memtrace.png" alt="MemTrace" width="14" height="14" valign="middle" /> MemTrace</kbd></a> <a href="../../docs/mcp.md"><kbd>+ 任意の MCP クライアント</kbd></a></td>
 </tr>
 </table>
 
 [すべてのプラグイン →](../../plugins/README.md) · [エージェントセットアップガイド →](../../docs/agent-install.md) · [MCP セットアップ →](../../docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
 
-## マシン上のプレーン Markdown
+## なぜ EverOS なのか
 
-すべての記憶は読み書き可能な `.md` ファイルとして `~/.everos/` に保存されます — エディタで確認したり、Obsidian で閲覧したり、Git でバージョン管理したりする間も、ローカルの SQLite と LanceDB が自動で同期を保ちます。
+多くのメモリツールは、エージェントが学んだ内容をベクトルストアや Postgres データベース、あるいは専用 CLI 越しの仮想ファイルシステムに閉じ込めてしまいます。開いて確認することも、差分を見ることも、そのまま持ち出すこともできません。
+
+EverOS は永続メモリを **`~/.everos/` 内の本物の `.md` ファイル**として保存します — VS Code で確認し、Obsidian で閲覧し、Git でバージョン管理できます。派生の検索インデックスは SQLite の実行状態を保持したまま、いつでも `everos cascade rebuild` で再構築できます。
 
 ```text
 ~/.everos/
@@ -102,12 +105,22 @@ uvx everos-mcp
 │   │   └── skills/
 │   │       └── skill_<name>/SKILL.md    # 再利用可能なエージェントスキル
 │   └── knowledge/                       # 共有ナレッジ＆Wiki
-└── .index/                              # 派生 SQLite + LanceDB（再構築可能）
+└── .index/                              # SQLite 状態 + 再構築可能な LanceDB インデックス
 ```
 
-- **エージェント間で共有** — `user_id`・`app_id`・`project_id` でスコープをきれいに分離し、ユーザーの好みとエージェントのスキルを明確に分けます。
-- **インフラ不要** — ディスク上の Markdown + SQLite + LanceDB だけで動作。MongoDB・Redis・外部ベクトル DB は一切不要です。
-- **マルチモーダル＆自己進化** — テキスト・画像・PDF・音声・Office ファイルを取り込み、バックグラウンドのリフレクション処理がプロファイルやスキルを継続的に洗練します。
+- **本当に自分の手元にあるファイル** — `.md` ファイルを編集すれば、接続されたすべてのエージェントに即座に反映されます。外部データベースサーバーは不要です（Postgres・MongoDB・Redis・Qdrant すべて不要）。
+- **ユーザーを覚え、エージェントを進化させる** — `user_id`・`app_id`・`project_id` でスコープを分けつつ、ユーザーの好み（`user.md`）を再利用可能なエージェントスキル（`SKILL.md`）や共有ナレッジからきれいに分離します。
+- **エージェント、ファイル、エッジハードウェアまで** — 31 のローカルエージェント、マルチモーダル入力（画像・PDF・音声・Office 文書）、さらに共有の物理デバイス（声紋会議室、コックピット、スマートグラス、AI PC、ロボット）まで横断して動作します。
+
+### EverOS と他ツールの比較
+
+| | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
+| :--- | :--- | :--- | :--- | :--- |
+| **データの正本** | **ディスク上の本物の `.md` ファイル**（`~/.everos/`、Git＆Obsidian ネイティブ） | 仮想 `viking://` FS（ローカル FS / S3 上の AGFS + ベクトルインデックス、`ov` CLI / Studio） | PostgreSQL（`pg0` または外部 Postgres / Oracle） | ベクトル DB（Qdrant / Chroma など、Cloud 版は Graph Memory 内蔵） |
+| **ライセンス** | **Apache-2.0** | AGPL-3.0 | MIT | Apache-2.0 |
+| **進化・蓄積する対象** | ユーザープロファイル + エピソード + **再利用可能な `SKILL.md`** + Wiki | リソース + L0/L1/L2 要約 + メモリ＆スキル | ファクト + 観察 + メンタルモデル | 抽出したユーザー／セッションのファクト |
+| **モダリティ＆デバイス** | テキスト + **画像・PDF・音声・Office + 声紋／エッジデバイス** | テキスト・ドキュメント・リポジトリ＆VLM リソース | 会話＆テキスト | 会話＆アプリ状態 |
+| **インフラ不要のローカルモード** | **対応**（ファイル + 組み込み SQLite＆LanceDB） | ローカルサーバー（Embedding + VLM が必要） | 組み込み `pg0` または Docker | 組み込みライブラリまたは Docker / Cloud |
 
 [ストレージ構成 →](../../docs/storage_layout.md) · [メモリの仕組み →](../../docs/how-memory-works.md)
 
