@@ -7,6 +7,7 @@ are wired correctly, plus a shaping test to verify id remapping.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, timedelta, timezone
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -597,3 +598,59 @@ async def test_an_episode_without_facts_is_recalled_by_its_body_vector() -> None
 
     assert [item.id for item in result] == [r.ref.id for r in records]
     assert "subject" not in {kind for kind, *_ in index.calls}
+
+
+@pytest.mark.parametrize(
+    ("summary", "subject", "expected_passage"),
+    [
+        ("Redis deployment steps", "Deployment", "Redis deployment steps"),
+        ("", "Deployment", "Deployment"),
+        ("", "", "(empty)"),
+    ],
+)
+async def test_agentic_search_keeps_working_with_an_empty_episode_body(
+    summary: str, subject: str, expected_passage: str
+) -> None:
+    blank = stored_episode("ep_blank")
+    blank = replace(
+        blank,
+        item=blank.item.model_copy(
+            update={"episode": "", "summary": summary, "subject": subject}
+        ),
+    )
+    valid = stored_episode("ep_valid")
+    episodes = ScriptedIndex(
+        dense=[hit(valid, 0.9)],
+        found=[hit(blank), hit(valid)],
+        filter_found=True,
+    )
+    facts = ScriptedIndex(
+        dense=[hit(stored_fact("f_blank", parent_id="ep_blank"), 0.95)]
+    )
+    llm = FakeLLMClient(responses=[_SUFFICIENT])
+    passages: list[str] = []
+
+    class Reranker(_StubReranker):
+        async def rerank(self, query, documents, *, instruction=None):
+            passages.extend(documents)
+            return await super().rerank(query, documents, instruction=instruction)
+
+    result = await search_episodes_agentic(
+        "q",
+        owner_id="alice",
+        where=Comparison("owner_id", "eq", "alice"),
+        episode_recaller=EpisodeRecaller(_deps(), episodes),
+        atomic_fact_recaller=AtomicFactRecaller(_deps(), facts),
+        cluster_store=_StubClusterStore([]),
+        embed_query_fn=_embed,
+        reranker=Reranker(),
+        llm=llm,
+        top_k=5,
+    )
+
+    assert {item.id for item in result} == {blank.ref.id, valid.ref.id}
+    assert sorted(passages) == sorted([expected_passage, valid.item.episode])
+    assert llm.call_count == 1
+    assert any(
+        f"Content: {expected_passage}" in msg.content for msg in llm.calls[0].messages
+    )
