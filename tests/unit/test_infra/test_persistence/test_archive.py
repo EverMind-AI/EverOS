@@ -362,19 +362,6 @@ def test_export_excludes_index_runtime_env_and_input_log_by_default(
     assert verified.file_count == exported.file_count
 
 
-def test_export_includes_input_log_when_opted_in(tmp_path: Path) -> None:
-    root = _seed_root(tmp_path / "src_root")
-    out = tmp_path / "with_log.tar.gz"
-
-    exported = export_archive(root, out, everos_version="1.8.0", include_input_log=True)
-    assert exported.manifest.includes_input_log is True
-    paths = {entry.path for entry in exported.manifest.files}
-    assert "default_app/default_project/.input_log/2026-06-01.jsonl" in paths
-
-    verified = verify_archive(out)
-    assert verified.manifest.includes_input_log is True
-
-
 def _drift_on_second_read(
     monkeypatch: pytest.MonkeyPatch, target: Path, replacement: str
 ) -> None:
@@ -474,6 +461,19 @@ def test_unchanged_export_still_verifies(tmp_path: Path) -> None:
     verified = verify_archive(out)
     assert verified.manifest == exported.manifest
     assert verified.file_count == exported.file_count
+
+
+def test_export_includes_input_log_when_opted_in(tmp_path: Path) -> None:
+    root = _seed_root(tmp_path / "src_root")
+    out = tmp_path / "with_log.tar.gz"
+
+    exported = export_archive(root, out, everos_version="1.8.0", include_input_log=True)
+    assert exported.manifest.includes_input_log is True
+    paths = {entry.path for entry in exported.manifest.files}
+    assert "default_app/default_project/.input_log/2026-06-01.jsonl" in paths
+
+    verified = verify_archive(out)
+    assert verified.manifest.includes_input_log is True
 
 
 def test_export_guards_conflict_missing_root_and_output_inside_root(

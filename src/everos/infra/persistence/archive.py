@@ -19,11 +19,11 @@ implements the portable archive contract (issue #642):
 - **Safety & integrity invariants**:
   - ``manifest.json`` is read and bounded first; member count, per-file size,
     and aggregate archive bytes are capped before streaming ``data/`` payloads.
+  - Export rehashes each payload as it writes it and refuses to publish when
+    the source no longer matches the manifest, preserving any previous archive.
   - Payloads are hashed in fixed-size chunks (never buffered whole in memory),
     and streamed directly into ``<target_root>/.tmp/`` during extraction so
     mount-point roots never cross filesystems.
-  - Export rehashes each payload as it writes it and refuses to publish when
-    the source no longer matches the manifest, preserving any previous archive.
   - Cross-platform portability hazards (Windows-reserved names, trailing dots
     or spaces, case/Unicode-folding collisions) emit warnings on ``export`` and
     ``verify`` so valid POSIX roots can always be backed up, while actual

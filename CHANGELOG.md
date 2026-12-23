@@ -67,14 +67,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **An archive export no longer publishes a backup whose source changed while
-  it was being written.** The export reads each source file once for the
-  manifest and again for the tar payload; a same-size edit between the two
-  passes used to produce an archive that failed its own checksum only at
-  restore time. The tar pass now hashes the bytes it actually writes and
-  aborts before replacing an existing archive when the size or SHA-256 no
-  longer matches the manifest.
-
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer
   English for a mixed CJK conversation, and a failed or slow call previously
@@ -152,6 +144,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   write and the time between steps were missed; a purge that retried could
   run past `[purge].run_budget_seconds`. The time is now measured from the
   attempt's start and saved with each retry.
+- **An archive export no longer publishes a backup whose source changed while
+  it was being written.** The export reads each source file once for the
+  manifest and again for the tar payload; a same-size edit between the two
+  passes used to produce an archive that failed its own checksum only at
+  restore time. The tar pass now hashes the bytes it actually writes and
+  aborts before replacing an existing archive when the size or SHA-256 no
+  longer matches the manifest.
+
 - Archive commands print each portability warning once. Windows imports list
   all file paths with incompatible names before staging file contents.
 - **Knowledge search reports its real duration on Windows.** `took_ms` was
