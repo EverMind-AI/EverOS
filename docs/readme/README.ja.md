@@ -226,7 +226,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 声紋会議室、スマートコックピット、一人称スマートグラス、AI PC、エンボディードロボット向けのエッジ永続メモリ。オープンソースの **EverOS Voiceprint + Memory** リファレンススタックは、ローカル 3D-Speaker 話者識別、一人称映像キャプチャ、セッション横断ワークスペース文脈を隔離された EverOS メモリと連携させます。
 
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v5.webp" alt="EverOS Voiceprint + Memory：ローカル話者識別とユーザー別 EverOS メモリの連携" width="100%"></a>
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v6.webp" alt="EverOS Voiceprint + Memory：ローカル話者識別とユーザー別 EverOS メモリの連携" width="100%"></a>
 
 [Voiceprint コード →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [5 シーン体験デモ →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [ライブ 3D ルーム →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [デバイスアシスタント API →](../../docs/device-assistant.md)
 
@@ -234,7 +234,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 <tr>
 <td width="50%" valign="top">
 
-[![スマートコックピット](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
+[![スマートコックピット](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
 
 **スマートコックピット** · ローカル声紋でドライバーを識別し、空調やナビ設定を自動で復元します。
 
@@ -243,7 +243,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 </td>
 <td width="50%" valign="top">
 
-[![ウェアラブル＆スマートグラス](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
+[![ウェアラブル＆スマートグラス](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
 **ウェアラブル＆スマートグラス** · 一人称映像で駐車標識や視覚的手がかりを記録し、数時間後に 3D AR 経路を想起します。
 
@@ -254,7 +254,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 <tr>
 <td width="50%" valign="top">
 
-[![AI PC＆ノート PC](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
+[![AI PC＆ノート PC](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
 **AI PC＆ノート PC** · セッション横断ワークスペースメモリで、翌朝も作業中のスライドと未完了タスクを即座に再開します。
 
@@ -263,7 +263,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 </td>
 <td width="50%" valign="top">
 
-[![エンボディード AI＆ロボット](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
+[![エンボディード AI＆ロボット](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
 **エンボディード AI＆ロボット** · 声紋識別と空間メモリにより、各エンジニア好みの受け渡しトレイと動作経路を呼び出します。
 

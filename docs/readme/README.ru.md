@@ -226,7 +226,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 Долговременная память для edge- и общих устройств — переговорных с распознаванием голоса, умных салонов авто, очков с видео от первого лица, AI PC и воплощённых роботов. Наш open-source эталонный стек **EverOS Voiceprint + Memory** объединяет локальную идентификацию голоса 3D-Speaker, захват эгоцентрического видео и межсессионный рабочий контекст с изолированной памятью EverOS.
 
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v5.webp" alt="EverOS Voiceprint + Memory: локальная идентификация говорящего в связке с персональной памятью EverOS" width="100%"></a>
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v6.webp" alt="EverOS Voiceprint + Memory: локальная идентификация говорящего в связке с персональной памятью EverOS" width="100%"></a>
 
 [Код Voiceprint →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Интерактив 5 сцен →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Интерактивная 3D-комната →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [API помощника на устройстве →](../../docs/device-assistant.md)
 
@@ -234,7 +234,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 <tr>
 <td width="50%" valign="top">
 
-[![Умная кабина автомобиля](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
+[![Умная кабина автомобиля](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
 
 **Умная кабина автомобиля** · Локальный голосовой отпечаток распознаёт каждого водителя и автоматически восстанавливает климат и навигацию.
 
@@ -243,7 +243,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 </td>
 <td width="50%" valign="top">
 
-[![Носимые устройства и умные очки](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
+[![Носимые устройства и умные очки](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
 **Носимые устройства и умные очки** · Видео от первого лица фиксирует знаки парковки и ориентиры, а спустя часы строит 3D AR-маршрут обратно к машине.
 
@@ -254,7 +254,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 <tr>
 <td width="50%" valign="top">
 
-[![AI PC и ноутбуки](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
+[![AI PC и ноутбуки](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
 **AI PC и ноутбуки** · Межсессионная память рабочего пространства на следующее утро открывает ваш последний слайд и открытые задачи.
 
@@ -263,7 +263,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 </td>
 <td width="50%" valign="top">
 
-[![Воплощённый ИИ и роботы](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
+[![Воплощённый ИИ и роботы](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
 **Воплощённый ИИ и роботы** · Голосовой отпечаток и пространственная память помнят привычный лоток и траекторию передачи для каждого инженера.
 

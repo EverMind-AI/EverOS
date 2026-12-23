@@ -226,7 +226,7 @@ Multimodal extras: `pip install 'everos[multimodal]'` (plus LibreOffice for Offi
 
 Persistent memory for edge and shared hardware — voiceprint meeting rooms, smart cockpits, egocentric smart glasses, AI PCs, and embodied robots. Our open-source **EverOS Voiceprint + Memory** reference stack pairs local 3D-Speaker voiceprint identification, first-person visual capture, and cross-session workspace context with isolated EverOS memory.
 
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v5.webp" alt="EverOS Voiceprint + Memory: local speaker identification paired with per-user EverOS memory" width="100%"></a>
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v6.webp" alt="EverOS Voiceprint + Memory: local speaker identification paired with per-user EverOS memory" width="100%"></a>
 
 [Voiceprint Code →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Live 5-Scene Showcase →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Live 3D Room →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [Device Assistant API →](docs/device-assistant.md)
 
@@ -234,7 +234,7 @@ Persistent memory for edge and shared hardware — voiceprint meeting rooms, sma
 <tr>
 <td width="50%" valign="top">
 
-[![Smart Cockpit](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
+[![Smart Cockpit](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
 
 **Smart Cockpit** · Local voiceprint identifies each driver and restores cabin climate and navigation settings automatically.
 
@@ -243,7 +243,7 @@ Persistent memory for edge and shared hardware — voiceprint meeting rooms, sma
 </td>
 <td width="50%" valign="top">
 
-[![Wearables & Smart Glasses](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
+[![Wearables & Smart Glasses](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
 **Wearables &amp; Smart Glasses** · First-person egocentric video captures parking signs and visual cues, then recalls a 3D AR route hours later.
 
@@ -254,7 +254,7 @@ Persistent memory for edge and shared hardware — voiceprint meeting rooms, sma
 <tr>
 <td width="50%" valign="top">
 
-[![AI PC & Laptops](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
+[![AI PC & Laptops](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
 **AI PC &amp; Laptops** · Cross-session workspace memory resumes your active slide and open action items the next morning.
 
@@ -263,7 +263,7 @@ Persistent memory for edge and shared hardware — voiceprint meeting rooms, sma
 </td>
 <td width="50%" valign="top">
 
-[![Embodied AI & Robots](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
+[![Embodied AI & Robots](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
 **Embodied AI &amp; Robots** · Voiceprint + spatial memory recalls each engineer's preferred handoff tray and transfer path.
 

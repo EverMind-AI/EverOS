@@ -226,7 +226,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 Uç ve paylaşımlı donanımlar için kalıcı bellek — ses izi toplantı odaları, akıllı kokpitler, birinci şahıs video akıllı gözlükler, AI PC'ler ve bedenlenmiş robotlar. Açık kaynaklı **EverOS Voiceprint + Bellek** referans yığınımız, yerel 3D-Speaker ses izi tanımayı, birinci şahıs görsel yakalamayı ve oturumlar arası çalışma alanı bağlamını yalıtılmış EverOS belleği ile birleştirir.
 
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v5.webp" alt="EverOS Voiceprint + Bellek: kullanıcı bazlı EverOS belleği ile eşleştirilmiş yerel konuşmacı tanıma" width="100%"></a>
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v6.webp" alt="EverOS Voiceprint + Bellek: kullanıcı bazlı EverOS belleği ile eşleştirilmiş yerel konuşmacı tanıma" width="100%"></a>
 
 [Voiceprint Kodu →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [5 Sahneli Canlı Vitrin →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Canlı 3D Oda →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [Cihaz Asistanı API'si →](../../docs/device-assistant.md)
 
@@ -234,7 +234,7 @@ Uç ve paylaşımlı donanımlar için kalıcı bellek — ses izi toplantı oda
 <tr>
 <td width="50%" valign="top">
 
-[![Akıllı Kokpit](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
+[![Akıllı Kokpit](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
 
 **Akıllı Kokpit** · Yerel ses izi her sürücüyü tanır ve klima ile navigasyon ayarlarını otomatik geri yükler.
 
@@ -243,7 +243,7 @@ Uç ve paylaşımlı donanımlar için kalıcı bellek — ses izi toplantı oda
 </td>
 <td width="50%" valign="top">
 
-[![Giyilebilir Cihazlar ve Akıllı Gözlükler](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
+[![Giyilebilir Cihazlar ve Akıllı Gözlükler](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
 **Giyilebilir Cihazlar ve Akıllı Gözlükler** · Birinci şahıs egosantrik video park tabelalarını yakalar ve saatler sonra 3B AR rotası sunar.
 
@@ -254,7 +254,7 @@ Uç ve paylaşımlı donanımlar için kalıcı bellek — ses izi toplantı oda
 <tr>
 <td width="50%" valign="top">
 
-[![AI PC ve Dizüstü Bilgisayarlar](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
+[![AI PC ve Dizüstü Bilgisayarlar](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
 **AI PC ve Dizüstü Bilgisayarlar** · Oturumlar arası çalışma alanı belleği ertesi sabah etkin slaytı ve açık görevleri kaldığı yerden sürdürür.
 
@@ -263,7 +263,7 @@ Uç ve paylaşımlı donanımlar için kalıcı bellek — ses izi toplantı oda
 </td>
 <td width="50%" valign="top">
 
-[![Bedenlenmiş Yapay Zeka ve Robotlar](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
+[![Bedenlenmiş Yapay Zeka ve Robotlar](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
 **Bedenlenmiş Yapay Zeka ve Robotlar** · Ses izi ve uzamsal bellek her mühendisin tercih ettiği aktarım tepsisini ve rotasını hatırlar.
 

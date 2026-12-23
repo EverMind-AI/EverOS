@@ -226,7 +226,7 @@ Options multimodales : `pip install 'everos[multimodal]'` (plus LibreOffice pour
 
 Mémoire persistante pour le matériel edge et partagé — salles de réunion à empreinte vocale, cockpits intelligents, lunettes vidéo à la première personne, PC IA et robots incarnés. Notre pile de référence open source **EverOS Voiceprint + Memory** associe identification vocale locale 3D-Speaker, capture visuelle égocentrique et contexte d'espace de travail inter-sessions à une mémoire EverOS isolée.
 
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v5.webp" alt="EverOS Voiceprint + Memory : identification locale des locuteurs associée à une mémoire EverOS par utilisateur" width="100%"></a>
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v6.webp" alt="EverOS Voiceprint + Memory : identification locale des locuteurs associée à une mémoire EverOS par utilisateur" width="100%"></a>
 
 [Code Voiceprint →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Vitrine 5 scènes →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Salle 3D interactive →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [API d'assistant d'appareil →](../../docs/device-assistant.md)
 
@@ -234,7 +234,7 @@ Mémoire persistante pour le matériel edge et partagé — salles de réunion �
 <tr>
 <td width="50%" valign="top">
 
-[![Cockpit intelligent](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
+[![Cockpit intelligent](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
 
 **Cockpit intelligent** · L'empreinte vocale locale identifie chaque conducteur et restaure automatiquement climatisation et navigation.
 
@@ -243,7 +243,7 @@ Mémoire persistante pour le matériel edge et partagé — salles de réunion �
 </td>
 <td width="50%" valign="top">
 
-[![Wearables et lunettes connectées](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
+[![Wearables et lunettes connectées](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
 **Wearables et lunettes connectées** · La vidéo égocentrique capture panneaux de parking et repères visuels, puis projette l'itinéraire AR 3D des heures plus tard.
 
@@ -254,7 +254,7 @@ Mémoire persistante pour le matériel edge et partagé — salles de réunion �
 <tr>
 <td width="50%" valign="top">
 
-[![PC IA et ordinateurs portables](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
+[![PC IA et ordinateurs portables](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
 **PC IA et ordinateurs portables** · La mémoire inter-sessions reprend votre diapositive active et vos tâches en cours le lendemain matin.
 
@@ -263,7 +263,7 @@ Mémoire persistante pour le matériel edge et partagé — salles de réunion �
 </td>
 <td width="50%" valign="top">
 
-[![IA incarnée et robots](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v5.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
+[![IA incarnée et robots](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
 **IA incarnée et robots** · Empreinte vocale et mémoire spatiale rappellent le plateau et la trajectoire préférés de chaque ingénieur.
 
