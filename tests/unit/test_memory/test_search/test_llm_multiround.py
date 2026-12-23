@@ -313,6 +313,29 @@ async def test_subquery_expansion_reembeds_and_two_rounds() -> None:
     assert {"alice__a", "alice__z"} <= ids  # both rounds' cores injected
 
 
+async def test_duplicate_followups_do_not_crowd_out_distinct_evidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("EVEROS_LLMMR_MAX_ROUNDS", "2")
+    monkeypatch.setenv("EVEROS_LLMMR_MAX_SUBQUERIES", "2")
+    rec = _Recaller(
+        seed=[_ep("seed", 0.9)],
+        per_query={
+            "alpha": [_ep("alpha", 0.8)],
+            "beta": [_ep("beta", 0.7)],
+            "gamma": [_ep("gamma", 0.6)],
+        },
+    )
+    llm = _script_llm(
+        [_reply([0], [" alpha ", "alpha", " ", "beta", "gamma"]), _reply([], [])]
+    )
+
+    eps = await _run(rec, llm=llm, embed=_embed_empty, top_k=3)
+
+    assert [ep.id for ep in eps] == ["alice__seed", "alice__alpha", "alice__beta"]
+    assert rec.sparse_queries == ["q", "alpha", "beta"]
+
+
 async def test_max_rounds_cap(monkeypatch: pytest.MonkeyPatch) -> None:
     # never stop (always a next query) + patience disabled -> exactly _MAX_ROUNDS.
     monkeypatch.setenv("EVEROS_LLMMR_PATIENCE", "99")
