@@ -20,6 +20,16 @@ export function deadline(ms) {
   return AbortSignal.timeout(ms);
 }
 
+/**
+ * JSON.stringify replacer: half an emoji becomes U+FFFD.
+ *
+ * Clipping text by length can cut a surrogate pair in two, and EverOS answers
+ * 422 to a lone half: one character would lose the whole turn or recall.
+ */
+function wellFormed(_key, value) {
+  return typeof value === "string" ? value.replace(/\p{Surrogate}/gu, "\ufffd") : value;
+}
+
 export function createClient({ baseUrl, fetchImpl = fetch }) {
   async function call(method, path, body, signal) {
     let res;
@@ -28,7 +38,7 @@ export function createClient({ baseUrl, fetchImpl = fetch }) {
         method,
         signal,
         headers: body === undefined ? undefined : { "content-type": "application/json" },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined ? undefined : JSON.stringify(body, wellFormed),
       });
     } catch (cause) {
       // TIMEOUT and NETWORK_ERROR mean different things to a caller that only

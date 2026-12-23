@@ -140,3 +140,23 @@ test("more than 500 messages are split into sequential batches", async () => {
     assert.equal(adds[1].body.messages.length, 201);
   } finally { await server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("a tool result trimmed through an emoji does not lose the turn", async () => {
+  const server = await startFakeEveros();
+  const dir = tmp();
+  const file = path.join(dir, "emoji.jsonl");
+  // The head kept by truncateMiddle is 14000 characters: the cut lands inside the emoji.
+  const output = `${"x".repeat(13999)}\u{1f680}${"y".repeat(10000)}`;
+  fs.writeFileSync(file, [
+    { type: "user", promptId: "p", promptSource: "typed", timestamp: "2026-09-10T10:00:00.000Z", message: { role: "user", content: "go" } },
+    { type: "assistant", requestId: "r1", timestamp: "2026-09-10T10:00:01.000Z", message: { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "Bash", input: {} }] } },
+    { type: "user", promptId: "p", timestamp: "2026-09-10T10:00:02.000Z", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: output }] } },
+    { type: "assistant", requestId: "r2", timestamp: "2026-09-10T10:00:03.000Z", message: { role: "assistant", content: [{ type: "text", text: "done" }] } },
+  ].map((entry) => JSON.stringify(entry)).join("\n"));
+  try {
+    await runHookScript(SCRIPT, { session_id: "s1", prompt_id: "p", transcript_path: file, cwd: "/w" }, envFor(server, dir));
+    const tool = server.only("/api/v2/memory/add")[0].body.messages.find((m) => m.role === "tool");
+    assert.ok(tool.content.startsWith(`${"x".repeat(13999)}\ufffd\n[... trimmed`));
+    assert.equal(isStored(readState(dir, "s1"), "p"), true);
+  } finally { await server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

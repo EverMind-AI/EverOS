@@ -70,6 +70,16 @@ function combinedSignal(
   return timeout ?? options?.signal
 }
 
+/**
+ * JSON.stringify replacer: half an emoji becomes U+FFFD.
+ *
+ * Clipping text by length can cut a surrogate pair in two, and EverOS answers
+ * 422 to a lone half: one character would lose the whole turn or recall.
+ */
+function wellFormed(_key: string, value: unknown): unknown {
+  return typeof value === 'string' ? value.replace(/\p{Surrogate}/gu, '\ufffd') : value
+}
+
 export function createEverosClient(options: EverosClientOptions): EverosClient {
   const baseUrl = options.baseUrl.replace(/\/+$/u, '')
   const doFetch = options.fetch ?? fetch
@@ -88,7 +98,7 @@ export function createEverosClient(options: EverosClientOptions): EverosClient {
       response = await doFetch(`${baseUrl}${path}`, {
         method,
         headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined ? undefined : JSON.stringify(body, wellFormed),
         signal: combinedSignal(options.timeoutMs, callOptions),
       })
     } catch (cause) {

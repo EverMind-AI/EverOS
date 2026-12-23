@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULTS, loadConfig, mergeConfigSources } from "../src/config.js";
 import { assertScopeId, createEverosClient, EverosError } from "../src/everos.js";
+import { buildRecallQuery } from "../src/handlers.js";
 import type { SearchResponse } from "../src/types.js";
 
 // ── helpers ──────────────────────────────────────────────────────────────
@@ -210,6 +211,18 @@ test("search: unwraps the success envelope's data + posts the right path/body", 
     query: "hi",
     include_profile: true,
   });
+});
+
+test("half an emoji left by clipping is replaced before the request leaves", async () => {
+  const calls: Captured[] = [];
+  const c = createEverosClient({
+    baseUrl: "http://x",
+    fetch: fakeFetch({ body: { request_id: "abc", data: EMPTY_SEARCH } }, calls),
+  });
+  const query = buildRecallQuery("\u{1f680} abc \u{1f680}", [], 1, 8);
+  assert.equal(query, "\u{1f680} abc \ud83d");
+  await c.search({ user_id: "kevin", query });
+  assert.deepEqual(calls[0]!.body, { user_id: "kevin", query: "\u{1f680} abc \ufffd" });
 });
 
 test("error envelope (non-2xx) throws EverosError with code/message/requestId", async () => {

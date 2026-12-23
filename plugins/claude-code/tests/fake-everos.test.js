@@ -74,6 +74,8 @@ test("the double rejects every shape EverOS rejects", async () => {
     ["more than 500 messages", "/api/v2/memory/add", { session_id: "s", messages: Array.from({ length: 501 }, () => VALID_MESSAGE) }],
     ["tool row with no tool_call_id", "/api/v2/memory/add", { session_id: "s", messages: [{ ...VALID_MESSAGE, role: "tool" }] }],
     ["tool_calls arguments not a JSON string", "/api/v2/memory/add", { session_id: "s", messages: [{ ...VALID_MESSAGE, role: "assistant", tool_calls: [{ id: "t", type: "function", function: { name: "R", arguments: {} } }] }] }],
+    ["half an emoji in a message", "/api/v2/memory/add", { session_id: "s", messages: [{ ...VALID_MESSAGE, content: "\ud83d" }] }],
+    ["half an emoji in a query", "/api/v2/memory/search", { user_id: "u", query: "\ud83d" }],
     ["neither user_id nor agent_id", "/api/v2/memory/search", { app_id: "claude-code", query: "q" }],
     ["both user_id and agent_id", "/api/v2/memory/search", { user_id: "u", agent_id: "a", query: "q" }],
     ["an unknown search field (extra=forbid)", "/api/v2/memory/search", { user_id: "u", query: "q", limit: 5 }],
