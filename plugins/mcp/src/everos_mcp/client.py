@@ -126,9 +126,9 @@ class EverOSClient:
             return body["data"]
         if not isinstance(error, dict):
             error = {}
-        if resp.status_code < 400 and not error:
+        if not error and (resp.status_code < 400 or (write and resp.status_code >= 500)):
             # A proxy can send a redirect or a 200 maintenance page instead
-            # of an API response. Neither confirms a read or a write.
+            # of an API response. A gateway 5xx can also follow an applied write.
             message = (
                 f"Unexpected EverOS response (HTTP {resp.status_code}). Check EVEROS_BASE_URL."
             )

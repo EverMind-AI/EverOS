@@ -227,6 +227,41 @@ def test_write_read_timeout_warns_against_retry():
         run(client.add([], session_id="s1", sync=True))
 
 
+@pytest.mark.parametrize("status", [502, 503, 504])
+def test_gateway_failure_after_receiving_write_warns_against_retry(status):
+    received = []
+
+    async def gateway(reader, writer):
+        headers = await reader.readuntil(b"\r\n\r\n")
+        length = re.search(rb"content-length: (\d+)", headers, re.IGNORECASE)
+        received.append(json.loads(await reader.readexactly(int(length[1]))))
+        writer.write(
+            f"HTTP/1.1 {status} Gateway error\r\nConnection: close\r\n\r\n".encode()
+            + b"<html>upstream details</html>"
+        )
+        await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+
+    async def scenario():
+        listener = await asyncio.start_server(gateway, "127.0.0.1", 0)
+        async with listener:
+            port = listener.sockets[0].getsockname()[1]
+            async with httpx.AsyncClient(
+                base_url=f"http://127.0.0.1:{port}", trust_env=False
+            ) as http:
+                client = EverOSClient(SETTINGS, http=http)
+                with pytest.raises(EverOSError) as info:
+                    await client.add([{"content": "remember tea"}], session_id="s1")
+                assert info.value.code == "invalid_response"
+                assert str(status) in str(info.value)
+                assert "do not retry" in str(info.value)
+                assert "upstream details" not in str(info.value)
+
+    run(scenario())
+    assert [body["session_id"] for body in received] == ["s1"]
+
+
 def test_disconnect_after_receiving_a_write_warns_against_retry():
     received = []
 
