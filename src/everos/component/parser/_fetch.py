@@ -138,7 +138,10 @@ async def _follow(
 ) -> tuple[bytes, str]:
     """Fetch ``uri``, following and checking each redirect."""
     names, networks = _parse_allow(allow_hosts)
-    url = httpx.URL(uri)
+    try:
+        url = httpx.URL(uri)
+    except httpx.InvalidURL as exc:
+        raise ValueError(f"uri {uri!r} is not a valid URL: {exc}") from exc
     async with httpx.AsyncClient(
         transport=transport,
         proxy=proxy if transport is None else None,
