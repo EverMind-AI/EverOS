@@ -15,7 +15,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from everalgo.testing import FakeLLMClient
@@ -23,6 +23,7 @@ from everalgo.testing import FakeLLMClient
 from everos.component.tokenizer import Tokenizer
 from everos.config import load_settings
 from everos.core.errors import FilterError
+from everos.infra.cascade._projections import AgentSkillHandler
 from everos.infra.persistence.index.adapters import (
     AgentCaseIndexAdapter,
     AgentSkillIndexAdapter,
@@ -31,6 +32,7 @@ from everos.infra.persistence.index.adapters import (
 )
 from everos.infra.persistence.lancedb import AgentCase as LanceAgentCase
 from everos.infra.persistence.lancedb import AgentSkill as LanceAgentSkill
+from everos.infra.persistence.markdown import AgentSkillFrontmatter, AgentSkillWriter
 from everos.memory.get import GetManager, GetMemoryType, GetRequest
 from everos.memory.ports import all_of, array_has_any
 from everos.memory.search import FilterNode, compile_filters
@@ -44,7 +46,7 @@ from everos.memory.search.recall import (
     EpisodeRecaller,
 )
 from everos.memory.search.recall.base import RecallerDeps
-from tests.fakes import static_trace_path, static_tuning, unscripted_llm
+from tests.fakes import handler_deps, static_trace_path, static_tuning, unscripted_llm
 from tests.fakes.storage import Storage
 
 AGENT = "agent_a"
@@ -303,6 +305,66 @@ async def test_search_by_session_narrows_cases_and_skills(
     )
     assert [c.entry_id for c in resp.data.agent_cases] == case_ids
     assert {s.name for s in resp.data.agent_skills} == skill_names
+
+
+async def test_search_follows_a_skill_lineage_only_edit(seeded: Storage) -> None:
+    skill_name = "edited_lineage"
+    writer = AgentSkillWriter(seeded.root)
+    frontmatter = AgentSkillFrontmatter(
+        id=f"skill_{skill_name}",
+        agent_id=AGENT,
+        name=skill_name,
+        description="Repeatable deployment",
+        confidence=0.9,
+        maturity_score=0.7,
+        source_case_ids=["ac_1"],
+    )
+    body = "Verify the rollout before continuing."
+    path = await writer.write_main(
+        AGENT, skill_name, frontmatter=frontmatter, body=body
+    )
+    md_path = path.relative_to(seeded.root.root).as_posix()
+    tokenizer = MagicMock(spec=Tokenizer)
+    tokenizer.tokenize.side_effect = str.split
+    embedding = AsyncMock(return_value=_vector())
+    handler = AgentSkillHandler(
+        handler_deps(
+            memory_root=seeded.root,
+            tokenizer=tokenizer,
+            index=seeded.repos,
+            embedding=MagicMock(embed=embedding),
+        )
+    )
+    await handler.handle_added_or_modified(md_path)
+    search = _search_manager(seeded)
+
+    async def recall_names(session_id: str) -> set[str]:
+        response = await search.search(
+            SearchRequest(
+                agent_id=AGENT,
+                agent_memory_type="agent_skill",
+                query="deployment",
+                method=SearchMethod.VECTOR,
+                filters=FilterNode.model_validate({"session_id": session_id}),
+            )
+        )
+        return {skill.name for skill in response.data.agent_skills}
+
+    assert skill_name in await recall_names("s1")
+    assert skill_name not in await recall_names("s2")
+
+    await writer.write_main(
+        AGENT,
+        skill_name,
+        frontmatter=frontmatter.model_copy(update={"source_case_ids": ["ac_2"]}),
+        body=body,
+    )
+    await handler.handle_added_or_modified(md_path)
+
+    assert skill_name in await recall_names("s2")
+    assert skill_name not in await recall_names("s1")
+    embedding.assert_awaited_once()
+    assert (await handler.handle_added_or_modified(md_path)).skipped == 1
 
 
 async def test_search_by_sender_is_invalid_input(seeded: Storage) -> None:
