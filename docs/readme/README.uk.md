@@ -279,37 +279,25 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 <table>
 <tr>
-<td width="240" valign="middle">
-<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-aiui.webp" alt="AIUI Sports Agents" width="224"></a>
-</td>
-<td width="760" valign="middle">
+<td width="50%" valign="top">
+<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-7a8e6bca.webp" alt="AIUI Sports Agents" width="100%"></a><br>
 <strong><a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">AIUI Sports Agents</a></strong> &nbsp;<code>Розумні окуляри</code><br>
 Агенти для бігу, велоспорту та веслування на розумних окулярах із бекендом пам'яті EverOS для підсумків після пробіжок. <a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">Код →</a>
 </td>
-</tr>
-<tr>
-<td width="240" valign="middle">
-<a href="https://evermind.ai/usecase_reunite"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-reunite.webp" alt="Reunite — пошук з EverOS" width="224"></a>
-</td>
-<td width="760" valign="middle">
+<td width="50%" valign="top">
+<a href="https://evermind.ai/usecase_reunite"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-840470d7.webp" alt="Reunite — пошук з EverOS" width="100%"></a><br>
 <strong><a href="https://evermind.ai/usecase_reunite">Reunite — пошук з EverOS</a></strong> &nbsp;<code>Соціальний проєкт</code><br>
 Семантична пам'ять, що зіставляє описи батьків і дітей для виявлення можливих збігів. <a href="https://evermind.ai/usecase_reunite">Дізнатися більше →</a>
 </td>
 </tr>
 <tr>
-<td width="240" valign="middle">
-<a href="https://github.com/tt-a1i/hive"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-hive.webp" alt="Hive Orchestrator" width="224"></a>
-</td>
-<td width="760" valign="middle">
+<td width="50%" valign="top">
+<a href="https://github.com/tt-a1i/hive"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-7282b38b.webp" alt="Hive Orchestrator" width="100%"></a><br>
 <strong><a href="https://github.com/tt-a1i/hive">Hive Orchestrator</a></strong> &nbsp;<code>Агенти для розробки</code><br>
 Браузерна платформа колективної роботи, у якій Claude Code, Codex, Gemini та OpenCode співпрацюють як реальні PTY-процеси. <a href="https://github.com/tt-a1i/hive">Код →</a>
 </td>
-</tr>
-<tr>
-<td width="240" valign="middle">
-<a href="https://github.com/xunyud/Earth-Online"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-earth.webp" alt="Earth Online — гра на пам'ять" width="224"></a>
-</td>
-<td width="760" valign="middle">
+<td width="50%" valign="top">
+<a href="https://github.com/xunyud/Earth-Online"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-f30617a1.webp" alt="Earth Online — гра на пам'ять" width="100%"></a><br>
 <strong><a href="https://github.com/xunyud/Earth-Online">Earth Online — гра на пам'ять</a></strong> &nbsp;<code>Гра на пам'ять</code><br>
 Гра для продуктивності з пам'яттю, що перетворює щоденне планування на живий журнал квестів. <a href="https://github.com/xunyud/Earth-Online">Код →</a>
 </td>

@@ -175,6 +175,9 @@ class AtomicFactIndexAdapter(_SearchableIndex[AtomicFact]):
     def __init__(self, repo: IndexRepository[Any]) -> None:
         super().__init__(repo, _stored_atomic_fact)
 
+    async def count(self, where: Filter) -> int:
+        return await self._repo.count_where(where)
+
 
 class AgentCaseIndexAdapter(_SearchableIndex[AgentCase]):
     """Agent-case index reads.

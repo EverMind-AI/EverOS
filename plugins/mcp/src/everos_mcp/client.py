@@ -10,7 +10,7 @@ Envelope: success `{"request_id": ..., "data": {...}}`, error
 from __future__ import annotations
 
 import time
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -84,17 +84,27 @@ class EverOSClient:
             # Connect and pool timeouts happen before the request is sent, so
             # nothing can have been stored and a retry is safe.
             if write and not isinstance(exc, (httpx.ConnectTimeout, httpx.PoolTimeout)):
-                # The request reached the server; it may well have been applied.
+                # The server may already have applied the write.
                 raise EverOSError(
                     "timeout",
-                    "EverOS did not answer in time, but the write may still have "
-                    "been stored — do NOT retry (that would duplicate it); check "
-                    "with list_memories in a minute instead",
+                    "EverOS did not answer in time. The write outcome is unknown. "
+                    "Please do NOT retry before checking it.",
                 ) from exc
             raise EverOSError(
                 "unavailable", f"EverOS at {self.settings.base_url} timed out: {exc!r}"
             ) from exc
         except httpx.HTTPError as exc:
+            # A dropped response can follow a committed write. Connection
+            # setup failures still take the ordinary unavailable path.
+            if write and isinstance(
+                exc,
+                (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError, httpx.DecodingError),
+            ):
+                raise EverOSError(
+                    "invalid_response",
+                    "EverOS lost the response to a write. The outcome is unknown; "
+                    "please do not retry before checking it.",
+                ) from exc
             hint = ""
             if (self._http.base_url.host or "") in ("127.0.0.1", "localhost", "::1"):
                 hint = " — is the local server running? Start it with `everos server start`"
@@ -108,12 +118,25 @@ class EverOSClient:
         except ValueError:
             body = {}
 
-        error = body.get("error") if isinstance(body, dict) else None
+        if not isinstance(body, dict):
+            body = {}
+        error = body.get("error")
+        if resp.is_success and not error and isinstance(body.get("data"), dict):
+            return body["data"]
+        if not isinstance(error, dict):
+            error = {}
         if resp.status_code < 400 and not error:
-            return (body.get("data") or {}) if isinstance(body, dict) else {}
+            # A proxy can send a redirect or a 200 maintenance page instead
+            # of an API response. Neither confirms a read or a write.
+            message = (
+                f"Unexpected EverOS response (HTTP {resp.status_code}). Check EVEROS_BASE_URL."
+            )
+            if write:
+                message += " The write outcome is unknown. Please do not retry before checking it."
+            raise EverOSError("invalid_response", message)
 
-        code = (error or {}).get("code") or str(resp.status_code)
-        message = (error or {}).get("message") or resp.text[:300]
+        code = error.get("code") or str(resp.status_code)
+        message = error.get("message") or resp.text[:300]
         if resp.status_code == 429 and code in ("resource_exhausted", "quota_exceeded"):
             message = (
                 "the EverOS account's usage quota (MCU) is exhausted; writing/reading "
@@ -139,6 +162,16 @@ class EverOSClient:
             return {"agent_id": self.settings.assistant_sender_id}
         return {"user_id": self.settings.user_id}
 
+    @staticmethod
+    def _check_status(data: dict[str, Any], operation: str, allowed: tuple[str, ...]) -> None:
+        # Never echo an unrecognized server value into a tool result.
+        if data.get("status") not in allowed:
+            raise EverOSError(
+                "invalid_response",
+                f"EverOS did not confirm the {operation} status. The write outcome is unknown. "
+                "Please do not retry before checking it.",
+            )
+
     async def add(
         self, messages: list[dict[str, Any]], session_id: str, *, sync: bool = False
     ) -> dict[str, Any]:
@@ -147,14 +180,29 @@ class EverOSClient:
             # Gateway-level flag: without it the gateway queues the add and
             # returns "queued", so an immediate flush races the buffer write.
             payload["async_mode"] = False
-        return await self._post("/api/v2/memory/add", payload, write=True)
+        data = await self._post("/api/v2/memory/add", payload, write=True)
+        self._check_status(data, "add", ("accumulated", "extracted", "queued"))
+        return data
 
     async def flush(self, session_id: str) -> dict[str, Any]:
-        return await self._post(
+        data = await self._post(
             "/api/v2/memory/flush",
             {**self._scope(), "session_id": session_id},
             write=True,
         )
+        self._check_status(data, "flush", ("extracted", "no_extraction", "queued"))
+        # Cloud uses a separate flag alongside no_extraction. Normalize it to
+        # the self-hosted status before combining the add and flush outcomes.
+        queued = data.get("queued")
+        if queued is not None and not isinstance(queued, bool):
+            raise EverOSError(
+                "invalid_response",
+                "Invalid flush queue flag. The write outcome is unknown. "
+                "Please do not retry before checking it.",
+            )
+        if queued:
+            return {**data, "status": "queued"}
+        return data
 
     async def search(
         self,
@@ -164,18 +212,29 @@ class EverOSClient:
         method: str = "hybrid",
         include_profile: bool = False,
         agent: bool = False,
+        agent_kind: Literal["case", "skill", "both"] = "both",
     ) -> dict[str, Any]:
-        return await self._post(
-            "/api/v2/memory/search",
-            {
-                **self._scope(),
-                **self._owner(agent),
-                "query": query,
-                "method": method,
-                "top_k": top_k,
-                "include_profile": include_profile,
-            },
-        )
+        path = "/api/v2/memory/search"
+        payload = {
+            **self._scope(),
+            **self._owner(agent),
+            "query": query,
+            "method": method,
+            "top_k": top_k,
+            "include_profile": include_profile,
+        }
+        if agent and agent_kind != "both":
+            try:
+                return await self._post(
+                    path, {**payload, "agent_memory_type": f"agent_{agent_kind}"}
+                )
+            except EverOSError as exc:
+                # Older v2 servers reject extra fields. Retry this read with
+                # the original payload only when they reject the selector.
+                invalid_input = exc.code in ("INVALID_INPUT", "invalid_argument")
+                if not invalid_input or "agent_memory_type" not in str(exc):
+                    raise
+        return await self._post(path, payload)
 
     async def get(
         self,
@@ -196,6 +255,20 @@ class EverOSClient:
             },
         )
 
+    @staticmethod
+    def _check_delete(data: dict[str, Any], field: str, *, limit: int | None = None) -> None:
+        count = data.get(field)
+        if (
+            data.get("success", True) is not True
+            or type(count) is not int
+            or count < 0
+            or (limit is not None and count > limit)
+        ):
+            raise EverOSError(
+                "invalid_response",
+                "EverOS did not confirm the deletion. Please do not retry before checking it.",
+            )
+
     async def delete_session(self, session_id: str, *, owner: bool = True) -> dict[str, Any]:
         """Delete what one session produced. The user profile survives: it is
         not session-derived (v2 API-009). With owner=False the delete is keyed
@@ -203,14 +276,16 @@ class EverOSClient:
         payload = {**self._scope(), "session_id": session_id}
         if owner:
             payload.update(self._owner(False))
-        return await self._post("/api/v2/memory/delete", payload, write=True)
+        data = await self._post("/api/v2/memory/delete", payload, write=True)
+        self._check_delete(data, "count")
+        return data
 
     async def delete_by_ids(self, memory_ids: list[str]) -> dict[str, Any]:
         """Delete episodes by id, guarded to this user and scope: an id another
         user owns, or one in another app or project, counts as not found.
         Self-hosted EverOS locates the files by the scope; the cloud checks it
         as a guard."""
-        return await self._post(
+        data = await self._post(
             "/api/v2/memory/delete_by_ids",
             {
                 **self._scope(),
@@ -220,3 +295,5 @@ class EverOSClient:
             },
             write=True,
         )
+        self._check_delete(data, "deleted", limit=len(set(memory_ids)))
+        return data

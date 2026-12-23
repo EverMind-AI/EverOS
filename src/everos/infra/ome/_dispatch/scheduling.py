@@ -17,6 +17,7 @@ keeps importing them.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -153,6 +154,7 @@ def add_run_job(
     event_payload: str,
     max_retries: int,
     traceparent: str | None = None,
+    delay_seconds: float = 0.0,
 ) -> None:
     """Add the one-shot job that runs one strategy run now.
 
@@ -172,7 +174,7 @@ def add_run_job(
     scheduler.add_job(
         runner_entry,
         trigger="date",
-        run_date=get_utc_now(),
+        run_date=get_utc_now() + timedelta(seconds=delay_seconds),
         args=args,
         id=run_id,
         replace_existing=False,
