@@ -82,6 +82,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   atomic facts and profile keep the source language and the BM25 channel still
   indexes the user's words. See issue #747.
 
+- **Cascade honors the application's scan and maintenance intervals.**
+  `build_application(settings)` previously read these intervals from the
+  process configuration even when passed different settings. Archive
+  imports now use the settings selected for the restored root as well.
+
 - **A throttled embedding batch is retried instead of failed permanently.**
   SiliconFlow reports its per-minute token budget as HTTP 400 with
   `{"code":20015,"message":"...the number of tokens in your batch exceeds the
