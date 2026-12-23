@@ -51,7 +51,6 @@ claude plugin marketplace add EverMind-AI/EverOS && claude plugin install everos
 # Codex
 codex plugin marketplace add EverMind-AI/EverOS && codex plugin add everos@everos
 
-
 # OpenClaw & LobsterAI
 npx --yes --package @everos-ai/openclaw-plugin everos-setup
 
@@ -82,7 +81,7 @@ uvx everos-mcp
 </tr>
 <tr>
 <td width="28%" valign="top"><strong>ワークフロー・SDK＆トレーシング</strong></td>
-<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify セルフホスト版</a>＆<a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">クラウド版</a> · <a href="https://www.convex.dev/components/everos-ai/convex">Convex コンポーネント</a> · <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a> · <a href="../../examples/langfuse/README.md">Langfuse</a> · <a href="../../examples/memtrace/README.md">MemTrace</a></td>
+<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify セルフホスト版</a>＆<a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">クラウド版</a> · <a href="https://www.convex.dev/components/everos-ai/convex">Convex コンポーネント</a> · <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a> · <a href="../../examples/langfuse/README.md">Langfuse</a> · <a href="../../examples/memtrace/README.md">MemTrace</a> · <a href="../../plugins/nemo-relay/README.md">NVIDIA NeMo Relay</a></td>
 </tr>
 </table>
 
@@ -209,7 +208,7 @@ for ep in res["data"]["episodes"]:
 
 ```bash
 TS=$(($(date +%s)*1000))
-curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: application/json' -d "{"session_id":"demo-001","app_id":"default","project_id":"default","messages":[{"sender_id":"alice","role":"user","timestamp":$TS,"content":"I prefer a cabin temperature of 22 degrees Celsius."}]}"
+curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: application/json' -d '{"session_id":"demo-001","app_id":"default","project_id":"default","messages":[{"sender_id":"alice","role":"user","timestamp":'"$TS"',"content":"I prefer a cabin temperature of 22 degrees Celsius."}]}'
 curl -X POST http://127.0.0.1:8000/api/v2/memory/flush -H 'Content-Type: application/json' -d '{"session_id":"demo-001","app_id":"default","project_id":"default"}'
 curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: application/json' -d '{"user_id":"alice","app_id":"default","project_id":"default","query":"cabin temperature","method":"keyword","top_k":5}'
 ```
@@ -311,7 +310,7 @@ Claude Code・Codex・Gemini・OpenCode が実際の PTY プロセスとして�
 <table>
 <tr><th colspan="2">ランタイム・プラグイン＆SDK</th></tr>
 <tr><td width="26%"><strong>EverOS</strong> <em>（本リポジトリ）</em></td><td>エージェントやデバイス向けのローカルファースト・Markdown ネイティブ長期記憶ランタイム。</td></tr>
-<tr><td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>（本リポジトリ内）</em></td><td>公式 MCP サーバー（<code>uvx everos-mcp</code>）および Claude Code・Codex・OpenClaw・Hermes・DSH・Dify・Antigravity・VS Code / Copilot CLI 向け 10 個のホストプラグイン。</td></tr>
+<tr><td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>（本リポジトリ内）</em></td><td>公式 MCP サーバー（<code>uvx everos-mcp</code>）および Claude Code・Codex・OpenClaw・Hermes・DSH・NVIDIA NeMo Relay・Dify・Antigravity・VS Code / Copilot CLI 向け 11 個のホストプラグイン。</td></tr>
 <tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMe">EverMe</a></strong></td><td>31 のローカルホストに対応する統合 CLI（<code>evercli</code>）およびマルチエージェントプラグインスイート。</td></tr>
 <tr><td width="26%"><strong>SDK＆コンポーネント</strong></td><td><a href="https://github.com/EverMind-AI/everos-cloud-sdk-python">everos-cloud-sdk-python</a> · <a href="https://github.com/EverMind-AI/EverOS-Convex">EverOS-Convex</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">astrbot_plugin_everos</a> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS-Tools</a></td></tr>
 <tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td><td>メモリファーストの能動性とスキル進化を探求するオープンソースのエージェントハーネス。</td></tr>

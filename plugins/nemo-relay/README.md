@@ -15,13 +15,22 @@ It adds **local-first, Markdown-native persistent memory** to any agent, gateway
 
 ## Option 1: Discoverable NeMo Relay Worker Plugin (CLI & Daemon)
 
-Install as an optional Python gRPC worker plugin (`evermind.everos`). NeMo Relay 1.0+ requires Python worker packages to be installed from a verified archive via `nemo-relay plugins install` (with `--approve-sha256` for unsigned bundles):
+Install directly from the published `nemo-relay-v0.1.0` GitHub Release (zero clone required; NeMo Relay 1.0+ verifies archive integrity via `--approve-sha256` and creates an isolated Python environment automatically):
 
 ```bash
 # 1. Start local EverOS (or export EVEROS_BASE_URL + EVEROS_API_KEY for EverOS Cloud)
 everos server start
 
-# 2. Package the plugin subtree from a local EverOS clone and install it into Relay
+# 2. Preview the release archive SHA-256 for your platform and install
+SHA=$(nemo-relay plugins install --user --print-sha256 "github:EverMind-AI/EverOS@nemo-relay-v0.1.0")
+echo "$SHA"
+nemo-relay plugins install --user --approve-sha256 "$SHA" "github:EverMind-AI/EverOS@nemo-relay-v0.1.0"
+```
+
+<details>
+<summary>Install from a local EverOS clone (for development)</summary>
+
+```bash
 git -c core.autocrlf=false archive --format=tar.gz \
   --prefix=everos-nemo-relay/ HEAD:plugins/nemo-relay \
   -o /tmp/everos-nemo-relay.tar.gz
@@ -30,7 +39,7 @@ SHA=$(nemo-relay plugins install --user --print-sha256 file:/tmp/everos-nemo-rel
 nemo-relay plugins install --user --approve-sha256 "$SHA" file:/tmp/everos-nemo-relay.tar.gz
 ```
 
-*(When a `nemo-relay-vX.Y.Z` bundle is published on GitHub Releases, you can install directly without cloning via `nemo-relay plugins install --user github:EverMind-AI/EverOS@nemo-relay-v0.1.0 --approve-sha256 <sha256>`.)*
+</details>
 
 Verify installation with `nemo-relay plugins inspect evermind.everos`. To customize settings, edit your Relay `plugins.toml` (or run `nemo-relay plugins edit`) and add `[plugins.dynamic.config]` under the installed `[[plugins.dynamic]]` entry:
 
