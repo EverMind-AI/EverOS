@@ -39,8 +39,9 @@ BASE_TS = 1_700_000_000_000
 class _CollapsingBatchOperator:
     """Batch operator that collapses all items into a single cell on flush."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, cuts: Cuts | None = None) -> None:
         self.batch_calls = 0
+        self._cuts = cuts
 
     async def adetect_batch(
         self,
@@ -53,6 +54,8 @@ class _CollapsingBatchOperator:
         hard_message_limit: int,
     ) -> Cuts:
         self.batch_calls += 1
+        if self._cuts is not None:
+            return self._cuts
         if is_final and items:
             return Cuts(ends=[len(items)], tail_start=len(items))
         return Cuts(ends=[], tail_start=0)
@@ -70,14 +73,16 @@ class _CollapsingBatchOperator:
 class _Stage:
     """Minimal boundary detection stage backed by a temp SQLite store."""
 
-    def __init__(self, *, per_document_episodes: bool) -> None:
+    def __init__(
+        self, *, per_document_episodes: bool, cuts: Cuts | None = None
+    ) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="per_doc_boundary_"))
         root = MemoryRoot(self.tmp)
         root.ensure()
         self.engine = create_system_engine(root.system_db, SqliteSettings())
         self.factory = create_session_factory(self.engine)
         self.buffer = UnprocessedBufferRepo(session_factory=self.factory)
-        self.operator = _CollapsingBatchOperator()
+        self.operator = _CollapsingBatchOperator(cuts=cuts)
         self.boundary = BoundaryDetection(
             detector=self.operator,
             instructions=bundled_instructions(),
