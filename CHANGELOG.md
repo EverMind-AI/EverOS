@@ -67,12 +67,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **`everos cascade sync` no longer reports success when the queue still has
-  rows.** A permanently failed projection left the CLI printing
-  "sync complete" and exiting 0 even though the index was missing that row.
-  The command now exits 4 with the pending, permanently failed and retryable
-  counts; a clean drain still prints "sync complete" and exits 0.
-
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer
   English for a mixed CJK conversation, and a failed or slow call previously
@@ -103,6 +97,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `user_profile_fold_started` with the episode entry ids of its batch before
   the LLM call, so a profile fold that times out can be traced by its
   `run_id` to the episodes it was folding.
+
+- **`everos cascade sync` no longer reports success when the queue still has
+  rows.** A permanently failed projection left the CLI printing
+  "sync complete" and exiting 0 even though the index was missing that row.
+  The command now exits 4 with the pending, permanently failed and retryable
+  counts; a clean drain still prints "sync complete" and exits 0.
 
 - **Keyword search no longer drops Japanese kana.** The jieba tokenizer
   segmented hiragana and katakana into single characters, and the
