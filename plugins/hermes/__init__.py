@@ -626,7 +626,9 @@ class EverosMemoryProvider(MemoryProvider):
     def _flush(self, reason: str) -> None:
         """Fail-open flush of the current session's buffered tail. EverOS's
         per-session flush is idempotent, so overlapping seals are benign."""
-        if self._client is None or not self._sid:
+        # A resume can switch sessions while we wait for the old turn's add.
+        client, sid, project = self._client, self._sid, self._project
+        if client is None or not sid:
             return
         # Let in-flight capture posts land first (bounded) — the seal must
         # cover the turn that triggered it.
@@ -636,11 +638,11 @@ class EverosMemoryProvider(MemoryProvider):
         try:
             # Seals run host-synchronously (compaction/exit wait on us) — keep
             # the worst-case stall short; turns are already buffered server-side.
-            self._client.flush(
-                {"session_id": self._sid, "app_id": APP_ID, "project_id": self._project},
+            client.flush(
+                {"session_id": sid, "app_id": APP_ID, "project_id": project},
                 timeout_s=10.0,
             )
-            logger.info("[everos] flush session=%s reason=%s", self._sid[:8], reason)
+            logger.info("[everos] flush session=%s reason=%s", sid[:8], reason)
         except Exception as err:
             logger.warning("[everos] flush failed (%s): %s", reason, err)
 

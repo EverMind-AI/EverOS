@@ -279,37 +279,25 @@ Paylaşımlı donanımlar için kullanıcı bazlı kalıcı bellek — araçlar,
 
 <table>
 <tr>
-<td width="240" valign="middle">
-<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-aiui.webp" alt="AIUI Sports Agents" width="224"></a>
-</td>
-<td width="760" valign="middle">
+<td width="50%" valign="top">
+<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-7a8e6bca.webp" alt="AIUI Sports Agents" width="100%"></a><br>
 <strong><a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">AIUI Sports Agents</a></strong> &nbsp;<code>Akıllı Gözlükler</code><br>
 Koşu sonrası özetler için EverOS bellek arka ucuna sahip akıllı gözlük koşu, bisiklet ve kürek ajanları. <a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">Kod →</a>
 </td>
-</tr>
-<tr>
-<td width="240" valign="middle">
-<a href="https://evermind.ai/usecase_reunite"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-reunite.webp" alt="Reunite - EverOS ile Bul" width="224"></a>
-</td>
-<td width="760" valign="middle">
+<td width="50%" valign="top">
+<a href="https://evermind.ai/usecase_reunite"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-840470d7.webp" alt="Reunite - EverOS ile Bul" width="100%"></a><br>
 <strong><a href="https://evermind.ai/usecase_reunite">Reunite - EverOS ile Bul</a></strong> &nbsp;<code>Kamu Yararı</code><br>
 Olası eşleşmeleri ortaya çıkarmak için ebeveynlerin ve çocukların anlatımlarını eşleştiren anlamsal bellek. <a href="https://evermind.ai/usecase_reunite">Daha fazla bilgi →</a>
 </td>
 </tr>
 <tr>
-<td width="240" valign="middle">
-<a href="https://github.com/tt-a1i/hive"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-hive.webp" alt="Hive Orchestrator" width="224"></a>
-</td>
-<td width="760" valign="middle">
+<td width="50%" valign="top">
+<a href="https://github.com/tt-a1i/hive"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-7282b38b.webp" alt="Hive Orchestrator" width="100%"></a><br>
 <strong><a href="https://github.com/tt-a1i/hive">Hive Orchestrator</a></strong> &nbsp;<code>Kodlama Ajanları</code><br>
 Claude Code, Codex, Gemini ve OpenCode'un canlı PTY süreçleri olarak iş birliği yaptığı tarayıcı tabanlı kolektif zihin. <a href="https://github.com/tt-a1i/hive">Kod →</a>
 </td>
-</tr>
-<tr>
-<td width="240" valign="middle">
-<a href="https://github.com/xunyud/Earth-Online"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-earth.webp" alt="Earth Online Bellek Oyunu" width="224"></a>
-</td>
-<td width="760" valign="middle">
+<td width="50%" valign="top">
+<a href="https://github.com/xunyud/Earth-Online"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-f30617a1.webp" alt="Earth Online Bellek Oyunu" width="100%"></a><br>
 <strong><a href="https://github.com/xunyud/Earth-Online">Earth Online Bellek Oyunu</a></strong> &nbsp;<code>Bellek Oyunu</code><br>
 Günlük planlamayı yaşayan bir görev günlüğüne dönüştüren bellek farkındalığına sahip üretkenlik oyunu. <a href="https://github.com/xunyud/Earth-Online">Kod →</a>
 </td>

@@ -22,6 +22,8 @@ implements the portable archive contract (issue #642):
   - Payloads are hashed in fixed-size chunks (never buffered whole in memory),
     and streamed directly into ``<target_root>/.tmp/`` during extraction so
     mount-point roots never cross filesystems.
+  - Directory enumeration and entry classification failures abort the walk, so
+    a partial scan cannot produce a backup reported as complete.
   - Cross-platform portability hazards (Windows-reserved names, trailing dots
     or spaces, case/Unicode-folding collisions) emit warnings on ``export`` and
     ``verify`` so valid POSIX roots can always be backed up, while actual
@@ -44,7 +46,7 @@ import tarfile
 import tempfile
 import tomllib
 import unicodedata
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path, PurePosixPath
 from typing import IO, Literal
 
@@ -524,6 +526,73 @@ def _collect_portability_warnings(
     return tuple(warnings)
 
 
+def _walk_archive_root(
+    base: Path, *, include_input_log: bool
+) -> Iterator[tuple[Path, tuple[str, ...], list[str], list[str]]]:
+    """Walk ``base`` with archive exclusions, propagating enumeration errors.
+
+    ``os.walk`` treats a failed directory enumeration or a failed
+    ``DirEntry.is_dir`` classification as an absent directory when no
+    ``onerror`` callback is given. That makes a partial export look complete,
+    so this explicit ``scandir`` walk raises ``ArchiveIntegrityError`` instead.
+    """
+
+    def _walk(
+        current: Path, rel_parts: tuple[str, ...]
+    ) -> Iterator[tuple[Path, tuple[str, ...], list[str], list[str]]]:
+        rel_dir = current.relative_to(base)
+        where = rel_dir.as_posix() if rel_dir.parts else "."
+        try:
+            with os.scandir(current) as scanned:
+                entries = sorted(scanned, key=lambda entry: entry.name)
+        except OSError as exc:
+            raise ArchiveIntegrityError(
+                f"cannot enumerate source directory {where!r}: {exc}"
+            ) from exc
+        kept_dirs: list[str] = []
+        files: list[str] = []
+        for entry in entries:
+            candidate = Path(entry.path)
+            rel_posix = candidate.relative_to(base).as_posix()
+            try:
+                symlink = entry.is_symlink()
+                is_dir = entry.is_dir(follow_symlinks=False)
+            except OSError as exc:
+                raise ArchiveIntegrityError(
+                    f"cannot classify source entry {rel_posix!r}: {exc}"
+                ) from exc
+            if symlink:
+                raise ArchiveIntegrityError(
+                    f"symlinks are not supported in portable archives: {rel_posix}"
+                )
+            if is_dir:
+                if not rel_parts:
+                    if (
+                        entry.name in _SYSTEM_TOP_LEVEL
+                        or entry.name in _MOUNT_OR_RUNTIME_ENTRIES
+                        or entry.name.startswith(".")
+                    ):
+                        continue
+                elif (len(rel_parts) == 1 and entry.name.startswith(".")) or (
+                    entry.name == _INPUT_LOG_DIR and not include_input_log
+                ):
+                    continue
+                kept_dirs.append(entry.name)
+            else:
+                if not rel_parts:
+                    if entry.name not in _ROOT_CONFIG_FILES:
+                        continue
+                elif len(rel_parts) < 2:
+                    continue
+                files.append(entry.name)
+
+        yield current, rel_parts, kept_dirs, files
+        for dirname in kept_dirs:
+            yield from _walk(current / dirname, (*rel_parts, dirname))
+
+    yield from _walk(base, ())
+
+
 def count_root_entries(root: MemoryRoot) -> dict[str, int]:
     """Count Markdown entries per kind incrementally without retaining payloads."""
     base = root.root
@@ -533,46 +602,11 @@ def count_root_entries(root: MemoryRoot) -> dict[str, int]:
         raise InvalidInputError(f"memory root is not a directory: {base}")
 
     counts: dict[str, int] = {kind: 0 for kind in ENTRY_KINDS}
-    for current_str, dirnames, filenames in os.walk(base, followlinks=False):
-        current = Path(current_str)
-        rel_dir = current.relative_to(base)
-        rel_parts = rel_dir.parts
-
-        kept_dirs: list[str] = []
-        for dirname in sorted(dirnames):
-            candidate = current / dirname
-            if candidate.is_symlink():
-                raise ArchiveIntegrityError(
-                    f"symlinks are not supported in portable archives: "
-                    f"{candidate.relative_to(base).as_posix()}"
-                )
-            if not rel_parts:
-                if (
-                    dirname in _SYSTEM_TOP_LEVEL
-                    or dirname in _MOUNT_OR_RUNTIME_ENTRIES
-                    or dirname.startswith(".")
-                ):
-                    continue
-            elif (len(rel_parts) == 1 and dirname.startswith(".")) or (
-                dirname == _INPUT_LOG_DIR
-            ):
-                continue
-            kept_dirs.append(dirname)
-        dirnames[:] = kept_dirs
-
+    for current, _rel_parts, _dirs, filenames in _walk_archive_root(
+        base, include_input_log=False
+    ):
         for filename in sorted(filenames):
             candidate = current / filename
-            if candidate.is_symlink():
-                raise ArchiveIntegrityError(
-                    f"symlinks are not supported in portable archives: "
-                    f"{candidate.relative_to(base).as_posix()}"
-                )
-            if not rel_parts:
-                if filename not in _ROOT_CONFIG_FILES:
-                    continue
-            elif len(rel_parts) < 2:
-                continue
-
             rel_posix = candidate.relative_to(base).as_posix()
             _validate_rel_path(rel_posix, allow_input_log=False)
             if _match_kind(rel_posix) is None:
@@ -684,46 +718,11 @@ def export_archive(
     # non-Markdown payloads in RAM, then stream files into the tar.gz archive.
     rel_paths: list[str] = []
     everos_toml_bytes: bytes | None = None
-    for current_str, dirnames, filenames in os.walk(base, followlinks=False):
-        current = Path(current_str)
-        rel_dir = current.relative_to(base)
-        rel_parts = rel_dir.parts
-
-        kept_dirs: list[str] = []
-        for dirname in sorted(dirnames):
-            candidate = current / dirname
-            if candidate.is_symlink():
-                raise ArchiveIntegrityError(
-                    f"symlinks are not supported in portable archives: "
-                    f"{candidate.relative_to(base).as_posix()}"
-                )
-            if not rel_parts:
-                if (
-                    dirname in _SYSTEM_TOP_LEVEL
-                    or dirname in _MOUNT_OR_RUNTIME_ENTRIES
-                    or dirname.startswith(".")
-                ):
-                    continue
-            elif (len(rel_parts) == 1 and dirname.startswith(".")) or (
-                dirname == _INPUT_LOG_DIR and not include_input_log
-            ):
-                continue
-            kept_dirs.append(dirname)
-        dirnames[:] = kept_dirs
-
+    for current, _rel_parts, _dirs, filenames in _walk_archive_root(
+        base, include_input_log=include_input_log
+    ):
         for filename in sorted(filenames):
             candidate = current / filename
-            if candidate.is_symlink():
-                raise ArchiveIntegrityError(
-                    f"symlinks are not supported in portable archives: "
-                    f"{candidate.relative_to(base).as_posix()}"
-                )
-            if not rel_parts:
-                if filename not in _ROOT_CONFIG_FILES:
-                    continue
-            elif len(rel_parts) < 2:
-                continue
-
             rel_posix = candidate.relative_to(base).as_posix()
             _validate_rel_path(rel_posix, allow_input_log=include_input_log)
             rel_paths.append(rel_posix)
