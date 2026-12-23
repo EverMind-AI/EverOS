@@ -44,9 +44,14 @@ def make_client(respond=None, status=200, routes=None, raise_exc=None):
         seen.append(request)
         if raise_exc is not None:
             raise raise_exc
-        body = respond if respond is not None else OK
+        endpoint = request.url.path.rsplit("/", 1)[-1]
+        defaults = {
+            "add": {"data": {"status": "accumulated"}},
+            "flush": {"data": {"status": "extracted"}},
+        }
+        body = respond if respond is not None else defaults.get(endpoint, OK)
         if routes:
-            body = routes.get(request.url.path.rsplit("/", 1)[-1], OK)
+            body = routes.get(endpoint, body)
         return httpx.Response(status, json=body)
 
     return EverOSClient(SETTINGS, transport=httpx.MockTransport(handler)), seen
@@ -142,7 +147,7 @@ def test_flush_path():
 
 
 def test_delete_session_scopes():
-    client, seen = make_client()
+    client, seen = make_client(respond={"data": {"count": 0}})
     run(client.delete_session("s1"))
     run(client.delete_session("traj-x", owner=False))
     first, second = sent(seen[0]), sent(seen[1])
@@ -201,9 +206,9 @@ def test_background_save_reports_unconfirmed_write_on_next_read(tool_client):
     reply = run(server.search_memory("style"))
     assert paths(seen) == ["add", "search"]
     assert "No relevant memories" in reply
-    assert "background add_memory failed" in reply and "do not retry" in reply
+    assert "background add_memory unconfirmed" in reply and "do not retry" in reply
     assert "maintenance" not in reply
-    assert "background add_memory failed" not in run(server.search_memory("style"))
+    assert "background add_memory" not in run(server.search_memory("style"))
 
 
 def test_quota_429_maps_to_do_not_retry():
@@ -225,6 +230,22 @@ def test_write_read_timeout_warns_against_retry():
     client, _ = make_client(raise_exc=httpx.ReadTimeout("slow"))
     with pytest.raises(EverOSError, match="do NOT retry"):
         run(client.add([], session_id="s1", sync=True))
+
+
+@pytest.mark.parametrize("error", [httpx.ReadTimeout, httpx.WriteTimeout])
+def test_background_write_timeout_is_unconfirmed(tool_client, error):
+    seen = tool_client(raise_exc=error("slow"))
+    run(call_and_drain(server.add_memory(user_message="Keep it brief.")))
+    note = server._local.reply("Next call")
+    assert "unconfirmed" in note and "failed" not in note and "do NOT retry" in note
+    assert paths(seen) == ["add"]
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectTimeout, httpx.PoolTimeout])
+def test_background_setup_timeout_is_a_failure(tool_client, error):
+    tool_client(raise_exc=error("busy"))
+    run(call_and_drain(server.add_memory(user_message="Keep it brief.")))
+    assert "add_memory failed" in server._local.reply("Next call")
 
 
 def test_disconnect_after_receiving_a_write_warns_against_retry():
@@ -309,7 +330,7 @@ def test_add_memory_background_returns_then_extracts(tool_client):
 
     async def scenario():
         reply = await server.add_memory(user_message="I prefer dark mode")
-        assert "background" in reply
+        assert "background" in reply and "Saved." not in reply
         await server._local.drain()
 
     run(scenario())
@@ -334,6 +355,39 @@ def test_add_memory_always_flushes_the_open_tail(tool_client):
     assert paths(seen) == ["add", "flush"]
 
 
+@pytest.mark.parametrize("endpoint", ["add", "flush"])
+@pytest.mark.parametrize("data", [{}, {"status": None}, {"status": "unexpected"}, {"status": []}])
+def test_unconfirmed_status_never_reports_extraction(tool_client, endpoint, data):
+    routes = {"add": {"data": {"status": "extracted"}}}
+    routes[endpoint] = {"data": data}
+    seen = tool_client(routes=routes)
+    with pytest.raises(EverOSError, match="do not retry") as exc:
+        run(server.add_memory(user_message="Keep it brief.", wait=True))
+    assert exc.value.code == "invalid_response"
+    assert "unexpected" not in str(exc.value)
+    assert paths(seen) == (["add"] if endpoint == "add" else ["add", "flush"])
+
+
+def test_recovery_flush_must_confirm_before_next_add(tool_client):
+    routes = {"add": {"data": {"status": "no_extraction"}}}
+    seen = tool_client(routes=routes)
+    with pytest.raises(EverOSError, match="do not retry"):
+        run(server.add_memory(user_message="First", wait=True))
+    routes["flush"] = {"data": {"status": "accumulated"}}
+    with pytest.raises(EverOSError, match="do not retry"):
+        run(server.add_memory(user_message="Second", wait=True))
+    assert paths(seen) == ["add", "flush"]
+
+
+def test_background_trajectory_reports_unknown_flush_once(tool_client):
+    seen = tool_client(routes={"add": {"data": {"status": "extracted"}}, "flush": OK})
+    run(call_and_drain(server.record_trajectory([{"role": "user", "content": "Plan a trip"}])))
+    note = server._local.reply("Next call")
+    assert "record_trajectory unconfirmed" in note and "unknown" in note and "do not retry" in note
+    assert server._local.reply("Later call") == "Later call"
+    assert paths(seen) == ["add", "flush"]
+
+
 def test_queued_flush_does_not_confirm_partial_extraction(tool_client):
     seen = tool_client(
         routes={
@@ -347,6 +401,33 @@ def test_queued_flush_does_not_confirm_partial_extraction(tool_client):
     assert paths(seen) == ["add", "flush"]
 
 
+@pytest.mark.parametrize("added", ["accumulated", "extracted", "queued"])
+def test_cloud_flush_queued_flag_takes_precedence(tool_client, added):
+    seen = tool_client(
+        routes={
+            "add": {"data": {"status": added}},
+            "flush": {"data": {"status": "no_extraction", "queued": True, "task_id": "task-1"}},
+        }
+    )
+    reply = run(server.add_memory(user_message="Keep it brief.", wait=True))
+    assert "queued" in reply and "Do not resubmit" in reply
+    assert "Stored and extracted" not in reply and "task-1" not in reply
+    assert paths(seen) == ["add", "flush"]
+
+
+@pytest.mark.parametrize("queued", [None, False])
+def test_inline_flush_preserves_no_extraction(queued):
+    client, _ = make_client(respond={"data": {"status": "no_extraction", "queued": queued}})
+    assert run(client.flush("s1"))["status"] == "no_extraction"
+
+
+@pytest.mark.parametrize("data", [{"queued": True}, {"status": "extracted", "queued": "false"}])
+def test_malformed_flush_is_not_confirmed(data):
+    client, _ = make_client(respond={"data": data})
+    with pytest.raises(EverOSError, match="do not retry"):
+        run(client.flush("s1"))
+
+
 def test_background_save_reports_a_queued_tail_once(tool_client):
     seen = tool_client(
         routes={
@@ -355,7 +436,9 @@ def test_background_save_reports_a_queued_tail_once(tool_client):
         }
     )
     run(call_and_drain(server.add_memory(user_message="Window seat please")))
-    assert "queued" in server._local.reply("Next call")
+    note = server._local.reply("Next call")
+    assert "queued" in note and "Do not resubmit" in note
+    assert "problems" not in note and "failed" not in note
     assert server._local.reply("Later call") == "Later call"
     assert paths(seen) == ["add", "flush"]
 
@@ -376,7 +459,7 @@ def test_foreground_trajectory_reports_its_own_status(tool_client, ephemeral, st
             conv._pending.add(object())  # saturate the background queue
     reply = run(server.record_trajectory([{"role": "user", "content": "Plan a trip"}]))
     assert paths(seen) == ["add", "flush"]
-    assert "Earlier background" not in reply
+    assert "Background save updates" not in reply
     assert ("Trajectory recorded." in reply) == (status == "extracted")
     if status != "extracted":
         assert status in reply
@@ -548,6 +631,31 @@ def test_recall_does_not_retry_an_unrelated_validation_error(tool_client):
     assert sent(seen[0])["agent_memory_type"] == "agent_case"
 
 
+@pytest.mark.parametrize("session", [True, False])
+@pytest.mark.parametrize("count", [None, True, -1, "1", 1.5])
+def test_invalid_delete_counts_are_unconfirmed(tool_client, session, count):
+    field = "count" if session else "deleted"
+    seen = tool_client(respond={"data": {field: count}})
+    with pytest.raises(EverOSError, match="do not retry") as error:
+        run(server.delete_session() if session else server.delete_memories(["a"]))
+    assert error.value.code == "invalid_response"
+    assert paths(seen) == (["delete"] if session else ["delete_by_ids"])
+
+
+@pytest.mark.parametrize("data", [{}, {"success": False, "deleted": 1}, {"deleted": 2}])
+def test_delete_rejects_missing_or_contradictory_results(tool_client, data):
+    seen = tool_client(respond={"data": data})
+    with pytest.raises(EverOSError, match="do not retry"):
+        run(server.delete_memories(["a", "a"]))
+    assert paths(seen) == ["delete_by_ids"]
+
+
+def test_session_delete_requires_count(tool_client):
+    tool_client(respond={"data": {}})
+    with pytest.raises(EverOSError, match="do not retry"):
+        run(server.delete_session())
+
+
 def test_delete_session_is_one_owner_less_session_delete(tool_client):
     seen = tool_client(
         routes={"add": {"data": {"status": "extracted"}}, "delete": {"data": {"count": 4}}}
@@ -709,6 +817,7 @@ def test_tool_descriptions_keep_model_guidance():
     assert "KEYWORDS ONLY" in desc["search_memory"]
     assert "MORE THAN THREE tool-call rounds" in desc["record_trajectory"]
     assert "wait=true" in desc["add_memory"]
+    assert "Omit assistant_message unless" in desc["add_memory"]
     assert "ONLY when the user explicitly asks" in desc["delete_session"]
     assert "ONLY when the user explicitly asks" in desc["delete_memories"]
 
@@ -1092,7 +1201,8 @@ def test_delete_session_waits_for_a_foreground_save(monkeypatch):
         if ep == "add":
             await asyncio.sleep(0.05)
         order.append(ep)
-        return httpx.Response(200, json={"data": {"status": "accumulated", "count": 1}})
+        status = "accumulated" if ep == "add" else "extracted"
+        return httpx.Response(200, json={"data": {"status": status, "count": 1}})
 
     client = EverOSClient(SETTINGS, transport=httpx.MockTransport(handler))
     monkeypatch.setattr(server, "_local", Conversation(client))
@@ -1362,3 +1472,70 @@ def test_leftover_from_a_failed_flush_is_flushed_on_its_own(monkeypatch):
 )
 def test_memory_id_strips_the_display_label(raw, want):
     assert server._memory_id(raw) == want
+
+
+@pytest.mark.parametrize("tool", ["get", "list", "search"])
+def test_stale_profile_content_is_withheld(tool_client, tool):
+    data = {
+        "profiles": [
+            {"stale": True, "profile_data": {"fact": "removed detail"}},
+            {"stale": False, "profile_data": {"fact": "current detail"}},
+        ],
+        "episodes": [{"episode": "matching episode"}],
+    }
+    seen = tool_client(respond={"data": data})
+    if tool == "search":
+        reply = run(server.search_memory("topic", include_profile=True))
+        assert "matching episode" in reply
+    elif tool == "list":
+        reply = run(server.list_memories(memory_type="profile"))
+    else:
+        reply = run(server.get_profile())
+    assert "removed detail" not in reply
+    assert "current detail" in reply
+    assert "stale" in reply and "rebuild" in reply
+    assert len(seen) == 1
+
+
+def test_stale_profile_is_distinct_from_empty_profile(tool_client):
+    tool_client(
+        respond={"data": {"profiles": [{"stale": True, "profile_data": {"name": "Alice"}}]}}
+    )
+    reply = run(server.get_profile())
+    assert "Alice" not in reply and "No profile yet" not in reply
+    assert "stale" in reply
+
+
+@pytest.mark.parametrize("session", [False, True])
+def test_delete_reports_rebuild_without_starting_it(tool_client, session):
+    data = {
+        "count": 1,
+        "deleted": 1,
+        "rebuild_required": True,
+        "targets": ["profile", "session_summary", "skill", "untrusted value"],
+    }
+    seen = tool_client(respond={"data": data})
+    reply = run(server.delete_session() if session else server.delete_memories(["a"]))
+    assert "Deleted 1" in reply and "rebuild" in reply
+    assert "profile" in reply and "session summaries" in reply and "skills" in reply
+    assert "untrusted value" not in reply and "unchanged" not in reply
+    assert paths(seen) == (["delete"] if session else ["delete_by_ids"])
+
+
+def test_delete_without_stale_targets_does_not_suggest_rebuild(tool_client):
+    tool_client(respond={"data": {"deleted": 1, "rebuild_required": False}})
+    reply = run(server.delete_memories(["a"]))
+    assert "Deleted 1" in reply and "rebuild" not in reply and "right away" not in reply
+
+
+def test_legacy_delete_does_not_promise_profile_refresh(tool_client):
+    tool_client(respond={"data": {"deleted": 1}})
+    reply = run(server.delete_memories(["a"]))
+    assert "profile" in reply and "right away" not in reply and "rebuild" not in reply
+
+
+def test_delete_handles_unknown_rebuild_targets_without_echoing_them(tool_client):
+    tool_client(respond={"data": {"deleted": 0, "rebuild_required": True, "targets": ["other"]}})
+    reply = run(server.delete_memories(["a"]))
+    assert "Nothing was deleted" in reply and "derived memories" in reply
+    assert "other" not in reply
