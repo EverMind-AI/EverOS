@@ -371,6 +371,36 @@ async def test_core_first_pins_low_scored_core() -> None:
     assert {e.id for e in eps} == {"alice__hi", "alice__mid", "alice__lo"}
 
 
+@pytest.mark.parametrize("guarantee", [0, 1])
+async def test_guarantee_backfills_past_core_and_selected_candidates(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, guarantee: int
+) -> None:
+    monkeypatch.setenv("EVEROS_LLMMR_MAX_ROUNDS", "2")
+    monkeypatch.setenv("EVEROS_LLMMR_MAX_SUBQUERIES", "2")
+    monkeypatch.setenv("EVEROS_LLMMR_GUARANTEE", str(guarantee))
+    trace = tmp_path / "coverage.jsonl"
+    monkeypatch.setenv("EVEROS_LLMMR_TRACE_DUMP", str(trace))
+    anchor, distractor = _ep("anchor", 0.9), _ep("distractor", 0.8)
+    shared, beta = _ep("shared", 0.7), _ep("beta", 0.6)
+    recaller = _Recaller(
+        seed=[anchor, distractor],
+        per_query={"alpha": [anchor, shared], "beta": [anchor, shared, beta]},
+    )
+    llm = _script_llm([_reply([0], ["alpha", "beta"]), _reply([], [])])
+
+    result = await _run(recaller, llm=llm, embed=_embed_empty, top_k=3)
+
+    assert recaller.sparse_queries == ["q", "alpha", "beta"]
+    final = json.loads(trace.read_text(encoding="utf-8").splitlines()[-1])
+    expected = (
+        ["alice__anchor", "alice__shared", "alice__beta"]
+        if guarantee
+        else ["alice__anchor", "alice__distractor", "alice__shared"]
+    )
+    assert [episode.id for episode in result] == expected
+    assert final["assembly"]["n_guaranteed"] == guarantee * 2
+
+
 async def test_guarantee_gives_subquery_top1_a_slot() -> None:
     # top_k=2, round0 cores "a"; a later sub-query's rank-0 "z" must be guaranteed
     # a slot over the higher-scored non-core "b" from round 0.
