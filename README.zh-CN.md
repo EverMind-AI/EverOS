@@ -246,56 +246,56 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 ### 企业级落地场景
 
-面向智舱、穿戴、AI PC 与具身智能等多用户共享硬件的隔离式长期记忆。我们已开源端到端 **EverOS 声纹识别 + 记忆** 参考实现，在本地通过 3D-Speaker 实时识别说话人并绑定各自独立的 EverOS 记忆空间。
+面向声纹会议室、智能座舱、第一视角智能眼镜、AI PC 与具身机械臂的端侧持久化记忆。我们已开源端到端 **EverOS 声纹识别 + 记忆** 参考实现，按真实设备模态分别以本地 3D-Speaker 声纹、第一视角视频捕获与跨会话工作流上下文接入隔离式 EverOS 记忆空间。
 
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/voiceprint-room-zh-v2.webp" alt="EverOS 声纹识别 + 记忆：本地多人声纹识别与独立记忆绑定" width="100%"></a>
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-zh-v6.webp" alt="EverOS 声纹识别 + 记忆：本地多人声纹识别与独立记忆绑定" width="100%"></a>
 
-[声纹项目代码 →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [3D 在线房间 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [设备助手接口 →](docs/device-assistant.md)
+[声纹项目代码 →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [五场景交互演示 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#release) · [3D 在线房间 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [设备助手接口 →](docs/device-assistant.md)
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
-[![智能座舱](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-cockpit.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+[![智能座舱](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-zh-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#drive)
 
-**智能座舱** · 下次上车自动记住每位驾驶者的座舱偏好。
+**智能座舱** · 本地声纹辨识每位驾驶者，开口自动恢复空调、座椅与导航偏好。
 
-[在线演示](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+[在线演示](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#drive)
 
 </td>
 <td width="50%" valign="top">
 
-[![穿戴与智能眼镜](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-glasses.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+[![穿戴与智能眼镜](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-zh-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#glasses)
 
-**穿戴与智能眼镜** · 记住车位号、实景画面与位置线索。
+**穿戴与智能眼镜** · 第一视角视频自动捕获车位牌与电梯标识，数小时后跨模态召回并投射 3D 路线。
 
-[在线演示](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+[在线演示](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#glasses)
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-[![AI PC 与笔记本](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-pc.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+[![AI PC 与笔记本](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-zh-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#pc)
 
-**AI PC 与笔记本** · 次日开机直接接着上次停下的演示文稿页码继续工作。
+**AI PC 与笔记本** · 跨会话工作流记忆自动保存当前评审页码与待办，次日无缝恢复上下文。
 
-[在线演示](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+[在线演示](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#pc)
 
 </td>
 <td width="50%" valign="top">
 
-[![具身智能与机器人](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-robot.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+[![具身智能与机器人](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-zh-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#robot)
 
-**具身智能与机器人** · 记住每位成员的习惯位置与空间偏好。
+**具身智能与机器人** · 声纹辨人结合空间记忆，按每位工程师习惯自动规划样件交接区与轨迹。
 
-[在线演示](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+[在线演示](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#robot)
 
 </td>
 </tr>
 </table>
 
-[四场景交互预览 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42 秒演示视频 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+[五场景在线体验 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#release) · [独立四设备视图 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42 秒演示视频 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 ### 社区项目
 

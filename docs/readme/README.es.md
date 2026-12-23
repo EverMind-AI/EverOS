@@ -223,56 +223,56 @@ Extras multimodales: `pip install 'everos[multimodal]'` (más LibreOffice para a
 
 ### Escenarios empresariales
 
-Memoria persistente por usuario para hardware compartido: vehículos, gafas inteligentes, portátiles y robots. Nuestra pila de referencia de código abierto **EverOS Voiceprint + Memory** identifica a múltiples hablantes en local con 3D-Speaker y vincula cada turno a su memoria aislada de EverOS.
+Memoria persistente para hardware edge y compartido: salas de reunión con huella de voz, cabinas inteligentes, gafas con video en primera persona, PC con IA y robots encarnados. Nuestra pila de referencia de código abierto **EverOS Voiceprint + Memory** combina identificación local con 3D-Speaker, captura visual en primera persona y contexto de espacio de trabajo entre sesiones con memoria aislada de EverOS.
 
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/voiceprint-room-en-v2.webp" alt="EverOS Voiceprint + Memory: identificación local de hablantes combinada con memoria EverOS por usuario" width="100%"></a>
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v6.webp" alt="EverOS Voiceprint + Memory: identificación local de hablantes combinada con memoria EverOS por usuario" width="100%"></a>
 
-[Código de Voiceprint →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Sala 3D en vivo →](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [API de asistente de dispositivo →](../../docs/device-assistant.md)
+[Código de Voiceprint →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Demo de 5 escenas →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Sala 3D en vivo →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [API de asistente de dispositivo →](../../docs/device-assistant.md)
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
-[![Cabina inteligente](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-cockpit.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+[![Cabina inteligente](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
 
-**Cabina inteligente** · Recuerda automáticamente los ajustes de cabina preferidos de cada conductor.
+**Cabina inteligente** · La huella de voz local identifica a cada conductor y restaura automáticamente climatización y navegación.
 
-[Demo en vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+[Demo en vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
 
 </td>
 <td width="50%" valign="top">
 
-[![Wearables y gafas inteligentes](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-glasses.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+[![Wearables y gafas inteligentes](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
-**Wearables y gafas inteligentes** · Recuerda plazas de estacionamiento, fotos y pistas visuales.
+**Wearables y gafas inteligentes** · El video egocéntrico en primera persona captura señales de estacionamiento y proyecta una ruta AR 3D horas después.
 
-[Demo en vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+[Demo en vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-[![PC con IA y portátiles](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-pc.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+[![PC con IA y portátiles](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
-**PC con IA y portátiles** · Retoma presentaciones y el contexto activo de pantalla a la mañana siguiente.
+**PC con IA y portátiles** · La memoria entre sesiones retoma tu diapositiva activa y tareas pendientes a la mañana siguiente.
 
-[Demo en vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+[Demo en vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
 </td>
 <td width="50%" valign="top">
 
-[![IA encarnada y robots](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-robot.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+[![IA encarnada y robots](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
-**IA encarnada y robots** · Recuerda el lugar preferido de cada persona para sus objetos cotidianos.
+**IA encarnada y robots** · Huella de voz y memoria espacial recuerdan la bandeja y trayectoria preferida de cada ingeniero.
 
-[Demo en vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+[Demo en vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
 </td>
 </tr>
 </table>
 
-[Vista previa interactiva →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [Video de 42 s →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+[Escaparate interactivo de 5 escenas →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Vista independiente de dispositivos →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [Video de 42 s →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 ### Proyectos de la comunidad
 

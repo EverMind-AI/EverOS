@@ -223,56 +223,56 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 ### 엔터프라이즈 시나리오
 
-차량, 스마트 글래스, 노트북, 로봇 등 공유 하드웨어를 위한 사용자별 영구 기억. 오픈소스 **EverOS Voiceprint + Memory** 레퍼런스 스택은 3D-Speaker로 로컬에서 여러 화자를 식별하고 각 발화 턴을 격리된 EverOS 메모리에 바인딩합니다.
+성문 회의실, 스마트 콕핏, 1인칭 스마트 글래스, AI PC, 임바디드 로봇을 위한 엣지 영구 기억. 오픈소스 **EverOS Voiceprint + Memory** 레퍼런스 스택은 로컬 3D-Speaker 화자 식별, 1인칭 시각 캡처, 세션 간 워크스페이스 컨텍스트를 격리된 EverOS 메모리와 연결합니다.
 
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/voiceprint-room-en-v2.webp" alt="EverOS Voiceprint + Memory: 로컬 화자 식별과 사용자별 EverOS 메모리 연동" width="100%"></a>
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v6.webp" alt="EverOS Voiceprint + Memory: 로컬 화자 식별과 사용자별 EverOS 메모리 연동" width="100%"></a>
 
-[Voiceprint 코드 →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [라이브 3D 룸 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [디바이스 어시스턴트 API →](../../docs/device-assistant.md)
+[Voiceprint 코드 →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [5개 장면 라이브 쇼케이스 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [라이브 3D 룸 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [디바이스 어시스턴트 API →](../../docs/device-assistant.md)
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
-[![스마트 콕핏](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-cockpit.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+[![스마트 콕핏](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
 
-**스마트 콕핏** · 운전자마다 선호하는 실내 설정을 자동으로 불러옵니다.
+**스마트 콕핏** · 로컬 성문으로 운전자를 식별해 공조와 내비게이션 설정을 자동으로 복원합니다.
 
-[라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+[라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
 
 </td>
 <td width="50%" valign="top">
 
-[![웨어러블 & 스마트 글래스](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-glasses.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+[![웨어러블 & 스마트 글래스](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
-**웨어러블 &amp; 스마트 글래스** · 주차 구역, 사진, 시각적 단서를 기억합니다.
+**웨어러블 &amp; 스마트 글래스** · 1인칭 영상으로 주차 표지판과 시각적 단서를 포착하고 몇 시간 뒤 3D AR 경로를 불러옵니다.
 
-[라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+[라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-[![AI PC & 노트북](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-pc.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+[![AI PC & 노트북](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
-**AI PC &amp; 노트북** · 다음 날 아침 프레젠테이션과 활성 화면 컨텍스트를 이어갑니다.
+**AI PC &amp; 노트북** · 세션 간 워크스페이스 메모리가 다음 날 아침 보던 슬라이드와 열린 할 일을 그대로 이어줍니다.
 
-[라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+[라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
 </td>
 <td width="50%" valign="top">
 
-[![임바디드 AI & 로봇](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-robot.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+[![임바디드 AI & 로봇](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
-**임바디드 AI &amp; 로봇** · 사람마다 선호하는 일상 물건의 지정 위치를 기억합니다.
+**임바디드 AI &amp; 로봇** · 성문 식별과 공간 메모리로 각 엔지니어가 선호하는 전달 트레이와 이동 경로를 재현합니다.
 
-[라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+[라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
 </td>
 </tr>
 </table>
 
-[인터랙티브 미리보기 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42초 영상 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+[5개 장면 인터랙티브 쇼케이스 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [독립 디바이스 보기 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42초 영상 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 ### 커뮤니티 프로젝트
 
