@@ -348,20 +348,6 @@ async def test_core_first_pins_low_scored_core() -> None:
     assert {e.id for e in eps} == {"alice__hi", "alice__mid", "alice__lo"}
 
 
-async def test_guarantee_gives_subquery_top1_a_slot() -> None:
-    # top_k=2, round0 cores "a"; a later sub-query's rank-0 "z" must be guaranteed
-    # a slot over the higher-scored non-core "b" from round 0.
-    rec = _Recaller(
-        seed=[_ep("a", 0.9), _ep("b", 0.8)],
-        per_query={"gap": [_ep("z", 0.4, session="s2")]},
-    )
-    llm = _script_llm([_reply([0], ["gap"]), _reply([], [])])
-    eps = await _run(rec, llm=llm, embed=_embed_empty, top_k=2)
-    ids = [e.id for e in eps]
-    assert ids[0] == "alice__a"  # core first
-    assert "alice__z" in ids  # sub-query top-1 guaranteed a slot despite low score
-
-
 @pytest.mark.parametrize("guarantee", [0, 1])
 async def test_guarantee_backfills_past_core_and_selected_candidates(
     tmp_path: Any, monkeypatch: pytest.MonkeyPatch, guarantee: int
@@ -390,6 +376,20 @@ async def test_guarantee_backfills_past_core_and_selected_candidates(
     )
     assert [episode.id for episode in result] == expected
     assert final["assembly"]["n_guaranteed"] == guarantee * 2
+
+
+async def test_guarantee_gives_subquery_top1_a_slot() -> None:
+    # top_k=2, round0 cores "a"; a later sub-query's rank-0 "z" must be guaranteed
+    # a slot over the higher-scored non-core "b" from round 0.
+    rec = _Recaller(
+        seed=[_ep("a", 0.9), _ep("b", 0.8)],
+        per_query={"gap": [_ep("z", 0.4, session="s2")]},
+    )
+    llm = _script_llm([_reply([0], ["gap"]), _reply([], [])])
+    eps = await _run(rec, llm=llm, embed=_embed_empty, top_k=2)
+    ids = [e.id for e in eps]
+    assert ids[0] == "alice__a"  # core first
+    assert "alice__z" in ids  # sub-query top-1 guaranteed a slot despite low score
 
 
 # ── trace completeness (schema C) ───────────────────────────────────────────
