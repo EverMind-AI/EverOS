@@ -73,12 +73,14 @@ def _deleter(
     wait: float = 10.0,
     *,
     input_log: InputLogWriter | None = None,
+    memtrace_tracker: Any = None,
 ) -> Deleter:
     return Deleter(
         stores=stores,
         eraser=eraser,  # type: ignore[arg-type]
         settings=MemorizeSettings(delete_wait_seconds=wait),
         input_log=input_log,
+        memtrace_tracker=memtrace_tracker,
     )
 
 
@@ -323,6 +325,25 @@ async def test_owners_found_by_scan_when_memcells_are_gone(
     result = await _delete(_deleter(stores, eraser), session_id="s1")
 
     assert result.count == 5
+
+
+async def test_memtrace_forget_failure_raises_deletion_incomplete(
+    storage: Storage, stores: Stores, eraser: _RecordingEraser
+) -> None:
+    """An unreadable MemTrace export dir must not leave delete looking done."""
+
+    class _UnreadableTracker:
+        async def forget(self, **kwargs: Any) -> None:
+            raise PermissionError("MemTrace export dir is unreadable")
+
+    await _seed(stores, "s1")
+    with pytest.raises(
+        DeletionIncompleteError, match="MemTrace export dir is unreadable"
+    ):
+        await _delete(
+            _deleter(stores, eraser, memtrace_tracker=_UnreadableTracker()),
+            session_id="s1",
+        )
 
 
 async def test_partial_failure_raises_deletion_incomplete(
