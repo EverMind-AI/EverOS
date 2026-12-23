@@ -160,14 +160,15 @@ function renderSkill(item) {
 
 /**
  * Words that carry meaning, for judging whether two lines say the same thing.
- * Latin words and CJK characters both count; punctuation and case do not.
+ * CJK counts by character, every other script by word; punctuation and case do
+ * not count.
  */
 function meaningfulTokens(line) {
   const text = line.replace(/^[-\s·]+/, "").toLowerCase();
   const cjk = text.match(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/g) ?? [];
-  const latin = text.replace(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/g, " ")
-    .match(/[a-z0-9][a-z0-9_.-]*/g) ?? [];
-  return new Set([...cjk, ...latin]);
+  const words = text.replace(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/g, " ")
+    .match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}_.-]*/gu) ?? [];
+  return new Set([...cjk, ...words]);
 }
 
 /**
