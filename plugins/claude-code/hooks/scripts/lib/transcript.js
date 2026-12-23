@@ -94,6 +94,21 @@ function toolResultText(block) {
   return truncateMiddle(flagged, TOOL_RESULT_MAX_CHARS);
 }
 
+/**
+ * A prompt sent while Claude is still working, as message blocks, or null.
+ *
+ * The host hands it to the running turn as a `queued_command` attachment and
+ * never writes a user entry for it, so this is the only copy. The same
+ * attachment type also carries task notifications and messages from other
+ * agents, which the user did not write.
+ */
+function midTurnPrompt(entry) {
+  const queued = entry?.type === "attachment" ? entry.attachment : null;
+  if (queued?.type !== "queued_command" || queued.commandMode !== "prompt" || queued.isMeta) return null;
+  if (queued.origin && queued.origin.kind !== "human") return null;
+  return blocksOf({ message: { content: queued.prompt } });
+}
+
 function millis(entry, previous) {
   const parsed = Date.parse(entry?.timestamp ?? "");
   if (Number.isFinite(parsed) && parsed > 0) return parsed;
@@ -170,7 +185,14 @@ export function toEverosMessages(entries, { userId, agentId }) {
       messages.push({ sender_id: userId, role: "user", timestamp: ts, content: text });
       continue;
     }
-    // attachment / system / queue-operation / file-history / ai-title: not conversation.
+    const queued = midTurnPrompt(entry);
+    if (queued) {
+      const text = stripInjectedMemory(stripHostWrappers(textOf(queued))).trim();
+      if (!text) continue;
+      closeAssistant();
+      messages.push({ sender_id: userId, role: "user", timestamp: ts, content: text });
+    }
+    // Other attachments / system / queue-operation / file-history / ai-title: not conversation.
   }
 
   // Drop a tool result whose call is not in this turn: it is an answer with no
@@ -198,7 +220,7 @@ export function toEverosMessages(entries, { userId, agentId }) {
  * the user message alone and silently lost every assistant reply.
  */
 function looksComplete(turn) {
-  const conversational = turn.filter((e) => e?.type === "user" || e?.type === "assistant");
+  const conversational = turn.filter((e) => e?.type === "user" || e?.type === "assistant" || midTurnPrompt(e));
   return conversational.length > 0 && conversational.at(-1).type === "assistant";
 }
 
