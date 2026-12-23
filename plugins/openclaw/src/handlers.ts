@@ -665,6 +665,20 @@ export function createHandlers(deps: HandlerDeps): Handlers {
   }
 
   /**
+   * Seal again when a seal ran while a capture's /add was still in flight: OpenClaw
+   * does not wait for `agent_end` before it fires the end hooks, so that seal may have
+   * flushed the buffer before the turn reached it, and no later end has to follow.
+   * `capture` clears both marks before its /add, so a mark present here is newer.
+   */
+  async function resealAfterAdd(sessionId: string, projectId: string): Promise<void> {
+    const ended = flushed.delete(sessionId);
+    const switched = switchFlushed.delete(sessionId);
+    if (!ended && !switched) return;
+    sessionProject.set(sessionId, projectId); // the earlier seal may have retired it
+    await doFlush(sessionId, "late_capture", projectId, ended ? {} : { mark: switchFlushed, retireScope: false });
+  }
+
+  /**
    * Register the session a turn belongs to and, when it CHANGES between turns,
    * seal the previous one. This is the safety net for a client-side `/new` (the
    * OpenClaw TUI swaps session ids locally and never notifies the gateway, so
@@ -852,8 +866,12 @@ export function createHandlers(deps: HandlerDeps): Handlers {
         // Chunk oversized turns into ≤500-message batches, posted sequentially so the
         // buffer accumulates in order. If a later batch throws, earlier ones already
         // landed → a contiguous prefix, no gaps.
-        for (let i = 0; i < items.length; i += ADD_MAX_MESSAGES) {
-          await addBatch(items.slice(i, i + ADD_MAX_MESSAGES));
+        try {
+          for (let i = 0; i < items.length; i += ADD_MAX_MESSAGES) {
+            await addBatch(items.slice(i, i + ADD_MAX_MESSAGES));
+          }
+        } finally {
+          await resealAfterAdd(sessionId, project_id);
         }
       } catch (err) {
         deps.logger?.warn(`[everos] capture failed (ignored): ${(err as Error).message}`);

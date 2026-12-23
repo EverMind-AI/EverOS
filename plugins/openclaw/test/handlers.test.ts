@@ -1077,3 +1077,68 @@ test("flush: a turn captured while a seal is in flight keeps its scope for the n
   assert.equal(spy.flushes.length, 2);
   assert.equal(spy.flushes[1]!.project_id, "EverOS");
 });
+
+/** A client whose /add can be held back, over a modeled server-side buffer. */
+function gatedAddClient() {
+  const spy = spyClient();
+  const state = { buffered: 0, gate: Promise.resolve(), release: () => {} };
+  const client: EverosClient = {
+    ...spy.client,
+    async add(req) {
+      await state.gate;
+      state.buffered += req.messages.length;
+      return spy.client.add(req);
+    },
+    async flush(req) {
+      state.buffered = 0;
+      return spy.client.flush(req);
+    },
+  };
+  const hold = () => {
+    state.gate = new Promise<void>((resolve) => {
+      state.release = resolve;
+    });
+  };
+  return { client, state, hold, flushes: spy.flushes };
+}
+
+test("flush: a turn whose /add is still in flight when the session ends is sealed after it lands", async () => {
+  const { client, state, hold, flushes } = gatedAddClient();
+  const h = createHandlers(baseDeps(client));
+  const event = { messages: [{ role: "user", content: "x" }], success: true };
+  const end = { sessionId: "sess-1", reason: "new" as const, messageCount: 2 };
+  await h.capture(event, ctx());
+  await h.reset({ reason: "new" }, ctx());
+  hold();
+  const capturing = h.capture(event, ctx());
+  await h.reset({ reason: "new" }, ctx()); // flushes a buffer the turn has not reached
+  await h.flush(end, { sessionId: "sess-1" }); // the paired hook is still deduped
+  assert.equal(flushes.length, 2);
+  state.release();
+  await capturing;
+  assert.equal(state.buffered, 0);
+  assert.equal(flushes.length, 3);
+  assert.equal(flushes[2]!.project_id, "EverOS");
+});
+
+test("session switch: a turn whose /add is still in flight at the switch is sealed after it lands", async () => {
+  const { client, state, hold, flushes } = gatedAddClient();
+  const h = createHandlers(baseDeps(client));
+  const event = { messages: [{ role: "user", content: "x" }], success: true };
+  await h.recall({ prompt: "q", messages: [] }, ctx({ sessionId: "A" }));
+  hold();
+  const capturing = h.capture(event, ctx({ sessionId: "A" }));
+  await h.recall({ prompt: "q", messages: [] }, ctx({ sessionId: "B" })); // seals A too early
+  state.release();
+  await capturing;
+  assert.equal(state.buffered, 0);
+  await h.flush({ sessionId: "A", reason: "deleted", messageCount: 2 }, { sessionId: "A" }); // a real end still counts
+  assert.deepEqual(
+    flushes.map((f) => [f.session_id, f.project_id]),
+    [
+      ["A", "EverOS"],
+      ["A", "EverOS"],
+      ["A", "EverOS"],
+    ],
+  );
+});
