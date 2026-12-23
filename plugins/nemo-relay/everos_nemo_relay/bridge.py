@@ -276,7 +276,7 @@ class EverOSMemoryBridge:
             await self.client.add(pending.session_id, messages)
         except EverOSClientError as exc:
             logger.warning("EverOS capture add failed (non-fatal): [%s] %s", exc.code, exc)
-            if user_message is not None and (exc.status == 0 or exc.status >= 500):
+            if user_message is not None and _may_succeed_later(exc.status):
                 # Later LLM calls of this turn carry the same user message: let one deliver it.
                 session_state.last_user_sent = ""
                 session_state.unsent_user = user_message
@@ -433,6 +433,11 @@ class EverOSMemoryBridge:
                 if text:
                     return text
         return extract_assistant_text_from_response(event.get("data"))
+
+
+def _may_succeed_later(status: int) -> bool:
+    """Whether a failed request is worth repeating; ``0`` means no HTTP answer at all."""
+    return status in (0, 408, 409, 429) or status >= 500
 
 
 def _find_header(headers: Any, names: tuple[str, ...]) -> str | None:

@@ -247,7 +247,7 @@ async def _capture_llm_call(subscriber: Any, uuid: str, user: str, assistant: st
 
 @pytest.mark.parametrize(
     ("status", "sent_again"),
-    [(None, True), (503, True), (422, False)],
+    [(None, True), (503, True), (408, True), (409, True), (429, True), (400, False), (422, False)],
 )
 async def test_user_message_of_a_failed_add_goes_out_with_the_next_call(
     status: int | None, sent_again: bool
