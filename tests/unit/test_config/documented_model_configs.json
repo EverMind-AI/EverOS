@@ -714,7 +714,7 @@
     },
     "src/everos/config/default.toml": {
       "same_as": "defaults",
-      "source_sha256": "12ec8a3dd250295dd654954daa4a3e6f7c02616114650bb8fefa3c018726f67a"
+      "source_sha256": "e1dc3b9ce0ab4a0029592683825011ea2f469bd3552175222aaccc818b8c40ec"
     },
     "src/everos/config/default.toml:commented-api": {
       "same_as": "defaults",
