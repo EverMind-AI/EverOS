@@ -2,7 +2,7 @@
 import { runHook } from "./lib/hook-io.js";
 import { resolveIdentity, sanitizeId } from "./lib/identity.js";
 import { createClient, deadline } from "./lib/everos.js";
-import { markFlushed, pruneState } from "./lib/state.js";
+import { markFlushed, pruneState, readState } from "./lib/state.js";
 import { isLoopback } from "./lib/config.js";
 import { FLUSH_DISPATCH_MS } from "./lib/constants.js";
 
@@ -18,6 +18,7 @@ runHook("SessionEnd", async (input, ctx) => {
   }
 
   const identity = resolveIdentity(input.cwd ?? process.cwd(), config);
+  const tail = readState(config.dataDir, sessionId).promptIds.at(-1) ?? null;
   // Marked only once the request is known to have left: on the answer, or on the
   // dispatch timeout, which means the socket was open and EverOS finishes with
   // no client attached.
@@ -35,7 +36,7 @@ runHook("SessionEnd", async (input, ctx) => {
       { session_id: sanitizeId(sessionId, "unknown"), app_id: identity.appId, project_id: identity.projectId },
       deadline(FLUSH_DISPATCH_MS),
     );
-    markFlushed(config.dataDir, sessionId);
+    markFlushed(config.dataDir, sessionId, tail);
     debug(`${event}: flush ${data?.status ?? "ok"}`);
   } catch (error) {
     if (error.code === "TIMEOUT" && isLoopback(config.baseUrl)) {
@@ -45,7 +46,7 @@ runHook("SessionEnd", async (input, ctx) => {
       // aborts with the same TIMEOUT having sent nothing, and marking it sealed
       // would hide the session from the sweep forever - the very failure this
       // ordering was introduced to fix, coming back through the error classifier.
-      markFlushed(config.dataDir, sessionId);
+      markFlushed(config.dataDir, sessionId, tail);
       debug(`${event}: flush dispatched, not awaited`);
     } else {
       // It never arrived - leave it unsealed so a later session sweeps it up.

@@ -4,7 +4,7 @@ import { runHook } from "./lib/hook-io.js";
 import { ensureEveros } from "./lib/provision.js";
 import { resolveIdentity } from "./lib/identity.js";
 import { createClient, deadline } from "./lib/everos.js";
-import { claimWarning, markFlushed, pendingFlushes } from "./lib/state.js";
+import { claimWarning, markFlushed, pendingFlushes, readState } from "./lib/state.js";
 import { isLoopback } from "./lib/config.js";
 import { OVERLAP_NOTICE, claimOverlapNotice, nativeMemoryState } from "./lib/native-memory.js";
 import { FLUSH_DISPATCH_MS } from "./lib/constants.js";
@@ -46,6 +46,9 @@ async function sweepAbandoned(config, cwd, debug) {
   // first response 7.0 s with nothing pending, 16.9 s with five. EverOS
   // finishes the extraction with no client attached, exactly as it does for the
   // SessionEnd flush the host kills.
+  const tails = new Map(abandoned.map(({ sessionId }) => [
+    sessionId, readState(config.dataDir, sessionId).promptIds.at(-1) ?? null,
+  ]));
   const results = await Promise.all(abandoned.map(({ sessionId, projectId }) =>
     client
       .flush(
@@ -66,8 +69,9 @@ async function sweepAbandoned(config, cwd, debug) {
 
   for (const { sessionId, sealed, why } of results) {
     if (sealed) {
-      markFlushed(config.dataDir, sessionId);
-      debug(`sealed abandoned session ${sessionId}`);
+      if (markFlushed(config.dataDir, sessionId, tails.get(sessionId))) {
+        debug(`sealed abandoned session ${sessionId}`);
+      }
     } else {
       // Left unsealed on purpose, so a later session tries again.
       debug(`could not seal ${sessionId}: ${why}`);

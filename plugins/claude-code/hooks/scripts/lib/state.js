@@ -92,9 +92,12 @@ export function markStored(dataDir, sessionId, promptId, projectId = null) {
   });
 }
 
-export function markFlushed(dataDir, sessionId) {
+export function markFlushed(dataDir, sessionId, expectedTail) {
   const state = readState(dataDir, sessionId);
+  // A capture after dispatch belongs to the next flush, even on a successful reply.
+  if (expectedTail !== undefined && (state.promptIds.at(-1) ?? null) !== expectedTail) return false;
   writeState(dataDir, sessionId, { ...state, sessionId, flushed: true });
+  return true;
 }
 
 /**
