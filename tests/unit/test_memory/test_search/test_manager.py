@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as _dt
+import json
 from collections.abc import Sequence
 from datetime import UTC, timedelta, timezone
 from typing import Any
@@ -26,6 +27,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from everalgo.rank.fusion import cosine_to_lr_score
+from everalgo.testing import FakeLLMClient
 
 from everos.component.tokenizer import Tokenizer
 from everos.config import load_settings
@@ -1170,6 +1172,48 @@ async def test_agent_hybrid_llm_rerank_merges_bridged_skills_into_dense_pool(
         by_phase[("agent_skill", "sparse")].stage_id,
         bridge.stage_id,
     )
+
+
+@pytest.mark.parametrize("already_dense", [False, True])
+async def test_agent_hybrid_reranks_the_highest_scoring_bridged_skill(
+    already_dense: bool,
+) -> None:
+    """A stronger case-derived score must promote a skill before top-k."""
+    case = stored_case("ac_20261009_0001", owner_id="agent_a")
+    weaker = _skill_row("s_weak", score=0.7)
+    stronger = _skill_row("s_strong", source_case_ids=["ac_20261009_0001"], score=0.3)
+    dense = [weaker, stronger] if already_dense else [weaker]
+    offered: list[list[str]] = []
+
+    def _answer(messages: Any, **_kwargs: Any) -> str:
+        payload = (
+            messages[-1]
+            .content.split("<candidates>", 1)[1]
+            .split("</candidates>", 1)[0]
+        )
+        ids = [candidate["id"] for candidate in json.loads(payload)]
+        offered.append(ids)
+        return json.dumps({"ranked": [{"id": ids[0], "score": 0.9}]})
+
+    mgr = _build_manager(
+        embedding=_StubEmbedding(),
+        llm_client=FakeLLMClient(handler=_answer),
+        case_dense=[hit(case, 0.8)],
+        skill_sparse=[_skill_row("s_sparse", score=0.2)],
+        skill_dense=dense,
+        skill_by_case=[stronger],
+    )
+    resp = await mgr.search(
+        _agent_req(
+            method=SearchMethod.HYBRID,
+            agent_memory_type="agent_skill",
+            enable_llm_rerank=True,
+            top_k=1,
+        )
+    )
+
+    assert offered == [[case.ref.id], [stronger.stored.ref.id]]
+    assert [skill.id for skill in resp.data.agent_skills] == [stronger.stored.ref.id]
 
 
 async def test_search_emits_memory_search_span() -> None:
