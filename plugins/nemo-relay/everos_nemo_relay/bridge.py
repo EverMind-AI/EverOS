@@ -65,6 +65,7 @@ class _PendingLlmCall:
 class _SessionState:
     recalled_once: bool = False
     last_user_sent: str = ""
+    unsent_user: dict[str, Any] | None = None
     dirty_turns: int = 0
     has_unflushed: bool = False
 
@@ -240,17 +241,23 @@ class EverOSMemoryBridge:
         ts_start = pending.started_ms
         ts_end = max(ts_start + 1, now_ms())
 
+        user_message: dict[str, Any] | None = None
         user_clean = strip_memory_blocks(pending.user_text).strip()
         if user_clean and user_clean != session_state.last_user_sent:
-            messages.append(
-                {
-                    "sender_id": sanitize_scope_id(pending.user_id, self.settings.user_id),
-                    "role": "user",
-                    "timestamp": ts_start,
-                    "content": user_clean,
-                }
-            )
+            user_message = {
+                "sender_id": sanitize_scope_id(pending.user_id, self.settings.user_id),
+                "role": "user",
+                "timestamp": ts_start,
+                "content": user_clean,
+            }
+            unsent = session_state.unsent_user
+            if unsent is not None and unsent["content"] == user_clean:
+                # EverOS derives message ids from the timestamp too, so repeating the message
+                # as it was cannot store it twice if the failed add got through after all.
+                user_message = unsent
+            messages.append(user_message)
             session_state.last_user_sent = user_clean
+            session_state.unsent_user = None
 
         if assistant_text:
             messages.append(
@@ -269,6 +276,10 @@ class EverOSMemoryBridge:
             await self.client.add(pending.session_id, messages)
         except EverOSClientError as exc:
             logger.warning("EverOS capture add failed (non-fatal): [%s] %s", exc.code, exc)
+            if user_message is not None and _may_succeed_later(exc.status):
+                # Later LLM calls of this turn carry the same user message: let one deliver it.
+                session_state.last_user_sent = ""
+                session_state.unsent_user = user_message
             return
         except Exception as exc:  # noqa: BLE001  # pragma: no cover - fail-open guard
             logger.warning("Unexpected EverOS capture add error (non-fatal): %s", exc)
@@ -422,6 +433,11 @@ class EverOSMemoryBridge:
                 if text:
                     return text
         return extract_assistant_text_from_response(event.get("data"))
+
+
+def _may_succeed_later(status: int) -> bool:
+    """Whether a failed request is worth repeating; ``0`` means no HTTP answer at all."""
+    return status in (0, 408, 409, 429) or status >= 500
 
 
 def _find_header(headers: Any, names: tuple[str, ...]) -> str | None:

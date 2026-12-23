@@ -231,6 +231,53 @@ async def test_atof_subscriber_captures_clean_turns_and_flushes_on_agent_end() -
     assert recorded[1][1]["session_id"] == "sess-99"
 
 
+async def _capture_llm_call(subscriber: Any, uuid: str, user: str, assistant: str) -> None:
+    common = {
+        "kind": "scope",
+        "category": "llm",
+        "name": "chat",
+        "uuid": uuid,
+        "metadata": {"session_id": "sess-1", "user_id": "alice"},
+    }
+    request = {"content": {"messages": [{"role": "user", "content": user}]}}
+    response = {"choices": [{"message": {"role": "assistant", "content": assistant}}]}
+    await subscriber({**common, "scope_category": "start", "data": request})
+    await subscriber({**common, "scope_category": "end", "data": response})
+
+
+@pytest.mark.parametrize(
+    ("status", "sent_again"),
+    [(None, True), (503, True), (408, True), (409, True), (429, True), (400, False), (422, False)],
+)
+async def test_user_message_of_a_failed_add_goes_out_with_the_next_call(
+    status: int | None, sent_again: bool
+) -> None:
+    adds: list[list[dict[str, Any]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/api/v2/memory/add":
+            return httpx.Response(200, json={"data": {}})
+        adds.append(json.loads(request.content)["messages"])
+        if len(adds) > 1:
+            return httpx.Response(200, json={"data": {}})
+        if status is None:
+            raise httpx.ConnectError("connection refused", request=request)
+        return httpx.Response(status, json={"error": {"code": "FAILED", "message": "no"}})
+
+    ctx, bridge = _make_worker_with_mock_everos(handler)
+    try:
+        subscriber = _get_cb(ctx, "register_subscriber")
+        for step in ("Reading the file.", "Running the tests.", "Fixed."):
+            await _capture_llm_call(subscriber, step, "Fix the failing test", step)
+    finally:
+        await bridge.aclose()
+
+    question = adds[0][0]
+    assert question["content"] == "Fix the failing test"
+    assert [m for m in adds[1] if m["role"] == "user"] == ([question] if sent_again else [])
+    assert [m["role"] for m in adds[2]] == ["assistant"]
+
+
 async def test_gateway_session_header_overrides_default_gateway_scope_session() -> None:
     recorded: list[tuple[str, dict[str, Any]]] = []
 
