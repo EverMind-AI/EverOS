@@ -17,7 +17,7 @@ import io
 import json
 import shutil
 import tarfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -373,6 +373,156 @@ def test_export_includes_input_log_when_opted_in(tmp_path: Path) -> None:
 
     verified = verify_archive(out)
     assert verified.manifest.includes_input_log is True
+
+
+def _fail_scandir(monkeypatch: pytest.MonkeyPatch, *paths: Path) -> None:
+    """Make ``os.scandir`` raise PermissionError for the given directories."""
+    import os
+
+    from everos.infra.persistence import archive as archive_mod
+
+    targets = {path for path in paths}
+    real_scandir = os.scandir
+
+    def failing(path: object) -> object:
+        if Path(path) in targets:  # type: ignore[arg-type]
+            raise PermissionError("permission denied")
+        return real_scandir(path)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(archive_mod.os, "scandir", failing)
+
+
+def test_export_aborts_on_unreadable_source_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from everos.core.errors import ArchiveIntegrityError
+
+    root = _seed_root(tmp_path / "src_root")
+    episodes = (
+        root.root / "default_app" / "default_project" / "users" / "u_alice" / "episodes"
+    )
+    out = tmp_path / "backup.tar.gz"
+    _fail_scandir(monkeypatch, episodes)
+
+    with pytest.raises(
+        ArchiveIntegrityError, match="cannot enumerate source directory"
+    ):
+        export_archive(root, out, everos_version="1.8.0")
+
+    assert not out.exists()
+
+
+def test_export_aborts_on_directory_classification_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    from everos.core.errors import ArchiveIntegrityError
+    from everos.infra.persistence import archive as archive_mod
+
+    root = _seed_root(tmp_path / "src_root")
+    owner_dir = root.root / "default_app" / "default_project" / "users" / "u_alice"
+    episodes = owner_dir / "episodes"
+    real_scandir = os.scandir
+
+    class _BadEntry:
+        name = "episodes"
+        path = str(episodes)
+
+        def is_symlink(self) -> bool:
+            return False
+
+        def is_dir(self, *, follow_symlinks: bool = False) -> bool:
+            raise PermissionError("classification failed")
+
+    class _Scan:
+        def __enter__(self) -> Iterator[_BadEntry]:
+            return iter([_BadEntry()])
+
+        def __exit__(self, *exc: object) -> bool:
+            return False
+
+    def fail_on_owner(path: object) -> object:
+        if Path(path) == owner_dir:  # type: ignore[arg-type]
+            return _Scan()
+        return real_scandir(path)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(archive_mod.os, "scandir", fail_on_owner)
+    out = tmp_path / "backup.tar.gz"
+
+    with pytest.raises(ArchiveIntegrityError, match="cannot classify source entry"):
+        export_archive(root, out, everos_version="1.8.0")
+
+    assert not out.exists()
+
+
+def test_export_preserves_previous_archive_on_scan_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from everos.core.errors import ArchiveIntegrityError
+
+    root = _seed_root(tmp_path / "src_root")
+    out = tmp_path / "backup.tar.gz"
+    export_archive(root, out, everos_version="1.8.0")
+    before = out.read_bytes()
+    episodes = (
+        root.root / "default_app" / "default_project" / "users" / "u_alice" / "episodes"
+    )
+    _fail_scandir(monkeypatch, episodes)
+
+    with pytest.raises(
+        ArchiveIntegrityError, match="cannot enumerate source directory"
+    ):
+        export_archive(root, out, everos_version="1.8.0", force=True)
+    monkeypatch.undo()
+
+    assert out.read_bytes() == before
+    verify_archive(out)
+    assert not list(tmp_path.glob(".everos-export-*.tmp"))
+
+
+def test_export_still_skips_excluded_runtime_directories(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    root = _seed_root(tmp_path / "src_root")
+    scope = root.root / "default_app" / "default_project"
+    excluded = {root.root / ".index", root.root / ".tmp", scope / ".input_log"}
+    real_scandir = os.scandir
+
+    def fail_excluded(path: object) -> object:
+        if Path(path) in excluded:  # type: ignore[arg-type]
+            raise AssertionError(f"excluded directory was scanned: {path}")
+        return real_scandir(path)  # type: ignore[arg-type]
+
+    from everos.infra.persistence import archive as archive_mod
+
+    monkeypatch.setattr(archive_mod.os, "scandir", fail_excluded)
+    out = tmp_path / "backup.tar.gz"
+
+    export_archive(root, out, everos_version="1.8.0")
+
+    verified = verify_archive(out)
+    assert verified.file_count > 0
+
+
+def test_count_root_entries_aborts_on_unreadable_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from everos.core.errors import ArchiveIntegrityError
+    from everos.infra.persistence.archive import count_root_entries
+
+    root = _seed_root(tmp_path / "src_root")
+    episodes = (
+        root.root / "default_app" / "default_project" / "users" / "u_alice" / "episodes"
+    )
+    _fail_scandir(monkeypatch, episodes)
+
+    with pytest.raises(
+        ArchiveIntegrityError, match="cannot enumerate source directory"
+    ):
+        count_root_entries(root)
 
 
 def test_export_guards_conflict_missing_root_and_output_inside_root(

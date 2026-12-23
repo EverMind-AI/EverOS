@@ -212,6 +212,11 @@ class ScriptedIndex:
         ]
         return dense[:limit]
 
+    async def count(self, where: Filter) -> int:
+        self.calls.append(("count", None, where, None))
+        rows = self._dense or self._found or self._sparse
+        return sum(1 for row in rows if matches(where, _fields(row)))
+
     async def find(self, where: Filter, *, limit: int | None = None) -> list[Any]:
         self.calls.append(("find", None, where, limit))
         found = [
