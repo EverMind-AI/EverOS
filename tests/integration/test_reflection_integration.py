@@ -144,7 +144,7 @@ class _World:
         for folder, handler in self._handlers.items():
             for md in sorted(self.root.root.rglob(f"{folder}/*.md")):
                 await handler.handle_added_or_modified(
-                    str(md.relative_to(self.root.root))
+                    md.relative_to(self.root.root).as_posix()
                 )
 
     async def rebuild_index(self) -> None:
