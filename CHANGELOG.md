@@ -67,6 +67,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Deleting a knowledge document no longer reports success when a category
+  cannot be read.** The delete scan used `Path.glob`, which silently skipped an
+  unreadable category and then cleared the catalog, leaving the document's
+  markdown in place. Delete now enumerates strictly, fails on an unreadable
+  branch, and retries once access returns; the existing idempotent delete and
+  legacy escaped-directory lookup are preserved.
+
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer
   English for a mixed CJK conversation, and a failed or slow call previously

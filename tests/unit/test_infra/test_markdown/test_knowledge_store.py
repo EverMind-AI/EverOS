@@ -90,6 +90,24 @@ async def test_write_read_update_delete_round_trip(root: MemoryRoot) -> None:
     assert await store.read_document("app", "proj", _DOC) is None
 
 
+async def test_delete_document_still_finds_a_legacy_escaped_directory(
+    root: MemoryRoot,
+) -> None:
+    """The strict delete scan keeps the old ``..``-move recovery lookup."""
+    store = MarkdownKnowledgeStore(root)
+    kdir = root.knowledge_dir("app", "proj")
+    kdir.mkdir(parents=True)
+    escaped = kdir.parent / f"Guide_{_DOC}"
+    escaped.mkdir()
+    (escaped / "index.md").write_text(f"---\ndoc_id: {_DOC}\n---\n")
+    (escaped / "1_topic.md").write_text("topic")
+
+    removed = await store.delete_document("app", "proj", _DOC)
+
+    assert removed == 1
+    assert not escaped.exists()
+
+
 async def test_read_document_returns_none_when_index_vanishes(
     root: MemoryRoot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
