@@ -124,6 +124,9 @@ class InMemoryAtomicFactIndex(_Unsearchable):
             "deprecated_by": self.deprecated_by.get(row.ref.entry_id),
         }
 
+    async def count(self, where: Filter) -> int:
+        return sum(1 for row in self.rows if matches(where, self._fields(row)))
+
     async def find(
         self, where: Filter, *, limit: int | None = None
     ) -> list[SearchHit[AtomicFact]]:

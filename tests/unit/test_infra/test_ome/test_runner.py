@@ -10,6 +10,7 @@ from everos.infra.ome._dispatch.strategy import StrategyMeta
 from everos.infra.ome._stores.run_record import RunRecordStore
 from everos.infra.ome._stores.storage import OMEStorage
 from everos.infra.ome.config import OMEConfig
+from everos.infra.ome.exceptions import RunRecordStartError
 from everos.infra.ome.records import RunStatus
 from everos.memory.deps import MemoryDeps
 from everos.memory.ports import Event, Immediate
@@ -262,15 +263,10 @@ async def test_runner_negative_max_retries_raises(setup) -> None:
 
 
 @pytest.mark.asyncio
-async def test_runner_aborts_silently_when_mark_running_fails(
+async def test_runner_surfaces_retryable_error_when_mark_running_fails(
     setup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """When persistence itself fails before the strategy is invoked,
-    the run must exit cleanly (no exception escaping the framework) and
-    the strategy body must NOT execute — no RUNNING row exists for
-    crash recovery to pick up, so re-execution via recovery is
-    impossible. The emergency log is the only audit trail.
-    """
+    """The engine must get a distinct error before the strategy is invoked."""
     rec_store, sem, config = setup
     called = {"n": 0}
 
@@ -290,13 +286,13 @@ async def test_runner_aborts_silently_when_mark_running_fails(
         emit_hook=_no_emit,
         config=config,
     )
-    # Must NOT raise; the framework swallows + logs.
-    await runner.run(
-        s,
-        _E(),
-        run_id="r1",
-        max_retries_snapshot=1,
-    )
+    with pytest.raises(RunRecordStartError):
+        await runner.run(
+            s,
+            _E(),
+            run_id="r1",
+            max_retries_snapshot=1,
+        )
     assert called["n"] == 0
 
 
