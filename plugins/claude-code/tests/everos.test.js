@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createClient, EverosError, deadline } from "../hooks/scripts/lib/everos.js";
+import { buildQuery } from "../hooks/scripts/lib/query.js";
 import { startFakeEveros } from "./helpers/fake-everos.js";
 
 test("health returns the parsed body", async () => {
@@ -93,5 +94,16 @@ test("one signal can carry two parallel searches on a shared deadline", async ()
     assert.deepEqual(a.episodes, []);
     assert.deepEqual(b.agent_cases, []);
     assert.equal(server.only("/api/v2/memory/search").length, 2);
+  } finally { await server.close(); }
+});
+
+test("a query clipped through an emoji still searches", async () => {
+  const server = await startFakeEveros();
+  try {
+    const client = createClient({ baseUrl: server.baseUrl });
+    const query = buildQuery("\u{1f680} abc \u{1f680} tail", 8);
+    assert.equal(query, "\u{1f680} abc \ud83d");
+    await client.search({ user_id: "me", query }, deadline(1000));
+    assert.equal(server.only("/api/v2/memory/search")[0].body.query, "\u{1f680} abc \ufffd");
   } finally { await server.close(); }
 });

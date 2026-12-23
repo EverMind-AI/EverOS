@@ -29,6 +29,14 @@ function pathSafeId(value, field, errors) {
   if (!PATH_SAFE.test(value)) return errors.push(`${field}: charset ^[a-zA-Z0-9_.@+-]+$`);
 }
 
+// schemas/memorize.py _reject_lone_surrogates; pydantic refuses them in a query too.
+const LONE_SURROGATE = /\p{Surrogate}/u;
+
+function hasLoneSurrogate(value) {
+  if (typeof value === "string") return LONE_SURROGATE.test(value);
+  return value !== null && typeof value === "object" && Object.values(value).some(hasLoneSurrogate);
+}
+
 function sessionId(value, errors) {
   // routes/memorize.py:116 - length only, NOT the path-safe charset.
   if (typeof value !== "string") return errors.push("session_id: must be a string");
@@ -102,6 +110,7 @@ export function validateAdd(body) {
       }
     });
   }
+  if (hasLoneSurrogate(body)) errors.push("messages: lone UTF-16 surrogates are not allowed");
   if ("defer_extraction" in body && typeof body.defer_extraction !== "boolean") {
     errors.push("defer_extraction: must be a boolean");
   }
@@ -137,6 +146,7 @@ export function validateSearch(body) {
   if ("app_id" in body) pathSafeId(body.app_id, "app_id", errors);
   if ("project_id" in body) pathSafeId(body.project_id, "project_id", errors);
   if (typeof body.query !== "string" || body.query.length < 1) errors.push("query: required, min_length 1");
+  if (hasLoneSurrogate(body.query)) errors.push("query: lone UTF-16 surrogates are not allowed");
   if ("method" in body && !SEARCH_METHODS.includes(body.method)) {
     errors.push(`method: must be one of ${SEARCH_METHODS.join("|")}, got ${JSON.stringify(body.method)}`);
   }

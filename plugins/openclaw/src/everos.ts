@@ -76,6 +76,16 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null;
 }
 
+/**
+ * JSON.stringify replacer: half an emoji becomes U+FFFD.
+ *
+ * Clipping text by length can cut a surrogate pair in two, and EverOS answers
+ * 422 to a lone half: one character would lose the whole turn or recall.
+ */
+function wellFormed(_key: string, value: unknown): unknown {
+  return typeof value === "string" ? value.replace(/\p{Surrogate}/gu, "\ufffd") : value;
+}
+
 export function createEverosClient(options: EverosClientOptions): EverosClient {
   const base = options.baseUrl.replace(/\/+$/, "");
   const doFetch = options.fetch ?? fetch;
@@ -98,7 +108,7 @@ export function createEverosClient(options: EverosClientOptions): EverosClient {
       res = await doFetch(`${base}${path}`, {
         method,
         headers: body !== undefined ? { "content-type": "application/json" } : undefined,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
+        body: body !== undefined ? JSON.stringify(body, wellFormed) : undefined,
         signal: signalFor(opts),
       });
     } catch (cause) {
