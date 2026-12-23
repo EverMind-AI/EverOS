@@ -155,6 +155,21 @@ test("the UI echo of a message is not stored a second time", () => {
   assert.equal(toEverosMessages(turn, ids).length, 1);
 });
 
+test("function calls keep their serialized arguments and linked output", () => {
+  const args = JSON.stringify({ command: "node -v" });
+  const turn = [
+    item({ type: "function_call", name: "shell", call_id: "v1", arguments: args, ...meta("t1") }),
+    item({ type: "function_call_output", call_id: "v1", output: "v22.12.0", ...meta("t1") }),
+    item({ type: "function_call_output", call_id: "orphan", output: "ignore", ...meta("t1") }),
+  ];
+  const out = toEverosMessages(sliceTurn(turn, "t1"), ids);
+  assert.deepEqual(out.map((m) => m.role), ["assistant", "tool"]);
+  assert.equal(out[0].tool_calls[0].id, "v1");
+  assert.deepEqual(out[0].tool_calls[0].function, { name: "shell", arguments: args });
+  assert.equal(out[1].tool_call_id, "v1");
+  assert.equal(out[1].content, "v22.12.0");
+});
+
 test("a tool call carries its call id and its already-serialized arguments", () => {
   const input = JSON.stringify({ command: ["git", "status"] });
   const out = toEverosMessages([toolCall("call_1", "exec", input, 0), toolOutput("call_1", "clean", 1)], ids);

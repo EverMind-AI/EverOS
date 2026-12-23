@@ -159,10 +159,10 @@ export function toEverosMessages(entries, { userId, agentId, userPrompt }) {
       continue; // developer and anything else: not conversation.
     }
 
-    if (payload.type === "custom_tool_call") {
+    if (payload.type === "custom_tool_call" || payload.type === "function_call") {
       if (!payload.call_id || !payload.name) continue;
-      // `input` is already a serialized string on the wire, which is exactly
-      // what EverOS wants for `function.arguments`.
+      // Function arguments are already serialized. Freeform tools use input instead.
+      const args = payload.type === "function_call" ? payload.arguments : payload.input;
       messages.push({
         sender_id: agentId,
         role: "assistant",
@@ -174,7 +174,7 @@ export function toEverosMessages(entries, { userId, agentId, userPrompt }) {
             type: "function",
             function: {
               name: String(payload.name),
-              arguments: typeof payload.input === "string" ? payload.input : JSON.stringify(payload.input ?? {}),
+              arguments: typeof args === "string" ? args : JSON.stringify(args ?? {}),
             },
           },
         ],
@@ -182,7 +182,7 @@ export function toEverosMessages(entries, { userId, agentId, userPrompt }) {
       continue;
     }
 
-    if (payload.type === "custom_tool_call_output") {
+    if (payload.type === "custom_tool_call_output" || payload.type === "function_call_output") {
       if (!payload.call_id) continue;
       const text = textOfBlocks(payload.output);
       // One call can emit several output items: a long-running `exec` posted 16
