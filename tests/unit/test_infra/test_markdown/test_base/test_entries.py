@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from everos.infra.persistence.markdown import find_entry, split_entries
+from everos.infra.persistence.markdown._base.entries import section_value_span
 
 
 def test_split_no_entries() -> None:
@@ -92,3 +93,33 @@ def test_split_entry_body_no_internal_newline_stripping() -> None:
     body = "<!-- entry:e1 -->\nline1\n\nline3\n<!-- /entry:e1 -->\n"
     e = split_entries(body)[0]
     assert e.body == "line1\n\nline3"
+
+
+# ── section_value_span ──────────────────────────────────────────────────
+
+
+def test_section_value_span_covers_a_fenced_example() -> None:
+    """The span is the value the parser reports, code fence and all."""
+    body = (
+        "<!-- entry:a -->\n### Summary\nreal\n"
+        "```md\n### Summary\nexample\n```\n"
+        "<!-- /entry:a -->"
+    )
+    span = section_value_span(body, "a", "Summary")
+    assert span is not None
+    value = "real\n```md\n### Summary\nexample\n```"
+    assert body[span[0] : span[1]] == value
+    found = find_entry(body, "a")
+    assert found is not None
+    assert found.as_structured().sections == {"Summary": value}
+
+
+def test_section_value_span_stops_at_the_next_real_heading() -> None:
+    body = (
+        "<!-- entry:a -->\n### Summary\nreal\n"
+        "~~~\n### Summary\nexample\n~~~\n\n"
+        "### Body\nthe body\n<!-- /entry:a -->"
+    )
+    span = section_value_span(body, "a", "Summary")
+    assert span is not None
+    assert body[span[0] : span[1]] == "real\n~~~\n### Summary\nexample\n~~~"

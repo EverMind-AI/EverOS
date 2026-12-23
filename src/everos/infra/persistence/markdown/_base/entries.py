@@ -42,7 +42,9 @@ round-trips as a string. Inline values are stringified on render
 everything is the raw text after the colon. Section titles are kept
 verbatim. This keeps parsing tolerant of stray fields, wrapped
 strings, and manually-typed timestamps; the strong-typed model lives
-in business writers + the SQLite/LanceDB indexes.
+in business writers + the SQLite/LanceDB indexes. A heading or field
+line inside a closed code fence is example markdown, not a field of
+the entry — the parser and :func:`section_value_span` both skip it.
 
 Cross-user uniqueness is handled at the database layer via a composite
 ``<user_id>_<entry_id>`` field; it is *not* encoded into the
@@ -53,7 +55,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Self
 
@@ -238,6 +240,70 @@ _INLINE_RE = re.compile(
 )
 # H3 line: ``### Title``.
 _H3_RE = re.compile(r"^###\s+(.+?)\s*$", re.MULTILINE)
+# Fenced code block delimiter: three or more backticks or tildes, indented by
+# at most three spaces, optionally followed by an info string.
+_FENCE_RE = re.compile(r"^ {0,3}(?P<fence>`{3,}|~{3,})(?P<info>[^\n]*)$", re.MULTILINE)
+
+
+def _opens(fence: re.Match[str]) -> bool:
+    """Whether a fence line can open a block.
+
+    A backtick fence's info string may not contain a backtick.
+    """
+    marker, info = fence.group("fence"), fence.group("info")
+    return not (marker[0] == "`" and "`" in info)
+
+
+def _closes(fence: re.Match[str], opener: re.Match[str]) -> bool:
+    """Whether a fence line closes ``opener``.
+
+    Per CommonMark: the same fence character, at least as long as the
+    opener, and no info string of its own.
+    """
+    marker, info = fence.group("fence"), fence.group("info")
+    return (
+        marker[0] == opener.group("fence")[0]
+        and len(marker) >= len(opener.group("fence"))
+        and not info.strip()
+    )
+
+
+def _fenced_spans(
+    text: str, start: int = 0, end: int | None = None
+) -> list[tuple[int, int]]:
+    """Spans of closed fenced code blocks within ``text[start:end]``.
+
+    A heading or an inline field written inside one is an example, not a
+    field of this entry. A fence left unclosed opens nothing: a stray
+    fence line in a value would otherwise hide every field below it,
+    which costs more than the example it protects. Nor does it consume
+    the fence lines that follow it — the scan resumes at the next one, so
+    a later block that closes independently (a tilde fence after a stray
+    backtick one, say) still protects the example inside it.
+    """
+    fences = list(_FENCE_RE.finditer(text, start, len(text) if end is None else end))
+    spans: list[tuple[int, int]] = []
+    i = 0
+    while i < len(fences):
+        opener = fences[i]
+        if _opens(opener):
+            closer = next(
+                (j for j in range(i + 1, len(fences)) if _closes(fences[j], opener)),
+                None,
+            )
+            if closer is not None:
+                spans.append((opener.start(), fences[closer].end()))
+                i = closer + 1
+                continue
+        i += 1
+    return spans
+
+
+def _unfenced(
+    matches: Iterable[re.Match[str]], fences: Sequence[tuple[int, int]]
+) -> list[re.Match[str]]:
+    """Keep only the matches that start outside a fenced code block."""
+    return [m for m in matches if not any(s <= m.start() < e for s, e in fences)]
 
 
 @dataclass(frozen=True)
@@ -312,6 +378,8 @@ def parse_structured_entry(
       (only matches before the first H3 are taken as the inline block)
     - extra whitespace and stray lines (silently kept inside the
       enclosing section's body)
+    - headings and field lines inside a closed code fence (kept as the
+      example text they are, in the enclosing section's body)
 
     When called via :meth:`Entry.as_structured`, the ``_origin`` Entry
     contributes its ``id`` / ``start`` / ``end``; otherwise those fall
@@ -321,24 +389,25 @@ def parse_structured_entry(
         :class:`StructuredEntry` with everything as strings.
     """
     text = body.strip("\n")
+    fences = _fenced_spans(text)
 
-    # Split on H3 lines.
-    parts = _H3_RE.split(text)
-    head = parts[0]
+    # Split on H3 lines; the head is whatever precedes the first one.
+    headings = _unfenced(_H3_RE.finditer(text), fences)
+    head = text[: headings[0].start()] if headings else text
     sections_dict: dict[str, str] = {}
-    for i in range(1, len(parts), 2):
-        title = parts[i].strip()
-        content = parts[i + 1] if i + 1 < len(parts) else ""
-        sections_dict[title] = content.strip("\n").rstrip()
+    for i, heading in enumerate(headings):
+        title = heading.group(1).strip()
+        stop = headings[i + 1].start() if i + 1 < len(headings) else len(text)
+        sections_dict[title] = text[heading.end() : stop].strip("\n").rstrip()
 
     header: str | None = None
-    h2 = _H2_RE.search(head)
+    h2 = next(iter(_unfenced(_H2_RE.finditer(head), fences)), None)
     if h2:
         header = h2.group(1).strip()
 
     inline_dict: dict[str, str] = {
         m.group("key").strip(): m.group("value").strip()
-        for m in _INLINE_RE.finditer(head)
+        for m in _unfenced(_INLINE_RE.finditer(head), fences)
     }
 
     if _origin is not None:
@@ -378,7 +447,8 @@ def section_value_span(text: str, entry_id: str, title: str) -> tuple[int, int] 
         return None
     inner_start = entry.start + len(f"<!-- entry:{entry_id} -->")
     inner_end = entry.end - len(f"<!-- /entry:{entry_id} -->")
-    headings = list(_H3_RE.finditer(text, inner_start, inner_end))
+    fences = _fenced_spans(text, inner_start, inner_end)
+    headings = _unfenced(_H3_RE.finditer(text, inner_start, inner_end), fences)
     titled = [i for i, h in enumerate(headings) if h.group(1).strip() == title]
     if not titled:
         return None
