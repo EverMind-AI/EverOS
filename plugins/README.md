@@ -14,7 +14,7 @@ Official protocol bridges, coding-agent hooks, and workflow integrations maintai
 | **OpenClaw** | [`plugins/openclaw`](openclaw/README.md) | `npx --yes --package @everos-ai/openclaw-plugin everos-setup` | Native OpenClaw memory-slot plugin (`@everos-ai/openclaw-plugin`) with automatic recall, capture, and session-memory lifecycle management. |
 | **Hermes Agent** | [`plugins/hermes`](hermes/README.md) | `hermes plugins install EverMind-AI/EverOS/plugins/hermes` | Zero-dependency Python `MemoryProvider` for persistent cross-session memory in Hermes Agent. |
 | **DeepSeek Harness (DSH)** | [`plugins/dsh`](dsh/README.md) | `dsh plugin --profile web add @everos-ai/dsh-plugin` | Native Cordis plugin (`@everos-ai/dsh-plugin`) for automatic cross-session memory in DeepSeek Harness. |
-| **NVIDIA NeMo Relay** | [`plugins/nemo-relay`](nemo-relay/README.md) | `nemo-relay plugins install --user "github:EverMind-AI/EverOS@nemo-relay-v0.1.0"` ([setup guide](nemo-relay/README.md)) | Official Python gRPC worker + SDK plugin (`evermind.everos`) adding Prompt-Cache-safe recall and ATOF capture to NeMo Relay (`>=1.0,<2.0`). |
+| **NVIDIA NeMo Relay** | [`plugins/nemo-relay`](nemo-relay/README.md) | [Verify the release archive and install the worker](nemo-relay/README.md) | Official Python gRPC worker + SDK plugin (`evermind.everos`) adding Prompt-Cache-safe recall and ATOF capture to NeMo Relay (`>=1.0,<2.0`). |
 
 ### Workflow Platforms
 
