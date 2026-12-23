@@ -228,7 +228,9 @@ def sync(
     its own table snapshot and cannot see what the CLI process just
     committed, so both decide the row is new (4-5 % duplicate rows after a
     10-hour soak with two concurrent ``cascade sync`` processes). Refused
-    with exit code 3 while a server holds the root.
+    with exit code 3 while a server holds the root. Exits 4 when the drain
+    leaves pending or failed ledger rows: the index is not yet a complete
+    projection of the markdown.
     """
     settings = _command_settings(ctx, root=root, verbose=verbose)
 
@@ -257,6 +259,29 @@ def sync(
                     raise typer.Exit(code=1)
                 typer.echo(f"force-enqueued {rel} (kind={kind})")
             processed = await ops.cascade_sync()
+            summary = await ops.cascade_queue_summary()
+            outstanding = (
+                summary.pending + summary.failed_permanent + summary.failed_retryable
+            )
+            if outstanding:
+                typer.secho(
+                    f"sync incomplete — processed {processed} row(s); "
+                    f"{summary.pending} pending, "
+                    f"{summary.failed_permanent} permanently failed, "
+                    f"{summary.failed_retryable} retryable failures",
+                    fg=typer.colors.YELLOW,
+                )
+                if summary.failed_permanent:
+                    typer.echo(
+                        "  edit the permanently failed markdown, then re-run "
+                        "`everos cascade sync`; see `everos cascade status`."
+                    )
+                else:
+                    typer.echo(
+                        "  run `everos cascade fix --apply` or re-run "
+                        "`everos cascade sync`; see `everos cascade status`."
+                    )
+                raise typer.Exit(code=4)
             typer.echo(f"sync complete — processed {processed} row(s)")
 
     asyncio.run(_run())

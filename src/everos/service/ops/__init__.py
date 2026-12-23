@@ -74,7 +74,7 @@ if TYPE_CHECKING:
     from everos.infra.cascade import CascadeAdmin, CascadeOrchestrator
     from everos.infra.ome import OfflineEngine, OmeLock
     from everos.infra.persistence import MemoryRoot
-    from everos.infra.persistence.sqlite import MdChangeState
+    from everos.infra.persistence.sqlite import MdChangeState, QueueSummary
     from everos.memory.ports import MemorizeInboxStore
     from everos.service.memory import TaskItem, TaskPage
 
@@ -230,6 +230,10 @@ class OpsService:
     async def cascade_status(self, *, duplicates: bool = False) -> CascadeStatus:
         """The ledger summary, live index row counts and indexed live sources."""
         return await _cascade.status(self._admin, duplicates=duplicates)
+
+    async def cascade_queue_summary(self) -> QueueSummary:
+        """The cascade ledger counts, without the status read's index scan."""
+        return await self._admin.queue_summary()
 
     async def cascade_force_enqueue_all(self) -> list[MdChangeState]:
         return await _cascade.force_enqueue_all(
