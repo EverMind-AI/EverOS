@@ -67,11 +67,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Cascade honors the application's scan and maintenance intervals.**
-  `build_application(settings)` previously read these intervals from the
-  process configuration even when passed different settings. Archive
-  imports now use the settings selected for the restored root as well.
-
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer
   English for a mixed CJK conversation, and a failed or slow call previously
@@ -79,6 +74,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now guards the answer and survives a failed task, so the episode, summary,
   atomic facts and profile keep the source language and the BM25 channel still
   indexes the user's words. See issue #747.
+
+- **Cascade honors the application's scan and maintenance intervals.**
+  `build_application(settings)` previously read these intervals from the
+  process configuration even when passed different settings. Archive
+  imports now use the settings selected for the restored root as well.
 
 - **A throttled embedding batch is retried instead of failed permanently.**
   SiliconFlow reports its per-minute token budget as HTTP 400 with
