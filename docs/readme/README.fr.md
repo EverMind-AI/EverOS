@@ -279,37 +279,25 @@ Mémoire persistante par utilisateur pour le matériel partagé — véhicules, 
 
 <table>
 <tr>
-<td width="240" valign="middle">
-<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-aiui.webp" alt="AIUI Sports Agents" width="224"></a>
-</td>
-<td width="760" valign="middle">
+<td width="50%" valign="top">
+<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-7a8e6bca.webp" alt="AIUI Sports Agents" width="100%"></a><br>
 <strong><a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">AIUI Sports Agents</a></strong> &nbsp;<code>Lunettes connectées</code><br>
 Agents de course, cyclisme et aviron pour lunettes connectées avec un backend mémoire EverOS pour les bilans post-séance. <a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">Code →</a>
 </td>
-</tr>
-<tr>
-<td width="240" valign="middle">
-<a href="https://evermind.ai/usecase_reunite"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-reunite.webp" alt="Reunite - Find With EverOS" width="224"></a>
-</td>
-<td width="760" valign="middle">
+<td width="50%" valign="top">
+<a href="https://evermind.ai/usecase_reunite"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-840470d7.webp" alt="Reunite - Find With EverOS" width="100%"></a><br>
 <strong><a href="https://evermind.ai/usecase_reunite">Reunite - Find With EverOS</a></strong> &nbsp;<code>Intérêt général</code><br>
 Mémoire sémantique mettant en relation les descriptions des parents et des enfants pour faire émerger des correspondances potentielles. <a href="https://evermind.ai/usecase_reunite">En savoir plus →</a>
 </td>
 </tr>
 <tr>
-<td width="240" valign="middle">
-<a href="https://github.com/tt-a1i/hive"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-hive.webp" alt="Hive Orchestrator" width="224"></a>
-</td>
-<td width="760" valign="middle">
+<td width="50%" valign="top">
+<a href="https://github.com/tt-a1i/hive"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-7282b38b.webp" alt="Hive Orchestrator" width="100%"></a><br>
 <strong><a href="https://github.com/tt-a1i/hive">Hive Orchestrator</a></strong> &nbsp;<code>Agents de code</code><br>
 Intelligence collective native dans le navigateur où Claude Code, Codex, Gemini et OpenCode collaborent sous forme de véritables processus PTY. <a href="https://github.com/tt-a1i/hive">Code →</a>
 </td>
-</tr>
-<tr>
-<td width="240" valign="middle">
-<a href="https://github.com/xunyud/Earth-Online"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-earth.webp" alt="Earth Online — Jeu de mémoire" width="224"></a>
-</td>
-<td width="760" valign="middle">
+<td width="50%" valign="top">
+<a href="https://github.com/xunyud/Earth-Online"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-f30617a1.webp" alt="Earth Online — Jeu de mémoire" width="100%"></a><br>
 <strong><a href="https://github.com/xunyud/Earth-Online">Earth Online — Jeu de mémoire</a></strong> &nbsp;<code>Jeu de mémoire</code><br>
 Un jeu de productivité doté de mémoire transformant la planification quotidienne en journal de quêtes vivant. <a href="https://github.com/xunyud/Earth-Online">Code →</a>
 </td>

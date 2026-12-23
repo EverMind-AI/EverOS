@@ -11,6 +11,8 @@ Episode-fact linkage uses a **dual parent_id strategy**:
 The caller hands in an ``episode_id → [parent_id, ...]`` map; we query
 facts by ``parent_id IN (all_parent_ids)`` and regroup by episode using
 the inverse map, so both old and new facts are surfaced without backfill.
+The parent-scoped candidate set is fetched before grouping, preserving each
+episode's cap without unbounded per-parent fan-out.
 """
 
 from __future__ import annotations
@@ -32,6 +34,9 @@ from everos.memory.ports import (
 from everos.memory.search._candidates import FactCandidate
 
 from .base import RecallerDeps, RecallResult, from_hits
+
+_MAX_FACT_QUERY_ROWS = 4096
+_MAX_FACT_TOPUP_ROUNDS = 8
 
 
 @dataclasses.dataclass(frozen=True)
@@ -120,9 +125,13 @@ class AtomicFactRecaller:
 
         When ``query_vector`` is provided, the query layers cosine ANN on
         top of the ``parent_id IN (...)`` filter, so each fact lands with a
-        real query-fact relevance score. Without it we fall back to a flat
-        scan, in which case every fact ships with ``score=0.0`` -- the
-        caller is responsible for not consuming the score in that mode.
+        real query-fact relevance score. It first counts the scoped rows and
+        requests the complete set in one query when it fits the query budget.
+        Oversized sets use a bounded number of merged top-up rounds, so one
+        parent cannot consume another episode's share without multiplying
+        backend queries by the number of episodes. Without a vector we use
+        the same parent-scoped path; every fact ships with ``score=0.0`` and
+        the caller must not consume that score.
         """
         if not ep_to_parents:
             return FactsByEpisode(buckets={}, stored_by_id={})
@@ -132,7 +141,10 @@ class AtomicFactRecaller:
             return FactsByEpisode(buckets={}, stored_by_id={})
 
         hits = await self._query_facts_for_parents(
-            parent_to_eps, where, per_episode=per_episode, query_vector=query_vector
+            parent_to_eps,
+            where,
+            per_episode=per_episode,
+            query_vector=query_vector,
         )
 
         buckets: dict[str, list[FactCandidate]] = defaultdict(list)
@@ -165,12 +177,62 @@ class AtomicFactRecaller:
         per_episode: int,
         query_vector: Sequence[float] | None,
     ) -> list[SearchHit[AtomicFact]]:
-        """Query the facts whose ``parent_id`` is one of the given parents."""
+        """Fetch the parent pool without unbounded per-parent fan-out.
+
+        A single parent-scoped query is sufficient for normal requests. When
+        the complete candidate set is larger than the backend query budget,
+        only the parents still below their per-episode share are queried in a
+        bounded number of top-up rounds. Each round removes filled parents, so
+        one high-volume parent cannot keep consuming every later round.
+        """
         full_where = all_of(where, one_of("parent_id", list(parent_to_eps)))
-        limit = per_episode * max(len(parent_to_eps), 1)
-        if query_vector:
-            return await self._index.dense_search(query_vector, full_where, limit=limit)
-        return await self._index.find(full_where, limit=limit)
+        total = await self._index.count(full_where)
+        if total == 0:
+            return []
+
+        async def fetch(scope: Filter, limit: int) -> list[SearchHit[AtomicFact]]:
+            if query_vector:
+                return await self._index.dense_search(query_vector, scope, limit=limit)
+            return await self._index.find(scope, limit=limit)
+
+        initial_limit = min(total, _MAX_FACT_QUERY_ROWS)
+        initial = await fetch(full_where, initial_limit)
+        if initial_limit == total:
+            return initial
+
+        hits: list[SearchHit[AtomicFact]] = []
+        seen: set[str] = set()
+        for hit in initial:
+            fact_id = hit.stored.ref.id
+            if fact_id not in seen:
+                seen.add(fact_id)
+                hits.append(hit)
+
+        for _ in range(_MAX_FACT_TOPUP_ROUNDS):
+            counts = {parent_id: 0 for parent_id in parent_to_eps}
+            for hit in hits:
+                parent_id = hit.stored.item.parent_id
+                if parent_id in counts:
+                    counts[parent_id] += 1
+            deficient = [
+                parent_id for parent_id, count in counts.items() if count < per_episode
+            ]
+            if not deficient:
+                break
+
+            scope = all_of(where, one_of("parent_id", deficient))
+            limit = min(per_episode * len(deficient), _MAX_FACT_QUERY_ROWS)
+            top_up = await fetch(scope, limit)
+            added = False
+            for hit in top_up:
+                fact_id = hit.stored.ref.id
+                if fact_id not in seen:
+                    seen.add(fact_id)
+                    hits.append(hit)
+                    added = True
+            if not added:
+                break
+        return hits
 
 
 def _build_parent_to_episode_map(

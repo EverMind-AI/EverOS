@@ -95,16 +95,30 @@ about it.
 | Tool | Purpose |
 |---|---|
 | `search_memory` | Relevance search over stored memories (optionally with the user profile) |
-| `add_memory` | Provide the user's own words in `user_message`. An optional `assistant_message` adds context. Saves run in the background by default. With `wait=true`, the tool waits for the flush response, which can still be `queued`. |
+| `add_memory` | Provide the user's own words in `user_message`. Include `assistant_message` only if needed to interpret the user’s words. Saves run in the background by default. With `wait=true`, the tool waits for the flush response, which can still be `queued`. |
 | `get_profile` | The synthesized user profile (facts, traits, preferences) |
 | `list_memories` | Chronological, paginated browsing; each memory shows its id |
-| `delete_session` | Delete what this connection stored (memories + cases distilled from its trajectories); the profile and learned skills are kept |
-| `delete_memories` | Delete specific memories by id (up to 50, this user's only); the profile is not updated right away |
+| `delete_session` | Delete what this connection stored (memories + cases distilled from its trajectories) |
+| `delete_memories` | Delete specific memories by id (up to 50, this user's only) |
 | `record_trajectory` | Record how a task was solved (incl. tool calls) for future reuse. A queued result needs no resubmission. |
 | `recall_agent_experience` | Search distilled cases/skills relevant to the task at hand |
 
 Read-only tools carry the MCP `readOnlyHint` annotation, so hosts can run them without a
 permission prompt; `delete_session` and `delete_memories` are marked destructive.
+
+If the server does not confirm the deletion count, the tool reports an
+unknown outcome. Check the stored memories before repeating the request.
+
+**After deletion**
+
+On EverOS Cloud, a delete can leave derived memories such as the profile or
+learned skills out of date. If the server reports that a rebuild is required,
+use the Cloud memory rebuild API after you finish deleting. Waiting alone
+does not start a rebuild. Neither delete tool starts one.
+
+The MCP server withholds profiles marked stale from `get_profile`,
+`list_memories` and `search_memory`. Other results remain available.
+Servers that omit the stale flag retain their existing profile behavior.
 
 **Good to know**
 
@@ -113,8 +127,11 @@ permission prompt; `delete_session` and `delete_memories` are marked destructive
 - Extraction finishing and the memory becoming searchable are two steps: memories saved in
   the last minute may not be indexed yet, and `list_memories` shows new entries sooner than
   `search_memory`.
-- A background save that fails is reported on the next tool result, so the model never
-  silently believes something was remembered.
+- The next tool result reports queued or unsuccessful background saves. A queued
+  write is already accepted. Do not resubmit it. Both Cloud's `queued: true`
+  and a self-hosted `status: "queued"` indicate pending extraction.
+- If an add or flush response has a missing or unrecognized status, the write
+  outcome is unknown. Check stored memories before retrying.
 - Trajectories need more than three tool-call rounds to pass the distillation quality
   gate; shorter ones are stored as episodes but produce no case.
 - On servers with single-kind search, `recall_agent_experience(kind="case")`

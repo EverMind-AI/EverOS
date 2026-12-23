@@ -121,6 +121,48 @@ async def test_engine_emit_drives_strategy(cfg: OMEConfig) -> None:
 
 
 @pytest.mark.asyncio
+async def test_engine_requeues_event_when_running_record_cannot_be_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = OMEConfig(
+        jobstore_path=tmp_path / "ome.db",
+        config_watch=False,
+        retry_backoff_base_seconds=0.05,
+    )
+    seen: list[_E] = []
+
+    @ome_strategy(name="collector", trigger=Immediate(on=[_E]), emits=[])
+    async def s(event: _E, deps: MemoryDeps) -> list[Event]:
+        seen.append(event)
+        return []
+
+    engine = OfflineEngine(config=cfg)
+    engine.register(s)
+    await engine.start()
+    original_mark_running = engine._run_record_store.mark_running
+    attempts = 0
+
+    async def fail_once(**kwargs: Any) -> None:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("temporary sqlite lock")
+        await original_mark_running(**kwargs)
+
+    monkeypatch.setattr(engine._run_record_store, "mark_running", fail_once)
+    try:
+        await engine.emit(_E())
+        assert await engine.wait_idle(timeout=5)
+        runs = await engine.list_runs("collector")
+    finally:
+        await engine.stop()
+
+    assert len(seen) == 1
+    assert attempts == 2
+    assert [run.status for run in runs] == [RunStatus.SUCCESS]
+
+
+@pytest.mark.asyncio
 async def test_engine_chain_emit_through_ctx(cfg: OMEConfig) -> None:
     seen_b: list = []
 
