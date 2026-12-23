@@ -10,6 +10,7 @@ import re
 import secrets
 import sys
 import time
+from collections.abc import Awaitable
 from typing import Any, Literal
 
 import anyio
@@ -63,6 +64,10 @@ conversations. Use the memory tools in these situations:
 7. Delete only when the user asks: `delete_memories` for particular memories
    (the `[id ...]` that `list_memories` / `search_memory` show), `delete_session` for
    everything this conversation stored.
+8. When the user asks what their own documents say (a handbook, report or spec
+   uploaded to EverOS), `knowledge_search`, then `knowledge_get_topic` to read a
+   match in full, and name the document you answer from. If a knowledge tool
+   says this server has no knowledge base, do not call the others.
 """
 
 log = logging.getLogger("everos_mcp")
@@ -92,6 +97,10 @@ MAX_TRAJECTORY_MESSAGES = 500  # EverOS add API limit per call
 MAX_DELETE_IDS = 50  # EverOS delete_by_ids limit per call
 # First self-hosted EverOS release with the delete endpoints.
 MIN_DELETE_VERSION = "1.6.0"
+# First self-hosted EverOS release that serves /api/v2/knowledge.
+MIN_KNOWLEDGE_VERSION = "1.2.0"
+DEFAULT_KNOWLEDGE_TOP_K = 10  # EverOS knowledge search default
+MAX_KNOWLEDGE_QUERY = 2000  # EverOS knowledge search limit, in characters
 # Upper bound on an HTTP request body; well above any legitimate tool call.
 MAX_BODY_BYTES = 4 * 1024 * 1024
 
@@ -140,12 +149,16 @@ def _top_k(value: int) -> int:
 # -- formatting helpers -------------------------------------------------------
 
 
+def _fmt_score(item: dict) -> str:
+    score = item.get("score")
+    has_score = isinstance(score, (int, float)) and not isinstance(score, bool)
+    return f" (relevance {score:.2f})" if has_score else ""
+
+
 def _fmt_episode(ep: dict) -> str:
     text = ep.get("readable_episode") or ep.get("episode") or ep.get("summary") or ""
     ts = str(ep.get("timestamp", ""))[:19]
-    score = ep.get("score")
-    has_score = isinstance(score, (int, float)) and not isinstance(score, bool)
-    head = f"[{ts}]" + (f" (relevance {score:.2f})" if has_score else "")
+    head = f"[{ts}]{_fmt_score(ep)}"
     # The id leads the line, delimited, so text in the body that looks like an
     # id can't be mistaken for it; it is what delete_memories takes.
     if ep.get("id"):
@@ -639,6 +652,234 @@ async def recall_agent_experience(
             "record_trajectory to build it up."
         )
     return conv.reply(_data("\n\n".join(parts)))
+
+
+# -- knowledge-base tools --------------------------------------------------------
+
+# The id shapes the API accepts. Checking them here keeps a model-supplied id from
+# changing the request path or query, and lets the error name the right tool.
+_DOC_ID = re.compile(r"d_[0-9a-f]{12,32}")
+_TOPIC_ID = re.compile(r"d_[0-9a-f]{12,32}_[0-9]+")
+
+
+def _knowledge_id(raw: str, shape: re.Pattern[str]) -> str | None:
+    """The id in what the model passed, with or without its "[doc_id ...]" label,
+    or None when it is not of the expected shape."""
+    words = raw.strip("[] \t\r\n").split()
+    return words[-1] if words and shape.fullmatch(words[-1]) else None
+
+
+async def _knowledge(read: Awaitable[dict[str, Any]]) -> dict[str, Any]:
+    """Await a knowledge read, turning the failures the user can fix into
+    messages that say how."""
+    try:
+        return await read
+    except EverOSError as exc:
+        if _route_missing(exc):
+            raise EverOSError(
+                exc.code,
+                "This EverOS server has no knowledge base at /api/v2/knowledge. The knowledge "
+                f"tools need a self-hosted EverOS {MIN_KNOWLEDGE_VERSION} or later "
+                "(EVEROS_BASE_URL); they do not support EverOS Cloud, which serves knowledge "
+                "bases through a different API. Memory tools are unaffected.",
+            ) from exc
+        if exc.code == "PROVIDER_NOT_CONFIGURED":
+            raise EverOSError(
+                exc.code,
+                f"Knowledge search is not set up on this EverOS server: {exc} The other "
+                "knowledge tools work without it; start with knowledge_list_documents.",
+            ) from exc
+        raise
+
+
+def _fmt_hit(hit: dict) -> str:
+    doc = hit.get("document") or {}
+    lines = [
+        f"- [topic_id {hit.get('topic_id', '')}]{_fmt_score(hit)} {hit.get('topic_path', '')}",
+        f"  document: [doc_id {doc.get('doc_id', '')}] {doc.get('title', '')}",
+        f"  summary: {hit.get('summary', '')}",
+    ]
+    if hit.get("content"):
+        lines.append(f"  content: {hit['content']}")
+    return "\n".join(lines)
+
+
+def _fmt_document(doc: dict) -> str:
+    # original_file_path is left out: it is an absolute path on the server.
+    lines = [
+        f"title: {doc.get('title', '')}",
+        f"category: {doc.get('category_id', '')}",
+        f"source: {doc.get('source_name') or 'unknown'}",
+        f"updated: {str(doc.get('updated_at', ''))[:19]}",
+        f"summary: {doc.get('summary', '')}",
+        "topics:",
+    ]
+    lines += [
+        f"- [topic_id {t.get('topic_id', '')}] {t.get('topic_path', '')}: {t.get('summary', '')}"
+        for t in doc.get("topics") or []
+    ]
+    return "\n".join(lines)
+
+
+def _fmt_topic(topic: dict) -> str:
+    lines = [
+        f"topic: {topic.get('topic_path', '')}",
+        f"document: [doc_id {topic.get('doc_id', '')}]",
+        f"category: {topic.get('category_id', '')}",
+        f"updated: {str(topic.get('updated_at', ''))[:19]}",
+    ]
+    if topic.get("content_labels"):
+        lines.append(f"labels: {', '.join(topic['content_labels'])}")
+    if topic.get("parent_topic_id"):
+        lines.append(f"parent: [topic_id {topic['parent_topic_id']}]")
+    if topic.get("children_topic_ids"):
+        children = ", ".join(f"[topic_id {c}]" for c in topic["children_topic_ids"])
+        lines.append(f"children: {children}")
+    lines.append(f"summary: {topic.get('summary', '')}")
+    # A heading that only groups other topics has no text of its own.
+    lines.append(f"content:\n{topic.get('content') or '(none)'}")
+    return "\n".join(lines)
+
+
+@mcp.tool(title="Search knowledge base", annotations=_READ_ONLY)
+async def knowledge_search(
+    query: str,
+    top_k: int = DEFAULT_KNOWLEDGE_TOP_K,
+    include_content: bool = False,
+    ctx: Context | None = None,
+) -> str:
+    """Search the documents uploaded to the EverOS knowledge base (handbooks,
+    reports, specs) and return the best-matching topics. Self-hosted EverOS only.
+
+    Use this when the user asks what their documents say: "what does our
+    handbook say about X". For past conversations and preferences use
+    search_memory instead.
+
+    `query` is a short question or a few keywords. Each match shows a summary
+    and a topic_id; pass that to knowledge_get_topic for the full text, or set
+    include_content=true to get the full text of every match at once (long).
+    `top_k`: 1-100, default 10.
+    """
+    conv = _conversation(ctx)
+    if not query.strip():
+        return conv.reply("Error: query must be a non-empty question or keywords.")
+    if len(query) > MAX_KNOWLEDGE_QUERY:
+        return conv.reply(
+            f"Error: query is {len(query)} characters; the limit is {MAX_KNOWLEDGE_QUERY}. "
+            "Ask a short question or use a few keywords."
+        )
+    # search_memory takes -1 for "let EverOS decide"; here that is the default.
+    top_k = min(top_k, 100) if top_k > 0 else DEFAULT_KNOWLEDGE_TOP_K
+    data = await _knowledge(
+        conv.client.knowledge_search(query, top_k=top_k, include_content=include_content)
+    )
+    hits = data.get("hits") or []
+    if not hits:
+        return conv.reply(
+            "No matching knowledge found. knowledge_list_documents shows what the "
+            "knowledge base holds; a document uploaded seconds ago may not be indexed yet."
+        )
+    return conv.reply(_data("\n".join(_fmt_hit(h) for h in hits)))
+
+
+@mcp.tool(title="List knowledge categories", annotations=_READ_ONLY)
+async def knowledge_list_categories(ctx: Context | None = None) -> str:
+    """List the knowledge base's categories, each with its description and
+    document count. Self-hosted EverOS only. Use this to pick a category_id for
+    knowledge_list_documents."""
+    conv = _conversation(ctx)
+    data = await _knowledge(conv.client.knowledge_categories())
+    categories = data.get("categories") or []
+    if not categories:
+        return conv.reply("The knowledge base defines no categories.")
+    return conv.reply(
+        _data(
+            "\n".join(
+                f"- {c.get('category_id', '')} ({c.get('document_count', 0)} document(s)): "
+                f"{c.get('description', '')}"
+                for c in categories
+            )
+        )
+    )
+
+
+@mcp.tool(title="List knowledge documents", annotations=_READ_ONLY)
+async def knowledge_list_documents(
+    category_id: str = "",
+    page: int = 1,
+    page_size: int = 20,
+    ctx: Context | None = None,
+) -> str:
+    """Browse the documents in the knowledge base (newest first), with
+    pagination. Self-hosted EverOS only. Use this when the user asks which
+    documents are available; use knowledge_search to find what they say.
+
+    `category_id` keeps one category, spelled exactly as
+    knowledge_list_categories shows it. `page_size`: 1-100. Each document shows
+    the doc_id that knowledge_get_document takes.
+    """
+    conv = _conversation(ctx)
+    category_id, page = category_id.strip(), max(1, page)
+    data = await _knowledge(
+        conv.client.knowledge_documents(
+            category_id=category_id, page=page, page_size=max(1, min(page_size, 100))
+        )
+    )
+    total = data.get("total", 0)
+    documents = data.get("documents") or []
+    if not documents:
+        if total:
+            return conv.reply(f"No documents on page {page} ({total} total).")
+        if category_id:
+            return conv.reply(
+                f"No documents in category {category_id!r}. "
+                "knowledge_list_categories shows the exact names and counts."
+            )
+        return conv.reply(
+            "The knowledge base is empty. Documents are uploaded through the EverOS "
+            "API; these tools only read them."
+        )
+    rows = "\n".join(
+        f"- [doc_id {d.get('doc_id', '')}] [{str(d.get('created_at', ''))[:19]}] "
+        f"{d.get('title', '')} (category {d.get('category_id', '')}, "
+        f"{d.get('topic_count', 0)} topic(s))"
+        for d in documents
+    )
+    return conv.reply(f"{total} total, page {page}:\n" + _data(rows))
+
+
+@mcp.tool(title="Get knowledge document", annotations=_READ_ONLY)
+async def knowledge_get_document(doc_id: str, ctx: Context | None = None) -> str:
+    """Get one knowledge-base document's outline: its summary and the summary of
+    each topic. Self-hosted EverOS only. `doc_id` is what knowledge_search and
+    knowledge_list_documents show inside `[doc_id ...]`. For the text itself,
+    pass a topic_id from the outline to knowledge_get_topic."""
+    conv = _conversation(ctx)
+    wanted = _knowledge_id(doc_id, _DOC_ID)
+    if wanted is None:
+        return conv.reply(
+            "Error: not a document id. Pass the doc_id that knowledge_list_documents or "
+            "knowledge_search shows inside [doc_id ...]; a topic_id goes to knowledge_get_topic."
+        )
+    return conv.reply(
+        _data(_fmt_document(await _knowledge(conv.client.knowledge_document(wanted))))
+    )
+
+
+@mcp.tool(title="Get knowledge topic", annotations=_READ_ONLY)
+async def knowledge_get_topic(topic_id: str, ctx: Context | None = None) -> str:
+    """Read one knowledge-base topic in full: the section's complete text and its
+    parent and child topics. Self-hosted EverOS only. `topic_id` is what
+    knowledge_search and knowledge_get_document show inside `[topic_id ...]`."""
+    conv = _conversation(ctx)
+    wanted = _knowledge_id(topic_id, _TOPIC_ID)
+    if wanted is None:
+        return conv.reply(
+            "Error: not a topic id. Pass the topic_id that knowledge_search or "
+            "knowledge_get_document shows inside [topic_id ...]; a doc_id goes to "
+            "knowledge_get_document."
+        )
+    return conv.reply(_data(_fmt_topic(await _knowledge(conv.client.knowledge_topic(wanted)))))
 
 
 # -- entry point ---------------------------------------------------------------

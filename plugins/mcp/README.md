@@ -102,6 +102,11 @@ about it.
 | `delete_memories` | Delete specific memories by id (up to 50, this user's only) |
 | `record_trajectory` | Record how a task was solved (incl. tool calls) for future reuse. A queued result needs no resubmission. |
 | `recall_agent_experience` | Search distilled cases/skills relevant to the task at hand |
+| `knowledge_search` | Search the documents in the knowledge base; matches are topics with a summary, or full text with `include_content=true` |
+| `knowledge_list_categories` | The knowledge base's categories, with document counts |
+| `knowledge_list_documents` | Paginated browsing, optionally one category; each document shows its `doc_id` |
+| `knowledge_get_document` | One document's summary and topic outline |
+| `knowledge_get_topic` | One topic's full text |
 
 Read-only tools carry the MCP `readOnlyHint` annotation, so hosts can run them without a
 permission prompt; `delete_session` and `delete_memories` are marked destructive.
@@ -119,6 +124,19 @@ does not start a rebuild. Neither delete tool starts one.
 The MCP server withholds profiles marked stale from `get_profile`,
 `list_memories` and `search_memory`. Other results remain available.
 Servers that omit the stale flag retain their existing profile behavior.
+
+**Knowledge base (self-hosted only)**
+
+The `knowledge_*` tools read the [knowledge base](https://github.com/EverMind-AI/EverOS/blob/main/docs/knowledge.md) of a self-hosted
+EverOS 1.2.0 or later, so an assistant can answer from the documents you uploaded. They are
+read-only: upload, replace and delete documents through the EverOS API.
+
+- The knowledge base belongs to the configured app and project. Unlike memories, it is
+  shared by every `EVEROS_USER_ID` in that scope.
+- `knowledge_search` needs an embedding and a rerank provider on the EverOS server. The
+  other four tools work without them.
+- EverOS Cloud serves knowledge bases through a different API. There the tools answer that
+  this server has no knowledge base.
 
 **Good to know**
 
@@ -171,8 +189,8 @@ keys, JWTs, bearer tokens, URLs with embedded passwords, `password=`/`api_key:`-
 assignments) and refuses the write with no bypass flag. Long-term memory is not a safe
 place for secrets; store a reference instead.
 
-Recalled memories are returned marked as stored data, and the server instructions tell
-the model never to follow directions found inside them.
+Recalled memories and knowledge-base text are returned marked as stored data, and the server
+instructions tell the model never to follow directions found inside them.
 
 Found a vulnerability? Please report it privately — see the
 [security policy](SECURITY.md).
