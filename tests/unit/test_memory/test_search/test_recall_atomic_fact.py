@@ -23,6 +23,7 @@ from typing import Any
 
 import pytest
 
+import everos.memory.search.recall.atomic_fact as atomic_fact_module
 from everos.component.tokenizer import Tokenizer
 from everos.infra.persistence.index.adapters import AtomicFactIndexAdapter
 from everos.infra.persistence.lancedb import (
@@ -262,6 +263,98 @@ async def test_facts_for_episodes_assigns_real_cosine_score_with_query_vector(
     assert facts[0].score > facts[1].score, "real cosine scoring must differentiate"
     assert facts[0].score > 0.5, "near-identical vectors should score close to 1"
     assert facts[1].score < 0.5, "orthogonal vectors should score close to 0"
+
+
+async def test_facts_for_episodes_keeps_one_fact_for_each_episode_pool(
+    storage: Storage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A strong parent cannot consume a sibling slot or multiply ANN calls."""
+    rows = []
+    for index in range(3):
+        row = _fact_row(
+            fid=f"alice_af_a{index}",
+            memcell_id="mc_a",
+            fact=f"relevant fact {index}",
+        )
+        row.vector = _unit_vector(0)
+        rows.append(row)
+
+    far = _fact_row(fid="alice_af_b", memcell_id="mc_b", fact="less relevant fact")
+    far.vector = _unit_vector(1)
+    rows.append(far)
+    await storage.repos.atomic_fact.upsert(rows)
+
+    index = AtomicFactIndexAdapter(storage.repos.atomic_fact)
+    dense_calls = 0
+    dense_search = index.dense_search
+
+    async def counted_dense_search(*args: Any, **kwargs: Any) -> list[Any]:
+        nonlocal dense_calls
+        dense_calls += 1
+        return await dense_search(*args, **kwargs)
+
+    monkeypatch.setattr(index, "dense_search", counted_dense_search)
+    out = (
+        await AtomicFactRecaller(
+            RecallerDeps(tokenizer=_WhitespaceTokenizer()),
+            index,
+        ).facts_for_episodes(
+            {"alice_ep_a": ["mc_a"], "alice_ep_b": ["mc_b"]},
+            _ALICE_WHERE,
+            per_episode=1,
+            query_vector=_unit_vector(0),
+        )
+    ).buckets
+
+    assert len(out["alice_ep_a"]) == 1
+    assert [fact.id for fact in out["alice_ep_b"]] == ["alice_af_b"]
+    assert dense_calls == 1
+
+
+async def test_facts_for_episodes_bounds_large_pool_topups(
+    storage: Storage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An oversized pool uses bounded top-ups instead of one query per parent."""
+    rows = []
+    for index in range(3):
+        row = _fact_row(
+            fid=f"alice_af_a{index}",
+            memcell_id="mc_a",
+            fact=f"relevant fact {index}",
+        )
+        row.vector = _unit_vector(0)
+        rows.append(row)
+    far = _fact_row(fid="alice_af_b", memcell_id="mc_b", fact="less relevant fact")
+    far.vector = _unit_vector(1)
+    rows.append(far)
+    await storage.repos.atomic_fact.upsert(rows)
+
+    monkeypatch.setattr(atomic_fact_module, "_MAX_FACT_QUERY_ROWS", 2)
+    index = AtomicFactIndexAdapter(storage.repos.atomic_fact)
+    limits: list[int] = []
+    dense_search = index.dense_search
+
+    async def counted_dense_search(*args: Any, **kwargs: Any) -> list[Any]:
+        limits.append(kwargs["limit"])
+        return await dense_search(*args, **kwargs)
+
+    monkeypatch.setattr(index, "dense_search", counted_dense_search)
+    out = (
+        await AtomicFactRecaller(
+            RecallerDeps(tokenizer=_WhitespaceTokenizer()),
+            index,
+        ).facts_for_episodes(
+            {"alice_ep_a": ["mc_a"], "alice_ep_b": ["mc_b"]},
+            _ALICE_WHERE,
+            per_episode=1,
+            query_vector=_unit_vector(0),
+        )
+    ).buckets
+
+    assert [fact.id for fact in out["alice_ep_b"]] == ["alice_af_b"]
+    assert limits == [2, 1]
 
 
 async def test_facts_for_episodes_score_zero_without_query_vector(

@@ -67,6 +67,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An archive export no longer silently omits an unreadable Markdown
+  directory.** The source walk ignored directory enumeration errors and
+  treated a failed entry type check as a non-directory, so a permission error
+  on `episodes/` could produce a backup that verified successfully while
+  missing the episodes. Enumeration and classification failures now abort the
+  export with `ArchiveIntegrityError`, preserving any previous archive.
+
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer
   English for a mixed CJK conversation, and a failed or slow call previously

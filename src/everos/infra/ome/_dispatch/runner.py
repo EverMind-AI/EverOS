@@ -34,7 +34,7 @@ from everos.infra.ome._dispatch._state import _CURRENT_STRATEGY
 from everos.infra.ome._dispatch.strategy import RunContext, StrategyMeta
 from everos.infra.ome._stores.run_record import RunRecordStore
 from everos.infra.ome.config import OMEConfig
-from everos.infra.ome.exceptions import StrategyContractError
+from everos.infra.ome.exceptions import RunRecordStartError, StrategyContractError
 from everos.infra.ome.gate import RunGate
 from everos.infra.ome.records import RunRecord
 from everos.memory.ports import Event
@@ -161,7 +161,7 @@ class Runner:
             run_id=current_run_id,
             attempt=attempt,
         ):
-            if not await self._record_start(
+            await self._record_start(
                 run_id=current_run_id,
                 strategy_name=meta.name,
                 attempt=attempt,
@@ -169,8 +169,7 @@ class Runner:
                 event_payload=event_payload,
                 max_retries_snapshot=max_retries_snapshot,
                 event_id=event.event_id,
-            ):
-                return True  # mark_running failed; abort run, no DB row exists
+            )
             if not await self._pass_gate(event, current_run_id):
                 return True
             deadline: asyncio.Timeout | None = None
@@ -266,13 +265,12 @@ class Runner:
         event_payload: str,
         max_retries_snapshot: int,
         event_id: str,
-    ) -> bool:
-        """Persist this attempt as RUNNING; return ``False`` on write failure.
+    ) -> None:
+        """Persist this attempt as RUNNING before executing the strategy.
 
-        When the write fails (DB lock, disk full, ...) the caller
-        aborts the retry loop — without a RUNNING row crash recovery
-        cannot rediscover the run, and it is silently lost. The
-        exception log emitted here is the only audit trail.
+        A write failure escapes as :class:`RunRecordStartError` so the engine
+        can put the still-unrecorded event back in the durable scheduler
+        instead of dropping the job that APS has already handed to it.
         """
         try:
             await self._rec.mark_running(
@@ -284,15 +282,14 @@ class Runner:
                 max_retries_snapshot=max_retries_snapshot,
                 event_id=event_id,
             )
-        except Exception:
+        except Exception as exc:
             logger.exception(
                 "mark_running_failed",
                 run_id=run_id,
                 strategy_name=strategy_name,
                 attempt=attempt,
             )
-            return False
-        return True
+            raise RunRecordStartError(run_id, strategy_name) from exc
 
     async def _terminate_dead_letter(self, run_id: str, error: str) -> None:
         """Mark DEAD_LETTER and fire ``on_dead_letter`` callback if set."""

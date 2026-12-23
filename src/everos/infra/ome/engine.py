@@ -42,6 +42,7 @@ from everos.infra.ome.config import OMEConfig
 from everos.infra.ome.events import resolve_topic
 from everos.infra.ome.exceptions import (
     OMEError,
+    RunRecordStartError,
 )
 from everos.infra.ome.gate import RunGate
 from everos.infra.ome.lock import OmeLock
@@ -573,8 +574,61 @@ class OfflineEngine:
                 max_retries_snapshot=max_retries_snapshot,
                 traceparent=traceparent,
             )
+        except RunRecordStartError:
+            self._reschedule_unrecorded_run(
+                strategy_name=strategy_name,
+                run_id=run_id,
+                event_topic=event_topic,
+                event_payload=event_payload,
+                max_retries_snapshot=max_retries_snapshot,
+                traceparent=traceparent,
+            )
         finally:
             self._in_flight.completed()
+
+    def _reschedule_unrecorded_run(
+        self,
+        *,
+        strategy_name: str,
+        run_id: str,
+        event_topic: str,
+        event_payload: str,
+        max_retries_snapshot: int,
+        traceparent: str | None,
+    ) -> None:
+        """Put an event back in APS after its RUNNING record could not be saved."""
+        retry_run_id = uuid4().hex
+        delay_seconds = self._config.retry_backoff_base_seconds or 1.0
+        self._in_flight.enqueued()
+        try:
+            scheduling.add_run_job(
+                self._scheduler,
+                engine_id=self._engine_id,
+                strategy_name=strategy_name,
+                run_id=retry_run_id,
+                event_topic=event_topic,
+                event_payload=event_payload,
+                max_retries=max_retries_snapshot,
+                traceparent=traceparent,
+                delay_seconds=delay_seconds,
+            )
+        except Exception:
+            self._in_flight.completed()
+            logger.exception(
+                "ome_unrecorded_run_reschedule_failed",
+                strategy_name=strategy_name,
+                run_id=run_id,
+                retry_run_id=retry_run_id,
+                event_topic=event_topic,
+            )
+            return
+        logger.warning(
+            "ome_unrecorded_run_rescheduled",
+            strategy_name=strategy_name,
+            run_id=run_id,
+            retry_run_id=retry_run_id,
+            delay_seconds=delay_seconds,
+        )
 
     async def run_idle_scan(self, strategy_name: str) -> None:
         """APS IntervalTrigger callback target for one Idle strategy.

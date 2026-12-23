@@ -118,9 +118,23 @@ async def _fold(
         episode_entry_ids=[entry_id for entry_id, _ in batch],
     )
     language, language_from = _profile_language(existing, event)
-    new_profile = await _extract(
-        event, deps, episodes=batch, existing=existing, language=language
-    )
+    try:
+        new_profile = await _extract(
+            event, deps, episodes=batch, existing=existing, language=language
+        )
+    except asyncio.CancelledError:
+        previous_limit = deps.profile_batcher.limit_for(scope)
+        next_limit = deps.profile_batcher.shrink(scope, len(batch))
+        logger.warning(
+            "user_profile_fold_cancelled",
+            owner_id=event.owner_id,
+            episode_entry_id=event.episode_entry_id,
+            episodes=len(batch),
+            episode_entry_ids=[entry_id for entry_id, _ in batch],
+            previous_limit=previous_limit,
+            next_limit=next_limit,
+        )
+        raise
     if new_profile is not None:
         await deps.stores.profile.write(
             scope, profile_mapper.from_algo(new_profile, primary_language=language)
@@ -148,7 +162,7 @@ async def _waiting_episodes(
 
     Excludes the event's own episode and those another run already folded.
     """
-    room = deps.profile_batcher.max_episodes - 1
+    room = deps.profile_batcher.limit_for(scope) - 1
     if room == 0:
         return []
     after_ts = existing.timestamp if existing is not None else 0
