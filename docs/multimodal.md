@@ -102,8 +102,11 @@ base_url = "https://openrouter.ai/api/v1"
 api_key  = "<your key>"
 ```
 
-See [Configuration reference](#configuration-reference) for the full
-field list.
+Use [per-scenario routing](configuration.md#multimodal) to select different
+models for images, PDFs and audio in memory attachments and knowledge uploads.
+Audio is sent as a data URI in an `image_url` part. Check that the selected
+endpoint supports this encoding. The [configuration reference](#configuration-reference)
+covers the shared file and URL access controls.
 
 ## Supported modalities
 

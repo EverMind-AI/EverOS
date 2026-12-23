@@ -390,3 +390,28 @@ def test_mixed_preset_and_url_is_a_safe_cli_configuration_error(tmp_path: Path) 
     assert (
         "example-secret" not in result.output and "internal.test" not in result.output
     )
+
+
+def test_multimodal_routes_show_sources_without_url_or_header_secrets(
+    tmp_path: Path,
+) -> None:
+    output = _show(
+        tmp_path,
+        """
+[providers.media]
+api_key = "private-media-key"
+headers = { x-tenant = "private-tenant" }
+base_url = "https://media.test/private-path"
+[multimodal]
+provider_ref = "media"
+[multimodal.vision.knowledge_pdf]
+model = "reader"
+base_url = "https://pdf.test/private-pdf"
+[multimodal.audio.add]
+model = "listener"
+""",
+    )
+    assert "vision.knowledge_pdf: model = reader, host = pdf.test" in output
+    assert "audio.add: model = listener, host = media.test" in output
+    assert "providers.media: api_key=" in output
+    assert "private-" not in output

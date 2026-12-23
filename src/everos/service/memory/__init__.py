@@ -66,9 +66,7 @@ from ._queue_models import TaskPage as TaskPage
 from ._queue_models import to_task_item as to_task_item
 
 if TYPE_CHECKING:
-    from everalgo.llm import LLMClient
-
-    from everos.component.parser import RawFileBuilder
+    from everos.component.parser import ParserClient, RawFileBuilder
     from everos.config import Settings
     from everos.core.purge_marks import PurgeMarks
     from everos.memory.deps import Stores
@@ -115,7 +113,7 @@ class MemoryService:
         *,
         settings: Settings,
         boundary: BoundaryDetection,
-        multimodal_llm: LLMClient | None,
+        multimodal_llm: ParserClient | None,
         stores: Stores,
         user_pipeline: Pipeline,
         agent_pipeline: Pipeline,

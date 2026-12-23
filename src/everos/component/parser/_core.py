@@ -6,8 +6,13 @@ All imports are deferred so this module is safe to import without the extra.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import dataclass
 from functools import lru_cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
+
+from everalgo.llm import LLMClient
+from everalgo.types import Modality, get_modality, get_modality_from_mime
 
 from everos.config import missing_config_error
 from everos.core.errors import MultimodalNotEnabledError, UnsupportedModalityError
@@ -15,7 +20,6 @@ from everos.core.errors import MultimodalNotEnabledError, UnsupportedModalityErr
 from ._fetch import is_http_uri
 
 if TYPE_CHECKING:
-    from everalgo.llm import LLMClient
     from everalgo.types import ParsedContent, RawFile
 
 
@@ -55,13 +59,45 @@ def require_parser() -> None:
         )
 
 
-async def aparse_file(raw_file: RawFile, *, llm: LLMClient | None) -> ParsedContent:
+@dataclass(frozen=True)
+class MultimodalClients:
+    """Select the parser client after hydration, following everalgo dispatch."""
+
+    routes: Mapping[str, LLMClient]
+
+    def for_file(
+        self, raw: RawFile, ingress: Literal["add", "knowledge"]
+    ) -> LLMClient | None:
+        """Use the fetched Content-Type for URLs and prefer local file extensions."""
+        modality = Modality.UNKNOWN
+        if raw.extension and not (raw.uri and is_http_uri(raw.uri)):
+            modality = get_modality(raw.extension)
+        if modality is Modality.UNKNOWN and raw.mime:
+            modality = get_modality_from_mime(raw.mime)
+        if modality is Modality.AUDIO:
+            return self.routes.get(f"audio.{ingress}")
+        if modality is Modality.IMAGE:
+            return self.routes.get(f"vision.{ingress}_image")
+        if modality is Modality.PDF:
+            return self.routes.get(f"vision.{ingress}_pdf")
+        return self.routes.get("vision")
+
+
+type ParserClient = LLMClient | MultimodalClients
+
+
+async def aparse_file(
+    raw_file: RawFile,
+    *,
+    llm: ParserClient | None,
+    ingress: Literal["add", "knowledge"] = "add",
+) -> ParsedContent:
     """Parse a file via everalgo-parser with the multimodal LLM client.
 
     Args:
         raw_file: Hydrated ``RawFile`` with ``content`` bytes or ``uri``.
-        llm: The multimodal LLM; ``None`` when ``[multimodal]`` is not
-            configured.
+        ingress: Which upload path supplied the file.
+        llm: A shared client, scenario clients, or ``None`` if unconfigured.
 
     Returns:
         Parsed text content with modality metadata.
@@ -77,6 +113,8 @@ async def aparse_file(raw_file: RawFile, *, llm: LLMClient | None) -> ParsedCont
     from everos.component.llm import LLMCallError, LLMNotConfiguredError
     from everos.core.errors import LLMServiceError
 
+    if isinstance(llm, MultimodalClients):
+        llm = llm.for_file(raw_file, ingress)
     if llm is None:
         raise LLMNotConfiguredError(
             missing_config_error("Multimodal LLM api_key and base_url", "multimodal")
