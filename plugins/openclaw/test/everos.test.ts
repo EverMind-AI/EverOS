@@ -43,8 +43,24 @@ test("loadConfig: defaults", () => {
   assert.equal(cfg.baseUrl, DEFAULTS.baseUrl);
   assert.equal(cfg.agentId, "openclaw");
   assert.equal(cfg.userId, undefined);
+  assert.equal(cfg.userMemoryEnabled, true);
   assert.equal(cfg.queryN, 1);
   assert.equal(cfg.queryMaxChars, 500);
+});
+
+test("loadConfig: explicit user memory opt-out supports both config sources", () => {
+  const hostConfig = { EVEROS_OC_USER_MEMORY_ENABLED: false };
+  assert.equal(loadConfig(mergeConfigSources({}, hostConfig)).userMemoryEnabled, false);
+  assert.equal(
+    loadConfig(mergeConfigSources({ EVEROS_OC_USER_MEMORY_ENABLED: " " }, hostConfig)).userMemoryEnabled,
+    false,
+  );
+  assert.equal(
+    loadConfig(mergeConfigSources({ EVEROS_OC_USER_MEMORY_ENABLED: " TRUE " }, hostConfig)).userMemoryEnabled,
+    true,
+  );
+  assert.equal(loadConfig({ EVEROS_OC_USER_MEMORY_ENABLED: "false" }).userMemoryEnabled, false);
+  assert.equal(loadConfig({ EVEROS_OC_USER_MEMORY_ENABLED: "invalid" }).userMemoryEnabled, false);
 });
 
 test("loadConfig: overrides + trailing-slash strip + bad ints fall back", () => {
