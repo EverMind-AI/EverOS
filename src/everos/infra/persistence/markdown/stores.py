@@ -22,7 +22,9 @@ from pathlib import Path
 from typing import ClassVar
 
 import anyio
+import yaml
 from everalgo.user_memory import OutputLanguage
+from pydantic import ValidationError
 
 from everos.core.locks import LOCKS, owner_key
 from everos.core.observability.logging import get_logger
@@ -49,6 +51,7 @@ from everos.memory.ports import (
 )
 
 from ._base import Entry, EntryId, MarkdownReader, split_entries
+from ._base.path_safety import MAX_DIRNAME_LEN
 from ._mds import AgentSkillFrontmatter, UserProfileFrontmatter
 from ._readers import AgentSkillReader, ProfileReader
 from ._writers import (
@@ -600,19 +603,31 @@ class MarkdownAgentSkillStore:
                 return True
         return False
 
-    async def write(self, scope: Scope, skill: AgentSkill) -> MemoryRef:
+    async def write(
+        self, scope: Scope, skill: AgentSkill, *, disambiguate: bool = False
+    ) -> MemoryRef:
         name = AgentSkillFrontmatter.sanitize_skill_name(skill.name)
-        frontmatter = AgentSkillFrontmatter(
-            id=f"{scope.owner_id}_{name}",
-            agent_id=scope.owner_id,
-            name=name,
-            description=skill.description,
-            confidence=skill.confidence,
-            maturity_score=skill.maturity_score,
-            source_case_ids=list(skill.source_case_ids),
-            cluster_id=skill.cluster_id or None,
-        )
         async with LOCKS.hold("owner", owner_lock(scope)):
+            if disambiguate:
+                available = await self._available_name(scope, skill, name)
+                if available != name:
+                    logger.info(
+                        "agent_skill_name_disambiguated",
+                        agent_id=scope.owner_id,
+                        requested_name=name,
+                        stored_name=available,
+                    )
+                name = available
+            frontmatter = AgentSkillFrontmatter(
+                id=f"{scope.owner_id}_{name}",
+                agent_id=scope.owner_id,
+                name=name,
+                description=skill.description,
+                confidence=skill.confidence,
+                maturity_score=skill.maturity_score,
+                source_case_ids=list(skill.source_case_ids),
+                cluster_id=skill.cluster_id or None,
+            )
             await self._writer.write_main(
                 scope.owner_id,
                 name,
@@ -622,6 +637,46 @@ class MarkdownAgentSkillStore:
                 project_id=scope.project_id,
             )
         return self._ref(scope, frontmatter.id, name)
+
+    async def _available_name(self, scope: Scope, skill: AgentSkill, name: str) -> str:
+        """Choose an unused path, or reuse the intended existing skill's path.
+
+        Called with the owner lock held so checking and writing are atomic
+        with respect to other store writes. Probe the actual filesystem path
+        so case-insensitive volumes detect collisions too.
+        """
+        base_name = name
+        number = 2
+        while True:
+            try:
+                prior = await self._reader.read_main(
+                    scope.owner_id,
+                    name,
+                    schema=AgentSkillFrontmatter,
+                    app_id=scope.app_id,
+                    project_id=scope.project_id,
+                )
+            except (ValidationError, yaml.YAMLError, UnicodeDecodeError):
+                # An unparseable skill still owns its path.
+                pass
+            else:
+                if prior is None:
+                    return name
+                frontmatter, body = prior
+                if frontmatter.name == name:
+                    if frontmatter.id == skill.id:
+                        return name
+                    # A retry of identical content can reuse an allocated suffix.
+                    stored = _skill_from_md(frontmatter, body)
+                    if stored.model_copy(
+                        update={"id": skill.id, "name": skill.name}
+                    ) == (
+                        skill.model_copy(update={"content": skill.content.rstrip("\n")})
+                    ):
+                        return name
+            suffix = f"_{number}"
+            name = base_name[: MAX_DIRNAME_LEN - len(suffix)] + suffix
+            number += 1
 
     async def delete(self, scope: Scope, skill_name: str) -> bool:
         async with LOCKS.hold("owner", owner_lock(scope)):
