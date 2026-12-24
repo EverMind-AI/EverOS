@@ -70,6 +70,7 @@ class Runner:
         run_id: str,
         max_retries_snapshot: int,
         traceparent: str | None = None,
+        park: Callable[[str], Callable[[], None] | None] | None = None,
     ) -> None:
         """Execute ``meta.func(event, ctx)`` with the attempt retry loop.
 
@@ -100,9 +101,17 @@ class Runner:
 
         for attempt in range(max_retries_snapshot + 1):
             if attempt > 0:
-                await self._sleep_backoff(attempt)
                 current_run_id = uuid4().hex
+            # APS removed the one-shot at submission. Keep a recovery copy
+            # only across an actual wait. Cancellation leaves it on disk.
+            unpark = None
+            if park is not None and (attempt > 0 or self._sem.locked()):
+                unpark = park(current_run_id)
+            if attempt > 0:
+                await self._sleep_backoff(attempt)
             async with ConcurrencySlot(self._sem) as slot:
+                if unpark is not None:
+                    unpark()
                 terminated = await self._run_one_attempt(
                     meta=meta,
                     event=event,

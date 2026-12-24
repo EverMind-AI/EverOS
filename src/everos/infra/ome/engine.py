@@ -17,8 +17,10 @@ __all__ = ["OfflineEngine"]
 
 import asyncio
 from collections.abc import Callable
+from contextlib import suppress
 from uuid import uuid4
 
+from apscheduler.jobstores.base import JobLookupError
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from everos.core.observability.logging import get_logger
@@ -200,14 +202,26 @@ class OfflineEngine:
             self._in_flight.arm()
             self._scheduler = scheduling.launch_scheduler(
                 self._config.aps_jobstore_path
+                if self._config.crash_recovery_enabled
+                else None
             )
             scheduling.ENGINES[self._engine_id] = self
             if self._config.crash_recovery_enabled:
+                # Rebind jobs that never left APS before the previous engine
+                # stopped. Count them once, before recovery adds fresh jobs.
+                for job in self._scheduler.get_jobs():
+                    if job.func is scheduling.runner_entry:
+                        job.modify(
+                            args=(self._engine_id, *job.args[1:]),
+                            next_run_time=job.next_run_time or get_utc_now(),
+                        )
+                        self._in_flight.enqueued()
                 await self._run_crash_recovery()
             scheduling.add_trigger_jobs(
                 self._scheduler, self._engine_id, self._registry.all()
             )
             self._start_config_reloader()
+            self._scheduler.resume()
             self._started = True
         except BaseException:
             await self._rollback_partial_start()
@@ -303,16 +317,7 @@ class OfflineEngine:
             self._config_reloader.start()
 
     async def _rollback_partial_start(self) -> None:
-        """Reverse-order cleanup of whatever :meth:`start` had already
-        wired up before the failure: stop reloader, drain in-flight runs
-        (best-effort, short timeout — startup failure shouldn't block on
-        recovery jobs), shut the scheduler, drop the ``scheduling.ENGINES`` slot, and
-        release the file lock.
-
-        Same ``wait_idle → shutdown(wait=False)`` order as :meth:`stop`
-        for the same reasons (pause would freeze recovery jobs that
-        already own a +1).
-        """
+        """Leave the paused jobs on disk for the next successful start."""
         if self._config_reloader is not None:
             try:
                 await self._config_reloader.stop()
@@ -320,7 +325,6 @@ class OfflineEngine:
                 self._config_reloader = None
         if self._scheduler is not None:
             try:
-                await self.wait_idle(timeout=5.0)
                 self._scheduler.shutdown(wait=False)
             finally:
                 self._scheduler = None
@@ -567,12 +571,41 @@ class OfflineEngine:
             cls = resolve_topic(event_topic)
             event = cls.model_validate_json(event_payload)
             meta = self._registry.get(strategy_name)
+
+            def park(waiting_id: str) -> Callable[[], None] | None:
+                if self._run_gate and self._run_gate.verdict(event) == "discard":
+                    return None
+                try:
+                    job = scheduling.add_run_job(
+                        self._scheduler,
+                        engine_id=self._engine_id,
+                        strategy_name=strategy_name,
+                        run_id=waiting_id,
+                        event_topic=event_topic,
+                        event_payload=event_payload,
+                        max_retries=max_retries_snapshot,
+                        traceparent=traceparent,
+                        paused=True,
+                    )
+                except Exception:
+                    # Keep the live task even when the recovery copy fails.
+                    logger.exception("ome_wait_persist_failed", run_id=waiting_id)
+                    return None
+
+                def unpark() -> None:
+                    # A purge may already have discarded the waiting copy.
+                    with suppress(JobLookupError):
+                        job.remove()
+
+                return unpark
+
             await self._runner.run(
                 meta,
                 event,
                 run_id=run_id,
                 max_retries_snapshot=max_retries_snapshot,
                 traceparent=traceparent,
+                park=park if self._config.crash_recovery_enabled else None,
             )
         except RunRecordStartError:
             self._reschedule_unrecorded_run(
@@ -753,6 +786,16 @@ class OfflineEngine:
         """
         if not self._started:
             raise OMEError("redact_payloads: engine not started")
+        # A paused job belongs to a live waiter, not an executing run. Drop
+        # its recovery copy only if the gate rejects the original input.
+        if self._run_gate:
+            for job in self._scheduler.get_jobs():
+                if job.func is scheduling.runner_entry and job.next_run_time is None:
+                    topic, payload = job.args[3:5]
+                    if match(payload):
+                        event = resolve_topic(topic).model_validate_json(payload)
+                        if self._run_gate.verdict(event) == "discard":
+                            job.remove()
         return await self._run_record_store.redact_payloads(match, marker)
 
     async def wait_for_event(
