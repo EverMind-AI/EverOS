@@ -257,9 +257,18 @@ def _normalize_messages(
         elif isinstance(raw_content, Sequence) and not isinstance(
             raw_content, (bytes, bytearray)
         ):
-            parts = _normalize_content_parts(
-                raw_content, keep_blank_text=msg_role == "tool"
+            # Whitespace-only parts can be meaningful inside a user's text.
+            # Continue skipping messages made entirely of blank text.
+            keep_blanks = msg_role == "tool" or (
+                msg_role == "user"
+                and any(
+                    _msg_get(part, "type") == "text"
+                    and isinstance(text := _msg_get(part, "text"), str)
+                    and text.strip()
+                    for part in raw_content
+                )
             )
+            parts = _normalize_content_parts(raw_content, keep_blank_text=keep_blanks)
             msg_content = parts
             has_content = bool(parts)
         else:

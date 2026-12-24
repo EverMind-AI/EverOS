@@ -194,8 +194,18 @@ def _normalize_input_message(msg: Any) -> dict[str, Any] | None:
     """Convert one input Chat Completions message into an EverOS-ready dict."""
     role = _msg_get(msg, "role")
     if role == "user":
-        text = _extract_text(_msg_get(msg, "content"))
-        return {"role": "user", "content": text} if text else None
+        # Recall trims the prompt. Save the original text and its part
+        # boundaries, without forwarding attachments to memory.
+        content = _msg_get(msg, "content")
+        if isinstance(content, str):
+            return {"role": role, "content": content} if content.strip() else None
+        if isinstance(content, Sequence) and not isinstance(
+            content, (bytes, bytearray)
+        ):
+            parts = [part for part in content if _msg_get(part, "type") == "text"]
+            if parts:
+                return {"role": role, "content": parts}
+        return None
     if role == "assistant":
         text = _extract_text(_msg_get(msg, "content"))
         tool_calls = _serialize_tool_calls(_msg_get(msg, "tool_calls"))

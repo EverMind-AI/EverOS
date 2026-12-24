@@ -574,3 +574,72 @@ def test_tool_output_survives_follow_up_and_preserves_indentation(
     ]
     assert captured[1]["tool_calls"][0]["id"] == captured[2]["tool_call_id"] == "read"
     assert captured[2]["content"] == output
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("standalone", [False, True])
+@pytest.mark.parametrize("follow_up", [False, True])
+async def test_wrapped_user_text_is_preserved_while_recall_stays_normalized(
+    asynchronous: bool, standalone: bool, follow_up: bool
+) -> None:
+    requests: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json={"data": {"status": "accumulated"}})
+
+    options = {
+        "base_url": "http://testserver",
+        "transport": httpx.MockTransport(handler),
+    }
+    text = "\n   enabled: true\n"
+    parts = [
+        {"type": "text", "text": "\n  first\n"},
+        {"type": "text", "text": "   "},
+        {"type": "text", "text": "  second\n"},
+    ]
+    messages: list[dict[str, Any]] = [{"role": "user", "content": text}]
+    if follow_up:
+        messages.extend(
+            [
+                {
+                    "role": "assistant",
+                    "tool_calls": [
+                        {
+                            "id": "read",
+                            "type": "function",
+                            "function": {"name": "read", "arguments": "{}"},
+                        }
+                    ],
+                },
+                {"role": "tool", "tool_call_id": "read", "content": "contents"},
+                {"role": "user", "content": text},
+                {
+                    "role": "user",
+                    "content": [
+                        *parts,
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": "https://example.com/image.png"},
+                        },
+                    ],
+                },
+            ]
+        )
+    if asynchronous:
+        async with httpx.AsyncClient(**options) as raw:
+            mem = AsyncEverOS(http_client=raw)
+            model = _fake_openai(_AsyncCompletions())
+            client = wrap_openai(model, mem) if standalone else mem.wrap_openai(model)
+            await client.chat.completions.create(messages=messages)
+    else:
+        with httpx.Client(**options) as raw:
+            mem = EverOS(http_client=raw)
+            model = _fake_openai(_SyncCompletions())
+            client = wrap_openai(model, mem) if standalone else mem.wrap_openai(model)
+            client.chat.completions.create(messages=messages)
+
+    search, add = requests
+    assert search["query"] == ("first\nsecond" if follow_up else "enabled: true")
+    users = [m["content"] for m in add["messages"] if m["role"] == "user"]
+    assert users == ([text, text, parts] if follow_up else [text])
