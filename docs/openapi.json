@@ -68,6 +68,59 @@
         }
       }
     },
+    "/mcp": {
+      "post": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Mcp Rpc",
+        "description": "Handle one MCP Streamable HTTP JSON-RPC 2.0 message.",
+        "operationId": "mcp_rpc_mcp_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Mcp Close Session",
+        "description": "Acknowledge MCP Streamable HTTP session termination.",
+        "operationId": "mcp_close_session_mcp_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/memory/add": {
       "post": {
         "tags": [

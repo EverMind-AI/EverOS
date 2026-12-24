@@ -1,16 +1,26 @@
 # Connect MCP clients
 
-EverOS exposes its memory to MCP (Model Context Protocol) clients — Claude Code, Codex,
-Claude Desktop, Cursor and any other MCP host — through the official **everos-mcp**
-server: [PyPI `everos-mcp`](https://pypi.org/project/everos-mcp/) ·
-[source](../plugins/mcp/README.md).
+EverOS supports two ways to connect MCP (Model Context Protocol) clients —
+Claude Code, Codex, Claude Desktop, Cursor, OpenCode, VS Code, and any other
+MCP host:
 
-`everos-mcp` is a separate process that runs next to your EverOS server. It speaks MCP to
-the host over stdio and calls this server's `/api/v2/memory/*` endpoints. It does not start
-or stop EverOS for you.
+1. **Built-in Streamable HTTP (`/mcp`)** — served directly by
+   `everos server start` at `http://127.0.0.1:8000/mcp` (no separate sidecar
+   process required).
+2. **Official stdio bridge (`everos-mcp`)** — [PyPI `everos-mcp`](https://pypi.org/project/everos-mcp/) ·
+   [source](../plugins/mcp/README.md), for stdio-only hosts or EverOS Cloud
+   OAuth.
+
+You can also install the reusable EverOS agent skills directly into compatible
+coding agents:
+
+```bash
+npx skills add EverMind-AI/EverOS
+```
 
 - [Prerequisites](#prerequisites)
-- [Add the server to your client](#add-the-server-to-your-client)
+- [Direct HTTP MCP (built-in `/mcp`)](#direct-http-mcp-built-in-mcp)
+- [Add the stdio server (`everos-mcp`)](#add-the-server-to-your-client)
 - [What the assistant gets](#what-the-assistant-gets)
 - [Behaviour on a self-hosted server](#behaviour-on-a-self-hosted-server)
 - [Remote hosts](#remote-hosts)
@@ -19,11 +29,23 @@ or stop EverOS for you.
 
 1. `everos init` done and the LLM / embedding API keys filled in (`everos.toml`).
 2. `everos server start` running — default `http://127.0.0.1:8000`. Start it before the
-   host launches the MCP server, and keep it running.
-3. [`uv`](https://docs.astral.sh/uv/getting-started/installation/) installed; `uvx` runs
-   `everos-mcp` without a manual install.
+   host connects, and keep it running.
+3. Optional (for stdio hosts only): [`uv`](https://docs.astral.sh/uv/getting-started/installation/) installed so `uvx` can run `everos-mcp`.
 
-No API key is needed when `EVEROS_BASE_URL` points at your own server.
+No API key is needed when connecting to your own local server.
+
+## Direct HTTP MCP (built-in `/mcp`)
+
+Any client that supports Streamable HTTP MCP can connect straight to
+`http://127.0.0.1:8000/mcp`:
+
+```bash
+# Claude Code (Streamable HTTP)
+claude mcp add --transport http everos http://127.0.0.1:8000/mcp
+```
+
+Optional per-client scope headers: `X-EverOS-User-Id`, `X-EverOS-Agent-Id`,
+`X-EverOS-App-Id`, and `X-EverOS-Project-Id`.
 
 ## Add the server to your client
 

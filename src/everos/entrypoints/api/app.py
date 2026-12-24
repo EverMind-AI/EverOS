@@ -40,6 +40,7 @@ from .routes import (
     get,
     health,
     knowledge,
+    mcp,
     memorize,
     metrics,
     ome,
@@ -148,9 +149,10 @@ def create_app(
     # or handler runs, so all logs + the response header carry it.
     app.add_middleware(RequestIdMiddleware)
 
-    # Infra endpoints — deliberately unversioned.
+    # Infra & protocol endpoints — deliberately unversioned.
     app.include_router(health.router)
     app.include_router(metrics.router)
+    app.include_router(mcp.router)
 
     # Business API — served under both /api/v2 (canonical, cloud-aligned name)
     # and /api/v1 (legacy compatibility alias, removable in a future major).
