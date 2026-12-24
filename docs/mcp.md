@@ -72,6 +72,13 @@ these headers pin the scope authoritatively and cannot be overridden by model
 tool arguments. Keep built-in `/mcp` bound to localhost or behind an
 authenticating reverse proxy — it does not add its own authentication layer.
 
+If you omit `session_id`, a newly initialized MCP connection keeps a separate
+conversation for each user. Reconnect after upgrading to get this behavior.
+Use the `session_id` returned by `add_memory` to continue from another client.
+Explicit IDs and legacy session headers keep their existing behavior. Reusing
+one within an app and project can combine different users' messages into a
+shared conversation.
+
 ## Install reusable Agent Skills
 
 Install the root `skills/` bundle (`everos-memory` and `everos-setup`) into
@@ -102,10 +109,11 @@ details.
 
 ## Behaviour on a self-hosted server
 
-- **`delete_session` deletes the session's memories and conversation state.** It calls
-  [`POST /api/v2/memory/delete`](api.md#post-apiv2memorydelete) with the session ID
-  and the configured app and project. If the server returns `SESSION_BUSY`, retry
-  after it finishes processing the session's latest saves.
+- **`delete_session` scope depends on the transport.** Built-in `/mcp` deletes
+  the selected user's memories for that conversation and retains raw messages
+  and conversation buffers. The bridge uses session-wide deletion, including
+  conversation state. See [deletion scopes](api.md#post-apiv2memorydelete).
+  If the server returns `SESSION_BUSY`, wait for pending saves before retrying.
 - **`delete_memories` deletes individual episodes.** It calls
   [`POST /api/v2/memory/delete_by_ids`](api.md#post-apiv2memorydelete_by_ids) with up
   to 50 IDs from `list_memories` or `search_memory`, scoped to the configured user,
@@ -115,6 +123,10 @@ details.
   `async_mode=true` to enqueue). On `everos-mcp`, `add_memory` runs extraction
   in the background by default (`wait=true` to block). `list_memories` can show
   extracted entries before the search index catches up.
+- **Check queued tasks before retrying.** Built-in `/mcp` reports `request_id`
+  for a queued add and `flush_request_id` for a queued flush. Check each
+  with `GET /api/v2/tasks/{id}`. If the add was accepted but the flush failed,
+  keep the session ID and avoid resending the same messages.
 - **Trajectories only become cases when they pass the quality gate.** Short or
   straightforward runs are stored as episodes but produce no reusable case, so
   `recall_agent_experience` stays empty until a substantial task has been recorded.

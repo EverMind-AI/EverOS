@@ -30,6 +30,7 @@ from everos.core.errors import ExtractionEmptyError as ExtractionEmptyError
 from everos.core.errors import TopicNotFoundError as TopicNotFoundError
 from everos.memory import DEVICE_OWNER_SEPARATOR as DEVICE_OWNER_SEPARATOR
 from everos.memory import MAX_OWNER_ID_LENGTH as MAX_OWNER_ID_LENGTH
+from everos.memory import SENDER_NAME_FALLBACK_KEY as SENDER_NAME_FALLBACK_KEY
 from everos.memory import DeviceLine as DeviceLine
 from everos.memory import speaker_owner_id as speaker_owner_id
 from everos.memory.get import GetRequest as GetRequest
@@ -107,6 +108,7 @@ __all__ = [
     "BACKFILL_PHASES",
     "DEVICE_OWNER_SEPARATOR",
     "MAX_OWNER_ID_LENGTH",
+    "SENDER_NAME_FALLBACK_KEY",
     "TASK_STATUSES",
     "Application",
     "ArchiveConflictError",

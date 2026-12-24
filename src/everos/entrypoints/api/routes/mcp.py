@@ -23,6 +23,7 @@ conflicting LLM tool arguments are refused.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import secrets
@@ -64,7 +65,13 @@ from everos.entrypoints.api.schemas import (
     MemorizeAddRequest,
     MemorizeFlushRequest,
 )
-from everos.service import Application, GetRequest, Queued, SearchRequest
+from everos.service import (
+    SENDER_NAME_FALLBACK_KEY,
+    Application,
+    GetRequest,
+    Queued,
+    SearchRequest,
+)
 
 logger = get_logger(__name__)
 
@@ -81,6 +88,7 @@ ASSISTANT_SENDER_NAME = "Assistant"
 
 # Visible ASCII 0x21..0x7E (MCP 2025-03-26 Mcp-Session-Id) capped at SessionId max.
 _VALID_SESSION_HEADER_RE = re.compile(r"^[\x21-\x7e]{1,128}$")
+_SCOPED_SESSION_RE = re.compile(r"mcp-([a-f0-9]{32})-[a-f0-9]{32}")
 # Display-label prefix copied by models from `[id alice_ep_20261224_0001] ...`.
 _LABELLED_ID_RE = re.compile(r"(?i)^\[?\s*id[:\s]\s*([^\]\s]+)")
 
@@ -259,7 +267,8 @@ _TOOLS: tuple[dict[str, Any], ...] = (
         "title": "Delete a session",
         "description": (
             "Permanently delete this user's memories stored under a session_id "
-            "(defaults to the active MCP session header when omitted). Call only "
+            "(defaults to this user's active MCP conversation). Raw messages "
+            "and conversation buffers are retained. Call only "
             "when the user explicitly asks to forget that session."
         ),
         "annotations": _DESTRUCTIVE_HINTS,
@@ -269,7 +278,8 @@ _TOOLS: tuple[dict[str, Any], ...] = (
                 "session_id": {
                     "type": "string",
                     "description": (
-                        "Session ID to delete (defaults to active Mcp-Session-Id)."
+                        "Session ID from add_memory (defaults to this user's "
+                        "active conversation)."
                     ),
                 },
                 "user_id": {"type": "string"},
@@ -436,12 +446,23 @@ def _valid_request_id(value: Any) -> bool:
     return isinstance(value, (str, int)) and not isinstance(value, bool)
 
 
-def _validated_session_header(request: Request) -> str | None:
+def _user_session(nonce: str, user_id: str) -> str:
+    # Conversation buffers are keyed by app, project and session, not user.
+    # Keep the transport ID for the initial user and derive a stable ID for
+    # each other user on this connection without keeping server-side state.
+    tag = hashlib.blake2s(f"{nonce}:{user_id}".encode(), digest_size=16).hexdigest()
+    return f"mcp-{nonce}-{tag}"
+
+
+def _validated_session_header(request: Request, user_id: str) -> str | None:
     raw = (request.headers.get("mcp-session-id") or "").strip()
     if not raw:
         return None
     if not _VALID_SESSION_HEADER_RE.fullmatch(raw):
         return None
+    if match := _SCOPED_SESSION_RE.fullmatch(raw):
+        return _user_session(match[1], user_id)
+    # Preserve existing conversations initiated by older clients/servers.
     return raw
 
 
@@ -502,7 +523,7 @@ def _scope_from(
         arg_name="project_id",
         default=DEFAULT_PROJECT_ID,
     )
-    session_hdr = _validated_session_header(request)
+    session_hdr = _validated_session_header(request, user_id)
     return user_id, agent_id, app_id, project_id, session_hdr
 
 
@@ -639,7 +660,6 @@ async def _handle_tool_call(
         messages: list[dict[str, Any]] = [
             {
                 "sender_id": user_id,
-                "sender_name": USER_SENDER_NAME,
                 "role": "user",
                 "timestamp": now_ms,
                 "content": user_msg,
@@ -649,7 +669,6 @@ async def _handle_tool_call(
             messages.append(
                 {
                     "sender_id": agent_id,
-                    "sender_name": ASSISTANT_SENDER_NAME,
                     "role": "assistant",
                     "timestamp": now_ms + 1,
                     "content": assistant_msg,
@@ -668,43 +687,65 @@ async def _handle_tool_call(
             add_req.model_dump(mode="json", exclude_unset=True),
             request_id=request_id,
         )
+        payload = add_req.model_dump(exclude={"async_mode", "defer_extraction"})
+        # Generic labels must never replace a name supplied by another client.
+        for message in payload["messages"]:
+            message[SENDER_NAME_FALLBACK_KEY] = (
+                USER_SENDER_NAME if message["role"] == "user" else ASSISTANT_SENDER_NAME
+            )
         res = await app.memory.add(
-            add_req.model_dump(exclude={"async_mode", "defer_extraction"}),
+            payload,
             request_id=request_id,
             async_mode=add_req.async_mode,
             defer_extraction=add_req.defer_extraction,
+        )
+        receipt = (
+            f"Queued (session_id={session_id}, pending={res.pending}, "
+            f"request_id={request_id})"
+            if isinstance(res, Queued)
+            else f"Stored (session_id={session_id}, status={res.status})"
         )
         if should_flush:
             flush_req = MemorizeFlushRequest(
                 session_id=session_id, app_id=app_id, project_id=project_id
             )
+            flush_id = gen_request_id()
             try:
                 app.purge.refuse_writes_to(flush_req.app_id, flush_req.project_id)
                 # Use a fresh request_id so queued add + queued flush do not
                 # collide on memorize_inbox.request_id UNIQUE constraint.
                 flushed = await app.memory.flush(
                     session_id=flush_req.session_id,
-                    request_id=gen_request_id(),
+                    request_id=flush_id,
                     app_id=flush_req.app_id,
                     project_id=flush_req.project_id,
                 )
-            except (AppError, LLMNotConfiguredError, ValueError) as exc:
-                msg = _sanitize_error_message(exc)
+            except Exception as exc:
+                if isinstance(exc, (AppError, LLMNotConfiguredError, ValueError)):
+                    msg = _sanitize_error_message(exc)
+                else:
+                    logger.error("mcp.flush.unexpected_error", exc_info=True)
+                    msg = "Internal server error"
                 return _tool_result(
-                    f"Stored (session_id={session_id}), but flush failed: {msg}. "
+                    f"{receipt}, but flush failed: {msg}. "
                     "Do not resubmit the same message.",
                     is_error=True,
                 )
-            if isinstance(res, Queued) or isinstance(flushed, Queued):
-                pending = (
-                    flushed.pending
-                    if isinstance(flushed, Queued)
-                    else getattr(res, "pending", None)
-                )
+            if isinstance(flushed, Queued):
+                if not isinstance(res, Queued):
+                    return _tool_result(
+                        f"{receipt}. Flush queued (pending={flushed.pending}, "
+                        f"flush_request_id={flush_id}). Do not resubmit."
+                    )
                 return _tool_result(
                     f"Queued for extraction and flush "
-                    f"(session_id={session_id}, pending={pending}). "
+                    f"(session_id={session_id}, pending={flushed.pending}, "
+                    f"request_id={request_id}, flush_request_id={flush_id}). "
                     "Do not resubmit."
+                )
+            if isinstance(res, Queued):
+                return _tool_result(
+                    f"{receipt}. Follow-up flush: {flushed.status}. Do not resubmit."
                 )
             final_status = (
                 "extracted"
@@ -719,12 +760,9 @@ async def _handle_tool_call(
             return _tool_result(
                 f"Stored and flushed (session_id={session_id}, status={final_status})."
             )
-        if isinstance(res, Queued):
-            return _tool_result(
-                f"Queued (session_id={session_id}, pending={res.pending}). "
-                "Do not resubmit."
-            )
-        return _tool_result(f"Stored (session_id={session_id}, status={res.status}).")
+        return _tool_result(
+            f"{receipt}. Do not resubmit." if isinstance(res, Queued) else f"{receipt}."
+        )
 
     if name == "get_profile":
         req = GetRequest(
@@ -800,6 +838,7 @@ async def _handle_tool_call(
         return _tool_result(
             f"Deleted {res.count} memory item(s) for user {user_id!r} "
             f"in session {session_id!r}. "
+            "Raw messages and conversation buffers are retained. "
             "Derived memories (profile/skills) are not automatically rebuilt."
         )
 
@@ -1016,7 +1055,8 @@ async def _dispatch_one(
             else DEFAULT_PROTOCOL_VERSION
         )
         # Always mint a fresh server-assigned session ID (never reflect client input).
-        session_id = f"mcp-{secrets.token_hex(16)}"
+        user_id = (request.headers.get("x-everos-user-id") or "").strip()
+        session_id = _user_session(secrets.token_hex(16), user_id or DEFAULT_USER_ID)
         return (
             _jsonrpc_ok_obj(
                 req_id,
