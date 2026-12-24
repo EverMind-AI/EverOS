@@ -38,9 +38,10 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
-# The file has to stay unchanged this long before it is read. Some programs empty a file
-# before they write it, and in between it looks as if every override had been removed.
-_QUIET_MS = 400
+# A changed file is read after this time at the earliest, however short the debounce
+# window is. Some programs empty a file before they write it, and in between it looks
+# as if every override had been removed.
+_SETTLE_MS = 400
 
 
 class _SkipAtomicGroupError(Exception):
@@ -243,12 +244,9 @@ class ConfigReloader:
             await self._load_once()
         except Exception:
             logger.exception("config_reload_iteration_failed")
-        changes = awatch(
-            self._path,
-            debounce=self._debounce_ms,
-            step=min(_QUIET_MS, self._debounce_ms),
-        )
-        async for _changes in changes:
+        async for _changes in awatch(
+            self._path, debounce=self._debounce_ms, step=_SETTLE_MS
+        ):
             try:
                 await self._load_once()
             except Exception:
