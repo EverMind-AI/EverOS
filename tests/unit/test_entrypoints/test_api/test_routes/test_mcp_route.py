@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 
@@ -28,7 +29,7 @@ from everos.memory.search.dto import (
     SearchProfileItem,
     SearchResponse,
 )
-from everos.service import DocumentContext, SearchHit, SearchKnowledgeResult
+from everos.service import DocumentContext, Queued, SearchHit, SearchKnowledgeResult
 from tests.fakes import make_application
 
 
@@ -394,3 +395,63 @@ async def test_mcp_profile_list_delete_agent_and_knowledge_tools() -> None:
             },
         )
         assert "Cascade Runbook" in know.json()["result"]["content"][0]["text"]
+
+
+async def test_mcp_add_memory_flushes_even_when_add_is_queued() -> None:
+    application = make_application()
+    application.memory.add = AsyncMock(return_value=Queued(message_count=1, pending=1))
+    application.memory.flush = AsyncMock(
+        return_value=Queued(message_count=0, pending=2)
+    )
+
+    client, _ = _client_for(application)
+    async with client:
+        # Default flush=True must still enqueue flush behind the queued add.
+        res = await client.post(
+            "/mcp",
+            headers={"X-EverOS-User-Id": "alice"},
+            json={
+                "jsonrpc": "2.0",
+                "id": 30,
+                "method": "tools/call",
+                "params": {
+                    "name": "add_memory",
+                    "arguments": {
+                        "user_message": "Queued durable preference.",
+                        "session_id": "s-queued-1",
+                        "async_mode": True,
+                    },
+                },
+            },
+        )
+        assert not res.json()["result"].get("isError")
+        text = res.json()["result"]["content"][0]["text"]
+        assert "Queued for extraction and flush" in text
+        assert "pending=2" in text
+        assert application.memory.add.await_count == 1
+        assert application.memory.flush.await_count == 1
+        assert application.memory.flush.await_args.kwargs["session_id"] == "s-queued-1"
+
+        # Explicit flush=False skips flush when add is queued.
+        application.memory.flush.reset_mock()
+        res_no_flush = await client.post(
+            "/mcp",
+            headers={"X-EverOS-User-Id": "alice"},
+            json={
+                "jsonrpc": "2.0",
+                "id": 31,
+                "method": "tools/call",
+                "params": {
+                    "name": "add_memory",
+                    "arguments": {
+                        "user_message": "Buffered only.",
+                        "session_id": "s-queued-2",
+                        "async_mode": True,
+                        "flush": False,
+                    },
+                },
+            },
+        )
+        assert not res_no_flush.json()["result"].get("isError")
+        assert "Queued (" in res_no_flush.json()["result"]["content"][0]["text"]
+        assert application.memory.flush.await_count == 0

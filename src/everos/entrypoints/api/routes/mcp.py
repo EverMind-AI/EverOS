@@ -510,11 +510,6 @@ async def _handle_tool_call(
             async_mode=add_req.async_mode,
             defer_extraction=add_req.defer_extraction,
         )
-        if isinstance(res, Queued):
-            return _tool_result(
-                f"Queued for extraction "
-                f"(session_id={session_id}, pending={res.pending})."
-            )
         should_flush = bool(args.get("flush", True))
         if should_flush:
             flush_req = MemorizeFlushRequest(
@@ -526,9 +521,23 @@ async def _handle_tool_call(
                 app_id=flush_req.app_id,
                 project_id=flush_req.project_id,
             )
-            flush_status = "queued" if isinstance(flushed, Queued) else flushed.status
+            if isinstance(res, Queued) or isinstance(flushed, Queued):
+                pending = (
+                    flushed.pending
+                    if isinstance(flushed, Queued)
+                    else getattr(res, "pending", None)
+                )
+                return _tool_result(
+                    f"Queued for extraction and flush "
+                    f"(session_id={session_id}, pending={pending})."
+                )
             return _tool_result(
-                f"Stored and flushed (session_id={session_id}, status={flush_status})."
+                f"Stored and flushed "
+                f"(session_id={session_id}, status={flushed.status})."
+            )
+        if isinstance(res, Queued):
+            return _tool_result(
+                f"Queued (session_id={session_id}, pending={res.pending})."
             )
         return _tool_result(f"Stored (session_id={session_id}, status={res.status}).")
 
