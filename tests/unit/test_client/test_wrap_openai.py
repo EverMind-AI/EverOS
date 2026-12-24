@@ -244,3 +244,189 @@ async def test_wrap_openai_async_recalls_and_memorizes() -> None:
             in completions.calls[0]["messages"][0]["content"]
         )
         assert paths == ["/api/v2/memory/search", "/api/v2/memory/add"]
+
+
+def _tool_call_response(call_id: str, name: str, arguments: str) -> Any:
+    return SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                message=SimpleNamespace(
+                    content=None,
+                    tool_calls=[
+                        SimpleNamespace(
+                            id=call_id,
+                            type="function",
+                            function=SimpleNamespace(name=name, arguments=arguments),
+                        )
+                    ],
+                )
+            )
+        ]
+    )
+
+
+def test_wrap_openai_sync_retains_tool_calls_and_results_across_hops() -> None:
+    added_batches: list[list[dict[str, Any]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v2/memory/search":
+            return httpx.Response(
+                200,
+                json={
+                    "request_id": "rs",
+                    "data": {
+                        "episodes": [],
+                        "profiles": [],
+                        "agent_cases": [],
+                        "agent_skills": [],
+                        "total_count": 0,
+                    },
+                },
+            )
+        body = json.loads(request.content.decode())
+        added_batches.append(body["messages"])
+        return httpx.Response(
+            200,
+            json={
+                "request_id": "ra",
+                "data": {
+                    "message_count": len(body["messages"]),
+                    "status": "accumulated",
+                },
+            },
+        )
+
+    responses = iter(
+        [
+            _tool_call_response("call_weather", "get_weather", '{"city":"Tokyo"}'),
+            _fake_response("It is 18C in Tokyo."),
+        ]
+    )
+
+    class _ScriptedSyncCompletions:
+        def create(self, **kwargs: Any) -> Any:
+            return next(responses)
+
+    raw_http = httpx.Client(
+        base_url="http://127.0.0.1:8000", transport=httpx.MockTransport(handler)
+    )
+    mem = EverOS(
+        base_url="http://127.0.0.1:8000", user_id="alice", http_client=raw_http
+    )
+    wrapped = mem.wrap_openai(
+        _fake_openai(_ScriptedSyncCompletions()), session_id="s-tool"
+    )
+
+    # Hop 1: assistant returns tool_calls with content=None.
+    hop1 = wrapped.chat.completions.create(
+        model="gpt-4.1-mini",
+        messages=[{"role": "user", "content": "Weather in Tokyo?"}],
+    )
+    assert hop1.choices[0].message.content is None
+    assert len(added_batches) == 1
+    assert [m["role"] for m in added_batches[0]] == ["user", "assistant"]
+    assert added_batches[0][1]["content"] == ""
+    assert added_batches[0][1]["tool_calls"][0]["id"] == "call_weather"
+
+    # Hop 2: follow-up request carries tool result -> only new tool + final reply added.
+    hop2 = wrapped.chat.completions.create(
+        model="gpt-4.1-mini",
+        messages=[
+            {"role": "user", "content": "Weather in Tokyo?"},
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "call_weather",
+                        "type": "function",
+                        "function": {
+                            "name": "get_weather",
+                            "arguments": '{"city":"Tokyo"}',
+                        },
+                    }
+                ],
+            },
+            {"role": "tool", "tool_call_id": "call_weather", "content": "18C sunny"},
+        ],
+    )
+    assert hop2.choices[0].message.content == "It is 18C in Tokyo."
+    assert len(added_batches) == 2
+    assert [m["role"] for m in added_batches[1]] == ["tool", "assistant"]
+    assert added_batches[1][0]["tool_call_id"] == "call_weather"
+    assert added_batches[1][1]["content"] == "It is 18C in Tokyo."
+
+
+async def test_wrap_openai_async_preserves_full_tool_chain_on_fresh_wrapper() -> None:
+    added_batches: list[list[dict[str, Any]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v2/memory/search":
+            return httpx.Response(
+                200,
+                json={
+                    "request_id": "rs",
+                    "data": {
+                        "episodes": [],
+                        "profiles": [],
+                        "agent_cases": [],
+                        "agent_skills": [],
+                        "total_count": 0,
+                    },
+                },
+            )
+        body = json.loads(request.content.decode())
+        added_batches.append(body["messages"])
+        return httpx.Response(
+            200,
+            json={
+                "request_id": "ra",
+                "data": {
+                    "message_count": len(body["messages"]),
+                    "status": "accumulated",
+                },
+            },
+        )
+
+    raw_http = httpx.AsyncClient(
+        base_url="http://127.0.0.1:8000", transport=httpx.MockTransport(handler)
+    )
+    async with AsyncEverOS(
+        base_url="http://127.0.0.1:8000", user_id="alice", http_client=raw_http
+    ) as mem:
+        completions = _AsyncCompletions(reply="The file has 42 lines.")
+        wrapped = mem.wrap_openai(_fake_openai(completions), session_id="s-async-tc")
+
+        # Fresh wrapper sees hop 2 directly: retain full tool-call chain.
+        await wrapped.chat.completions.create(
+            model="gpt-4.1-mini",
+            messages=[
+                {"role": "user", "content": "Count lines in README.md"},
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": "call_wc",
+                            "type": "function",
+                            "function": {
+                                "name": "wc",
+                                "arguments": '{"path":"README.md"}',
+                            },
+                        }
+                    ],
+                },
+                {"role": "tool", "tool_call_id": "call_wc", "content": "42"},
+            ],
+        )
+
+    assert len(added_batches) == 1
+    assert [m["role"] for m in added_batches[0]] == [
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+    ]
+    assert added_batches[0][1]["tool_calls"][0]["id"] == "call_wc"
+    assert added_batches[0][2]["tool_call_id"] == "call_wc"
+    assert added_batches[0][3]["content"] == "The file has 42 lines."

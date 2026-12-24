@@ -179,6 +179,53 @@ def test_add_message_list_skips_system_and_validates() -> None:
         mem.add([{"role": "system", "content": "only system"}])
 
 
+def test_add_preserves_assistant_tool_calls_with_none_content() -> None:
+    captured: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content.decode()))
+        return httpx.Response(
+            200,
+            json={
+                "request_id": "req-tc",
+                "data": {"status": "accumulated", "message_count": 3},
+            },
+        )
+
+    mem = _mock_sync_client(handler, user_id="alice", agent_id="coder")
+    res = mem.add(
+        [
+            {"role": "user", "content": "Check disk usage."},
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "call_1",
+                        "type": "function",
+                        "function": {"name": "df", "arguments": {"path": "/"}},
+                    }
+                ],
+            },
+            {"role": "tool", "tool_call_id": "call_1", "content": "42% used"},
+        ],
+        session_id="s-tc",
+    )
+    assert res.message_count == 3
+    msgs = captured[0]["messages"]
+    assert [m["role"] for m in msgs] == ["user", "assistant", "tool"]
+    assert msgs[1]["content"] == ""
+    assert msgs[1]["tool_calls"] == [
+        {
+            "id": "call_1",
+            "type": "function",
+            "function": {"name": "df", "arguments": '{"path": "/"}'},
+        }
+    ]
+    assert msgs[2]["tool_call_id"] == "call_1"
+    assert msgs[2]["content"] == "42% used"
+
+
 def test_profile_get_delete_health_and_errors() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path

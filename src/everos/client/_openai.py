@@ -14,6 +14,7 @@ Contract:
 from __future__ import annotations
 
 import inspect
+import json
 import uuid
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
@@ -84,16 +85,152 @@ def _inject_memory(
     return copied
 
 
-def _assistant_reply_text(response: Any) -> str:
-    """Extract the first choice's assistant text from an OpenAI response."""
+def _serialize_tool_calls(raw_tool_calls: Any) -> list[dict[str, Any]]:
+    """Serialize OpenAI SDK tool-call objects or dicts to wire dicts."""
+    if (
+        not isinstance(raw_tool_calls, Sequence)
+        or isinstance(raw_tool_calls, (str, bytes))
+        or not raw_tool_calls
+    ):
+        return []
+    out: list[dict[str, Any]] = []
+    for idx, tc in enumerate(raw_tool_calls):
+        if isinstance(tc, Mapping):
+            tc_id = str(tc.get("id") or f"call_{idx}")
+            tc_type = str(tc.get("type") or "function")
+            fn = tc.get("function")
+            if isinstance(fn, Mapping):
+                fn_name = str(fn.get("name") or "")
+                fn_args = fn.get("arguments", "{}")
+            else:
+                fn_name = str(tc.get("name") or "")
+                fn_args = tc.get("arguments", "{}")
+        else:
+            tc_id = str(getattr(tc, "id", None) or f"call_{idx}")
+            tc_type = str(getattr(tc, "type", None) or "function")
+            fn_obj = getattr(tc, "function", None)
+            fn_name = str(getattr(fn_obj, "name", "") or "")
+            fn_args = getattr(fn_obj, "arguments", "{}")
+        if not isinstance(fn_args, str):
+            fn_args = json.dumps(fn_args, ensure_ascii=False)
+        out.append(
+            {
+                "id": tc_id,
+                "type": tc_type,
+                "function": {"name": fn_name, "arguments": fn_args},
+            }
+        )
+    return out
+
+
+def _extract_assistant_message(response: Any) -> dict[str, Any] | None:
+    """Extract assistant content and/or tool_calls from an OpenAI response."""
     choices = getattr(response, "choices", None)
     if not choices:
-        return ""
-    first = choices[0]
-    message = getattr(first, "message", None)
+        return None
+    message = getattr(choices[0], "message", None)
     if message is None:
-        return ""
-    return _extract_text(getattr(message, "content", None))
+        return None
+    text = _extract_text(getattr(message, "content", None))
+    tool_calls = _serialize_tool_calls(getattr(message, "tool_calls", None))
+    if not text and not tool_calls:
+        return None
+    row: dict[str, Any] = {"role": "assistant", "content": text}
+    if tool_calls:
+        row["tool_calls"] = tool_calls
+    return row
+
+
+def _normalize_input_message(msg: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Convert one input Chat Completions message into an EverOS-ready dict."""
+    role = msg.get("role")
+    if role == "user":
+        text = _extract_text(msg.get("content"))
+        return {"role": "user", "content": text} if text else None
+    if role == "assistant":
+        text = _extract_text(msg.get("content"))
+        tool_calls = _serialize_tool_calls(msg.get("tool_calls"))
+        if not text and not tool_calls:
+            return None
+        row: dict[str, Any] = {"role": "assistant", "content": text}
+        if tool_calls:
+            row["tool_calls"] = tool_calls
+        return row
+    if role == "tool":
+        tool_call_id = msg.get("tool_call_id")
+        if not tool_call_id:
+            return None
+        return {
+            "role": "tool",
+            "tool_call_id": str(tool_call_id),
+            "content": _extract_text(msg.get("content")),
+        }
+    return None
+
+
+def _build_capture_turn(
+    messages: Sequence[Mapping[str, Any]],
+    response: Any,
+    captured_tool_call_ids: set[str],
+) -> tuple[list[dict[str, Any]], set[str]]:
+    """Build the turn rows to send to EverOS, preserving tool calls & results.
+
+    When continuing a function-calling loop (trailing ``role == "tool"`` rows):
+    - If every trailing ``tool_call_id`` was already recorded on the preceding
+      wrapped call, emit only the new ``tool`` rows plus the new assistant
+      response (avoiding duplicate user/assistant entries).
+    - Otherwise (e.g., fresh wrapper instance), emit from the latest ``user``
+      row through all intermediate ``assistant(tool_calls)`` and ``tool`` rows
+      plus the new assistant response so tool results are never orphaned.
+    """
+    non_system = [m for m in messages if m.get("role") != "system"]
+    if not non_system:
+        return [], set()
+
+    turn: list[dict[str, Any]] = []
+    if non_system[-1].get("role") == "tool":
+        trailing_tools: list[dict[str, Any]] = []
+        idx = len(non_system) - 1
+        while idx >= 0 and non_system[idx].get("role") == "tool":
+            normalized = _normalize_input_message(non_system[idx])
+            if normalized is not None:
+                trailing_tools.append(normalized)
+            idx -= 1
+        trailing_tools.reverse()
+        trailing_ids = {str(t["tool_call_id"]) for t in trailing_tools}
+
+        if trailing_ids and trailing_ids.issubset(captured_tool_call_ids):
+            turn.extend(trailing_tools)
+        else:
+            start = 0
+            for pos in range(len(non_system) - 1, -1, -1):
+                if non_system[pos].get("role") == "user":
+                    start = pos
+                    break
+            for msg in non_system[start:]:
+                normalized = _normalize_input_message(msg)
+                if normalized is not None:
+                    turn.append(normalized)
+    else:
+        for msg in reversed(non_system):
+            if msg.get("role") == "user":
+                normalized = _normalize_input_message(msg)
+                if normalized is not None:
+                    turn.append(normalized)
+                break
+
+    reply_msg = _extract_assistant_message(response)
+    if reply_msg is not None:
+        turn.append(reply_msg)
+
+    new_call_ids: set[str] = set()
+    for row in turn:
+        if row.get("role") == "assistant":
+            for tc in row.get("tool_calls") or ():
+                tc_id = tc.get("id")
+                if tc_id:
+                    new_call_ids.add(str(tc_id))
+    return turn, new_call_ids
 
 
 class _WrappedCompletions:
@@ -125,6 +262,7 @@ class _WrappedCompletions:
         self._flush = flush
         self._app_id = app_id
         self._project_id = project_id
+        self._captured_tool_call_ids: set[str] = set()
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._completions, name)
@@ -162,22 +300,27 @@ class _WrappedCompletions:
 
         response = self._completions.create(*args, **call_kwargs)
 
-        if self._auto_memorize and query and not kwargs.get("stream"):
-            turn: list[dict[str, Any]] = [{"role": "user", "content": query}]
-            reply = _assistant_reply_text(response)
-            if reply:
-                turn.append({"role": "assistant", "content": reply})
-            try:
-                self._everos.add(
-                    turn,
-                    user_id=self._user_id,
-                    session_id=self._session_id,
-                    app_id=self._app_id,
-                    project_id=self._project_id,
-                    flush=self._flush,
-                )
-            except (EverOSClientError, ValueError) as exc:
-                logger.warning("everos_openai_memorize_failed", error=str(exc))
+        if (
+            self._auto_memorize
+            and isinstance(messages, Sequence)
+            and not kwargs.get("stream")
+        ):
+            turn, new_call_ids = _build_capture_turn(
+                messages, response, self._captured_tool_call_ids
+            )
+            if turn:
+                try:
+                    self._everos.add(
+                        turn,
+                        user_id=self._user_id,
+                        session_id=self._session_id,
+                        app_id=self._app_id,
+                        project_id=self._project_id,
+                        flush=self._flush,
+                    )
+                    self._captured_tool_call_ids.update(new_call_ids)
+                except (EverOSClientError, ValueError) as exc:
+                    logger.warning("everos_openai_memorize_failed", error=str(exc))
 
         return response
 
@@ -209,24 +352,29 @@ class _WrappedCompletions:
         maybe_resp = self._completions.create(*args, **call_kwargs)
         response = await maybe_resp if inspect.isawaitable(maybe_resp) else maybe_resp
 
-        if self._auto_memorize and query and not kwargs.get("stream"):
-            turn: list[dict[str, Any]] = [{"role": "user", "content": query}]
-            reply = _assistant_reply_text(response)
-            if reply:
-                turn.append({"role": "assistant", "content": reply})
-            try:
-                maybe_add = self._everos.add(
-                    turn,
-                    user_id=self._user_id,
-                    session_id=self._session_id,
-                    app_id=self._app_id,
-                    project_id=self._project_id,
-                    flush=self._flush,
-                )
-                if inspect.isawaitable(maybe_add):
-                    await maybe_add
-            except (EverOSClientError, ValueError) as exc:
-                logger.warning("everos_openai_memorize_failed", error=str(exc))
+        if (
+            self._auto_memorize
+            and isinstance(messages, Sequence)
+            and not kwargs.get("stream")
+        ):
+            turn, new_call_ids = _build_capture_turn(
+                messages, response, self._captured_tool_call_ids
+            )
+            if turn:
+                try:
+                    maybe_add = self._everos.add(
+                        turn,
+                        user_id=self._user_id,
+                        session_id=self._session_id,
+                        app_id=self._app_id,
+                        project_id=self._project_id,
+                        flush=self._flush,
+                    )
+                    if inspect.isawaitable(maybe_add):
+                        await maybe_add
+                    self._captured_tool_call_ids.update(new_call_ids)
+                except (EverOSClientError, ValueError) as exc:
+                    logger.warning("everos_openai_memorize_failed", error=str(exc))
 
         return response
 

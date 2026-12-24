@@ -16,6 +16,7 @@ External usage::
 
 from __future__ import annotations
 
+import json
 import os
 import uuid
 from collections.abc import Mapping, Sequence
@@ -65,6 +66,39 @@ def _new_session_id() -> str:
     return f"sdk-{uuid.uuid4().hex[:12]}"
 
 
+def _normalize_tool_calls(raw_tool_calls: Sequence[Any]) -> list[dict[str, Any]]:
+    """Convert OpenAI SDK objects or dicts into ``ToolCallDTO`` wire dicts."""
+    normalized: list[dict[str, Any]] = []
+    for idx, tc in enumerate(raw_tool_calls):
+        if isinstance(tc, Mapping):
+            tc_id = str(tc.get("id") or f"call_{idx}")
+            tc_type = str(tc.get("type") or "function")
+            fn = tc.get("function")
+            if isinstance(fn, Mapping):
+                fn_name = str(fn.get("name") or "")
+                fn_args = fn.get("arguments", "{}")
+            else:
+                fn_name = str(tc.get("name") or "")
+                fn_args = tc.get("arguments", "{}")
+        else:
+            tc_id = str(getattr(tc, "id", None) or f"call_{idx}")
+            tc_type = str(getattr(tc, "type", None) or "function")
+            fn_obj = getattr(tc, "function", None)
+            fn_name = str(getattr(fn_obj, "name", "") or "")
+            fn_args = getattr(fn_obj, "arguments", "{}")
+
+        if not isinstance(fn_args, str):
+            fn_args = json.dumps(fn_args, ensure_ascii=False)
+        normalized.append(
+            {
+                "id": tc_id,
+                "type": tc_type,
+                "function": {"name": fn_name, "arguments": fn_args},
+            }
+        )
+    return normalized
+
+
 def _normalize_messages(
     content: str | Sequence[Mapping[str, Any]],
     *,
@@ -100,11 +134,28 @@ def _normalize_messages(
                 f"unsupported message role {msg_role!r} at index {idx}; "
                 "expected 'user', 'assistant', or 'tool'"
             )
+        raw_tool_calls = raw.get("tool_calls")
+        tool_calls = (
+            _normalize_tool_calls(raw_tool_calls)
+            if isinstance(raw_tool_calls, Sequence)
+            and not isinstance(raw_tool_calls, (str, bytes))
+            and len(raw_tool_calls) > 0
+            else None
+        )
+        tool_call_id = raw.get("tool_call_id")
         msg_content = raw.get("content")
-        if msg_content is None or (
+        has_text = msg_content is not None and not (
             isinstance(msg_content, str) and not msg_content.strip()
-        ):
-            continue
+        )
+        # Keep assistant rows carrying tool_calls (OpenAI sets content=None)
+        # and linked tool result rows even when their text body is empty.
+        if not has_text:
+            if (msg_role == "assistant" and tool_calls is not None) or (
+                msg_role == "tool" and tool_call_id
+            ):
+                msg_content = ""
+            else:
+                continue
         sender = raw.get("sender_id")
         if not sender:
             sender = (
@@ -122,10 +173,10 @@ def _normalize_messages(
         name = raw.get("sender_name") or (sender_name if msg_role == "user" else None)
         if name:
             item["sender_name"] = str(name)
-        if raw.get("tool_calls") is not None:
-            item["tool_calls"] = raw["tool_calls"]
-        if raw.get("tool_call_id") is not None:
-            item["tool_call_id"] = str(raw["tool_call_id"])
+        if tool_calls is not None:
+            item["tool_calls"] = tool_calls
+        if tool_call_id is not None:
+            item["tool_call_id"] = str(tool_call_id)
         items.append(item)
 
     if not items:
