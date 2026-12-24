@@ -4,9 +4,10 @@ The console launcher invokes this Typer app after configuring the process.
 Subcommand groups live under :mod:`everos.entrypoints.cli.commands` and are
 registered here. Importing ``app`` for in-process use does not run the launcher.
 
-CLI subcommands run **in-process** — they call into the service layer
-directly rather than through the HTTP API. The HTTP API and CLI are two
-sibling surfaces over the same service layer.
+Setup and operations subcommands (``init``, ``config``, ``cascade``,
+``export``/``verify``/``import``, ``server``) run **in-process** against the
+service layer. The developer shortcuts (``add``, ``search``, ``status``) speak
+over HTTP to a running EverOS server via :mod:`everos.client`.
 """
 
 from __future__ import annotations

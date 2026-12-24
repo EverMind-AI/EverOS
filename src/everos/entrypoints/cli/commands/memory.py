@@ -16,28 +16,36 @@ from typing import Any, Literal
 import typer
 
 from everos.client import EverOS, EverOSClientError
-from everos.config import load_settings
+from everos.config import Settings
 from everos.config.settings import resolve_root
+from everos.core.utils.redact import redact_url
 from everos.entrypoints.cli._process import configure_interactive
 from everos.entrypoints.cli.commands.server import mcp_base_url
 
 _DEFAULT_USER = "default-user"
+_DEFAULT_TIMEOUT_SECONDS = 60.0
 _STATUS_TIMEOUT_SECONDS = 3.0
+_SKIP_DIRS = frozenset({".index", ".tmp"})
 
 
 def _resolve_server_url(url: str | None, *, root: str | None = None) -> str:
     """Resolve CLI target URL: ``--url`` > ``EVEROS_BASE_URL`` > ``everos.toml``."""
-    if url:
+    if url is not None and url.strip():
         return url.strip().rstrip("/")
     env_url = os.environ.get("EVEROS_BASE_URL", "").strip()
     if env_url:
         return env_url.rstrip("/")
-    if root:
-        os.environ["EVEROS_ROOT"] = root
     try:
-        settings = load_settings()
+        resolved_root = resolve_root(root)
+        settings = Settings(_everos_root=resolved_root)
         return mcp_base_url(settings.api.host, settings.api.port)
-    except Exception:
+    except Exception as exc:
+        typer.secho(
+            f"Warning: could not read local everos.toml ({exc}); "
+            "falling back to http://127.0.0.1:8000.",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
         return "http://127.0.0.1:8000"
 
 
@@ -50,10 +58,11 @@ def _scan_local_root(root_path: Path) -> dict[str, Any]:
 
     markdown_files = 0
     if exists:
-        for md in root_path.rglob("*.md"):
-            if ".index" in md.parts:
-                continue
-            markdown_files += 1
+        for _dirpath, dirnames, filenames in os.walk(root_path):
+            dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS]
+            for filename in filenames:
+                if filename.endswith(".md"):
+                    markdown_files += 1
 
     return {
         "root": str(root_path),
@@ -68,15 +77,16 @@ def _scan_local_root(root_path: Path) -> dict[str, Any]:
 def _make_client(
     *,
     url: str | None,
+    root: str | None,
     api_key: str | None,
     user_id: str | None = None,
     agent_id: str | None = None,
     app_id: str = "default",
     project_id: str = "default",
-    timeout: float = 30.0,
+    timeout: float = _DEFAULT_TIMEOUT_SECONDS,
 ) -> EverOS:
     return EverOS(
-        base_url=_resolve_server_url(url),
+        base_url=_resolve_server_url(url, root=root),
         api_key=api_key,
         user_id=user_id,
         agent_id=agent_id,
@@ -86,10 +96,11 @@ def _make_client(
     )
 
 
-def _echo_client_error(exc: EverOSClientError, base_url: str) -> None:
-    if exc.status_code is None:
+def _echo_client_error(exc: EverOSClientError, safe_url: str) -> None:
+    if exc.status_code is None and exc.code != "TIMEOUT":
         typer.secho(
-            f"Error: could not reach EverOS server at {base_url}.\n"
+            f"Error: could not reach EverOS server at {safe_url}.\n"
+            f"Details: {exc.detail or exc}\n"
             "Start it with `everos server start`, or pass --url / set EVEROS_BASE_URL.",
             fg=typer.colors.RED,
             err=True,
@@ -113,6 +124,12 @@ def register(parent: typer.Typer) -> None:
             "-u",
             envvar="EVEROS_USER_ID",
             help="Owner user_id for this memory.",
+        ),
+        agent: str | None = typer.Option(
+            None,
+            "--agent",
+            "-a",
+            help="Agent sender_id used when --role assistant.",
         ),
         session: str | None = typer.Option(
             None,
@@ -147,6 +164,11 @@ def register(parent: typer.Typer) -> None:
             envvar="EVEROS_PROJECT_ID",
             help="Project namespace.",
         ),
+        root: str | None = typer.Option(
+            None,
+            "--root",
+            help="Memory root used to resolve everos.toml when --url is omitted.",
+        ),
         url: str | None = typer.Option(
             None,
             "--url",
@@ -158,10 +180,16 @@ def register(parent: typer.Typer) -> None:
             envvar="EVEROS_API_KEY",
             help="Optional Bearer API key.",
         ),
+        timeout: float = typer.Option(
+            _DEFAULT_TIMEOUT_SECONDS,
+            "--timeout",
+            min=1.0,
+            help="Per-request HTTP timeout in seconds.",
+        ),
         as_json: bool = typer.Option(
             False,
             "--json",
-            help="Print raw JSON response.",
+            help="Print result summary as JSON.",
         ),
         verbose: bool = typer.Option(
             False,
@@ -179,24 +207,40 @@ def register(parent: typer.Typer) -> None:
             )
             raise typer.Exit(code=1)
 
-        with _make_client(
-            url=url,
-            api_key=api_key,
-            user_id=user,
-            app_id=app_id,
-            project_id=project_id,
-        ) as client:
+        effective_user = user.strip() or _DEFAULT_USER
+        effective_agent = agent.strip() if agent and agent.strip() else None
+
+        try:
+            client = _make_client(
+                url=url,
+                root=root,
+                api_key=api_key,
+                user_id=effective_user,
+                agent_id=effective_agent,
+                app_id=app_id,
+                project_id=project_id,
+                timeout=timeout,
+            )
+        except ValueError as exc:
+            typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2) from None
+
+        with client:
             try:
                 result = client.add(
                     content,
-                    user_id=user,
+                    user_id=effective_user,
+                    agent_id=effective_agent,
                     session_id=session,
                     role=role,
                     flush=flush,
                     async_mode=async_mode,
                 )
-            except EverOSClientError as exc:
-                _echo_client_error(exc, client.base_url)
+            except (EverOSClientError, ValueError) as exc:
+                if isinstance(exc, EverOSClientError):
+                    _echo_client_error(exc, client.safe_base_url)
+                else:
+                    typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
                 raise typer.Exit(code=1) from None
 
         if as_json:
@@ -209,21 +253,29 @@ def register(parent: typer.Typer) -> None:
                         "pending": result.pending,
                         "flush_status": result.flush_status,
                         "request_id": result.request_id,
+                        "flush_request_id": result.flush_request_id,
                     },
                     indent=2,
+                    ensure_ascii=False,
                 )
             )
             return
 
+        owner_label = (
+            f"user={effective_user}"
+            if role == "user"
+            else f"agent={effective_agent or 'assistant'}"
+        )
         suffix = f", flush={result.flush_status}" if result.flush_status else ""
         typer.secho(
             f"Saved ({result.status}{suffix}) — session={result.session_id}, "
-            f"user={user}, messages={result.message_count}",
+            f"{owner_label}, messages={result.message_count}",
             fg=typer.colors.GREEN,
         )
 
     @parent.command("search")
     def search(
+        ctx: typer.Context,
         query: str = typer.Argument(..., help="Search query text."),
         user: str | None = typer.Option(
             None,
@@ -238,7 +290,9 @@ def register(parent: typer.Typer) -> None:
             "-a",
             help="Agent owner ID (mutually exclusive with --user).",
         ),
-        method: Literal["hybrid", "keyword", "vector", "agentic"] = typer.Option(
+        method: Literal[
+            "hybrid", "keyword", "vector", "agentic", "llm_multiround"
+        ] = typer.Option(
             "hybrid",
             "--method",
             "-m",
@@ -269,6 +323,11 @@ def register(parent: typer.Typer) -> None:
             envvar="EVEROS_PROJECT_ID",
             help="Project namespace.",
         ),
+        root: str | None = typer.Option(
+            None,
+            "--root",
+            help="Memory root used to resolve everos.toml when --url is omitted.",
+        ),
         url: str | None = typer.Option(
             None,
             "--url",
@@ -279,6 +338,12 @@ def register(parent: typer.Typer) -> None:
             "--api-key",
             envvar="EVEROS_API_KEY",
             help="Optional Bearer API key.",
+        ),
+        timeout: float = typer.Option(
+            _DEFAULT_TIMEOUT_SECONDS,
+            "--timeout",
+            min=1.0,
+            help="Per-request HTTP timeout in seconds.",
         ),
         as_json: bool = typer.Option(
             False,
@@ -294,7 +359,9 @@ def register(parent: typer.Typer) -> None:
     ) -> None:
         """Search memories stored in EverOS."""
         configure_interactive(verbose=verbose)
-        if user is not None and agent is not None:
+        source = ctx.get_parameter_source("user")
+        user_from_cli = source is not None and source.name == "COMMANDLINE"
+        if user_from_cli and agent is not None:
             typer.secho(
                 "Error: pass either --user or --agent, not both.",
                 fg=typer.colors.RED,
@@ -307,31 +374,46 @@ def register(parent: typer.Typer) -> None:
             )
             raise typer.Exit(code=1)
 
-        resolved_user = None if agent is not None else (user or _DEFAULT_USER)
+        effective_agent = agent.strip() if agent and agent.strip() else None
+        resolved_user = (
+            None
+            if effective_agent is not None
+            else ((user.strip() if user else "") or _DEFAULT_USER)
+        )
 
-        with _make_client(
-            url=url,
-            api_key=api_key,
-            user_id=resolved_user,
-            agent_id=agent,
-            app_id=app_id,
-            project_id=project_id,
-        ) as client:
+        try:
+            client = _make_client(
+                url=url,
+                root=root,
+                api_key=api_key,
+                user_id=resolved_user,
+                agent_id=effective_agent,
+                app_id=app_id,
+                project_id=project_id,
+                timeout=timeout,
+            )
+        except ValueError as exc:
+            typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2) from None
+
+        with client:
             try:
                 result = client.search(
                     query,
                     user_id=resolved_user,
-                    agent_id=agent,
+                    agent_id=effective_agent,
                     method=method,
                     top_k=top_k,
                     include_profile=include_profile,
                 )
             except EverOSClientError as exc:
-                _echo_client_error(exc, client.base_url)
+                _echo_client_error(exc, client.safe_base_url)
                 raise typer.Exit(code=1) from None
 
         if as_json:
-            typer.echo(json.dumps(result.raw, indent=2, default=str))
+            typer.echo(
+                json.dumps(result.raw, indent=2, default=str, ensure_ascii=False)
+            )
             return
 
         if result.is_empty:
@@ -348,9 +430,10 @@ def register(parent: typer.Typer) -> None:
             score = ep.get("score")
             score_tag = f" ({score:.2f})" if isinstance(score, (int, float)) else ""
             ts = str(ep.get("timestamp") or "")[:10]
+            ts_tag = f" [{ts}]" if ts else ""
             subject = str(ep.get("subject") or "").strip()
             summary = str(ep.get("summary") or ep.get("episode") or "").strip()
-            header = f"{idx}. [{ts}]{score_tag}"
+            header = f"{idx}.{ts_tag}{score_tag}"
             if subject:
                 header = f"{header} {subject}"
             typer.secho(header, bold=True)
@@ -403,17 +486,25 @@ def register(parent: typer.Typer) -> None:
         resolved_root = resolve_root(root)
         local_info = _scan_local_root(resolved_root)
         target_url = _resolve_server_url(url, root=root)
+        safe_url = redact_url(target_url)
 
-        server_info: dict[str, Any] = {"url": target_url, "reachable": False}
-        with EverOS(
-            base_url=target_url,
-            api_key=api_key,
-            timeout=_STATUS_TIMEOUT_SECONDS,
-        ) as client:
+        server_info: dict[str, Any] = {"url": safe_url, "reachable": False}
+        try:
+            client = EverOS(
+                base_url=target_url,
+                api_key=api_key,
+                timeout=_STATUS_TIMEOUT_SECONDS,
+            )
+        except ValueError as exc:
+            typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2) from None
+
+        http_error_status: int | None = None
+        with client:
             try:
                 snap = client.health()
                 server_info = {
-                    "url": target_url,
+                    "url": client.safe_base_url,
                     "reachable": True,
                     "status": snap.status,
                     "version": snap.version,
@@ -425,13 +516,22 @@ def register(parent: typer.Typer) -> None:
                         if isinstance(snap.cascade, dict)
                         else None
                     ),
+                    "memorize_queue": snap.memorize_queue,
+                    "resume": snap.resume,
                 }
             except EverOSClientError as exc:
                 server_info["error"] = str(exc)
+                if exc.status_code is not None:
+                    server_info["http_status"] = exc.status_code
+                    http_error_status = exc.status_code
 
         if as_json:
             typer.echo(
-                json.dumps({"server": server_info, "local": local_info}, indent=2)
+                json.dumps(
+                    {"server": server_info, "local": local_info},
+                    indent=2,
+                    ensure_ascii=False,
+                )
             )
             return
 
@@ -449,9 +549,15 @@ def register(parent: typer.Typer) -> None:
                 typer.echo(
                     f"         cascade: {'healthy' if cascade_ok else 'degraded'}"
                 )
+        elif http_error_status is not None:
+            typer.secho(
+                f"Server:  error at {safe_url} (HTTP {http_error_status}: "
+                f"{server_info.get('error', '')})",
+                fg=typer.colors.RED,
+            )
         else:
             typer.secho(
-                f"Server:  not reachable at {target_url} (run `everos server start`)",
+                f"Server:  not reachable at {safe_url} (run `everos server start`)",
                 fg=typer.colors.YELLOW,
             )
 

@@ -109,5 +109,11 @@ def __getattr__(name: str) -> Any:
     if name in _LAZY_CLIENT_EXPORTS:
         from everos import client as _client
 
-        return getattr(_client, name)
+        value = getattr(_client, name)
+        globals()[name] = value
+        return value
     raise AttributeError(f"module 'everos' has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted({*globals(), *__all__})

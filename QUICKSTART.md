@@ -123,30 +123,38 @@ cascade readiness.
 ## 5. Use the CLI or Python SDK (fastest path)
 
 With the server running, you can inspect status, save memories, and search directly
-from the CLI:
+from the CLI (pass `--root <path>` if you initialized a non-default root):
 
 ```bash
 everos status
 everos add "I love climbing in Yosemite every spring." --user alice --flush
+# Allow a brief moment for the background cascade worker to index the new Markdown file
 everos search "Where does Alice like to climb?" --user alice --method keyword
 ```
 
 Or use the built-in Python SDK (`EverOS` / `AsyncEverOS`) — including drop-in
-OpenAI wrapping for OpenAI, OpenRouter, Ollama, DeepSeek, or any compatible SDK:
+OpenAI wrapping for OpenRouter, OpenAI, Ollama, DeepSeek, or any compatible SDK:
 
 ```python
+import os
+import time
 from everos import EverOS
 from openai import OpenAI
 
 with EverOS(user_id="alice") as mem:
     mem.add("I love climbing in Yosemite every spring.", flush=True)
+    time.sleep(1)  # wait briefly for cascade to index the extracted Markdown
     hits = mem.search("climbing", method="keyword")
     print(hits.format_context())
 
-    # Automatic recall + capture on any OpenAI-compatible client:
-    client = mem.wrap_openai(OpenAI(), method="keyword")
+    # Automatic recall + capture on any OpenAI-compatible client (e.g. OpenRouter):
+    llm = OpenAI(
+        base_url="https://openrouter.ai/api/v1",
+        api_key=os.environ["OPENROUTER_API_KEY"],
+    )
+    client = mem.wrap_openai(llm, method="keyword")
     reply = client.chat.completions.create(
-        model="gpt-4.1-mini",
+        model="openai/gpt-4.1-mini",
         messages=[{"role": "user", "content": "Where should I climb this spring?"}],
     )
 ```
