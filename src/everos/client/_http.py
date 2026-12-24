@@ -414,6 +414,25 @@ def _to_add_result(
     )
 
 
+def _flush_error(
+    session_id: str, payload: dict[str, Any], exc: EverOSClientError
+) -> EverOSClientError:
+    """Keep the accepted add distinguishable from a failed follow-up flush."""
+    added = _to_add_result(session_id, payload)
+    state = "saved"
+    if added.status == "queued":
+        state = f"queued (request_id={added.request_id})"
+    return EverOSClientError(
+        f"Messages {state} under session {session_id!r}, "
+        f"but follow-up flush failed: {exc}",
+        status_code=exc.status_code,
+        code=exc.code,
+        detail=exc.detail,
+        session_id=session_id,
+        add_result=added,
+    )
+
+
 def _to_flush_result(session_id: str, payload: dict[str, Any]) -> FlushResult:
     data = payload.get("data")
     data_map = data if isinstance(data, dict) else {}
@@ -854,14 +873,7 @@ class EverOS(_ClientConfigMixin):
                     resolved_session, app_id=app_id, project_id=project_id
                 )
             except EverOSClientError as exc:
-                raise EverOSClientError(
-                    f"Messages saved under session {resolved_session!r}, "
-                    f"but follow-up flush failed: {exc}",
-                    status_code=exc.status_code,
-                    code=exc.code,
-                    detail=exc.detail,
-                    session_id=resolved_session,
-                ) from exc
+                raise _flush_error(resolved_session, payload, exc) from exc
             flush_status = flushed.status
             flush_pending = flushed.pending
             flush_request_id = flushed.request_id
@@ -1128,14 +1140,7 @@ class AsyncEverOS(_ClientConfigMixin):
                     resolved_session, app_id=app_id, project_id=project_id
                 )
             except EverOSClientError as exc:
-                raise EverOSClientError(
-                    f"Messages saved under session {resolved_session!r}, "
-                    f"but follow-up flush failed: {exc}",
-                    status_code=exc.status_code,
-                    code=exc.code,
-                    detail=exc.detail,
-                    session_id=resolved_session,
-                ) from exc
+                raise _flush_error(resolved_session, payload, exc) from exc
             flush_status = flushed.status
             flush_pending = flushed.pending
             flush_request_id = flushed.request_id
