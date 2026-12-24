@@ -14,6 +14,7 @@
   <a href="https://pypi.org/project/everos-mcp/"><img src="https://img.shields.io/pypi/v/everos-mcp?color=2DABC2&style=for-the-badge&cacheSeconds=3600" alt="PyPI"></a>
   <a href="https://pypi.org/project/everos-mcp/"><img src="https://img.shields.io/pypi/pyversions/everos-mcp?style=for-the-badge&cacheSeconds=3600" alt="Python"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="License"></a>
+  <a href="https://glama.ai/mcp/connectors/io.github.EverMind-AI/everos"><img src="https://img.shields.io/badge/Glama-MCP_Connector-1F2937?style=for-the-badge" alt="Glama MCP Connector"></a>
 </p>
 
 [Website](https://evermind.ai) · [Documentation](https://docs.evermind.ai) · [Console](https://everos.evermind.ai) · [GitHub](https://github.com/EverMind-AI/EverOS/tree/main/plugins/mcp)
@@ -343,3 +344,5 @@ integrations.
 ## License
 
 [MIT](LICENSE)
+
+<!-- mcp-name: io.github.EverMind-AI/everos -->
