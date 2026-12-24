@@ -11,16 +11,10 @@ MCP host:
    [source](../plugins/mcp/README.md), for stdio-only hosts or EverOS Cloud
    OAuth.
 
-You can also install the reusable EverOS agent skills directly into compatible
-coding agents:
-
-```bash
-npx skills add EverMind-AI/EverOS
-```
-
 - [Prerequisites](#prerequisites)
+- [Add the server to your client](#add-the-server-to-your-client)
 - [Direct HTTP MCP (built-in `/mcp`)](#direct-http-mcp-built-in-mcp)
-- [Add the stdio server (`everos-mcp`)](#add-the-server-to-your-client)
+- [Install reusable Agent Skills](#install-reusable-agent-skills)
 - [What the assistant gets](#what-the-assistant-gets)
 - [Behaviour on a self-hosted server](#behaviour-on-a-self-hosted-server)
 - [Remote hosts](#remote-hosts)
@@ -33,19 +27,6 @@ npx skills add EverMind-AI/EverOS
 3. Optional (for stdio hosts only): [`uv`](https://docs.astral.sh/uv/getting-started/installation/) installed so `uvx` can run `everos-mcp`.
 
 No API key is needed when connecting to your own local server.
-
-## Direct HTTP MCP (built-in `/mcp`)
-
-Any client that supports Streamable HTTP MCP can connect straight to
-`http://127.0.0.1:8000/mcp`:
-
-```bash
-# Claude Code (Streamable HTTP)
-claude mcp add --transport http everos http://127.0.0.1:8000/mcp
-```
-
-Optional per-client scope headers: `X-EverOS-User-Id`, `X-EverOS-Agent-Id`,
-`X-EverOS-App-Id`, and `X-EverOS-Project-Id`.
 
 ## Add the server to your client
 
@@ -74,6 +55,28 @@ Claude Desktop, Cursor and other JSON-configured clients:
 Optional environment variables: `EVEROS_USER_ID` (memory owner, default `default-user`),
 `EVEROS_APP_ID` / `EVEROS_PROJECT_ID` (scope, default `default`). The full list is in the
 [everos-mcp README](../plugins/mcp/README.md#configuration).
+
+## Direct HTTP MCP (built-in `/mcp`)
+
+Any client that supports Streamable HTTP MCP can connect straight to
+`http://127.0.0.1:8000/mcp` without launching `everos-mcp`:
+
+```bash
+# Claude Code (Streamable HTTP)
+claude mcp add --transport http everos http://127.0.0.1:8000/mcp
+```
+
+Optional per-client scope headers: `X-EverOS-User-Id`, `X-EverOS-Agent-Id`,
+`X-EverOS-App-Id`, and `X-EverOS-Project-Id`.
+
+## Install reusable Agent Skills
+
+Install the root `skills/` bundle (`everos-memory` and `everos-setup`) into
+compatible coding agents with:
+
+```bash
+npx skills add EverMind-AI/EverOS
+```
 
 ## What the assistant gets
 
