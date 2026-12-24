@@ -758,13 +758,9 @@ async def test_scanner_recovers_missed_modify(
         await _seed_atomic_facts(writer, owner_id=owner_id, bucket=bucket, n_items=3)
         md_path = _atomic_fact_md_path(owner_id, bucket)
 
-        async def _lance_filled() -> bool:
-            return await _count_lance_rows_md(storage, md_path) == 3
-
-        async with asyncio.timeout(10.0):
-            while not await _lance_filled():  # noqa: ASYNC110 - polling cascade state
-                await asyncio.sleep(0.1)
-
+        # The index write is visible before the worker marks the ledger done.
+        await _wait_path_done(storage, md_path, deadline=10.0)
+        assert await _count_lance_rows_md(storage, md_path) == 3
         row = await storage.sqlite.md_change_state.get_by_id(md_path)
         assert row is not None and row.status == "done"
     finally:
