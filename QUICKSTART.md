@@ -120,7 +120,46 @@ cascade readiness.
 > encounter file-descriptor errors, run `ulimit -n 4096` in the same shell
 > before starting the server.
 
-## 5. Add a conversation
+## 5. Use the CLI or Python SDK (fastest path)
+
+With the server running, you can inspect status, save memories, and search directly
+from the CLI (pass `--root <path>` if you initialized a non-default root):
+
+```bash
+everos status
+everos add "I love climbing in Yosemite every spring." --user alice --flush
+# Allow a brief moment for the background cascade worker to index the new Markdown file
+everos search "Where does Alice like to climb?" --user alice --method keyword
+```
+
+Or use the built-in Python SDK (`EverOS` / `AsyncEverOS`) — including drop-in
+OpenAI wrapping for OpenRouter, OpenAI, Ollama, DeepSeek, or any compatible SDK:
+
+```python
+import os
+import time
+from everos import EverOS
+from openai import OpenAI
+
+with EverOS(user_id="alice") as mem:
+    mem.add("I love climbing in Yosemite every spring.", flush=True)
+    time.sleep(1)  # wait briefly for cascade to index the extracted Markdown
+    hits = mem.search("climbing", method="keyword")
+    print(hits.format_context())
+
+    # Automatic recall + capture on any OpenAI-compatible client (e.g. OpenRouter):
+    llm = OpenAI(
+        base_url="https://openrouter.ai/api/v1",
+        api_key=os.environ["OPENROUTER_API_KEY"],
+    )
+    client = mem.wrap_openai(llm, method="keyword")
+    reply = client.chat.completions.create(
+        model="openai/gpt-4.1-mini",
+        messages=[{"role": "user", "content": "Where should I climb this spring?"}],
+    )
+```
+
+## 6. Or call the HTTP API directly
 
 Business endpoints live under `/api/v2`. The `/api/v1` prefix remains a legacy
 compatibility alias, but new integrations should use `/api/v2`.
@@ -147,7 +186,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/add \
 Messages are buffered by session until EverOS detects a boundary or the client
 explicitly flushes the session.
 
-## 6. Flush at the end of the session
+## 7. Flush at the end of the session
 
 ```bash
 curl -X POST http://127.0.0.1:8000/api/v2/memory/flush \
@@ -162,7 +201,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/flush \
 A successful flush returns `data.status` as `"extracted"`. The extraction is
 written to Markdown, then the cascade worker projects it into the local index.
 
-## 7. Search with the one-key method
+## 8. Search with the one-key method
 
 ```bash
 curl -X POST http://127.0.0.1:8000/api/v2/memory/search \
@@ -188,7 +227,7 @@ Keyword retrieval returns matching episodes from the local BM25 index. Atomic
 facts are created by an embedding-dependent strategy, so they are not expected
 in the OpenRouter Tier 1 response.
 
-## 8. Read the Markdown source of truth
+## 9. Read the Markdown source of truth
 
 Your extracted memory is a normal Markdown file under the memory root:
 

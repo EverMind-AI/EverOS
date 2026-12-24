@@ -1,4 +1,9 @@
-"""everos — md-first memory extraction framework."""
+"""everos — md-first memory extraction framework.
+
+High-level SDK classes (:class:`EverOS`, :class:`AsyncEverOS`) are exposed lazily
+via PEP 562 ``__getattr__`` so lightweight metadata imports (``import everos;
+everos.__version__``) stay dependency-free.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +12,44 @@ import site
 import sys
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from everos.client import (
+        AddResult,
+        AsyncEverOS,
+        EverOS,
+        EverOSClientError,
+        FlushResult,
+        HealthSnapshot,
+        SearchResult,
+        wrap_openai,
+    )
+
+__all__ = [
+    "AddResult",
+    "AsyncEverOS",
+    "EverOS",
+    "EverOSClientError",
+    "FlushResult",
+    "HealthSnapshot",
+    "SearchResult",
+    "__version__",
+    "wrap_openai",
+]
+
+_LAZY_CLIENT_EXPORTS = frozenset(
+    {
+        "AddResult",
+        "AsyncEverOS",
+        "EverOS",
+        "EverOSClientError",
+        "FlushResult",
+        "HealthSnapshot",
+        "SearchResult",
+        "wrap_openai",
+    }
+)
 
 try:
     __version__ = _pkg_version("everos")
@@ -60,3 +103,17 @@ def _register_runtime_dll_dirs(
 
 
 _register_runtime_dll_dirs()
+
+
+def __getattr__(name: str) -> Any:
+    if name in _LAZY_CLIENT_EXPORTS:
+        from everos import client as _client
+
+        value = getattr(_client, name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module 'everos' has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted({*globals(), *__all__})

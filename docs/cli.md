@@ -3,12 +3,13 @@
 The `everos` command-line entry point covers **setup and operations** —
 generate starter config files (`init`), run the HTTP API server (`server
 start`), inspect effective config (`config show`), and operate the
-md → LanceDB index queue (`cascade`). Hot-path
-business (`/add` `/flush` `/search` `/get`) is the **HTTP API**, not the
-CLI.
+md → LanceDB index queue (`cascade`) — plus thin HTTP developer shortcuts
+(`add`, `search`, `status`) that call a running server via `everos.client`.
 
-CLI commands run **in-process** — they call into the `service/` /
-infrastructure layers directly rather than the HTTP loopback.
+Setup and operations commands run **in-process** — they call into the
+`service/` / infrastructure layers directly rather than the HTTP loopback.
+The `add`, `search`, and `status` shortcuts talk to a running EverOS HTTP
+server (`--url` / `EVEROS_BASE_URL` / `<root>/everos.toml`).
 
 ## Installation
 
@@ -70,6 +71,9 @@ see [glibc's allocator documentation](https://sourceware.org/glibc/manual/latest
 ```
 everos
 ├── init [--root PATH] [--force] [--print]                         Generate starter config files (everos.toml + ome.toml)
+├── status [--url URL] [--root PATH] [--json]                      Show server health and local Markdown/index summary
+├── add TEXT [--user ID] [--flush] [--async] [--url URL] [--root]  Save a memory note via the running HTTP server
+├── search QUERY [--user ID | --agent ID] [--method M] [--json]    Search memories via the running HTTP server
 ├── export OUT [--root PATH] [--include-input-log] [--force]       Package Markdown, config, and a SHA-256 manifest into a .tar.gz archive
 ├── verify ARCHIVE                                                 Verify archive checksums, layout, and entry counts offline
 ├── import ARCHIVE [--root PATH] [--force] [--no-rebuild]          Verify and restore an archive into a memory root and rebuild its index
@@ -85,10 +89,10 @@ everos
 
 Each subcommand lives in its own module under
 [`entrypoints/cli/commands/`](../src/everos/entrypoints/cli/commands/) and is
-registered in `cli/main.py`. The CLI is intentionally small — hot-path
-business (`/add` `/flush` `/search` `/get`) is the **HTTP API**, not the
-CLI; the CLI covers setup (`init`), running the server, and index ops
-(`cascade`). There is no `reindex` command — for an incremental
+registered in `cli/main.py`. For high-throughput integrations use the HTTP
+API or `everos.EverOS` / `everos.AsyncEverOS` Python SDK directly; the CLI
+covers setup (`init`), running the server, index ops (`cascade`), and quick
+terminal checks (`status`, `add`, `search`). There is no `reindex` command — for an incremental
 catch-up run `everos cascade sync`; to re-reconcile every indexed
 markdown file without re-embedding what is unchanged run `everos cascade
 sync --force-all` (the first full pass after upgrading from before 1.4.2
