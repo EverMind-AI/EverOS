@@ -1289,6 +1289,86 @@ async def test_restart_reconciles_downtime_deletion(
     assert json.loads(versions[-1]["value"])["deleted"] is True
 
 
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
+@pytest.mark.parametrize("restart", [False, True], ids=["active", "restart"])
+async def test_unreadable_episode_directory_does_not_delete_tracked_entries(
+    tracker: MemTraceTracker, tmp_path: Path, restart: bool
+) -> None:
+    """An incomplete walk must not turn unreadable files into deletions."""
+    md_path = tmp_path / "users" / "alice" / "episodes" / "2026-01-01.md"
+    md_path.parent.mkdir(parents=True)
+    md_path.write_text(_EPISODE_MD, encoding="utf-8")
+    await tracker._sync_files()
+
+    active = MemTraceTracker() if restart else tracker
+    episode_dir = md_path.parent
+    original_mode = stat.S_IMODE(episode_dir.stat().st_mode)
+    episode_dir.chmod(0o300)
+    try:
+        with pytest.raises(PermissionError):
+            await active._sync_files()
+    finally:
+        episode_dir.chmod(original_mode)
+
+    key = ("default", "default", "alice", "sess_a")
+    versions = sorted(
+        _nodes_by_name(_load_export(active, key))["alice_ep_1"],
+        key=lambda node: node["version"],
+    )
+    assert [node["version"] for node in versions] == [1]
+    assert json.loads(versions[0]["value"]).get("deleted") is not True
+
+    await active._sync_files()
+    versions = sorted(
+        _nodes_by_name(_load_export(active, key))["alice_ep_1"],
+        key=lambda node: node["version"],
+    )
+    assert [node["version"] for node in versions] == [1]
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
+async def test_retry_after_incomplete_scan_records_other_changed_files(
+    tracker: MemTraceTracker, tmp_path: Path
+) -> None:
+    """A failed scan must roll back file state so a retry re-detects changes."""
+    alice_path = tmp_path / "users" / "alice" / "episodes" / "2026-01-01.md"
+    bob_path = tmp_path / "users" / "bob" / "episodes" / "2026-01-01.md"
+    for path in (alice_path, bob_path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+    alice_path.write_text(_EPISODE_MD, encoding="utf-8")
+    bob_md = _EPISODE_MD.replace("alice", "bob").replace("sess_a", "sess_b")
+    bob_path.write_text(bob_md, encoding="utf-8")
+    await tracker._sync_files()
+
+    bob_key = ("default", "default", "bob", "sess_b")
+    episode_dir = alice_path.parent
+    original_mode = stat.S_IMODE(episode_dir.stat().st_mode)
+    episode_dir.chmod(0o300)
+    try:
+        bob_path.write_text(
+            bob_md.replace("Alice went camping in July.", "Bob stayed home."),
+            encoding="utf-8",
+        )
+        with pytest.raises(PermissionError):
+            await tracker._sync_files()
+    finally:
+        episode_dir.chmod(original_mode)
+
+    await tracker._sync_files()
+    versions = sorted(
+        _nodes_by_name(_load_export(tracker, bob_key))["bob_ep_1"],
+        key=lambda node: node["version"],
+    )
+    assert [node["version"] for node in versions] == [1, 2]
+    assert "Bob stayed home." in json.loads(versions[-1]["value"])["content"]
+
+
 async def test_concurrent_search_requests_share_one_graph(
     tracker: MemTraceTracker, tmp_path: Path
 ) -> None:

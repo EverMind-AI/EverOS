@@ -79,6 +79,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   missing the episodes. Enumeration and classification failures now abort the
   export with `ArchiveIntegrityError`, preserving any previous archive.
 
+- **An unreadable Markdown directory no longer makes MemTrace record
+  deletions for files that still exist.** The periodic and restart scan used
+  `Path.rglob`, which silently skipped directories it could not enumerate;
+  tracked entries then vanished from the diff and received deletion versions.
+  The scan now uses strict `scandir` enumeration: a vanished directory is
+  skipped, while access/I/O errors fail the diff and are retried.
+
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer
   English for a mixed CJK conversation, and a failed or slow call previously
