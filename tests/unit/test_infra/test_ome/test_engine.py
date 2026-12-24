@@ -516,6 +516,45 @@ async def test_engine_reschedule_idle_job_updates_interval(cfg: OMEConfig) -> No
         await engine.stop()
 
 
+@pytest.mark.asyncio
+async def test_commenting_out_an_ome_toml_block_needs_no_restart(
+    tmp_path: Path,
+) -> None:
+    """The watched file decides in both directions: a strategy it turned on is
+    off again once the block is commented out.
+    """
+
+    @ome_strategy(name="s", trigger=Immediate(on=[_E]), emits=[], enabled=False)
+    async def s(event: _E, deps: MemoryDeps) -> list[Event]:
+        return []
+
+    ome_toml = tmp_path / "ome.toml"
+    ome_toml.write_text("", encoding="utf-8")
+    engine = OfflineEngine(
+        config=OMEConfig(
+            jobstore_path=tmp_path / "ome.db",
+            config_path=ome_toml,
+            config_watch_debounce_ms=50,
+        )
+    )
+    engine.register(s)
+
+    async def save_until(text: str, *, enabled: bool) -> None:
+        # Saved again each round: the watch starts only after the first load,
+        # and a save before that raises no event.
+        async with asyncio.timeout(20):
+            while (await engine.inspect_dispatch(_E()))[0].enabled_pass != enabled:
+                ome_toml.write_text(text, encoding="utf-8")
+                await asyncio.sleep(0.2)
+
+    await engine.start()
+    try:
+        await save_until("[strategies.s]\nenabled = true\n", enabled=True)
+        await save_until("# [strategies.s]\n# enabled = true\n", enabled=False)
+    finally:
+        await engine.stop()
+
+
 def test_reschedule_cron_job_before_start_raises(cfg: OMEConfig) -> None:
     engine = OfflineEngine(config=cfg)
     with pytest.raises(OMEError, match="engine not started"):

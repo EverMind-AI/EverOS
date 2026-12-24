@@ -75,6 +75,18 @@ def test_replace_swaps_meta_in_place() -> None:
     assert reg.get("s1") is new_meta
 
 
+def test_coded_is_the_registered_meta_after_replace() -> None:
+    from dataclasses import replace
+
+    reg = StrategyRegistry()
+    reg.register(_make("s1", [_A], [_B]))
+    original = reg.get("s1")
+
+    reg.replace("s1", replace(original, max_retries=99))
+
+    assert reg.coded("s1") is original
+
+
 def test_replace_unknown_strategy_raises() -> None:
     reg = StrategyRegistry()
     reg.register(_make("s1", [_A], [_B]))

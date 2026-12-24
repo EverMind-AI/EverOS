@@ -28,6 +28,7 @@ class StrategyRegistry:
 
     def __init__(self) -> None:
         self._strategies: dict[str, StrategyMeta] = {}
+        self._coded: dict[str, StrategyMeta] = {}
 
     def register(self, meta: StrategyMeta) -> None:
         """Register a strategy built by ``to_ome_strategy``.
@@ -46,6 +47,7 @@ class StrategyRegistry:
                 f"register: duplicate strategy name {meta.name!r}"
             )
         self._strategies[meta.name] = meta
+        self._coded[meta.name] = meta
 
     def replace(self, name: str, new_meta: StrategyMeta) -> None:
         """Swap an already-registered strategy's meta in place (hot-reload entry).
@@ -63,6 +65,14 @@ class StrategyRegistry:
     def get(self, name: str) -> StrategyMeta:
         """Return meta by name (raises ``KeyError`` if absent)."""
         return self._strategies[name]
+
+    def coded(self, name: str) -> StrategyMeta:
+        """Return the meta ``name`` was registered with, before any :meth:`replace`.
+
+        These are the settings written in the code: what a config reload
+        starts from. Raises ``KeyError`` if ``name`` is not registered.
+        """
+        return self._coded[name]
 
     def has(self, name: str) -> bool:
         """Whether ``name`` is a registered strategy."""
