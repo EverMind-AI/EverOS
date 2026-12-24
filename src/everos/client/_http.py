@@ -138,7 +138,9 @@ def _normalize_tool_calls(raw_tool_calls: Sequence[Any]) -> list[dict[str, Any]]
     return normalized
 
 
-def _normalize_content_parts(parts: Sequence[Any]) -> list[dict[str, Any]]:
+def _normalize_content_parts(
+    parts: Sequence[Any], *, keep_blank_text: bool = False
+) -> list[dict[str, Any]]:
     """Convert OpenAI or EverOS multipart content lists into ``ContentItemDTO``."""
     out: list[dict[str, Any]] = []
     for part in parts:
@@ -148,7 +150,7 @@ def _normalize_content_parts(parts: Sequence[Any]) -> list[dict[str, Any]]:
 
         if part_type == "text":
             text = _msg_get(part, "text")
-            if isinstance(text, str) and text.strip():
+            if isinstance(text, str) and (keep_blank_text or text.strip()):
                 out.append({"type": "text", "text": text})
             continue
 
@@ -251,11 +253,13 @@ def _normalize_messages(
         has_content: bool
         if isinstance(raw_content, str):
             msg_content = raw_content
-            has_content = bool(raw_content.strip())
+            has_content = msg_role == "tool" or bool(raw_content.strip())
         elif isinstance(raw_content, Sequence) and not isinstance(
             raw_content, (bytes, bytearray)
         ):
-            parts = _normalize_content_parts(raw_content)
+            parts = _normalize_content_parts(
+                raw_content, keep_blank_text=msg_role == "tool"
+            )
             msg_content = parts
             has_content = bool(parts)
         else:

@@ -474,3 +474,103 @@ async def test_wrap_openai_async_preserves_full_tool_chain_on_fresh_wrapper() ->
     assert added_batches[0][1]["tool_calls"][0]["id"] == "call_wc"
     assert added_batches[0][2]["tool_call_id"] == "call_wc"
     assert added_batches[0][3]["content"] == "The file has 42 lines."
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_standalone_wrapper_uses_client_scope_and_explicit_overrides(
+    asynchronous: bool,
+) -> None:
+    requests: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json={"data": {"status": "extracted"}})
+
+    defaults = {"user_id": "alice", "app_id": "notes", "project_id": "forest"}
+    overrides = {"user_id": "bob", "app_id": "chat", "project_id": "default"}
+    transport = httpx.MockTransport(handler)
+    options = {"base_url": "http://testserver", "transport": transport}
+    for kwargs, expected in [({}, defaults), (overrides, overrides)]:
+        requests.clear()
+        messages = [{"role": "user", "content": "Remember this."}]
+        if asynchronous:
+            async with httpx.AsyncClient(**options) as raw:
+                mem = AsyncEverOS(http_client=raw, **defaults)
+                wrapped = wrap_openai(
+                    _fake_openai(_AsyncCompletions()), mem, flush=True, **kwargs
+                )
+                await wrapped.chat.completions.create(messages=messages)
+        else:
+            with httpx.Client(**options) as raw:
+                mem = EverOS(http_client=raw, **defaults)
+                wrapped = wrap_openai(
+                    _fake_openai(_SyncCompletions()), mem, flush=True, **kwargs
+                )
+                wrapped.chat.completions.create(messages=messages)
+        search, add, flush = requests
+        assert (
+            search["user_id"] == add["messages"][0]["sender_id"] == expected["user_id"]
+        )
+        for body in (search, add, flush):
+            assert (body["app_id"], body["project_id"]) == (
+                expected["app_id"],
+                expected["project_id"],
+            )
+
+
+@pytest.mark.parametrize(
+    ("follow_up", "output"),
+    [
+        (False, "  port: 80\n"),
+        (True, "  port: 80\n"),
+        (False, "  \n"),
+        (
+            True,
+            [{"type": "text", "text": "  port: 80\n"}, {"type": "text", "text": "  "}],
+        ),
+    ],
+)
+def test_tool_output_survives_follow_up_and_preserves_indentation(
+    follow_up: bool,
+    output: Any,
+) -> None:
+    captured: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        captured.extend(body.get("messages", []))
+        return httpx.Response(200, json={"data": {"status": "accumulated"}})
+
+    call = {
+        "id": "read",
+        "type": "function",
+        "function": {"name": "read", "arguments": "{}"},
+    }
+    replies = iter(
+        [_openai_json_reply(None, tool_calls=[call]), _openai_json_reply("Looks good.")]
+    )
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=next(replies)))
+    with (
+        httpx.Client(
+            base_url="http://testserver", transport=httpx.MockTransport(handler)
+        ) as raw,
+        OpenAI(api_key="fake", http_client=httpx.Client(transport=transport)) as model,
+    ):
+        wrapped = EverOS(http_client=raw).wrap_openai(model)
+        messages: list[Any] = [{"role": "user", "content": "Read this YAML"}]
+        reply = wrapped.chat.completions.create(messages=messages, model="test")
+        messages.append(reply.choices[0].message)
+        messages.append({"role": "tool", "tool_call_id": "read", "content": output})
+        if follow_up:
+            messages.append({"role": "user", "content": "Check the indentation."})
+        wrapped.chat.completions.create(messages=messages, model="test")
+
+    assert [m["role"] for m in captured] == [
+        "user",
+        "assistant",
+        "tool",
+        *(["user"] if follow_up else []),
+        "assistant",
+    ]
+    assert captured[1]["tool_calls"][0]["id"] == captured[2]["tool_call_id"] == "read"
+    assert captured[2]["content"] == output
