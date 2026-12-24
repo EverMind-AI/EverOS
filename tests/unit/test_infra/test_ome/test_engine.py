@@ -490,6 +490,27 @@ async def test_engine_reschedule_cron_job_updates_aps(cfg: OMEConfig) -> None:
 
 
 @pytest.mark.asyncio
+async def test_cron_job_runs_on_the_weekday_that_cron_means(cfg: OMEConfig) -> None:
+    @ome_strategy(name="weekly", trigger=Cron(expr="0 2 * * 1"), emits=[])
+    async def s(event: Any, deps: MemoryDeps) -> list[Event]:
+        return []
+
+    engine = OfflineEngine(config=cfg)
+    engine.register(s)
+    await engine.start()
+    try:
+        job = engine._scheduler.get_job("cron::weekly")
+        assert job.next_run_time.strftime("%a") == "Mon"
+
+        engine.reschedule_cron_job("weekly", "0 3 * * 0")
+
+        job = engine._scheduler.get_job("cron::weekly")
+        assert job.next_run_time.strftime("%a") == "Sun"
+    finally:
+        await engine.stop()
+
+
+@pytest.mark.asyncio
 async def test_engine_reschedule_idle_job_updates_interval(cfg: OMEConfig) -> None:
     @ome_strategy(
         name="idle_s",

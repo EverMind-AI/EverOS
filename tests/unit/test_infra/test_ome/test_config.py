@@ -100,9 +100,10 @@ unknown_key = 1
         TomlRoot.model_validate(parsed)
 
 
-def test_strategy_override_accepts_cron_field() -> None:
-    s = StrategyOverride(cron="0 3 * * *")
-    assert s.cron == "0 3 * * *"
+@pytest.mark.parametrize("cron", ["0 3 * * *", "0 3 * * 7"])
+def test_strategy_override_accepts_cron_field(cron: str) -> None:
+    s = StrategyOverride(cron=cron)
+    assert s.cron == cron
 
 
 def test_strategy_override_accepts_idle_seconds() -> None:
