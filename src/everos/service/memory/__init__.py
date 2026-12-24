@@ -34,19 +34,22 @@ __all__ = [
 ]
 
 import asyncio
-from collections.abc import Callable, Sequence
-from contextlib import nullcontext
+from collections import Counter
+from collections.abc import AsyncIterator, Callable, Sequence
+from contextlib import asynccontextmanager, nullcontext
 from typing import TYPE_CHECKING, Any
 
 from everos.core.context import resolve_request_id
 from everos.core.errors import (
-    PathTraversalError,
+    InvalidInputError,
     SessionBusyError,
 )
+from everos.core.locks import LOCKS, session_key
 from everos.core.observability.logging import get_logger
 from everos.core.utils.datetime import get_utc_now
 from everos.memory import DeviceLine, project_device_batch
 from everos.memory.extract.trace import collect_construction_trace
+from everos.memory.ports import SessionKey
 from everos.memory.search.trace import collect_search_trace
 
 from ._delete import Deleter
@@ -81,6 +84,14 @@ logger = get_logger(__name__)
 
 _DRAIN_TIMEOUT_SECONDS = 30.0
 """How long :meth:`MemoryService.aclose` waits for extractions still running."""
+
+
+def _input_key(payload: dict[str, Any]) -> str:
+    return session_key(
+        payload.get("app_id", "default"),
+        payload.get("project_id", "default"),
+        payload["session_id"],
+    )
 
 
 class MemoryService:
@@ -131,6 +142,7 @@ class MemoryService:
         self._search_manager = search_manager
         self._get_manager = get_manager
         self._input_log = input_log
+        self._adding: Counter[str] = Counter()
         self._extractions = extractions or ExtractionSupervisor()
         self._stores = stores
         self._resume_budget = settings.memorize.resume_total_budget_seconds
@@ -220,25 +232,41 @@ class MemoryService:
         user_id: str | None,
         agent_id: str | None,
         session_id: str | None,
+        require_settled: bool = False,
     ) -> DeleteResult:
         """Delete one scope of memories (``/delete``).
 
         Runs to completion even if the caller goes away: a deletion cut in
-        half would leave the scope half deleted.
+        half would leave the scope half deleted. Built-in MCP requires a
+        settled user session; HTTP owner deletions keep their existing scope.
         """
 
+        if require_settled:
+            if not user_id or not session_id or agent_id is not None:
+                raise ValueError("require_settled needs a user and session")
+            guard = self._settled_user_session(
+                SessionKey(app_id, project_id, session_id), user_id
+            )
+        else:
+            guard = nullcontext()
+
+        async def perform() -> DeleteResult:
+            # The supervised task must hold the locks even on disconnect.
+            async with guard:
+                return await self._deleter.delete(
+                    app_id=app_id,
+                    project_id=project_id,
+                    user_id=user_id,
+                    agent_id=agent_id,
+                    session_id=session_id,
+                )
+
         task = self._extractions.supervise(
-            self._deleter.delete(
-                app_id=app_id,
-                project_id=project_id,
-                user_id=user_id,
-                agent_id=agent_id,
-                session_id=session_id,
-            ),
+            perform(),
             session_id=session_id,
             memcell_ids=[],
             label="memory_delete",
-            expected=(SessionBusyError, PathTraversalError),
+            expected=(SessionBusyError, InvalidInputError),
         )
         try:
             return await asyncio.shield(task)
@@ -247,6 +275,36 @@ class MemoryService:
                 "memory_delete_continues_after_cancel", session_id=session_id
             )
             raise
+
+    @asynccontextmanager
+    async def _settled_user_session(
+        self, session: SessionKey, user_id: str
+    ) -> AsyncIterator[None]:
+        async with self._deleter.idle_session(session):
+            key = session_key(session.app_id, session.project_id, session.session_id)
+            if self._adding[key]:
+                raise SessionBusyError(
+                    "add in progress; nothing was deleted, retry later"
+                )
+            # Inline extraction outlives the cut's session lock. Failed
+            # cells with no active extractor can be cleaned up as usual.
+            ids = await self._stores.memcell.find_pending_ids(
+                session.session_id, app_id=session.app_id, project_id=session.project_id
+            )
+            if self._extractions.running(ids):
+                raise SessionBusyError(
+                    "extraction in progress; nothing was deleted, retry later"
+                )
+            buffered = await self._stores.session_buffer.list(session)
+            if any(m.sender_id == user_id for m in buffered):
+                raise InvalidInputError(
+                    f"unflushed input for this user in session {session.session_id!r}; "
+                    "nothing was deleted. Waiting alone will not flush it. "
+                    "To extract the whole session buffer, use POST "
+                    "/api/v2/memory/flush in the same app and project, "
+                    "wait for completion, then retry."
+                )
+            yield
 
     async def delete_by_ids(
         self,
@@ -342,7 +400,9 @@ class MemoryService:
     async def log_add(self, payload: dict[str, Any], *, request_id: str) -> None:
         """Attempt to log a validated memory add before queue admission."""
         if self._input_log is not None:
-            await self._input_log.log_add(payload, request_id=request_id)
+            # Don't let a new request lose its log to an ongoing deletion.
+            async with LOCKS.hold("session-inbox", _input_key(payload)):
+                await self._input_log.log_add(payload, request_id=request_id)
 
     async def add(
         self,
@@ -363,14 +423,23 @@ class MemoryService:
             PayloadTooLargeError: Queued, and the body is over the limit.
             QueueSaturatedError: Queued, and the session or queue is full.
         """
-        if (async_mode and self.accepts_async) or await self._has_backlog(payload):
-            return await self._queue_request(
-                payload,
-                request_id=request_id,
-                is_final=False,
-                defer_extraction=defer_extraction,
-            )
-        return await self._memorize(payload, defer_extraction=defer_extraction)
+        # A logged add may still be choosing between the inbox and an inline
+        # cut. Neither the pending-row count nor the session lock sees it yet.
+        key = _input_key(payload)
+        self._adding[key] += 1
+        try:
+            if (async_mode and self.accepts_async) or await self._has_backlog(payload):
+                return await self._queue_request(
+                    payload,
+                    request_id=request_id,
+                    is_final=False,
+                    defer_extraction=defer_extraction,
+                )
+            return await self._memorize(payload, defer_extraction=defer_extraction)
+        finally:
+            self._adding[key] -= 1
+            if not self._adding[key]:
+                del self._adding[key]
 
     async def add_device(
         self,

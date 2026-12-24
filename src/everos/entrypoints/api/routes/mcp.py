@@ -53,6 +53,7 @@ from everos.core.errors import (
     LLMNotConfiguredError,
     PathTraversalError,
     ProviderNotConfiguredError,
+    SessionBusyError,
 )
 from everos.core.observability.logging import get_logger
 from everos.core.observability.tracing import gen_request_id
@@ -267,8 +268,9 @@ _TOOLS: tuple[dict[str, Any], ...] = (
         "title": "Delete a session",
         "description": (
             "Permanently delete this user's memories stored under a session_id "
-            "(defaults to this user's active MCP conversation). Raw messages "
-            "and conversation buffers are retained. Call only "
+            "(defaults to this user's active MCP conversation). Wait for pending "
+            "saves and resolve this user's unflushed input first. Raw messages "
+            "in completed memcells remain. Call only "
             "when the user explicitly asks to forget that session."
         ),
         "annotations": _DESTRUCTIVE_HINTS,
@@ -593,6 +595,8 @@ def _jsonrpc_err_obj(req_id: Any, code: int, message: str) -> dict[str, Any]:
 
 
 def _sanitize_error_message(exc: Exception) -> str:
+    if isinstance(exc, SessionBusyError):
+        return f"SESSION_BUSY: {exc}"
     if isinstance(exc, PathTraversalError):
         return "Invalid input: path contains illegal characters."
     if isinstance(exc, DeletionIncompleteError):
@@ -834,11 +838,13 @@ async def _handle_tool_call(
             user_id=del_req.user_id,
             agent_id=del_req.agent_id,
             session_id=del_req.session_id,
+            require_settled=True,
         )
         return _tool_result(
             f"Deleted {res.count} memory item(s) for user {user_id!r} "
             f"in session {session_id!r}. "
-            "Raw messages and conversation buffers are retained. "
+            "Raw messages in completed memcells and other users' buffers remain. "
+            "Matching input-log lines and this user's unfinished inputs are removed. "
             "Derived memories (profile/skills) are not automatically rebuilt."
         )
 

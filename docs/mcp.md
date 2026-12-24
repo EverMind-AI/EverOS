@@ -109,11 +109,21 @@ details.
 
 ## Behaviour on a self-hosted server
 
-- **`delete_session` scope depends on the transport.** Built-in `/mcp` deletes
-  the selected user's memories for that conversation and retains raw messages
-  and conversation buffers. The bridge uses session-wide deletion, including
+- **`delete_session` scope depends on the transport.** Built-in `/mcp` removes
+  the selected user's episodes and atomic facts in that app, project and session,
+  matching input-log lines and the user's messages in unfinished memcells.
+  A log line containing several speakers is removed in full. Completed memcells
+  retain raw messages. Other users' memories and buffers remain. Profiles and
+  skills are not rebuilt. The bridge uses session-wide deletion, including
   conversation state. See [deletion scopes](api.md#post-apiv2memorydelete).
-  If the server returns `SESSION_BUSY`, wait for pending saves before retrying.
+- **Pause writes before deleting.** On built-in `/mcp`, `SESSION_BUSY` means
+  nothing was deleted. Wait for the session's queued saves and active extraction
+  to finish, then retry. A separate unflushed-input error means this user's
+  messages are still buffered (for example, after `flush=false`). Waiting alone
+  won't clear them. If processing the **whole** shared buffer is intended, call
+  `POST /api/v2/memory/flush` with the same `app_id`, `project_id` and `session_id`,
+  wait for completion, then retry `delete_session`. This may extract messages for
+  other participants too. The tool never flushes or discards the buffer itself.
 - **`delete_memories` deletes individual episodes.** It calls
   [`POST /api/v2/memory/delete_by_ids`](api.md#post-apiv2memorydelete_by_ids) with up
   to 50 IDs from `list_memories` or `search_memory`, scoped to the configured user,
@@ -125,8 +135,10 @@ details.
   extracted entries before the search index catches up.
 - **Check queued tasks before retrying.** Built-in `/mcp` reports `request_id`
   for a queued add and `flush_request_id` for a queued flush. Check each
-  with `GET /api/v2/tasks/{id}`. If the add was accepted but the flush failed,
-  keep the session ID and avoid resending the same messages.
+  with `GET /api/v2/tasks/{id}`. Queued means accepted. A rejected flush has
+  no queued task. A queued flush that later fails may have already cut
+  a memcell. Check its error before retrying. If the add was accepted, keep
+  the session ID and avoid resending the same messages.
 - **Trajectories only become cases when they pass the quality gate.** Short or
   straightforward runs are stored as episodes but produce no reusable case, so
   `recall_agent_experience` stays empty until a substantial task has been recorded.
