@@ -16,6 +16,8 @@ __all__ = [
     "MarkdownProfileStore",
 ]
 
+import os
+import stat
 from collections import defaultdict
 from collections.abc import Callable, Collection, Sequence
 from pathlib import Path
@@ -200,10 +202,14 @@ class _DailyLogStore[T]:
         ).parent
 
     async def _daily_files(self, scope: Scope) -> list[Path]:
-        folder = anyio.Path(self._folder(scope))
-        if not await folder.is_dir():
+        folder = self._folder(scope)
+        try:
+            info = await anyio.Path(folder).stat()
+        except (FileNotFoundError, NotADirectoryError):
             return []
-        return sorted([Path(str(f)) async for f in folder.glob("*.md")])
+        if not stat.S_ISDIR(info.st_mode):
+            return []
+        return await anyio.to_thread.run_sync(_daily_markdown_files, folder)
 
     async def _files_mentioning(self, scope: Scope, *needles: str) -> list[Path]:
         """The owner's files of this kind whose text contains any of ``needles``."""
@@ -823,3 +829,27 @@ async def _deprecations(path: Path) -> dict[str, str]:
 
 def _relative(root: MemoryRoot, path: Path) -> str:
     return path.relative_to(root.root).as_posix()
+
+
+def _daily_markdown_files(directory: Path) -> list[Path]:
+    """Direct ``*.md`` files, propagating directory enumeration/stat errors.
+
+    ``Path.glob`` turns an unreadable directory into an empty result.  Here
+    only a directory that vanished is empty; EACCES/EIO must reach callers
+    such as resume's parent guard and session deletion.
+    """
+    try:
+        with os.scandir(directory) as entries:
+            found = list(entries)
+    except FileNotFoundError:
+        return []
+    files: list[Path] = []
+    for entry in found:
+        if not entry.name.endswith(".md"):
+            continue
+        try:
+            if entry.is_file(follow_symlinks=True):
+                files.append(Path(entry.path))
+        except FileNotFoundError:
+            continue
+    return sorted(files)
