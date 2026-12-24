@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import typer
 
-from .commands import archive, cascade, config, init, server
+from .commands import archive, cascade, config, init, memory, server
 
 app = typer.Typer(
     name="everos",
@@ -26,10 +26,11 @@ app.add_typer(server.app, name="server")
 app.add_typer(cascade.app, name="cascade")
 app.add_typer(config.app, name="config")
 
-# ``init``, ``export``, ``verify``, and ``import`` are top-level
-# leaf commands (not Typer groups).
+# ``init``, ``export``, ``verify``, ``import``, ``add``, ``search``, and
+# ``status`` are top-level leaf commands (not Typer groups).
 init.register(app)
 archive.register(app)
+memory.register(app)
 
 
 if __name__ == "__main__":
