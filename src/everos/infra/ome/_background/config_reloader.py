@@ -38,6 +38,10 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
+# The file has to stay unchanged this long before it is read. Some programs empty a file
+# before they write it, and in between it looks as if every override had been removed.
+_QUIET_MS = 400
+
 
 class _SkipAtomicGroupError(Exception):
     """Internal sentinel raised when the non-enabled atomic group for
@@ -239,7 +243,12 @@ class ConfigReloader:
             await self._load_once()
         except Exception:
             logger.exception("config_reload_iteration_failed")
-        async for _changes in awatch(self._path, debounce=self._debounce_ms):
+        changes = awatch(
+            self._path,
+            debounce=self._debounce_ms,
+            step=min(_QUIET_MS, self._debounce_ms),
+        )
+        async for _changes in changes:
             try:
                 await self._load_once()
             except Exception:
