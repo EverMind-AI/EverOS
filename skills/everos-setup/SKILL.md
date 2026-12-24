@@ -20,6 +20,8 @@ Follow this workflow when installing or connecting EverOS for an AI agent:
      (built into `everos server start` — no sidecar process required).
    - Stdio MCP clients: run `uvx everos-mcp` with
      `EVEROS_BASE_URL=http://127.0.0.1:8000`.
-   - Native plugins: see `docs/agent-install.md` or `plugins/README.md`.
-4. **Verify**: check `http://127.0.0.1:8000/health` (or run `everos status`),
-   save a test note, and verify recall in a fresh session.
+   - Native plugins: see
+     https://github.com/EverMind-AI/EverOS/blob/main/docs/agent-install.md or
+     https://github.com/EverMind-AI/EverOS/blob/main/plugins/README.md.
+4. **Verify**: check `curl -s http://127.0.0.1:8000/health`, save a test note
+   with `add_memory`, and verify recall in a fresh session.

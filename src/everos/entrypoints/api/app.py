@@ -135,6 +135,7 @@ def create_app(
         allow_credentials=cors_allow_credentials,
         allow_methods=cors_allow_methods or DEFAULT_CORS_ALLOW_METHODS,
         allow_headers=cors_allow_headers or DEFAULT_CORS_ALLOW_HEADERS,
+        expose_headers=["Mcp-Session-Id", "X-Request-Id"],
     )
     # Outside CORS, so it also answers preflights: a browser page of another
     # site, or one rebinding a public name to this server, gets 403.

@@ -67,7 +67,10 @@ claude mcp add --transport http everos http://127.0.0.1:8000/mcp
 ```
 
 Optional per-client scope headers: `X-EverOS-User-Id`, `X-EverOS-Agent-Id`,
-`X-EverOS-App-Id`, and `X-EverOS-Project-Id`.
+`X-EverOS-App-Id`, and `X-EverOS-Project-Id`. When set by the host or gateway,
+these headers pin the scope authoritatively and cannot be overridden by model
+tool arguments. Keep built-in `/mcp` bound to localhost or behind an
+authenticating reverse proxy — it does not add its own authentication layer.
 
 ## Install reusable Agent Skills
 
@@ -80,12 +83,22 @@ npx skills add EverMind-AI/EverOS
 
 ## What the assistant gets
 
-Eight tools use EverOS's `/api/v2/memory/*` endpoints. They include `get_profile`,
-`add_memory`, `search_memory`, `list_memories`, `record_trajectory`,
-`recall_agent_experience`, `delete_session`, and `delete_memories`. Hosts that
-follow the server's MCP instructions can read the profile when it helps answer
-a request, save new facts, and recall relevant context. See the
-[everos-mcp README](../plugins/mcp/README.md#tools) for each tool's purpose.
+Both transports expose eight memory tools over EverOS's `/api/v2/memory/*` API:
+
+- **Shared across built-in `/mcp` and `everos-mcp` (7 tools):** `get_profile`,
+  `add_memory`, `search_memory`, `list_memories`, `recall_agent_experience`,
+  `delete_session`, and `delete_memories`.
+- **Built-in `/mcp` adds:** `search_knowledge` (shared project wiki search),
+  with synchronous `add_memory` (`flush=true` by default, or `async_mode=true`
+  to queue).
+- **`everos-mcp` (stdio / Cloud) adds:** `record_trajectory` (agent task
+  trajectory recording), with background `add_memory` by default (`wait=true`
+  to wait for flush).
+
+Hosts that follow the server's MCP instructions can read the profile when it
+helps answer a request, save new facts, and recall relevant context. See the
+[everos-mcp README](../plugins/mcp/README.md#tools) for full `everos-mcp` tool
+details.
 
 ## Behaviour on a self-hosted server
 
@@ -97,17 +110,21 @@ a request, save new facts, and recall relevant context. See the
   [`POST /api/v2/memory/delete_by_ids`](api.md#post-apiv2memorydelete_by_ids) with up
   to 50 IDs from `list_memories` or `search_memory`, scoped to the configured user,
   app, and project. Both deletion tools require EverOS 1.6.0 or later.
-- **New memories become searchable after indexing.** With an active MCP session,
-  `add_memory` normally runs extraction in the background. Set `wait=true` to wait
-  for extraction. `list_memories` can show extracted entries before the search
-  index catches up.
+- **New memories become searchable after indexing.** On built-in `/mcp`,
+  `add_memory` flushes synchronously by default (`flush=true`, or set
+  `async_mode=true` to enqueue). On `everos-mcp`, `add_memory` runs extraction
+  in the background by default (`wait=true` to block). `list_memories` can show
+  extracted entries before the search index catches up.
 - **Trajectories only become cases when they pass the quality gate.** Short or
   straightforward runs are stored as episodes but produce no reusable case, so
   `recall_agent_experience` stays empty until a substantial task has been recorded.
 
 ## Remote hosts
 
-To serve MCP over HTTP instead of stdio (hosts on another machine, or OAuth-only hosts),
-run `everos-mcp --transport http` on the machine that can reach your EverOS server and put
-it behind your gateway. Configuration is described in the
+Built-in `/mcp` is intended for local loopback (`127.0.0.1`) or deployments
+behind your own authenticating reverse proxy — do not expose it directly on a
+public interface without auth. To serve MCP over HTTP with built-in bearer /
+OAuth protection (hosts on another machine, or OAuth-only hosts), run
+`everos-mcp --transport http` on the machine that can reach your EverOS server
+and put it behind your gateway. Configuration is described in the
 [everos-mcp README](../plugins/mcp/README.md#configuration).
