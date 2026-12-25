@@ -1,4 +1,4 @@
-"""``everos config show`` — display effective configuration.
+"""Display effective configuration or explicitly check model destinations.
 
 The ``[llm.<task>]`` sections are not dumped raw: each task is shown as it
 resolves -- model, endpoint host and the section every field came from -- the
@@ -15,12 +15,15 @@ from urllib.parse import urlsplit
 
 import typer
 
-from everos.config import LLMTask
+from everos.config import LLMTask, Settings
 from everos.config.settings import resolve_root
 from everos.core.errors import LLMNotConfiguredError
+from everos.core.observability.logging import suppress_cli_diagnostics
 from everos.core.utils.redact import redact_value
 from everos.entrypoints.cli._process import configure_interactive
 from everos.service import (
+    RERANK_SCENARIOS,
+    check_model_routes,
     describe_llm_tasks,
     describe_multimodal_tasks,
     embedding_endpoint_warning,
@@ -105,6 +108,9 @@ def show(
         settings = load_settings()
         embedding = resolve_embedding_settings(settings)
         rerank = resolve_rerank_settings(settings)
+        rerank_tasks = {
+            kind: resolve_rerank_settings(settings, kind) for kind in RERANK_SCENARIOS
+        }
         llm_tasks = describe_llm_tasks(settings)
         media_tasks = describe_multimodal_tasks(settings)
     except (ValueError, LLMNotConfiguredError) as exc:
@@ -143,6 +149,21 @@ def show(
         for field_name, source in rerank.sources.items():
             typer.echo(f"  {field_name}: {source}")
         typer.echo()
+
+    typer.secho("[rerank tasks]", bold=True)
+    for kind, route in rerank_tasks.items():
+        try:
+            host = urlsplit(route.base_url or "").hostname or "(none)"
+        except ValueError:
+            host = "(invalid URL)"
+        typer.echo(
+            f"  {kind}: model = {_display('model', route.model)}, "
+            f"host = {_display('host', host)}, api_type = {route.api_type}"
+        )
+        for field, source in route.sources.items():
+            value = host if field == "base_url" else getattr(route, field)
+            typer.echo(f"    {field} = {_display(field, value)} ({source})")
+    typer.echo()
 
     _echo_llm_tasks(media_tasks, "multimodal")
     _echo_llm_tasks(llm_tasks, "llm")
@@ -208,3 +229,29 @@ def _echo_llm_tasks(resolutions: Sequence[LLMTaskResolution], section: str) -> N
             "  # the LLM keys of [decider] are deprecated: move them to [llm.decider]"
         )
     typer.echo()
+
+
+@app.command("check")
+def check(
+    root: str | None = typer.Option(None, "--root", help="Memory root directory"),
+    remote: bool = typer.Option(
+        False, "--remote", help="Send small, potentially billable model requests."
+    ),
+) -> None:
+    """Validate model routes offline or explicitly probe their destinations."""
+    try:
+        with suppress_cli_diagnostics():
+            settings = Settings(_everos_root=resolve_root(root))
+            results = asyncio.run(check_model_routes(settings, remote=remote))
+    except (ValueError, OSError):
+        typer.echo(
+            "Invalid configuration. Check everos.toml and environment settings.",
+            err=True,
+        )
+        raise typer.Exit(code=2) from None
+    for status, label in results:
+        typer.echo(f"{status}: {label}")
+    if any(status == "invalid" for status, _ in results):
+        raise typer.Exit(code=2)
+    if any(status in {"failed", "timeout"} for status, _ in results):
+        raise typer.Exit(code=1)

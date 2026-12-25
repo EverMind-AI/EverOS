@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Mapping
 from pathlib import Path
@@ -240,3 +241,62 @@ def test_invalid_named_rerank_does_not_silently_disable_capability(
     )
     with pytest.raises(ValueError, match=reason):
         build_providers(settings)
+
+
+async def test_scenario_batches_share_a_budget_across_all_four_routes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = Settings(
+        llm={"api_key": "chat"},
+        rerank={
+            "provider": "vllm",
+            "base_url": "https://rank.test",
+            "model": "episodes",
+            "max_concurrent": 2,
+            "batch_size": 1,
+            "agent_case": {"model": "cases", "max_concurrent": 1},
+            "agent_skill": {"model": "skills", "timeout_seconds": 5},
+            "knowledge_topic": {"model": "topics", "base_url": "https://topic.test"},
+        },
+    )
+    providers = build_providers(settings)
+    calls = []
+    active = peak = cases = case_peak = 0
+    ready = asyncio.Event()
+
+    async def send(
+        _client: httpx.AsyncClient, request: httpx.Request, **kwargs: object
+    ) -> httpx.Response:
+        nonlocal active, peak, cases, case_peak
+        model = json.loads(request.content)["model"]
+        calls.append((model, request.url.host))
+        active += 1
+        cases += int(model == "cases")
+        peak = max(peak, active)
+        case_peak = max(case_peak, cases)
+        if active == 2:
+            ready.set()
+        await asyncio.wait_for(ready.wait(), timeout=5)
+        active -= 1
+        cases -= int(model == "cases")
+        return httpx.Response(
+            200,
+            request=request,
+            json={"results": [{"index": 0, "relevance_score": 0.8}]},
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    routes = ("agent_case", "episode", "agent_skill", "knowledge_topic")
+    await asyncio.gather(
+        *(providers.rerank_for(kind).rerank("query", ["a", "b"]) for kind in routes)
+    )
+    assert (peak, case_peak) == (2, 1)
+    assert sorted(calls) == sorted(
+        [
+            ("cases", "rank.test"),
+            ("episodes", "rank.test"),
+            ("skills", "rank.test"),
+            ("topics", "topic.test"),
+        ]
+        * 2
+    )

@@ -194,6 +194,7 @@ class SearchManager:
         cluster_store: ClusterStore,
         embedding: EmbeddingProvider | None,
         reranker: RerankProvider | None,
+        rerank_for: Callable[[str], RerankProvider | None] | None = None,
         llm_client: LLMClient,
         decider_client: LLMClient,
         search_tokenizer: Tokenizer | None = None,
@@ -211,7 +212,7 @@ class SearchManager:
         self._session_buffer = session_buffer
         self._clusters = cluster_store
         self._embedding = embedding
-        self._reranker = reranker
+        self._rerank_for = rerank_for or (lambda _: reranker)
         self._llm = llm_client
         # Multi-round retrieval runs its own client ([llm.decider]): it inherits
         # [llm] field by field but never shares another task's SDK retries.
@@ -434,7 +435,7 @@ class SearchManager:
                 atomic_fact_recaller=self._fact,
                 cluster_store=self._clusters,
                 embed_query_fn=self._embedding.embed_query,  # type: ignore[union-attr]
-                reranker=self._reranker,  # type: ignore[arg-type]
+                reranker=self._rerank_for("episode"),  # type: ignore[arg-type]
                 llm=self._llm,  # type: ignore[arg-type]
                 top_k=self._top_k(req.top_k),
                 radius=_effective_radius(req),
@@ -456,7 +457,7 @@ class SearchManager:
                 llm=self._decider_llm,  # type: ignore[arg-type]
                 top_k=self._top_k(req.top_k),
                 radius=_effective_radius(req),
-                reranker=self._reranker,  # type: ignore[arg-type]
+                reranker=self._rerank_for("episode"),  # type: ignore[arg-type]
                 decider=decider,
                 tuning_source=self._tuning_source,
                 trace_path_source=self._trace_path_source,
@@ -608,7 +609,7 @@ class SearchManager:
                 where=where,
                 case_recaller=self._case,
                 embed_query_fn=self._embedding.embed_query,  # type: ignore[union-attr]
-                reranker=self._reranker,  # type: ignore[arg-type]
+                reranker=self._rerank_for("agent_case"),  # type: ignore[arg-type]
                 llm=self._llm,  # type: ignore[arg-type]
                 top_k=self._top_k(req.top_k, cap=_AGENT_TOP_K_CAP),
                 radius=_effective_radius(req),
@@ -695,7 +696,7 @@ class SearchManager:
                 where=where,
                 skill_recaller=self._skill,
                 embed_query_fn=self._embedding.embed_query,  # type: ignore[union-attr]
-                reranker=self._reranker,  # type: ignore[arg-type]
+                reranker=self._rerank_for("agent_skill"),  # type: ignore[arg-type]
                 llm=self._llm,  # type: ignore[arg-type]
                 top_k=self._top_k(req.top_k, cap=_AGENT_TOP_K_CAP),
                 radius=_effective_radius(req),
@@ -777,7 +778,7 @@ class SearchManager:
             req.query,
             sparse=sparse,
             dense=dense,
-            reranker=self._reranker,  # type: ignore[arg-type]
+            reranker=self._rerank_for("agent_skill"),  # type: ignore[arg-type]
             top_k=top_k,
             rerank_pool=self._recall_limit(req.top_k, cap=_AGENT_HYBRID_LANE_CAP),
         )
@@ -986,7 +987,7 @@ class SearchManager:
             is_agent_hybrid
             and not req.enable_llm_rerank
             and req.agent_memory_type != "agent_case"
-            and self._reranker is None
+            and self._rerank_for("agent_skill") is None
         ):
             raise ProviderNotConfiguredError(
                 provider="rerank",
@@ -998,10 +999,18 @@ class SearchManager:
                 ),
             )
 
-        if method == SearchMethod.AGENTIC and self._reranker is None:
-            raise ProviderNotConfiguredError(
-                provider="rerank", feature="agentic_search"
-            )
+        if method == SearchMethod.AGENTIC:
+            required = ("episode",)
+            if req.owner_type == "agent":
+                required = (
+                    (req.agent_memory_type,)
+                    if req.agent_memory_type
+                    else ("agent_case", "agent_skill")
+                )
+            if any(self._rerank_for(kind) is None for kind in required):
+                raise ProviderNotConfiguredError(
+                    provider="rerank", feature="agentic_search"
+                )
 
 
 def _feature_name(method: SearchMethod, owner_type: str) -> str:

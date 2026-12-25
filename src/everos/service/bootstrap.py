@@ -26,6 +26,7 @@ what that means (search degrades, knowledge uploads refuse, the server's
 from __future__ import annotations
 
 __all__ = [
+    "RERANK_SCENARIOS",
     "Application",
     "ArchiveExportResult",
     "ArchiveFileEntry",
@@ -38,6 +39,7 @@ __all__ = [
     "build_application",
     "build_providers",
     "build_replay_engine",
+    "check_model_routes",
     "configure_process",
     "describe_llm_tasks",
     "describe_multimodal_tasks",
@@ -87,7 +89,9 @@ from everos.component.parser import (
     build_raw_file,
     parser_available,
 )
+from everos.component.preflight import check_model_routes
 from everos.component.rerank import (
+    RERANK_SCENARIOS,
     RerankProvider,
     build_rerank_provider,
     resolve_rerank_settings,
@@ -223,6 +227,13 @@ class Providers:
     multimodal_llm: ParserClient | None
     embedding: EmbeddingProvider | None
     rerank: RerankProvider | None
+    rerank_overrides: dict[str, RerankProvider | None] = dataclasses.field(
+        default_factory=dict
+    )
+
+    def rerank_for(self, scenario: str) -> RerankProvider | None:
+        """Return the scenario client or the shared client for untouched routes."""
+        return self.rerank_overrides.get(scenario, self.rerank)
 
 
 @dataclasses.dataclass
@@ -409,11 +420,17 @@ def build_providers(settings: Settings) -> Providers:
 
 
 def _build_providers(settings: Settings, embedding: EmbeddingSettings) -> Providers:
+    shared_limit = asyncio.Semaphore(settings.rerank.max_concurrent)
     return Providers(
         llms=_build_llm_clients(settings),
         multimodal_llm=_multimodal_clients(settings),
         embedding=_embedding_or_none(embedding),
-        rerank=_rerank_or_none(settings),
+        rerank=_rerank_or_none(settings, shared_limit),
+        rerank_overrides={
+            kind: _rerank_or_none(settings, shared_limit, kind)
+            for kind in RERANK_SCENARIOS
+            if getattr(settings.rerank, kind).model_fields_set
+        },
     )
 
 
@@ -928,10 +945,12 @@ def _embedding_or_none(settings: EmbeddingSettings) -> EmbeddingProvider | None:
         return None
 
 
-def _rerank_or_none(settings: Settings) -> RerankProvider | None:
-    rerank = resolve_rerank_settings(settings)
+def _rerank_or_none(
+    settings: Settings, shared_limit: asyncio.Semaphore, scenario: str | None = None
+) -> RerankProvider | None:
+    rerank = resolve_rerank_settings(settings, scenario)
     try:
-        return build_rerank_provider(rerank)
+        return build_rerank_provider(rerank, shared_limit=shared_limit)
     except ValueError as exc:
         if rerank.provider_ref:
             raise
@@ -940,9 +959,13 @@ def _rerank_or_none(settings: Settings) -> RerankProvider | None:
 
 
 def _capabilities(settings: Settings, providers: Providers) -> Capabilities:
+    available = frozenset(
+        kind for kind in RERANK_SCENARIOS if providers.rerank_for(kind) is not None
+    )
     return Capabilities(
         embedding=providers.embedding is not None,
-        rerank=providers.rerank is not None,
+        rerank=bool(available),
+        rerank_scenarios=available,
         multimodal_llm=providers.multimodal_llm is not None,
         # Resolving it once here also pays the optional parser's heavy import
         # at startup rather than inside a request.
@@ -1062,6 +1085,7 @@ def _build_memory_service(
             cluster_store=stores.cluster,
             embedding=providers.embedding,
             reranker=providers.rerank,
+            rerank_for=providers.rerank_for,
             llm_client=providers.llms.search,
             decider_client=providers.llms.decider,
             tuning_source=SearchConfigSource().tuning,
@@ -1093,7 +1117,7 @@ def _build_knowledge_service(
         ),
         extractor=_knowledge_extractor(providers.llms.knowledge),
         embedding=providers.embedding,
-        reranker=providers.rerank,
+        reranker=providers.rerank_for("knowledge_topic"),
         recaller=KnowledgeTopicRecaller(
             RecallerDeps(tokenizer=tokenizer), indexes.knowledge_topic
         ),
