@@ -13,6 +13,7 @@ from everos.entrypoints.api.schemas import (
     CascadeHealthBlock,
     HealthCapabilities,
     HealthResponse,
+    InputLogHealthBlock,
     MemorizeQueueHealthBlock,
 )
 from everos.entrypoints.api.schemas.health import ResumeHealthBlock
@@ -43,6 +44,11 @@ async def health(app: ApplicationDep) -> HealthResponse:
         capabilities=HealthCapabilities(**dataclasses.asdict(report.providers)),
         disabled_features=report.disabled_features,
         resume=ResumeHealthBlock(**resume) if resume is not None else None,
+        input_log=(
+            None
+            if report.input_log is None
+            else InputLogHealthBlock(**dataclasses.asdict(report.input_log))
+        ),
         cascade=(
             None
             if report.cascade is None

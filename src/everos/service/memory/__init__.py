@@ -23,6 +23,7 @@ __all__ = [
     "ExtractionSupervisor",
     "FinishedMemcells",
     "FlushResult",
+    "InputLogHealth",
     "InputLogWriter",
     "MemorizeResult",
     "MemoryService",
@@ -53,6 +54,7 @@ from ._delete import Deleter
 from ._delete import DeleteResult as DeleteResult
 from ._extraction import ExtractionSupervisor as ExtractionSupervisor
 from ._extraction import FinishedMemcells as FinishedMemcells
+from ._input_log import InputLogHealth as InputLogHealth
 from ._input_log import InputLogWriter
 from ._memorize import Memorizer, flush_payload
 from ._models import FlushResult as FlushResult

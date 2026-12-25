@@ -5152,6 +5152,16 @@
                 "type": "null"
               }
             ]
+          },
+          "input_log": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InputLogHealthBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -5164,6 +5174,45 @@
         ],
         "title": "HealthResponse",
         "description": "Response schema for ``GET /health``.\n\nDeclared as a Pydantic model (not ``dict``) so the generated\nOpenAPI schema carries the full field shape — ``capabilities``,\n``disabled_features`` and ``cascade`` are typed. A bare ``-> dict``\nreturn type degrades the OpenAPI response to\n``additionalProperties: true``, which robs clients (and codegen) of\nany structure to lean on."
+      },
+      "InputLogHealthBlock": {
+        "properties": {
+          "failed_writes": {
+            "type": "integer",
+            "title": "Failed Writes"
+          },
+          "last_failure_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Failure At"
+          },
+          "last_failure_request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Failure Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "failed_writes",
+          "last_failure_at",
+          "last_failure_request_id"
+        ],
+        "title": "InputLogHealthBlock",
+        "description": "Historical best-effort raw input-log write failures."
       },
       "KnowledgeSearchRequest": {
         "properties": {

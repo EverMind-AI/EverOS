@@ -118,6 +118,14 @@ class ResumeHealthBlock(BaseModel):
     last_error: str | None
 
 
+class InputLogHealthBlock(BaseModel):
+    """Historical best-effort raw input-log write failures."""
+
+    failed_writes: int
+    last_failure_at: datetime | None
+    last_failure_request_id: str | None
+
+
 class HealthResponse(BaseModel):
     """Response schema for ``GET /health``.
 
@@ -144,3 +152,5 @@ class HealthResponse(BaseModel):
     """Present while the started application runs the memorize queue."""
     resume: ResumeHealthBlock | None = None
     """Latest startup resume result; ``None`` before the service starts."""
+    input_log: InputLogHealthBlock | None = None
+    """Historical input-log write failures since process start."""

@@ -15,6 +15,7 @@ import json
 import os
 import shutil
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,15 @@ _LOG_DIR = ".input_log"
 _PRIVATE_DIR = 0o700
 _PRIVATE_FILE = 0o600
 _POSIX = os.name == "posix"
+
+
+@dataclass(frozen=True)
+class InputLogHealth:
+    """Process-local visibility into best-effort input-log losses."""
+
+    failed_writes: int
+    last_failure_at: dt.datetime | None
+    last_failure_request_id: str | None
 
 
 class InputLogWriter:
@@ -46,6 +56,17 @@ class InputLogWriter:
         self._app_dir = app_dir
         self._project_dir = project_dir
         self._locks: dict[Path, asyncio.Lock] = {}
+        self._failed_writes = 0
+        self._last_failure_at: dt.datetime | None = None
+        self._last_failure_request_id: str | None = None
+
+    def health(self) -> InputLogHealth:
+        """Return historical write failures since this process started."""
+        return InputLogHealth(
+            failed_writes=self._failed_writes,
+            last_failure_at=self._last_failure_at,
+            last_failure_request_id=self._last_failure_request_id,
+        )
 
     def _lock_for(self, directory: Path) -> asyncio.Lock:
         lock = self._locks.get(directory)
@@ -61,6 +82,9 @@ class InputLogWriter:
         try:
             await self._write(payload, request_id=request_id)
         except Exception as exc:  # pragma: no cover - defensive boundary
+            self._failed_writes += 1
+            self._last_failure_at = get_now_with_timezone()
+            self._last_failure_request_id = request_id
             logger.error(
                 "input_log_write_failed",
                 request_id=request_id,
