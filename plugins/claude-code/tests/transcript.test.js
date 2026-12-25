@@ -46,6 +46,55 @@ test("sliceTurn stops at the next turn, so a queued prompt is not swallowed", ()
   assert.deepEqual(second.map((e) => e.type), ["user", "assistant"]);
 });
 
+const queued = (prompt, extra = {}) => ({
+  type: "attachment", isSidechain: false, timestamp: "2026-09-10T10:00:02.000Z",
+  attachment: { type: "queued_command", commandMode: "prompt", prompt, ...extra },
+});
+const opening = { type: "user", isSidechain: false, promptId: "p1", promptSource: "typed", timestamp: "2026-09-10T10:00:00.000Z", message: { role: "user", content: "rename the flag" } };
+const reply = (text, second) => ({
+  type: "assistant", isSidechain: false, requestId: `r${second}`, timestamp: `2026-09-10T10:00:0${second}.000Z`,
+  message: { role: "assistant", content: [{ type: "text", text }] },
+});
+
+test("a prompt sent while the turn is running is stored as the user's, in order", () => {
+  const turn = [
+    opening,
+    reply("On it.", 1),
+    queued("keep the old name as an alias"),
+    queued([{ type: "text", text: "and update the docs" }, { type: "image", source: {} }], { origin: { kind: "human" } }),
+    reply("Done.", 3),
+  ];
+  assert.deepEqual(toEverosMessages(turn, IDS).map((m) => [m.sender_id, m.role, m.content]), [
+    ["tester", "user", "rename the flag"],
+    ["claude-code", "assistant", "On it."],
+    ["tester", "user", "keep the old name as an alias"],
+    ["tester", "user", "and update the docs"],
+    ["claude-code", "assistant", "Done."],
+  ]);
+});
+
+test("a queued command the user did not write is not stored", () => {
+  const turn = [
+    opening,
+    queued("<task-notification>build finished</task-notification>", { commandMode: "task-notification", origin: { kind: "task-notification" } }),
+    queued("report from a teammate", { origin: { kind: "peer", from: "a1" } }),
+    queued("host reminder", { isMeta: true }),
+    { type: "attachment", isSidechain: false, attachment: { type: "todo_reminder", prompt: "not a prompt" } },
+    reply("Done.", 3),
+  ];
+  assert.deepEqual(toEverosMessages(turn, IDS).map((m) => m.content), ["rename the flag", "Done."]);
+});
+
+test("readTurn waits for the reply to a mid-turn prompt", async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "everos-queued-")), "t.jsonl");
+  const write = (entries) => fs.writeFileSync(file, entries.map((e) => JSON.stringify(e)).join("\n"));
+  const partial = [opening, reply("On it.", 1), queued("keep the old name as an alias")];
+  write(partial);
+  setTimeout(() => write([...partial, reply("Done.", 3)]), 30);
+  const turn = await readTurn(file, "p1", { attempts: 20, delayMs: 20 });
+  assert.equal(toEverosMessages(turn, IDS).at(-1).content, "Done.");
+});
+
 test("sliceTurn returns nothing for an unknown prompt id", () => {
   assert.deepEqual(sliceTurn(parseTranscript(raw), "no-such-prompt"), []);
 });

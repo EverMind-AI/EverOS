@@ -321,7 +321,8 @@ top-level entries. User entries additionally carry `promptId`.
 | `assistant` entry, `tool_use` blocks | appended to the same assistant message as `tool_calls: [{id, type: "function", function: {name, arguments: JSON.stringify(input)}}]`; `content` may be `""` |
 | `user` entry, `tool_result` blocks | one `{role: "tool", sender_id: "claude-code", tool_call_id: <tool_use_id>, content: <text>}` per block; `is_error` ⇒ content prefixed `[tool error] ` |
 | `thinking` blocks | dropped |
-| `attachment`, `system`, `queue-operation`, `last-prompt`, … entries | dropped |
+| `attachment` entry, `queued_command` with `commandMode: "prompt"` | `{role: "user", sender_id: <user_id>, content: <text>}`: a prompt sent while the turn was running, which has no `user` entry. Dropped when `isMeta` is set or `origin` is not human |
+| other `attachment`, `system`, `queue-operation`, `last-prompt`, … entries | dropped |
 | `isSidechain: true` | dropped (subagent traffic; `SubagentStop` is not hooked) |
 | `timestamp` | ISO → Unix ms; missing ⇒ previous + 1 |
 
