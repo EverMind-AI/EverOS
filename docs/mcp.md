@@ -95,6 +95,12 @@ Both transports expose eight memory tools over EverOS's `/api/v2/memory/*` API:
   trajectory recording), with background `add_memory` by default (`wait=true`
   to wait for flush).
 
+`everos-mcp` also has five read-only tools over the [knowledge base](knowledge.md)
+endpoints under `/api/v2/knowledge/*`, for a self-hosted server: `knowledge_search`,
+`knowledge_list_categories`, `knowledge_list_documents`, `knowledge_get_document`, and
+`knowledge_get_topic`. With them the assistant can browse and read the documents you
+uploaded as well as search them.
+
 Hosts that follow the server's MCP instructions can read the profile when it
 helps answer a request, save new facts, and recall relevant context. See the
 [everos-mcp README](../plugins/mcp/README.md#tools) for full `everos-mcp` tool
@@ -118,6 +124,9 @@ details.
 - **Trajectories only become cases when they pass the quality gate.** Short or
   straightforward runs are stored as episodes but produce no reusable case, so
   `recall_agent_experience` stays empty until a substantial task has been recorded.
+- **The knowledge base is shared within its app and project.** The `everos-mcp` knowledge
+  tools send `EVEROS_APP_ID` and `EVEROS_PROJECT_ID` but no user ID. `knowledge_search`
+  needs an embedding and a rerank provider; the other knowledge tools do not.
 
 ## Remote hosts
 
