@@ -138,7 +138,9 @@ def _normalize_tool_calls(raw_tool_calls: Sequence[Any]) -> list[dict[str, Any]]
     return normalized
 
 
-def _normalize_content_parts(parts: Sequence[Any]) -> list[dict[str, Any]]:
+def _normalize_content_parts(
+    parts: Sequence[Any], *, keep_blank_text: bool = False
+) -> list[dict[str, Any]]:
     """Convert OpenAI or EverOS multipart content lists into ``ContentItemDTO``."""
     out: list[dict[str, Any]] = []
     for part in parts:
@@ -148,7 +150,7 @@ def _normalize_content_parts(parts: Sequence[Any]) -> list[dict[str, Any]]:
 
         if part_type == "text":
             text = _msg_get(part, "text")
-            if isinstance(text, str) and text.strip():
+            if isinstance(text, str) and (keep_blank_text or text.strip()):
                 out.append({"type": "text", "text": text})
             continue
 
@@ -251,11 +253,22 @@ def _normalize_messages(
         has_content: bool
         if isinstance(raw_content, str):
             msg_content = raw_content
-            has_content = bool(raw_content.strip())
+            has_content = msg_role == "tool" or bool(raw_content.strip())
         elif isinstance(raw_content, Sequence) and not isinstance(
             raw_content, (bytes, bytearray)
         ):
-            parts = _normalize_content_parts(raw_content)
+            # Whitespace-only parts can be meaningful inside a user's text.
+            # Continue skipping messages made entirely of blank text.
+            keep_blanks = msg_role == "tool" or (
+                msg_role == "user"
+                and any(
+                    _msg_get(part, "type") == "text"
+                    and isinstance(text := _msg_get(part, "text"), str)
+                    and text.strip()
+                    for part in raw_content
+                )
+            )
+            parts = _normalize_content_parts(raw_content, keep_blank_text=keep_blanks)
             msg_content = parts
             has_content = bool(parts)
         else:
@@ -407,6 +420,25 @@ def _to_add_result(
         flush_status=flush_status,
         flush_request_id=flush_request_id,
         raw=payload,
+    )
+
+
+def _flush_error(
+    session_id: str, payload: dict[str, Any], exc: EverOSClientError
+) -> EverOSClientError:
+    """Keep the accepted add distinguishable from a failed follow-up flush."""
+    added = _to_add_result(session_id, payload)
+    state = "saved"
+    if added.status == "queued":
+        state = f"queued (request_id={added.request_id})"
+    return EverOSClientError(
+        f"Messages {state} under session {session_id!r}, "
+        f"but follow-up flush failed: {exc}",
+        status_code=exc.status_code,
+        code=exc.code,
+        detail=exc.detail,
+        session_id=session_id,
+        add_result=added,
     )
 
 
@@ -850,14 +882,7 @@ class EverOS(_ClientConfigMixin):
                     resolved_session, app_id=app_id, project_id=project_id
                 )
             except EverOSClientError as exc:
-                raise EverOSClientError(
-                    f"Messages saved under session {resolved_session!r}, "
-                    f"but follow-up flush failed: {exc}",
-                    status_code=exc.status_code,
-                    code=exc.code,
-                    detail=exc.detail,
-                    session_id=resolved_session,
-                ) from exc
+                raise _flush_error(resolved_session, payload, exc) from exc
             flush_status = flushed.status
             flush_pending = flushed.pending
             flush_request_id = flushed.request_id
@@ -1124,14 +1149,7 @@ class AsyncEverOS(_ClientConfigMixin):
                     resolved_session, app_id=app_id, project_id=project_id
                 )
             except EverOSClientError as exc:
-                raise EverOSClientError(
-                    f"Messages saved under session {resolved_session!r}, "
-                    f"but follow-up flush failed: {exc}",
-                    status_code=exc.status_code,
-                    code=exc.code,
-                    detail=exc.detail,
-                    session_id=resolved_session,
-                ) from exc
+                raise _flush_error(resolved_session, payload, exc) from exc
             flush_status = flushed.status
             flush_pending = flushed.pending
             flush_request_id = flushed.request_id

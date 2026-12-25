@@ -14,8 +14,8 @@ Rules, per ``(app_id, project_id, sender_id)``:
   batch than its sender's first named line is named too.
 - A message without a name takes its sender's: the batch's when the sender
   was named in it, else the stored one; with neither, the message's
-  ``sender_name_fallback`` (set by the device use case, never by a client:
-  :mod:`everos.memory.device`), which is not stored; with none of those it
+  ``sender_name_fallback`` (set by the device and built-in MCP adapters),
+  which is not stored; with none of those it
   stays ``None`` and its line falls back to ``sender_id``.
 """
 

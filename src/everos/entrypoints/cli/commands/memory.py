@@ -97,7 +97,7 @@ def _make_client(
 
 
 def _echo_client_error(exc: EverOSClientError, safe_url: str) -> None:
-    if exc.status_code is None and exc.code != "TIMEOUT":
+    if exc.session_id is None and exc.status_code is None and exc.code != "TIMEOUT":
         typer.secho(
             f"Error: could not reach EverOS server at {safe_url}.\n"
             f"Details: {exc.detail or exc}\n"
@@ -266,9 +266,17 @@ def register(parent: typer.Typer) -> None:
             if role == "user"
             else f"agent={effective_agent or 'assistant'}"
         )
-        suffix = f", flush={result.flush_status}" if result.flush_status else ""
+        state = (
+            f"Queued (request_id={result.request_id}"
+            if result.status == "queued"
+            else f"Saved ({result.status}"
+        )
+        if result.flush_status:
+            state += f", flush={result.flush_status}"
+        if result.flush_status == "queued":
+            state += f", flush_request_id={result.flush_request_id}"
         typer.secho(
-            f"Saved ({result.status}{suffix}) — session={result.session_id}, "
+            f"{state}) — session={result.session_id}, "
             f"{owner_label}, messages={result.message_count}",
             fg=typer.colors.GREEN,
         )

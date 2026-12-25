@@ -593,3 +593,42 @@ async def test_async_client_add_with_flush_and_transport_error() -> None:
         with pytest.raises(EverOSClientError) as exc_info:
             await mem.health()
         assert exc_info.value.status_code is None
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_queued_add_preserves_task_on_failed_flush(asynchronous: bool) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/add"):
+            return httpx.Response(
+                202,
+                json={
+                    "request_id": "job-1",
+                    "data": {"status": "queued", "message_count": 1, "pending": 1},
+                },
+            )
+        return httpx.Response(
+            429, json={"error": {"code": "QUEUE_SATURATED", "message": "full"}}
+        )
+
+    options = {
+        "base_url": "http://testserver",
+        "transport": httpx.MockTransport(handler),
+    }
+    with pytest.raises(EverOSClientError) as error:
+        if asynchronous:
+            async with httpx.AsyncClient(**options) as raw:
+                await AsyncEverOS(http_client=raw).add(
+                    "hello", flush=True, async_mode=True
+                )
+        else:
+            with httpx.Client(**options) as raw:
+                EverOS(http_client=raw).add("hello", flush=True, async_mode=True)
+    assert error.value.status_code == 429
+    assert error.value.code == "QUEUE_SATURATED"
+    assert error.value.session_id and error.value.session_id in str(error.value)
+    assert "queued" in str(error.value).lower()
+    assert "job-1" in str(error.value)
+    assert "saved" not in str(error.value).lower()
+    assert error.value.add_result is not None
+    assert error.value.add_result.status == "queued"
+    assert error.value.add_result.request_id == "job-1"

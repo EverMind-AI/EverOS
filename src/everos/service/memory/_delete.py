@@ -29,8 +29,8 @@ from __future__ import annotations
 __all__ = ["DeleteResult", "Deleter"]
 
 import re
-from collections.abc import Awaitable, Mapping, Sequence
-from contextlib import AsyncExitStack
+from collections.abc import AsyncIterator, Awaitable, Mapping, Sequence
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -287,18 +287,28 @@ class Deleter:
 
     async def _session(self, session: SessionKey) -> list[tuple[Scope, Removed]]:
         """Delete one conversation everywhere, under its memorize lock."""
+        async with self.idle_session(session):
+            return await _incomplete(self._purge_session(session))
+
+    @asynccontextmanager
+    async def idle_session(self, session: SessionKey) -> AsyncIterator[None]:
+        """Exclude new cuts and queue admissions until the deletion completes."""
         inbox = self._stores.memorize_inbox
         if await inbox.count_pending(session):
             raise SessionBusyError(_QUEUED)
         key = session_key(session.app_id, session.project_id, session.session_id)
-        try:
-            async with LOCKS.hold("session", key, max_wait=self._wait):
-                # A request queued while this one waited for the lock.
-                if await inbox.count_pending(session):
-                    raise SessionBusyError(_QUEUED)
-                return await _incomplete(self._purge_session(session))
-        except TimeoutError:  # only the wait for the lock raises it here
-            raise SessionBusyError(_LOCKED) from None
+        async with AsyncExitStack() as stack:
+            try:
+                for kind in ("session", "session-inbox"):
+                    await stack.enter_async_context(
+                        LOCKS.hold(kind, key, max_wait=self._wait)
+                    )
+            except TimeoutError:
+                raise SessionBusyError(_LOCKED) from None
+            # A request may have queued while we waited for the session.
+            if await inbox.count_pending(session):
+                raise SessionBusyError(_QUEUED)
+            yield
 
     async def _purge_session(self, session: SessionKey) -> list[tuple[Scope, Removed]]:
         await self._delete_input_log(session)

@@ -32,6 +32,7 @@ import datetime as dt
 from typing import Any
 
 from everos.config import AsyncQueueSettings
+from everos.core.locks import LOCKS, session_key
 from everos.core.observability.logging import get_logger
 from everos.core.purge_marks import PurgeMarks
 from everos.core.utils.datetime import get_utc_now
@@ -149,15 +150,19 @@ class MemorizeQueueWorker:
             project_id=str(payload.get("project_id", "default")),
             session_id=str(payload["session_id"]),
         )
-        pending = await admit(self._inbox, session, self._cfg)
-        row = await self._inbox.enqueue(
-            session,
-            request_id=request_id,
-            is_final=is_final,
-            defer_extraction=defer_extraction,
-            payload_json=body,
-            message_count=len(payload.get("messages") or []),
-        )
+        # Serialize with deletion's final inbox check, without making queue
+        # admission wait for an ordinary boundary cut on the session lock.
+        key = session_key(session.app_id, session.project_id, session.session_id)
+        async with LOCKS.hold("session-inbox", key):
+            pending = await admit(self._inbox, session, self._cfg)
+            row = await self._inbox.enqueue(
+                session,
+                request_id=request_id,
+                is_final=is_final,
+                defer_extraction=defer_extraction,
+                payload_json=body,
+                message_count=len(payload.get("messages") or []),
+            )
         self._wake.set()
         if self._task is not None and self._task.done():
             await self.ensure_running()  # a dead loop heals on the next use

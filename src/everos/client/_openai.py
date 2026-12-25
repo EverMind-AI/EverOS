@@ -194,8 +194,18 @@ def _normalize_input_message(msg: Any) -> dict[str, Any] | None:
     """Convert one input Chat Completions message into an EverOS-ready dict."""
     role = _msg_get(msg, "role")
     if role == "user":
-        text = _extract_text(_msg_get(msg, "content"))
-        return {"role": "user", "content": text} if text else None
+        # Recall trims the prompt. Save the original text and its part
+        # boundaries, without forwarding attachments to memory.
+        content = _msg_get(msg, "content")
+        if isinstance(content, str):
+            return {"role": role, "content": content} if content.strip() else None
+        if isinstance(content, Sequence) and not isinstance(
+            content, (bytes, bytearray)
+        ):
+            parts = [part for part in content if _msg_get(part, "type") == "text"]
+            if parts:
+                return {"role": role, "content": parts}
+        return None
     if role == "assistant":
         text = _extract_text(_msg_get(msg, "content"))
         tool_calls = _serialize_tool_calls(_msg_get(msg, "tool_calls"))
@@ -212,7 +222,9 @@ def _normalize_input_message(msg: Any) -> dict[str, Any] | None:
         return {
             "role": "tool",
             "tool_call_id": str(tool_call_id),
-            "content": _extract_text(_msg_get(msg, "content")),
+            # Preserve significant whitespace (e.g. indented source) and text
+            # parts. The SDK already normalizes linked tool results.
+            "content": _msg_get(msg, "content"),
         }
     return None
 
@@ -226,9 +238,9 @@ def _build_capture_turn(
 
     Returns ``(turn_rows, new_tool_call_ids, reply_has_tool_calls)``.
 
-    When continuing a function-calling loop (trailing ``role == "tool"`` rows):
+    When continuing a function-calling loop (possibly with a user follow-up):
     - If every trailing ``tool_call_id`` was already recorded on the preceding
-      wrapped call, emit only the new ``tool`` rows plus the new assistant
+      wrapped call, emit only new results, follow-ups and the new assistant
       response (avoiding duplicate user/assistant entries).
     - Otherwise (e.g., fresh wrapper instance), emit from the latest ``user``
       row through all intermediate ``assistant(tool_calls)`` and ``tool`` rows
@@ -240,29 +252,26 @@ def _build_capture_turn(
 
     captured_set = set(captured_tool_call_ids)
     turn: list[dict[str, Any]] = []
-    if _msg_get(non_system[-1], "role") == "tool":
-        trailing_tools: list[dict[str, Any]] = []
-        idx = len(non_system) - 1
-        while idx >= 0 and _msg_get(non_system[idx], "role") == "tool":
-            normalized = _normalize_input_message(non_system[idx])
-            if normalized is not None:
-                trailing_tools.append(normalized)
-            idx -= 1
-        trailing_tools.reverse()
-        trailing_ids = {str(t["tool_call_id"]) for t in trailing_tools}
-
-        if trailing_ids and trailing_ids.issubset(captured_set):
-            turn.extend(trailing_tools)
-        else:
-            start = 0
-            for pos in range(len(non_system) - 1, -1, -1):
-                if _msg_get(non_system[pos], "role") == "user":
-                    start = pos
+    start = len(non_system)
+    while start and _msg_get(non_system[start - 1], "role") in ("tool", "user"):
+        start -= 1
+    # Tool results can be followed by another user instruction before create().
+    trailing_ids = {
+        str(_msg_get(msg, "tool_call_id"))
+        for msg in non_system[start:]
+        if _msg_get(msg, "role") == "tool"
+    }
+    if trailing_ids:
+        if not trailing_ids.issubset(captured_set):
+            # A fresh wrapper must also capture the original user and calls.
+            while start:
+                start -= 1
+                if _msg_get(non_system[start], "role") == "user":
                     break
-            for msg in non_system[start:]:
-                normalized = _normalize_input_message(msg)
-                if normalized is not None:
-                    turn.append(normalized)
+        for msg in non_system[start:]:
+            normalized = _normalize_input_message(msg)
+            if normalized is not None:
+                turn.append(normalized)
     else:
         for msg in reversed(non_system):
             if _msg_get(msg, "role") == "user":
@@ -520,17 +529,19 @@ def wrap_openai(
     openai_client: Any,
     everos_client: EverOS | AsyncEverOS,
     *,
-    user_id: str = "default-user",
+    user_id: str | None = None,
     session_id: str | None = None,
     recall_limit: int = 5,
     method: str = "hybrid",
     include_profile: bool = True,
     auto_memorize: bool = True,
     flush: bool = False,
-    app_id: str = "default",
-    project_id: str = "default",
+    app_id: str | None = None,
+    project_id: str | None = None,
 ) -> Any:
     """Return a drop-in proxy around ``openai_client`` with automatic EverOS memory.
+
+    Omitted user, app and project IDs inherit the EverOS client's scope.
 
     Raises:
         TypeError: If a synchronous OpenAI client is paired with
@@ -555,15 +566,15 @@ def wrap_openai(
         openai_client.chat.completions,
         everos_client,
         is_async=openai_is_async,
-        user_id=user_id,
+        user_id=(user_id or "").strip() or everos_client._user_id or "default-user",
         session_id=resolved_session,
         recall_limit=recall_limit,
         method=method,
         include_profile=include_profile,
         auto_memorize=auto_memorize,
         flush=flush,
-        app_id=app_id,
-        project_id=project_id,
+        app_id=app_id or everos_client._app_id,
+        project_id=project_id or everos_client._project_id,
     )
     wrapped_chat = _WrappedChat(openai_client.chat, wrapped_completions)
     return _WrappedOpenAI(openai_client, wrapped_chat)
