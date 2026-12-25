@@ -88,6 +88,29 @@ class TestLifecycle(unittest.TestCase):
         self.assertTrue(provider.is_available())
         self.assertEqual(fake.calls, [])
 
+    def test_initialize_survives_loader_binding_provision_as_module(self):
+        provider = mod.EverosMemoryProvider()
+        real_spawn = mod._spawn_daemon
+        real_provision = mod.provision
+        real_provision_everos = mod.provision_everos
+        calls = []
+
+        def fake_provision(*args, **kwargs):
+            calls.append((args, kwargs))
+            return provision_mod.ProvisionResult("failed", "stubbed")
+
+        mod._spawn_daemon = lambda fn: fn()
+        mod.provision = provision_mod
+        mod.provision_everos = fake_provision
+        try:
+            provider.initialize("session-1", hermes_home=self.tmp.name)
+        finally:
+            mod._spawn_daemon = real_spawn
+            mod.provision = real_provision
+            mod.provision_everos = real_provision_everos
+
+        self.assertEqual(len(calls), 1)
+
     def test_initialize_stores_and_clips_session_id(self):
         provider, _ = make_provider(self.tmp.name)
         self.assertEqual(provider._sid, "session-1")
