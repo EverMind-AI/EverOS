@@ -153,6 +153,25 @@ class TestPrefetch(unittest.TestCase):
         self.assertIn("c1", block)
         self.assertTrue(block.startswith(mod.MEMORY_OPEN))
 
+    def test_flush_timeout_config_round_trip_reaches_http(self):
+        from unittest.mock import patch
+
+        field = next((f for f in self.provider.get_config_schema()
+                      if f["key"] == "flush_timeout_s"), {})
+        for value, expected in ((None, 10), (field.get("default"), 10),
+                                ("30", 30), (300, 300), (300.01, 10),
+                                ("0.5", 0.5), (True, 10), (False, 10),
+                                (10**400, 10), ("inf", 10), ("nan", 10),
+                                ("-inf", 10), (0, 10), (-1, 10), ("bad", 10)):
+            with self.subTest(value=value):
+                self.provider.save_config({"flush_timeout_s": value}, self.tmp.name)
+                self.provider._cfg = mod.load_config(self.tmp.name)
+                self.provider._client = client_mod.EverosClient("http://example.invalid")
+                with patch.object(self.provider._client, "_call", return_value=(200, {"data": {}})) as http:
+                    self.provider.on_session_end([])
+                http.assert_called_once()
+                self.assertEqual(http.call_args.args[-1], expected)
+
     def test_fail_open_on_search_error(self):
         self.fake.search_results = {
             "user": client_mod.EverosError(0, "NETWORK_ERROR", "down"),
@@ -396,7 +415,7 @@ class TestConfigAndSchema(unittest.TestCase):
         keys = {f["key"] for f in mod.EverosMemoryProvider().get_config_schema()}
         self.assertEqual(
             keys,
-            {"base_url", "user_id", "agent_id", "query_max_units", "everos_dir", "start_cmd"},
+            {"base_url", "user_id", "agent_id", "query_max_units", "flush_timeout_s", "everos_dir", "start_cmd"},
         )
 
 

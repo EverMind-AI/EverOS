@@ -38,8 +38,12 @@ install command above.
 | `user_id` | OS account | Developer identity for the user track |
 | `agent_id` | `hermes` | Constant pooled agent identity |
 | `query_max_units` | `500` | Weighted recall-query clip (CJK char = 2 units) |
+| `flush_timeout_s` | `10` | Synchronous `/flush` HTTP timeout in seconds; finite values in `(0, 300]` only, otherwise `10`. |
 | `everos_dir` | — | EverOS checkout, for auto-start from its venv |
 | `start_cmd` | `everos server start` | Auto-start command (quote spaced paths) |
+
+Larger flush timeouts can delay session end or compaction. A timeout leaves
+the server outcome unknown and does not change capture durability.
 
 ## What data leaves the device
 
