@@ -8,10 +8,8 @@ same view the server logs at startup.
 from __future__ import annotations
 
 import asyncio
-import logging
 import os
 from collections.abc import Sequence
-from contextlib import redirect_stderr, redirect_stdout
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
@@ -20,6 +18,7 @@ import typer
 from everos.config import LLMTask, Settings
 from everos.config.settings import resolve_root
 from everos.core.errors import LLMNotConfiguredError
+from everos.core.observability.logging import suppress_cli_diagnostics
 from everos.core.utils.redact import redact_value
 from everos.entrypoints.cli._process import configure_interactive
 from everos.service import (
@@ -241,20 +240,9 @@ def check(
 ) -> None:
     """Validate model routes offline or explicitly probe their destinations."""
     try:
-        settings = Settings(_everos_root=resolve_root(root))
-        # Keep provider diagnostics (including SDK prints) out of this CLI,
-        # even in verbose mode. Restore the caller's log level on every exit.
-        previous = logging.root.manager.disable
-        try:
-            logging.disable(logging.CRITICAL)
-            with (
-                open(os.devnull, "w") as sink,
-                redirect_stdout(sink),
-                redirect_stderr(sink),
-            ):
-                results = asyncio.run(check_model_routes(settings, remote=remote))
-        finally:
-            logging.disable(previous)
+        with suppress_cli_diagnostics():
+            settings = Settings(_everos_root=resolve_root(root))
+            results = asyncio.run(check_model_routes(settings, remote=remote))
     except (ValueError, OSError):
         typer.echo(
             "Invalid configuration. Check everos.toml and environment settings.",

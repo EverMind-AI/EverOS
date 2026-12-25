@@ -104,7 +104,9 @@ def _message(mime: str) -> LLMMessage:
     )
 
 
-def _validate_url(url: str | None) -> None:
+def _validate_destination(model: str | None, url: str | None) -> None:
+    if not model or not model.strip():
+        raise ValueError("Missing model")
     parsed = httpx.URL(url or "")
     if parsed.scheme not in {"http", "https"} or not parsed.host or parsed.userinfo:
         raise ValueError("Invalid model destination")
@@ -119,7 +121,7 @@ def _media_type(task: str) -> str:
 
 
 async def check_model_routes(
-    settings: Settings, *, remote: bool
+    settings: Settings, *, remote: bool, timeout_seconds: float = _TIMEOUT
 ) -> list[tuple[str, str]]:
     """Return safe status and route names for each distinct request."""
     probes: list[_Probe] = []
@@ -146,7 +148,7 @@ async def check_model_routes(
                 if is_chat or route.headers is not None or route.settings.api_key:
                     raise
                 continue
-            _validate_url(config.base_url)
+            _validate_destination(config.model, config.base_url)
             mime = "" if is_chat else _media_type(task)
             config = replace(
                 config,
@@ -168,7 +170,7 @@ async def check_model_routes(
         section = "embedding"
         embedding = resolve_embedding_settings(settings)
         if embedding.provider_ref or embedding.api_key:
-            _validate_url(embedding.base_url)
+            _validate_destination(embedding.model, embedding.base_url)
             embedder = build_embedding_provider(
                 embedding.model_copy(update={"max_retries": 0})
             )
@@ -187,7 +189,7 @@ async def check_model_routes(
             rank = resolve_rerank_settings(settings, kind)
             if not (rank.provider_ref or rank.api_key or rank.provider == "vllm"):
                 continue
-            _validate_url(rank.base_url)
+            _validate_destination(rank.model, rank.base_url)
             rank = rank.model_copy(update={"sources": {}, "max_retries": 0})
             key = rank.model_dump(exclude={"provider_ref", "endpoint"})
             if duplicate(section, "rerank", key):
@@ -210,7 +212,7 @@ async def check_model_routes(
     async def run(probe: _Probe) -> tuple[str, str]:
         labels = ", ".join(probe.labels)
         try:
-            async with limit, asyncio.timeout(_TIMEOUT):
+            async with limit, asyncio.timeout(timeout_seconds):
                 await probe.send()
         except TimeoutError:
             return "timeout", labels

@@ -259,3 +259,35 @@ def test_remote_deadline_cancels_stalled_calls(
     assert result.exit_code == 1
     assert "timeout" in result.output
     assert pending == 0
+
+
+def test_invalid_environment_fails_without_printing_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("EVEROS_PROVIDERS", "secret-invalid-json")
+    result = _check(tmp_path, "--remote")
+    assert result.exit_code == 2
+    assert "secret-invalid-json" not in result.output
+
+
+@pytest.mark.parametrize("section", ["llm", "multimodal"])
+def test_blank_model_rejected_before_remote_checks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, section: str
+) -> None:
+    config = '[llm]\napi_key = "test"\n'
+    if section == "multimodal":
+        config += '[multimodal]\napi_key = "media"\n'
+    (tmp_path / "everos.toml").write_text(config + 'model = "   "\n')
+    calls = []
+
+    async def send(
+        client: httpx.AsyncClient, request: httpx.Request, **kwargs: object
+    ) -> httpx.Response:
+        calls.append(request.url.host)
+        raise AssertionError("no request expected")
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    result = _check(tmp_path, "--remote")
+    assert result.exit_code == 2
+    assert section in result.output
+    assert not calls

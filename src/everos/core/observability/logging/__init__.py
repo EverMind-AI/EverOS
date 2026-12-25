@@ -13,5 +13,11 @@ External usage:
 from .factory import bound_log_context as bound_log_context
 from .factory import configure_logging as configure_logging
 from .factory import get_logger as get_logger
+from .factory import suppress_cli_diagnostics as suppress_cli_diagnostics
 
-__all__ = ["bound_log_context", "configure_logging", "get_logger"]
+__all__ = [
+    "bound_log_context",
+    "configure_logging",
+    "get_logger",
+    "suppress_cli_diagnostics",
+]
