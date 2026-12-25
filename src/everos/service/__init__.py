@@ -48,6 +48,7 @@ from .bootstrap import LLMTaskResolution as LLMTaskResolution
 from .bootstrap import Providers as Providers
 from .bootstrap import build_application as build_application
 from .bootstrap import build_providers as build_providers
+from .bootstrap import check_model_routes as check_model_routes
 from .bootstrap import configure_process as configure_process
 from .bootstrap import describe_llm_tasks as describe_llm_tasks
 from .bootstrap import describe_multimodal_tasks as describe_multimodal_tasks
@@ -174,6 +175,7 @@ __all__ = [
     "VectorsPhaseResult",
     "build_application",
     "build_providers",
+    "check_model_routes",
     "compute_disabled_features",
     "configure_process",
     "describe_llm_tasks",

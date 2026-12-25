@@ -1,4 +1,4 @@
-"""``everos config show`` — display effective configuration.
+"""Display effective configuration or explicitly check model destinations.
 
 The ``[llm.<task>]`` sections are not dumped raw: each task is shown as it
 resolves -- model, endpoint host and the section every field came from -- the
@@ -8,20 +8,23 @@ same view the server logs at startup.
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from collections.abc import Sequence
+from contextlib import redirect_stderr, redirect_stdout
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 import typer
 
-from everos.config import LLMTask
+from everos.config import LLMTask, Settings
 from everos.config.settings import resolve_root
 from everos.core.errors import LLMNotConfiguredError
 from everos.core.utils.redact import redact_value
 from everos.entrypoints.cli._process import configure_interactive
 from everos.service import (
     RERANK_SCENARIOS,
+    check_model_routes,
     describe_llm_tasks,
     describe_multimodal_tasks,
     embedding_endpoint_warning,
@@ -227,3 +230,40 @@ def _echo_llm_tasks(resolutions: Sequence[LLMTaskResolution], section: str) -> N
             "  # the LLM keys of [decider] are deprecated: move them to [llm.decider]"
         )
     typer.echo()
+
+
+@app.command("check")
+def check(
+    root: str | None = typer.Option(None, "--root", help="Memory root directory"),
+    remote: bool = typer.Option(
+        False, "--remote", help="Send small, potentially billable model requests."
+    ),
+) -> None:
+    """Validate model routes offline or explicitly probe their destinations."""
+    try:
+        settings = Settings(_everos_root=resolve_root(root))
+        # Keep provider diagnostics (including SDK prints) out of this CLI,
+        # even in verbose mode. Restore the caller's log level on every exit.
+        previous = logging.root.manager.disable
+        try:
+            logging.disable(logging.CRITICAL)
+            with (
+                open(os.devnull, "w") as sink,
+                redirect_stdout(sink),
+                redirect_stderr(sink),
+            ):
+                results = asyncio.run(check_model_routes(settings, remote=remote))
+        finally:
+            logging.disable(previous)
+    except (ValueError, OSError):
+        typer.echo(
+            "Invalid configuration. Check everos.toml and environment settings.",
+            err=True,
+        )
+        raise typer.Exit(code=2) from None
+    for status, label in results:
+        typer.echo(f"{status}: {label}")
+    if any(status == "invalid" for status, _ in results):
+        raise typer.Exit(code=2)
+    if any(status in {"failed", "timeout"} for status, _ in results):
+        raise typer.Exit(code=1)

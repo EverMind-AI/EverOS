@@ -39,6 +39,7 @@ __all__ = [
     "build_application",
     "build_providers",
     "build_replay_engine",
+    "check_model_routes",
     "configure_process",
     "describe_llm_tasks",
     "describe_multimodal_tasks",
@@ -88,6 +89,7 @@ from everos.component.parser import (
     build_raw_file,
     parser_available,
 )
+from everos.component.preflight import check_model_routes
 from everos.component.rerank import (
     RERANK_SCENARIOS,
     RerankProvider,

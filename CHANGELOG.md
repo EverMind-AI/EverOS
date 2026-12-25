@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Model preflight** (#666). Run `everos config check` for offline validation
+  or add `--remote` for bounded, potentially billable checks of configured
+  destinations. Output includes scenario names and results only.
+
 - **Per-scenario reranking** (#666). Configure separate cross-encoders for
   episodes, agent cases, agent skills and knowledge topics. All four share
   the existing `[rerank].max_concurrent` batch limit.

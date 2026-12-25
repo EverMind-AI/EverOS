@@ -70,6 +70,31 @@ everos config show --root /data/everos
 everos init --root /data/everos
 ```
 
+## Check model destinations
+
+Run `everos config check --root /data/everos` to validate model routes
+offline. Add `--remote` to send small requests to the configured destinations
+before serving. These calls may incur charges. Neither startup nor
+`everos config show` runs this preflight. The existing startup check for
+embedding dimensions is separate.
+
+The remote check uses a fixed chat prompt, a tiny PNG, a one-page PDF, a
+silent WAV, a sample embedding and one rerank document. It sends no stored
+memories and opens no index. Unconfigured optional clients are skipped.
+Equivalent calls share a result, with separate probes for each media type.
+At most four probes run at once. Each has a ten-second deadline and no
+retries. Rerank probes also share the configured batch limit.
+
+The output lists scenario names and outcomes. Use `everos config show`
+to identify the selected destinations. A passing probe confirms a usable
+response to the sample. It does not evaluate retrieval or parsing quality.
+
+| Exit | Meaning |
+|---|---|
+| `0` | Validation passed and any requested probes succeeded. |
+| `1` | At least one remote call failed or timed out. |
+| `2` | Invalid configuration. No probes were sent. |
+
 ## Configuration Reference
 
 ### `[memory]`
