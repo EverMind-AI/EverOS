@@ -516,6 +516,102 @@ async def test_engine_reschedule_idle_job_updates_interval(cfg: OMEConfig) -> No
         await engine.stop()
 
 
+@pytest.mark.asyncio
+async def test_commenting_out_an_ome_toml_block_needs_no_restart(
+    tmp_path: Path,
+) -> None:
+    """The watched file decides in both directions: a strategy it turned on is
+    off again once the block is commented out.
+    """
+
+    @ome_strategy(name="s", trigger=Immediate(on=[_E]), emits=[], enabled=False)
+    async def s(event: _E, deps: MemoryDeps) -> list[Event]:
+        return []
+
+    ome_toml = tmp_path / "ome.toml"
+    ome_toml.write_text("", encoding="utf-8")
+    engine = OfflineEngine(
+        config=OMEConfig(
+            jobstore_path=tmp_path / "ome.db",
+            config_path=ome_toml,
+            config_watch_debounce_ms=50,
+        )
+    )
+    engine.register(s)
+
+    async def save_until(text: str, *, enabled: bool) -> None:
+        # Saved again each round: the watch starts only after the first load,
+        # and a save before that raises no event.
+        async with asyncio.timeout(20):
+            while (await engine.inspect_dispatch(_E()))[0].enabled_pass != enabled:
+                ome_toml.write_text(text, encoding="utf-8")
+                await asyncio.sleep(0.2)
+
+    await engine.start()
+    try:
+        await save_until("[strategies.s]\nenabled = true\n", enabled=True)
+        await save_until("# [strategies.s]\n# enabled = true\n", enabled=False)
+    finally:
+        await engine.stop()
+
+
+@pytest.mark.asyncio
+async def test_a_save_that_empties_ome_toml_first_is_read_when_it_is_complete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Between the two steps of such a save, no override is in the file. A reload
+    at that moment would turn a strategy on that is off before and after it.
+    """
+    from everos.infra.ome._background import config_reloader
+
+    @ome_strategy(name="s", trigger=Immediate(on=[_E]), emits=[])
+    async def s(event: _E, deps: MemoryDeps) -> list[Event]:
+        return []
+
+    def toml(max_retries: int) -> str:
+        return f"[strategies.s]\nenabled = false\nmax_retries = {max_retries}\n"
+
+    ome_toml = tmp_path / "ome.toml"
+    ome_toml.write_text(toml(1), encoding="utf-8")
+    engine = OfflineEngine(
+        config=OMEConfig(
+            jobstore_path=tmp_path / "ome.db",
+            config_path=ome_toml,
+            config_watch_debounce_ms=50,
+        )
+    )
+    engine.register(s)
+    enabled_after_reload: list[bool] = []
+    complete = asyncio.Event()
+    apply_overrides = config_reloader.apply_overrides
+
+    def apply(*args: Any) -> None:
+        apply_overrides(*args)
+        meta = engine._registry.get("s")
+        enabled_after_reload.append(meta.enabled)
+        if meta.max_retries == 3:
+            complete.set()
+
+    monkeypatch.setattr(config_reloader, "apply_overrides", apply)
+
+    await engine.start()
+    try:
+        async with asyncio.timeout(20):
+            # The watch starts only after the first load, and a save before that
+            # raises no event. The pause leaves time for the reload of each save.
+            while engine._registry.get("s").max_retries != 2:
+                ome_toml.write_text(toml(2), encoding="utf-8")
+                await asyncio.sleep(1)
+            with ome_toml.open("w", encoding="utf-8") as file:
+                await asyncio.sleep(0.15)
+                file.write(toml(3))
+            await complete.wait()
+    finally:
+        await engine.stop()
+
+    assert not any(enabled_after_reload)
+
+
 def test_reschedule_cron_job_before_start_raises(cfg: OMEConfig) -> None:
     engine = OfflineEngine(config=cfg)
     with pytest.raises(OMEError, match="engine not started"):
