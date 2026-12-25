@@ -35,11 +35,12 @@ from collections.abc import Awaitable, Callable, Mapping
 from typing import TYPE_CHECKING
 
 from everos.core.observability.logging import get_logger
-from everos.service.memory import QueueHealth
+from everos.service.memory import InputLogHealth, QueueHealth
 from everos.service.ops._models import (
     Capabilities,
     CascadeHealthReport,
     HealthReport,
+    InputLogHealthReport,
     ProviderStatus,
 )
 
@@ -62,6 +63,7 @@ async def health_report(
     capabilities: Capabilities,
     cascade: CascadeOrchestrator | None,
     queue_health: QueueHealthProbe,
+    input_log_health: Callable[[], InputLogHealth | None] | None = None,
 ) -> HealthReport:
     """Provider flags, disabled features, and the cascade / queue blocks.
 
@@ -88,6 +90,22 @@ async def health_report(
         ),
         cascade=await _probe_cascade(cascade),
         memorize_queue=await _probe_queue(queue_health),
+        input_log=_input_log_report(input_log_health),
+    )
+
+
+def _input_log_report(
+    health: Callable[[], InputLogHealth | None] | None,
+) -> InputLogHealthReport | None:
+    if health is None:
+        return None
+    snapshot = health()
+    if snapshot is None:
+        return None
+    return InputLogHealthReport(
+        failed_writes=snapshot.failed_writes,
+        last_failure_at=snapshot.last_failure_at,
+        last_failure_request_id=snapshot.last_failure_request_id,
     )
 
 

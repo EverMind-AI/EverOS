@@ -41,7 +41,10 @@ __all__ = [
     "format_tokens",
 ]
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
+
+from everos.service.memory import InputLogHealth
 
 from . import _cascade, _ome, _tasks
 from ._health import QueueHealthProbe, health_report, no_queue
@@ -50,6 +53,7 @@ from ._models import Capabilities as Capabilities
 from ._models import CascadeHealthReport as CascadeHealthReport
 from ._models import CascadeStatus as CascadeStatus
 from ._models import HealthReport as HealthReport
+from ._models import InputLogHealthReport as InputLogHealthReport
 from ._models import OmeRun as OmeRun
 from ._models import OmeTriggerResult as OmeTriggerResult
 from ._models import ProviderStatus as ProviderStatus
@@ -109,6 +113,7 @@ class OpsService:
         backfill: BackfillDeps,
         capabilities: Capabilities,
         queue_health: QueueHealthProbe = no_queue,
+        input_log_health: Callable[[], InputLogHealth | None] | None = None,
     ) -> None:
         self._root = root
         self._admin = admin
@@ -120,6 +125,7 @@ class OpsService:
         self._backfill = backfill
         self._capabilities = capabilities
         self._queue_health = queue_health
+        self._input_log_health = input_log_health
         self._cascade_attached = False
 
     @property
@@ -150,6 +156,7 @@ class OpsService:
             capabilities=self._capabilities,
             cascade=self._cascade if self._cascade_attached else None,
             queue_health=self._queue_health,
+            input_log_health=self._input_log_health,
         )
 
     # ── tasks ──────────────────────────────────────────────────────────────
