@@ -632,6 +632,32 @@ endpoint supplies the format.
 | `batch_size` | int | `10` | No | Documents per batch. |
 | `max_concurrent` | int | `5` | No | Max parallel batch requests. |
 
+#### Per-scenario reranking
+
+Without overrides all four routes use the shared cross-encoder. Each child
+section accepts the same settings as `[rerank]`. For example, set
+`[rerank.knowledge_topic]` with `timeout_seconds = 15` to limit
+knowledge requests to 15 seconds. Environment overrides use the same nested
+section names and double underscores as other routes.
+
+| Section | Used by |
+|---|---|
+| `[rerank.episode]` | User agentic search |
+| `[rerank.agent_case]` | Agentic case search |
+| `[rerank.agent_skill]` | Agentic skill search and the hybrid skill cross-encoder |
+| `[rerank.knowledge_topic]` | Knowledge search and its upload prerequisite |
+
+A model override keeps the connection. Switching `provider_ref` picks up the
+new provider's key, headers, URL and request format. Selecting another endpoint
+on the same provider keeps the key and uses the new endpoint's URL and format.
+Use `everos config show` to check the model, host and field sources.
+
+The parent `max_concurrent` limits all in-flight batches across routes, even
+with different models or timeouts. Set a smaller value on a child to limit
+that route further. A larger value cannot raise the shared limit. Only
+selected lanes need a cross-encoder. Hybrid case-only and LLM reranking
+still work without one.
+
 #### Shared rerank connection
 
 A named provider can share credentials and headers across different endpoint

@@ -167,6 +167,7 @@ def _build_manager(
     atomic_fact_dense: list[SearchHit[Any]] | None = None,
     embedding: _StubEmbedding | None = None,
     reranker: Any = None,
+    rerank_for: Any = None,
     llm_client: Any = None,
     tz: Any = UTC,
 ) -> SearchManager:
@@ -221,6 +222,7 @@ def _build_manager(
         cluster_store=_NO_CLUSTERS,
         embedding=embedding,
         reranker=reranker,
+        rerank_for=rerank_for,
         llm_client=llm_client or unscripted_llm(),
         decider_client=llm_client or unscripted_llm(),
         tuning_source=static_tuning(),
@@ -1791,3 +1793,34 @@ async def test_agent_sender_filter_is_rejected_before_any_recall() -> None:
         )
     assert cases.calls == []
     assert skills.calls == []
+
+
+async def test_agentic_checks_only_requested_rerank_routes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chosen = _StubReranker()
+    seen = []
+
+    async def capture(*args: Any, reranker: Any, **kwargs: Any) -> list[Any]:
+        seen.append(reranker)
+        return []
+
+    monkeypatch.setattr(
+        "everos.memory.search.manager.search_agent_cases_agentic", capture
+    )
+    manager = _build_manager(
+        embedding=_StubEmbedding(), rerank_for={"agent_case": chosen}.get
+    )
+    await manager.search(
+        _agent_req(SearchMethod.AGENTIC, agent_memory_type="agent_case")
+    )
+    assert seen == [chosen]
+    for request in (
+        _agent_req(SearchMethod.AGENTIC),
+        _user_req(SearchMethod.AGENTIC),
+        _agent_req(SearchMethod.HYBRID, agent_memory_type="agent_skill"),
+    ):
+        with pytest.raises(ProviderNotConfiguredError) as error:
+            await manager.search(request)
+        assert error.value.provider == "rerank"
+    assert seen == [chosen]

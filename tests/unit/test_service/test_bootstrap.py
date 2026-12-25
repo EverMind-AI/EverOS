@@ -435,3 +435,20 @@ async def test_start_refuses_an_interrupted_archive_import(
 
     with pytest.raises(ArchiveIntegrityError, match="did not finish"):
         await application.start()
+
+
+async def test_topic_only_rerank_enables_knowledge_but_not_agentic_search(
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("EVEROS_EMBEDDING__API_KEY", "embedding-only")
+    monkeypatch.setenv("EVEROS_RERANK__KNOWLEDGE_TOPIC__PROVIDER", "vllm")
+    monkeypatch.setenv(
+        "EVEROS_RERANK__KNOWLEDGE_TOPIC__BASE_URL", "https://topics.test"
+    )
+    app = build_application(Settings())
+    app.knowledge.require_search_providers()
+    report = await app.ops.health()
+    assert report.providers.rerank
+    assert "agentic_search" in report.disabled_features
+    assert "knowledge" not in report.disabled_features

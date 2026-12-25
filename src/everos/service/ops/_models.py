@@ -36,6 +36,7 @@ class Capabilities:
     multimodal_llm: bool
     parser: bool
     index_backend: str
+    rerank_scenarios: frozenset[str] | None = None
 
 
 @dataclasses.dataclass(frozen=True)
