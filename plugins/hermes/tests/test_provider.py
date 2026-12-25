@@ -153,6 +153,26 @@ class TestPrefetch(unittest.TestCase):
         self.assertIn("c1", block)
         self.assertTrue(block.startswith(mod.MEMORY_OPEN))
 
+    def test_agent_rerank_is_opt_in_and_agent_only(self):
+        field = next(f for f in self.provider.get_config_schema()
+                     if f["key"] == "agent_llm_rerank")
+        for value, enabled in ((None, False), (field["default"], False),
+                               ("false", False), (False, False), ("yes", False),
+                               (1, False), (" TRUE ", True), (True, True)):
+            with self.subTest(value=value):
+                self.provider.save_config({"agent_llm_rerank": value}, self.tmp.name)
+                self.provider._cfg = mod.load_config(self.tmp.name)
+                self.fake.calls.clear()
+                self.provider.prefetch("q")
+                searches = self.fake.of("search")
+                user = next(req for req in searches if "user_id" in req)
+                agent = next(req for req in searches if "agent_id" in req)
+                self.assertNotIn("enable_llm_rerank", user)
+                if enabled:
+                    self.assertIs(agent["enable_llm_rerank"], True)
+                else:
+                    self.assertNotIn("enable_llm_rerank", agent)
+
     def test_fail_open_on_search_error(self):
         self.fake.search_results = {
             "user": client_mod.EverosError(0, "NETWORK_ERROR", "down"),
@@ -396,7 +416,7 @@ class TestConfigAndSchema(unittest.TestCase):
         keys = {f["key"] for f in mod.EverosMemoryProvider().get_config_schema()}
         self.assertEqual(
             keys,
-            {"base_url", "user_id", "agent_id", "query_max_units", "everos_dir", "start_cmd"},
+            {"base_url", "user_id", "agent_id", "query_max_units", "agent_llm_rerank", "everos_dir", "start_cmd"},
         )
 
 
