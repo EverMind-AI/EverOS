@@ -649,7 +649,9 @@ section names and double underscores as other routes.
 
 A model override keeps the connection. Switching `provider_ref` picks up the
 new provider's key, headers, URL and request format. Selecting another endpoint
-on the same provider keeps the key and uses the new endpoint's URL and format.
+on the same provider keeps the key and uses the new endpoint's URL. If
+the parent sets an explicit `provider` format, override it in the child
+when switching to a different format on that provider.
 Use `everos config show` to check the model, host and field sources.
 
 The parent `max_concurrent` limits all in-flight batches across routes, even

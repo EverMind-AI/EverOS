@@ -452,6 +452,17 @@ def _snapshot(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> dict[str, 
             if client is not None:
                 _check_client(client, effective, role)
             snapshot[role] = {"effective": effective, "available": client is not None}
+            # Each untouched route must match the shared client pinned by the
+            # original snapshot, including availability and transport budgets.
+            if role == "rerank" and hasattr(rerank_component, "RERANK_SCENARIOS"):
+                for kind in ("episode", "agent_case", "agent_skill", "knowledge_topic"):
+                    route = rerank_component.resolve_rerank_settings(settings, kind)
+                    assert _plain(route) == effective, kind
+                    if client is None:
+                        with pytest.raises(ValueError):
+                            build(route)
+                    else:
+                        assert build(route) == client, kind
     snapshot["budgets"] = {
         name: _plain(getattr(settings, name))
         for name in ("decider", "profile", "boundary_detection")

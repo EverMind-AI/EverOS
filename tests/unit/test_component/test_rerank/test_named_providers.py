@@ -151,3 +151,31 @@ def test_switching_endpoint_drops_old_url_and_keeps_provider_key() -> None:
         resolve_rerank_settings(settings, "agent_case").base_url
         == "https://parent.test"
     )
+
+
+def test_child_endpoint_must_match_inherited_explicit_format() -> None:
+    settings = Settings(
+        providers={
+            "lab": {
+                "api_key": "private",
+                "endpoints": {
+                    name: {
+                        "api_type": f"{name}_rerank",
+                        "base_url": f"https://{name}.test",
+                    }
+                    for name in ("vllm", "dashscope")
+                },
+            }
+        },
+        rerank={
+            "provider_ref": "lab",
+            "provider": "vllm",
+            "episode": {"endpoint": "dashscope"},
+            "agent_skill": {"provider": "dashscope", "model": "gte-rerank-v2"},
+        },
+    )
+    with pytest.raises(
+        ValueError, match=r"rerank.episode.*requires vllm_rerank.*dashscope_rerank"
+    ):
+        resolve_rerank_settings(settings, "episode")
+    assert resolve_rerank_settings(settings, "agent_skill").provider == "dashscope"

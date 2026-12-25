@@ -49,7 +49,7 @@ def resolve_rerank_settings(
             if (override.endpoint and override.endpoint != parent.endpoint) or (
                 override.provider and override.provider != parent.provider
             ):
-                for field in ("base_url", "endpoint", "provider"):
+                for field in ("base_url", "endpoint"):
                     values.pop(field, None)
         changes = override.model_dump(exclude_none=True)
         values.update(changes)
