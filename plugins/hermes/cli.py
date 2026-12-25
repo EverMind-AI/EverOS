@@ -1,16 +1,17 @@
 """Optional CLI: ``hermes everos [status]`` — is the provider configured and
 is EverOS reachable? Read-only; safe to run any time.
 
-Wired from ``register(ctx)`` via ``ctx.register_cli_command`` (the
-PluginContext API); ``setup_cli`` receives our subparser, ``run_status`` is
-the default handler.
+Hermes discovers this file itself when ``everos`` is the active memory
+provider and calls ``register_cli`` with the ``hermes everos`` subparser. It
+imports the file without running the package ``__init__``, so only sibling
+modules can be imported here.
 """
 from __future__ import annotations
 
 from typing import Any
 
-from . import load_config
 from .client import EverosClient
+from .config import load_config
 
 
 def run_status(args: Any = None) -> None:
@@ -28,7 +29,12 @@ def run_status(args: Any = None) -> None:
 
 
 def setup_cli(parser: Any) -> None:
-    """Add arguments/sub-subcommands to the ``hermes everos`` subparser."""
+    """Add arguments/sub-subcommands to the ``hermes everos`` subparser; a bare
+    ``hermes everos`` shows status."""
     sub = parser.add_subparsers(dest="everos_cmd")
     status = sub.add_parser("status", help="show config and EverOS health")
     status.set_defaults(func=run_status)
+    parser.set_defaults(func=run_status)
+
+
+register_cli = setup_cli  # the name Hermes's memory-provider CLI discovery calls

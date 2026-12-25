@@ -244,6 +244,54 @@ class TestHostLoaderContract(unittest.TestCase):
                 f"package global {path.stem!r} would be replaced by {path.name}",
             )
 
+    def test_cli_imports_and_runs_without_the_package_init(self):
+        # Hermes imports cli.py for `hermes everos` under a bare package shell
+        # (plugins/memory discover_plugin_cli_commands) and never runs __init__.py,
+        # then calls register_cli(subparser) and dispatches on args.func.
+        import argparse
+        import importlib.util
+        import io
+        import json
+        import sys
+        import tempfile
+        import types
+        from contextlib import redirect_stdout
+        from pathlib import Path
+        from unittest import mock
+
+        plugin_dir = Path(mod.__file__).parent
+        shell = types.ModuleType("everos_cli_shell")
+        shell.__path__ = [str(plugin_dir)]
+        spec = importlib.util.spec_from_file_location(
+            "everos_cli_shell.cli", plugin_dir / "cli.py"
+        )
+        cli = importlib.util.module_from_spec(spec)
+        with tempfile.TemporaryDirectory() as home:
+            (Path(home) / "everos.json").write_text(
+                json.dumps({"base_url": "http://127.0.0.1:9", "user_id": "alice"})
+            )
+            hermes_constants = types.ModuleType("hermes_constants")
+            hermes_constants.get_hermes_home = lambda: Path(home)
+            modules = {
+                "everos_cli_shell": shell,
+                "everos_cli_shell.cli": cli,
+                "hermes_constants": hermes_constants,
+            }
+            with mock.patch.dict(sys.modules, modules):
+                spec.loader.exec_module(cli)
+                parser = argparse.ArgumentParser(prog="hermes everos")
+                cli.register_cli(parser)
+                self.assertIs(parser.parse_args([]).func, cli.run_status)
+                args = parser.parse_args(["status"])
+                self.assertIs(args.func, cli.run_status)
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    args.func(args)
+
+        self.assertIn("base_url:  http://127.0.0.1:9", out.getvalue())
+        self.assertIn("user_id:   alice", out.getvalue())
+        self.assertIn("everos:    unreachable", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

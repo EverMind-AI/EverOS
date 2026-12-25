@@ -173,6 +173,7 @@ plugins/memory/everos/            # 用户安装时位于 ~/.hermes/plugins/ 下
 ├── plugin.yaml                   # manifest：name、version、description、hooks
 ├── __init__.py                   # EverosMemoryProvider + register(ctx)
 ├── client.py                     # 薄 HTTP client（/search、/add、/flush、/health）
+├── config.py                     # 读取 $HERMES_HOME/everos.json（cli.py 共用）
 ├── provision.py                  # EverOS 服务的 detect-then-provision
 ├── cli.py                        # 可选：`hermes everos status`
 └── README.md                     # setup + 配置说明
