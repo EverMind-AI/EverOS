@@ -19,8 +19,10 @@ from __future__ import annotations
 
 import dataclasses
 from typing import Any
+from unittest.mock import AsyncMock
 
 from everos.entrypoints.api.routes import health as health_route
+from everos.service.memory import InputLogHealth
 from tests.fakes import make_application
 from tests.fakes.application import _ALL_CAPABILITIES
 
@@ -28,6 +30,25 @@ from tests.fakes.application import _ALL_CAPABILITIES
 _NEUTRAL = dataclasses.replace(
     _ALL_CAPABILITIES, rerank=False, multimodal_llm=False, parser=False
 )
+
+
+async def test_health_serializes_input_log_failure() -> None:
+    application = make_application()
+    report = await application.ops.health()
+    input_log = InputLogHealth(
+        healthy=False,
+        failures=1,
+        last_failure_at="2026-12-06T00:00:00+00:00",
+        last_request_id="request-1",
+        reasons=["audit write failed"],
+    )
+    application.ops.health = AsyncMock(
+        return_value=dataclasses.replace(report, input_log=input_log)
+    )
+
+    response = await health_route.health(application)
+
+    assert response.model_dump()["input_log"] == dataclasses.asdict(input_log)
 
 
 async def _embed_from_the_route(*, probed: bool, embedding: bool = True) -> bool:
