@@ -864,7 +864,7 @@ class EmbeddingSettings(ProviderReference):
     headroom."""
 
 
-class RerankSettings(ProviderReference):
+class RerankClientSettings(ProviderReference):
     """Rerank client configuration.
 
     Unlike LLM / embedding (single OpenAI-compatible shape), rerank API
@@ -892,6 +892,36 @@ class RerankSettings(ProviderReference):
     max_retries: int = Field(default=3, ge=0)
     batch_size: int = Field(default=10, ge=1)
     max_concurrent: int = Field(default=50, ge=1)
+
+
+class RerankOverrides(ProviderReference):
+    """Optional per-kind settings. Blank connection fields inherit."""
+
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+    provider: Literal["deepinfra", "vllm", "dashscope"] | None = None
+    model: str | None = None
+    api_key: SecretStr | None = None
+    base_url: str | None = Field(default=None, repr=False)
+    timeout_seconds: float | None = Field(default=None, gt=0)
+    max_retries: int | None = Field(default=None, ge=0)
+    batch_size: int | None = Field(default=None, ge=1)
+    max_concurrent: int | None = Field(default=None, ge=1)
+
+    @field_validator("model", "api_key", "base_url", mode="before")
+    @classmethod
+    def _blank_inherits(cls, value: object) -> object:
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else value
+        return None if isinstance(raw, str) and not raw.strip() else value
+
+
+class RerankSettings(RerankClientSettings):
+    """Shared cross-encoder settings and the four record-specific routes."""
+
+    episode: RerankOverrides = RerankOverrides()
+    agent_case: RerankOverrides = RerankOverrides()
+    agent_skill: RerankOverrides = RerankOverrides()
+    knowledge_topic: RerankOverrides = RerankOverrides()
 
 
 class BoundaryDetectionSettings(BaseModel):

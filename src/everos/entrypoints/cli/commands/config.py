@@ -21,6 +21,7 @@ from everos.core.errors import LLMNotConfiguredError
 from everos.core.utils.redact import redact_value
 from everos.entrypoints.cli._process import configure_interactive
 from everos.service import (
+    RERANK_SCENARIOS,
     describe_llm_tasks,
     describe_multimodal_tasks,
     embedding_endpoint_warning,
@@ -105,6 +106,9 @@ def show(
         settings = load_settings()
         embedding = resolve_embedding_settings(settings)
         rerank = resolve_rerank_settings(settings)
+        rerank_tasks = {
+            kind: resolve_rerank_settings(settings, kind) for kind in RERANK_SCENARIOS
+        }
         llm_tasks = describe_llm_tasks(settings)
         media_tasks = describe_multimodal_tasks(settings)
     except (ValueError, LLMNotConfiguredError) as exc:
@@ -143,6 +147,21 @@ def show(
         for field_name, source in rerank.sources.items():
             typer.echo(f"  {field_name}: {source}")
         typer.echo()
+
+    typer.secho("[rerank tasks]", bold=True)
+    for kind, route in rerank_tasks.items():
+        try:
+            host = urlsplit(route.base_url or "").hostname or "(none)"
+        except ValueError:
+            host = "(invalid URL)"
+        typer.echo(
+            f"  {kind}: model = {_display('model', route.model)}, "
+            f"host = {_display('host', host)}, api_type = {route.api_type}"
+        )
+        for field, source in route.sources.items():
+            value = host if field == "base_url" else getattr(route, field)
+            typer.echo(f"    {field} = {_display(field, value)} ({source})")
+    typer.echo()
 
     _echo_llm_tasks(media_tasks, "multimodal")
     _echo_llm_tasks(llm_tasks, "llm")

@@ -9,6 +9,7 @@ only place an operator can tell the two apart.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 from typing import Any
 
@@ -135,7 +136,9 @@ def test_a_factory_failure_is_logged_with_its_reason(
     factory: str,
     event: str,
 ) -> None:
-    def _raise(_settings: object) -> object:
+    def _raise(
+        _settings: object, *, shared_limit: asyncio.Semaphore | None = None
+    ) -> object:
         raise ValueError("cohere provider not supported")
 
     monkeypatch.setattr(bootstrap_mod, factory, _raise)
