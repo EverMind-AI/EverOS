@@ -261,7 +261,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 面向声纹会议室、智能座舱、第一视角智能眼镜、AI PC 与具身机械臂的端侧持久化记忆。我们已开源端到端 **EverOS 声纹识别 + 记忆** 参考实现，按真实设备模态分别以本地 3D-Speaker 声纹、第一视角视频捕获与跨会话工作流上下文接入隔离式 EverOS 记忆空间。
 
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-zh-v6.webp" alt="EverOS 声纹识别 + 记忆：本地多人声纹识别与独立记忆绑定" width="100%"></a>
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-zh-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-zh-v7.webp" alt="EverOS 声纹识别 + 记忆：本地多人声纹识别与独立记忆绑定" width="100%"></picture></a>
 
 [声纹项目代码 →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [五场景交互演示 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#release) · [3D 在线房间 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [设备助手接口 →](docs/device-assistant.md)
 
@@ -269,7 +269,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 <tr>
 <td width="50%" valign="top">
 
-[![智能座舱](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-zh-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#drive)
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#drive"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-zh-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-zh-v7.webp" alt="智能座舱" width="100%"></picture></a>
 
 **智能座舱** · 本地声纹辨识每位驾驶者，开口自动恢复空调、座椅与导航偏好。
 
@@ -278,7 +278,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 </td>
 <td width="50%" valign="top">
 
-[![穿戴与智能眼镜](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-zh-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#glasses)
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#glasses"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-zh-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-zh-v7.webp" alt="穿戴与智能眼镜" width="100%"></picture></a>
 
 **穿戴与智能眼镜** · 第一视角视频自动捕获车位牌与电梯标识，数小时后跨模态召回并投射 3D 路线。
 
@@ -289,7 +289,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 <tr>
 <td width="50%" valign="top">
 
-[![AI PC 与笔记本](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-zh-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#pc)
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#pc"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-zh-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-zh-v7.webp" alt="AI PC 与笔记本" width="100%"></picture></a>
 
 **AI PC 与笔记本** · 跨会话工作流记忆自动保存当前评审页码与待办，次日无缝恢复上下文。
 
@@ -298,7 +298,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 </td>
 <td width="50%" valign="top">
 
-[![具身智能与机器人](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-zh-v6.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#robot)
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#robot"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-zh-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-zh-v7.webp" alt="具身智能与机器人" width="100%"></picture></a>
 
 **具身智能与机器人** · 声纹辨人结合空间记忆，按每位工程师习惯自动规划样件交接区与轨迹。
 
