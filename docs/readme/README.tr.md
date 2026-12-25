@@ -236,11 +236,11 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 ### Kurumsal Senaryolar
 
-Uç ve paylaşımlı donanımlar için kalıcı bellek — ses izi toplantı odaları, akıllı kokpitler, birinci şahıs video akıllı gözlükler, AI PC'ler ve bedenlenmiş robotlar. Açık kaynaklı **EverOS Voiceprint + Bellek** referans yığınımız, yerel 3D-Speaker ses izi tanımayı, birinci şahıs görsel yakalamayı ve oturumlar arası çalışma alanı bağlamını yalıtılmış EverOS belleği ile birleştirir.
+Uç ve paylaşımlı donanımlar için kalıcı bellek — ses izi toplantı odaları, akıllı kokpitler, birinci şahıs video akıllı gözlükler, AI PC'ler ve bedenlenmiş robotlar. Açık kaynaklı **EverOS Voiceprint + Bellek** referans yığınımız, yerel 3D-Speaker ses izi tanımayı ve isteğe bağlı [**Voice Isolator** (VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) modülünü — tek CPU iş parçacığında 0 dB çakışan konuşmaları ayırıp hedef konuşmacıya kilitlenen — birinci şahıs görsel yakalama, oturumlar arası çalışma alanı bağlamı ve yalıtılmış EverOS belleği ile birleştirir.
 
 <a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v7.webp" alt="EverOS Voiceprint + Bellek: kullanıcı bazlı EverOS belleği ile eşleştirilmiş yerel konuşmacı tanıma" width="100%"></picture></a>
 
-[Voiceprint Kodu →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [5 Sahneli Canlı Vitrin →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Canlı 3D Oda →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [Cihaz Asistanı API'si →](../../docs/device-assistant.md)
+[Voiceprint Kodu →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Voice Isolator A/B →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [5 Sahneli Canlı Vitrin →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Canlı 3D Oda →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [Cihaz Asistanı API'si →](../../docs/device-assistant.md)
 
 <table>
 <tr>
@@ -248,9 +248,9 @@ Uç ve paylaşımlı donanımlar için kalıcı bellek — ses izi toplantı oda
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v7.webp" alt="Akıllı Kokpit" width="100%"></picture></a>
 
-**Akıllı Kokpit** · Yerel ses izi her sürücüyü tanır ve klima ile navigasyon ayarlarını otomatik geri yükler.
+**Akıllı Kokpit** · Yerel ses izi ve Voice Isolator, yolcu konuşma karışımı içinde her sürücüye kilitlenir ve klima ile navigasyon ayarlarını otomatik geri yükler.
 
-[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
+[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive) · [Voice Isolator A/B](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#drive)
 
 </td>
 <td width="50%" valign="top">
@@ -277,7 +277,7 @@ Uç ve paylaşımlı donanımlar için kalıcı bellek — ses izi toplantı oda
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v7.webp" alt="Bedenlenmiş Yapay Zeka ve Robotlar" width="100%"></picture></a>
 
-**Bedenlenmiş Yapay Zeka ve Robotlar** · Ses izi ve uzamsal bellek her mühendisin tercih ettiği aktarım tepsisini ve rotasını hatırlar.
+**Bedenlenmiş Yapay Zeka ve Robotlar** · Ses izi, Voice Isolator ve uzamsal bellek, gürültülü laboratuvarlarda her mühendisi tanır ve tercih ettiği aktarım tepsisini ve rotasını hatırlar.
 
 [Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
@@ -285,7 +285,7 @@ Uç ve paylaşımlı donanımlar için kalıcı bellek — ses izi toplantı oda
 </tr>
 </table>
 
-[Etkileşimli 5 sahneli vitrin →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Bağımsız cihaz görünümü →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42 sn video →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+[Etkileşimli 5 sahneli vitrin →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Voice Isolator kıyaslaması →](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) · [Bağımsız cihaz görünümü →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42 sn video →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 ### Topluluk Projeleri
 

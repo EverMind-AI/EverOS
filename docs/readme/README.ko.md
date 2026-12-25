@@ -236,11 +236,11 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 ### 엔터프라이즈 시나리오
 
-성문 회의실, 스마트 콕핏, 1인칭 스마트 글래스, AI PC, 임바디드 로봇을 위한 엣지 영구 기억. 오픈소스 **EverOS Voiceprint + Memory** 레퍼런스 스택은 로컬 3D-Speaker 화자 식별, 1인칭 시각 캡처, 세션 간 워크스페이스 컨텍스트를 격리된 EverOS 메모리와 연결합니다.
+성문 회의실, 스마트 콕핏, 1인칭 스마트 글래스, AI PC, 임바디드 로봇을 위한 엣지 영구 기억. 오픈소스 **EverOS Voiceprint + Memory** 레퍼런스 스택은 로컬 3D-Speaker 화자 식별과 선택형 [**Voice Isolator**(VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation)(단일 CPU 스레드에서 0 dB 중첩 발화 분리 및 대상 화자 고정)를 1인칭 시각 캡처, 세션 간 워크스페이스 컨텍스트, 격리된 EverOS 메모리와 연결합니다.
 
 <a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v7.webp" alt="EverOS Voiceprint + Memory: 로컬 화자 식별과 사용자별 EverOS 메모리 연동" width="100%"></picture></a>
 
-[Voiceprint 코드 →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [5개 장면 라이브 쇼케이스 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [라이브 3D 룸 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [디바이스 어시스턴트 API →](../../docs/device-assistant.md)
+[Voiceprint 코드 →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Voice Isolator A/B →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [5개 장면 라이브 쇼케이스 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [라이브 3D 룸 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [디바이스 어시스턴트 API →](../../docs/device-assistant.md)
 
 <table>
 <tr>
@@ -248,9 +248,9 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v7.webp" alt="스마트 콕핏" width="100%"></picture></a>
 
-**스마트 콕핏** · 로컬 성문으로 운전자를 식별해 공조와 내비게이션 설정을 자동으로 복원합니다.
+**스마트 콕핏** · 로컬 성문과 Voice Isolator가 동승자 혼선 속에서도 운전자를 정확히 고정해 공조와 내비게이션 설정을 자동으로 복원합니다.
 
-[라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
+[라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive) · [Voice Isolator A/B](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#drive)
 
 </td>
 <td width="50%" valign="top">
@@ -277,7 +277,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v7.webp" alt="임바디드 AI &amp; 로봇" width="100%"></picture></a>
 
-**임바디드 AI &amp; 로봇** · 성문 식별과 공간 메모리로 각 엔지니어가 선호하는 전달 트레이와 이동 경로를 재현합니다.
+**임바디드 AI &amp; 로봇** · 성문 식별, Voice Isolator 및 공간 메모리로 소음이 많은 작업실에서도 각 엔지니어를 구분해 선호하는 전달 트레이와 이동 경로를 재현합니다.
 
 [라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
@@ -285,7 +285,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 </tr>
 </table>
 
-[5개 장면 인터랙티브 쇼케이스 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [독립 디바이스 보기 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42초 영상 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+[5개 장면 인터랙티브 쇼케이스 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Voice Isolator 벤치마크 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) · [독립 디바이스 보기 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42초 영상 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 ### 커뮤니티 프로젝트
 
