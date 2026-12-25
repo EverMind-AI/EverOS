@@ -25,11 +25,11 @@ from apscheduler.executors.asyncio import AsyncIOExecutor
 from apscheduler.job import Job
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
 from everos.core.observability.logging import get_logger
 from everos.core.purge_marks import ORIGIN
+from everos.core.utils.crontab import crontab_trigger
 from everos.core.utils.datetime import get_utc_now
 from everos.infra.ome._dispatch._state import _CURRENT_STRATEGY
 from everos.infra.ome._dispatch.strategy import StrategyMeta
@@ -203,7 +203,7 @@ def add_trigger_jobs(
         if isinstance(meta.trigger, Cron):
             scheduler.add_job(
                 cron_entry,
-                trigger=CronTrigger.from_crontab(meta.trigger.expr),
+                trigger=crontab_trigger(meta.trigger.expr),
                 args=[engine_id, meta.name],
                 id=f"cron::{meta.name}",
                 replace_existing=True,
@@ -222,7 +222,7 @@ def reschedule_cron_job(scheduler: AsyncIOScheduler, name: str, expr: str) -> No
     """Move a Cron strategy's job to a new crontab (atomic in APS)."""
     scheduler.reschedule_job(
         job_id=f"cron::{name}",
-        trigger=CronTrigger.from_crontab(expr),
+        trigger=crontab_trigger(expr),
     )
 
 
