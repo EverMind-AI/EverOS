@@ -110,7 +110,7 @@ function millis(entry, fallback) {
  */
 const HOST_AUTHORED = [
   /^<[a-z_][\w-]*[\s>]/i, // <recommended_plugins>, <environment_context>, <codex_internal_context …>
-  /^#\s*AGENTS\.md instructions for /i,
+  /^#\s*AGENTS\.md instructions\b/i, // older Codex appends "for <dir>"
   /^#\s*Context from my IDE setup:/i,
 ];
 
@@ -119,19 +119,27 @@ function looksHostAuthored(text) {
 }
 
 /**
- * Is this the user's own message?
+ * Is this one of the user's own messages?
  *
- * `userPrompt` is what UserPromptSubmit was handed, so when it is present this
- * is a lookup rather than a judgement. Compared on a prefix because the host
- * appends its own context to the same item often enough to matter.
+ * `userPrompts` is what UserPromptSubmit was handed during this turn, so when it
+ * is present this is a lookup rather than a judgement. Compared on a prefix
+ * because the host appends its own context to the same item often enough to
+ * matter.
+ *
+ * A steered message is often just "ok" or "yes", which AGENTS.md or the
+ * environment block contains by chance. In an item that opens like scaffolding
+ * the prompt therefore has to open a block of its own, as it does behind the
+ * `<image ...>` tag of an attachment.
  */
-function isUserSpeech(text, userPrompt) {
-  if (typeof userPrompt !== "string" || userPrompt.trim() === "") return !looksHostAuthored(text);
-  const key = userPrompt.trim().slice(0, 200);
-  return text.includes(key);
+function isUserSpeech(text, content, userPrompts) {
+  const keys = userPrompts.map((p) => p.trim().slice(0, 200)).filter(Boolean);
+  if (keys.length === 0) return !looksHostAuthored(text);
+  if (!looksHostAuthored(text)) return keys.some((key) => text.includes(key));
+  const blocks = (Array.isArray(content) ? content : [content]).map((b) => textOfBlocks([b]));
+  return blocks.some((block) => keys.some((key) => block.startsWith(key)));
 }
 
-export function toEverosMessages(entries, { userId, agentId, userPrompt }) {
+export function toEverosMessages(entries, { userId, agentId, userPrompts = [] }) {
   const messages = [];
   const openResults = new Map(); // call_id -> the one tool row for that call
   let previousTs = Date.now();
@@ -149,7 +157,7 @@ export function toEverosMessages(entries, { userId, agentId, userPrompt }) {
         // same role and the same turn_id - 158 of 495 user-role items across
         // 151 real sessions, and 95% of the text by volume.
         const text = stripInjectedMemory(textOfBlocks(payload.content)).trim();
-        if (!text || !isUserSpeech(text, userPrompt)) continue;
+        if (!text || !isUserSpeech(text, payload.content, userPrompts)) continue;
         messages.push({ sender_id: userId, role: "user", timestamp: ts, content: text });
       } else if (payload.role === "assistant") {
         const text = textOfBlocks(payload.content);

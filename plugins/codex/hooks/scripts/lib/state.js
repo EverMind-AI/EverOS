@@ -17,6 +17,14 @@ function isPlainObject(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+/** Earlier versions stored a bare string per turn; a session can outlive an upgrade. */
+function parsePrompts(raw) {
+  if (!isPlainObject(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw).map(([turnId, v]) => [turnId, [v].flat().filter((p) => typeof p === "string")]),
+  );
+}
+
 function parseState(raw) {
   return {
     sessionId: typeof raw?.sessionId === "string" ? raw.sessionId : null,
@@ -24,10 +32,10 @@ function parseState(raw) {
     promptIds: Array.isArray(raw?.promptIds) ? raw.promptIds.filter((v) => typeof v === "string") : [],
     warned: raw?.warned === true,
     flushed: raw?.flushed === true,
-    // turn_id -> the prompt the host says the user typed. Codex posts its own
-    // scaffolding as role:"user" too, so this is how capture tells the two
-    // apart without guessing from the text.
-    prompts: isPlainObject(raw?.prompts) ? raw.prompts : {},
+    // turn_id -> every prompt the host says the user typed in that turn. Codex
+    // posts its own scaffolding as role:"user" too, so this is how capture tells
+    // the two apart without guessing from the text.
+    prompts: parsePrompts(raw?.prompts),
   };
 }
 
@@ -97,12 +105,17 @@ export function isStored(state, promptId) {
  * volume 95% of the text. Keyed on this, capture keeps the user's words and
  * drops the rest without pattern-matching the host's current vocabulary.
  *
+ * A turn can hold several: a message sent while Codex is working is steered into
+ * the running turn, and the hook fires again with the SAME turn_id. Keeping only
+ * the latest one dropped the request that started the turn.
+ *
  * Bounded: only the open turns of one session, oldest evicted.
  */
 export function rememberPrompt(dataDir, sessionId, turnId, prompt) {
   if (!turnId || typeof prompt !== "string" || prompt.trim() === "") return;
   const state = readState(dataDir, sessionId);
-  const prompts = { ...state.prompts, [turnId]: prompt.slice(0, PROMPT_KEY_MAX_CHARS) };
+  const typed = new Set(state.prompts[turnId]).add(prompt.slice(0, PROMPT_KEY_MAX_CHARS));
+  const prompts = { ...state.prompts, [turnId]: [...typed] };
   const keys = Object.keys(prompts);
   for (const stale of keys.slice(0, Math.max(0, keys.length - STATE_MAX_PROMPTS))) delete prompts[stale];
   writeState(dataDir, sessionId, { ...state, sessionId, prompts });
