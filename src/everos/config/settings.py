@@ -679,20 +679,37 @@ class ProfileSettings(BaseModel):
     means fewer, longer calls and a longer prompt; 1 folds each episode alone."""
 
 
-class VisionSettings(LLMClientOverrides):
+def _validate_multimodal_extra(extra: dict[str, Any] | None) -> dict[str, Any] | None:
+    if extra:
+        body = extra.get("extra_body")
+        if "model" in extra or (isinstance(body, dict) and "model" in body):
+            raise ValueError(
+                "Set the scenario's model field instead of "
+                "extra.model or extra.extra_body.model"
+            )
+    return extra
+
+
+class MultimodalOverrides(LLMClientOverrides):
+    """Keep parser model selection in the route, including inherited defaults."""
+
+    _check_extra = field_validator("extra")(_validate_multimodal_extra)
+
+
+class VisionSettings(MultimodalOverrides):
     """Visual parsing defaults and per-ingress file overrides."""
 
-    add_image: LLMClientOverrides = LLMClientOverrides()
-    add_pdf: LLMClientOverrides = LLMClientOverrides()
-    knowledge_image: LLMClientOverrides = LLMClientOverrides()
-    knowledge_pdf: LLMClientOverrides = LLMClientOverrides()
+    add_image: MultimodalOverrides = MultimodalOverrides()
+    add_pdf: MultimodalOverrides = MultimodalOverrides()
+    knowledge_image: MultimodalOverrides = MultimodalOverrides()
+    knowledge_pdf: MultimodalOverrides = MultimodalOverrides()
 
 
-class AudioSettings(LLMClientOverrides):
+class AudioSettings(MultimodalOverrides):
     """Audio parsing defaults and per-ingress overrides."""
 
-    add: LLMClientOverrides = LLMClientOverrides()
-    knowledge: LLMClientOverrides = LLMClientOverrides()
+    add: MultimodalOverrides = MultimodalOverrides()
+    knowledge: MultimodalOverrides = MultimodalOverrides()
 
 
 class MultimodalSettings(LLMClientSettings, ProviderReference):
@@ -717,6 +734,8 @@ class MultimodalSettings(LLMClientSettings, ProviderReference):
 
     # A rejected value is not echoed: api_key and uri_proxy carry credentials.
     model_config = ConfigDict(extra="ignore", hide_input_in_errors=True)
+
+    _check_extra = field_validator("extra")(_validate_multimodal_extra)
 
     vision: VisionSettings = VisionSettings()
     audio: AudioSettings = AudioSettings()

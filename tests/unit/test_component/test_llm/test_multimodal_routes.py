@@ -224,3 +224,20 @@ def test_unknown_scenario_field_identifies_media_section_without_its_value() -> 
 def test_existing_flat_section_still_ignores_unrelated_fields() -> None:
     settings = Settings(multimodal={"old_setting": "unused", "api_key": "legacy"})
     assert resolve_multimodal_config(settings).api_key == "legacy"
+
+
+@pytest.mark.parametrize(
+    "path", [(), ("vision",), ("vision", "knowledge_pdf"), ("audio", "add")]
+)
+@pytest.mark.parametrize("nested", [False, True])
+def test_multimodal_model_cannot_be_overridden_by_extra(
+    path: tuple[str, ...], nested: bool
+) -> None:
+    extra = {"model": "hidden-model"}
+    section = {"extra": {"extra_body": extra} if nested else extra}
+    for key in reversed(path):
+        section = {key: section}
+    with pytest.raises(ValueError, match=r"scenario.*model") as error:
+        Settings(multimodal=section)
+    assert ".".join(("multimodal", *path, "extra")) in str(error.value)
+    assert "hidden-model" not in str(error.value)
