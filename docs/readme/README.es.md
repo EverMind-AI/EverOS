@@ -236,11 +236,11 @@ Extras multimodales: `pip install 'everos[multimodal]'` (más LibreOffice para a
 
 ### Escenarios empresariales
 
-Memoria persistente para hardware edge y compartido: salas de reunión con huella de voz, cabinas inteligentes, gafas con video en primera persona, PC con IA y robots encarnados. Nuestra pila de referencia de código abierto **EverOS Voiceprint + Memory** combina identificación local con 3D-Speaker, captura visual en primera persona y contexto de espacio de trabajo entre sesiones con memoria aislada de EverOS.
+Memoria persistente para hardware edge y compartido: salas de reunión con huella de voz, cabinas inteligentes, gafas con video en primera persona, PC con IA y robots encarnados. Nuestra pila de referencia de código abierto **EverOS Voiceprint + Memory** combina identificación local con 3D-Speaker y un [**Voice Isolator** opcional (VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) — que separa voces superpuestas a 0 dB y fija al hablante objetivo en un solo hilo de CPU — junto con captura visual en primera persona, contexto entre sesiones y memoria aislada de EverOS.
 
 <a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v7.webp" alt="EverOS Voiceprint + Memory: identificación local de hablantes combinada con memoria EverOS por usuario" width="100%"></picture></a>
 
-[Código de Voiceprint →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Demo de 5 escenas →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Sala 3D en vivo →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [API de asistente de dispositivo →](../../docs/device-assistant.md)
+[Código de Voiceprint →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Voice Isolator A/B →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [Demo de 5 escenas →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Sala 3D en vivo →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [API de asistente de dispositivo →](../../docs/device-assistant.md)
 
 <table>
 <tr>
@@ -248,9 +248,9 @@ Memoria persistente para hardware edge y compartido: salas de reunión con huell
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v7.webp" alt="Cabina inteligente" width="100%"></picture></a>
 
-**Cabina inteligente** · La huella de voz local identifica a cada conductor y restaura automáticamente climatización y navegación.
+**Cabina inteligente** · La huella de voz local con Voice Isolator fija a cada conductor frente al cruce de voces de pasajeros y restaura climatización y navegación automáticamente.
 
-[Demo en vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive)
+[Demo en vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive) · [Voice Isolator A/B](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#drive)
 
 </td>
 <td width="50%" valign="top">
@@ -277,7 +277,7 @@ Memoria persistente para hardware edge y compartido: salas de reunión con huell
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v7.webp" alt="IA encarnada y robots" width="100%"></picture></a>
 
-**IA encarnada y robots** · Huella de voz y memoria espacial recuerdan la bandeja y trayectoria preferida de cada ingeniero.
+**IA encarnada y robots** · Huella de voz, Voice Isolator y memoria espacial identifican a cada ingeniero en laboratorios ruidosos y recuerdan su bandeja y trayectoria preferidas.
 
 [Demo en vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
@@ -285,7 +285,7 @@ Memoria persistente para hardware edge y compartido: salas de reunión con huell
 </tr>
 </table>
 
-[Escaparate interactivo de 5 escenas →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Vista independiente de dispositivos →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [Video de 42 s →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+[Escaparate interactivo de 5 escenas →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Benchmark Voice Isolator →](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) · [Vista independiente de dispositivos →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [Video de 42 s →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 ### Proyectos de la comunidad
 

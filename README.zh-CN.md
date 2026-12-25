@@ -259,11 +259,11 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 ### 企业级落地场景
 
-面向声纹会议室、智能座舱、第一视角智能眼镜、AI PC 与具身机械臂的端侧持久化记忆。我们已开源端到端 **EverOS 声纹识别 + 记忆** 参考实现，按真实设备模态分别以本地 3D-Speaker 声纹、第一视角视频捕获与跨会话工作流上下文接入隔离式 EverOS 记忆空间。
+面向声纹会议室、智能座舱、第一视角智能眼镜、AI PC 与具身机械臂的端侧持久化记忆。我们已开源端到端 **EverOS 声纹识别 + 记忆** 参考实现，将本地 3D-Speaker 声纹识别与可选的 [**Voice Isolator（VoxLock 抗叠音与目标人声隔离）**](https://github.com/cyfyifanchen/EverOS-VoicePrint#voice-isolator--抗叠音与目标人声隔离)——单核 CPU 即可拆分 0 dB 重叠人声并锁定目标说话人——结合第一视角视频捕获与跨会话工作流上下文，接入隔离式 EverOS 记忆空间。
 
 <a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-zh-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-zh-v7.webp" alt="EverOS 声纹识别 + 记忆：本地多人声纹识别与独立记忆绑定" width="100%"></picture></a>
 
-[声纹项目代码 →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [五场景交互演示 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#release) · [3D 在线房间 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [设备助手接口 →](docs/device-assistant.md)
+[声纹项目代码 →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Voice Isolator 实听对比 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?voxlock=1#release) · [五场景交互演示 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#release) · [3D 在线房间 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [设备助手接口 →](docs/device-assistant.md)
 
 <table>
 <tr>
@@ -271,9 +271,9 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#drive"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-zh-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-zh-v7.webp" alt="智能座舱" width="100%"></picture></a>
 
-**智能座舱** · 本地声纹辨识每位驾驶者，开口自动恢复空调、座椅与导航偏好。
+**智能座舱** · 本地声纹结合 Voice Isolator，在副驾插话串音中精准锁定驾驶者，开口自动恢复空调、座椅与导航偏好。
 
-[在线演示](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#drive)
+[在线演示](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#drive) · [座舱抗串音实听](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?voxlock=1#drive)
 
 </td>
 <td width="50%" valign="top">
@@ -300,7 +300,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#robot"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-zh-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-zh-v7.webp" alt="具身智能与机器人" width="100%"></picture></a>
 
-**具身智能与机器人** · 声纹辨人结合空间记忆，按每位工程师习惯自动规划样件交接区与轨迹。
+**具身智能与机器人** · 声纹辨人、Voice Isolator 抗噪隔离结合空间记忆，在嘈杂工位按每位工程师习惯自动规划样件交接区与轨迹。
 
 [在线演示](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#robot)
 
@@ -308,7 +308,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 </tr>
 </table>
 
-[五场景在线体验 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#release) · [独立四设备视图 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42 秒演示视频 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+[五场景在线体验 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#release) · [Voice Isolator 实测基准 →](https://github.com/cyfyifanchen/EverOS-VoicePrint#voice-isolator--抗叠音与目标人声隔离) · [独立四设备视图 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42 秒演示视频 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 ### 社区项目
 
