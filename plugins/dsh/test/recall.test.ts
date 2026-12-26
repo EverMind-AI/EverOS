@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
+import type { Context } from '@deepseek-ai/cordis'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import type { Session } from '@deepseek-ai/dsh-session'
 
 import { resolveConfig } from '../src/config.js'
 import type { EverosClient } from '../src/everos-client.js'
+import { apply } from '../src/index.js'
 import { buildRecallQuery, recallMessage, renderMemory } from '../src/recall.js'
 import type { SearchRequest } from '../src/types.js'
 
@@ -94,4 +96,44 @@ test('sends the configured retrieval method to both owner tracks', async () => {
 
   assert.equal(requests.length, 2)
   assert.ok(requests.every((request) => request.method === 'keyword'))
+})
+
+test('automatic recall can be disabled without disabling capture', async (t) => {
+  const requests: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    requests.push(new URL(url).pathname.split('/').at(-1) ?? '')
+    return Response.json({ data: { episodes: [{ episode: 'stored preference', score: 1 }] } })
+  })
+  const message = userMessage('m1', 'current task', { kind: 'user' })
+  const session = {
+    id: 's1',
+    firstLiveSeq: 0,
+    header: { cwd: '/work/project', agentPreset: 'coding' },
+    snapshotEvents: () => [{ type: 'user/message', seq: 0, time: 1, data: message }],
+  }
+  const decision = { kind: 'enter', messages: [message] }
+  for (const enabled of [false, true]) {
+    requests.length = 0
+    type Hook = (event: unknown, next: () => Promise<typeof decision>) => Promise<unknown>
+    const hooks = new Map<string, Hook>()
+    const ctx = {
+      on: (name: string, handler: Hook) => hooks.set(name, handler),
+      logger: { info() {}, warn() {}, error() {} },
+      effect: (setup: () => () => Promise<void>) => t.after(setup()),
+    }
+    apply(ctx as unknown as Context, {
+      autoStart: false,
+      apiVersion: 'v1',
+      ...(enabled ? {} : { autoRecall: false }),
+    })
+    const event = { agent: { session }, step: 1, signal: new AbortController().signal }
+    const next = async () => decision
+    const result = await hooks.get('agent/pre-step')?.(event, next)
+    assert.deepEqual(requests, enabled ? ['search', 'search'] : [])
+    if (!enabled) {
+      assert.equal(result, decision)
+      await hooks.get('agent/turn-stopping')?.(event, next)
+      assert.deepEqual(requests, ['add'])
+    }
+  }
 })
