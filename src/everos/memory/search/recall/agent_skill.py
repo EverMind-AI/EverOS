@@ -9,6 +9,7 @@ single-shot.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import ClassVar
 
@@ -82,7 +83,9 @@ class AgentSkillRecaller:
             array_has_any("source_case_ids", tuple(case_scores)),
         )
         limit = max(top_k, len(case_scores) * 4)
-        hits = await self._index.find(full_where, limit=limit)
+        hits = await self._index.find(full_where, limit=limit + 1)
+        if len(hits) > limit:
+            hits = await self._find_best_case_skills(case_scores, where, limit=limit)
         bridged = [
             SearchHit(
                 stored=hit.stored,
@@ -98,3 +101,28 @@ class AgentSkillRecaller:
             for hit in hits
         ]
         return from_hits(bridged, source="vector")
+
+    async def _find_best_case_skills(
+        self, case_scores: Mapping[str, float], where: Filter, *, limit: int
+    ) -> list[SearchHit[AgentSkill]]:
+        """Fill the bounded pool in descending case-score groups.
+
+        An unscored index scan can otherwise exhaust the cap on weak cases.
+        A skill related to several groups is kept when first encountered,
+        which is the group with its maximum case score.
+        """
+        groups: dict[float, list[str]] = defaultdict(list)
+        for case_id, score in case_scores.items():
+            groups[score].append(case_id)
+
+        selected: dict[str, SearchHit[AgentSkill]] = {}
+        for score in sorted(groups, reverse=True):
+            hits = await self._index.find(
+                all_of(where, array_has_any("source_case_ids", groups[score])),
+                limit=limit,
+            )
+            for hit in hits:
+                selected.setdefault(hit.stored.ref.id, hit)
+            if len(selected) >= limit:
+                break
+        return list(selected.values())[:limit]
