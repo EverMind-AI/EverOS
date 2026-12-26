@@ -98,7 +98,10 @@ function renderEpisode(item, seen) {
     const text = oneLine(fact?.content);
     // The same fact is commonly attached to several episodes; it is one fact.
     if (!text || saysNothingNew(text, seen)) continue;
-    seen.push(meaningfulTokens(text));
+    const tokens = meaningfulTokens(text);
+    // Do not discard more specific details just because they share words with the heading.
+    if (text === head && tokens.size >= 3) continue;
+    seen.push(tokens);
     facts.push(`  · ${text}`);
   }
   return [`- ${head}`, ...facts].join("\n");
@@ -194,13 +197,14 @@ function section(label, items, renderer, max = SECTION_MAX_ITEMS, seen) {
   const rendered = [];
   for (const item of items ?? []) {
     if (rendered.length >= max) break;
-    const text = renderer(item, seen);
+    // Keep the item's own facts out of the comparison with its heading.
+    const itemSeen = seen.slice();
+    const text = renderer(item, itemSeen);
     if (!text) continue;
-    // Compare on the item's own first line: the sub-lines are already deduped
-    // against the whole block by renderEpisode.
+    // A skipped episode must not hide later items, even if it supplied new facts.
     const head = text.split("\n")[0];
     if (saysNothingNew(head, seen)) continue;
-    seen.push(meaningfulTokens(head));
+    seen.push(meaningfulTokens(head), ...itemSeen.slice(seen.length));
     rendered.push(text);
   }
   return rendered.length ? { lines: [`${label}:`, ...rendered], count: rendered.length } : { lines: [], count: 0 };
