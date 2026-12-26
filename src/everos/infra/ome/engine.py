@@ -16,8 +16,9 @@ from __future__ import annotations
 __all__ = ["OfflineEngine"]
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import suppress
+from typing import Any
 from uuid import uuid4
 
 from apscheduler.jobstores.base import JobLookupError
@@ -41,7 +42,7 @@ from everos.infra.ome._stores.idle import IdleStore
 from everos.infra.ome._stores.run_record import RunRecordStore
 from everos.infra.ome._stores.storage import OMEStorage
 from everos.infra.ome.config import OMEConfig
-from everos.infra.ome.events import resolve_topic
+from everos.infra.ome.events import resolve_declared_topic, resolve_topic
 from everos.infra.ome.exceptions import (
     OMEError,
     RunRecordStartError,
@@ -54,7 +55,7 @@ from everos.infra.ome.records import (
     StrategyRouteInfo,
     runs_settled,
 )
-from everos.memory.ports import Event, Idle, ManualTick
+from everos.memory.ports import Cron, CronTick, Event, Idle, Immediate, ManualTick
 
 logger = get_logger(__name__)
 
@@ -447,6 +448,25 @@ class OfflineEngine:
         routes = await self._dispatcher.dispatch(event)
         for meta, run_id in routes:
             self._enqueue_run(meta, event, run_id)
+
+    def build_event(self, name: str, topic: str, payload: Mapping[str, Any]) -> Event:
+        """Build an event for strategy ``name`` from a topic and payload.
+
+        The event class is looked up only among the classes the strategy's
+        trigger declares, so a request topic cannot import an arbitrary
+        module. Raises ``KeyError`` for an unregistered strategy,
+        ``ValueError`` for a topic the strategy does not declare, and
+        ``pydantic.ValidationError`` for a bad payload.
+        """
+        trigger = self._registry.get(name).trigger
+        if isinstance(trigger, (Immediate, Idle)):
+            candidates: list[type[Event]] = list(trigger.on)
+        elif isinstance(trigger, Cron):
+            candidates = [CronTick]
+        else:
+            candidates = []
+        cls = resolve_declared_topic(topic, candidates)
+        return cls.model_validate(dict(payload))
 
     @refuse_inside_strategy
     async def trigger_manual(
