@@ -21,7 +21,9 @@ export interface PluginHookAgentContext {
   workspaceDir?: string;
   modelProviderId?: string;
   modelId?: string;
-  channelId?: string;
+  channel?: string;
+  accountId?: string;
+  senderId?: string;
   [key: string]: unknown;
 }
 
@@ -31,6 +33,9 @@ export interface PluginHookAgentContext {
  * SDK; declared optional here so a defensive handler must handle its absence.
  */
 export interface PluginHookSessionContext {
+  channel?: string;
+  accountId?: string;
+  senderId?: string;
   agentId?: string;
   sessionId?: string;
   sessionKey?: string;

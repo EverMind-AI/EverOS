@@ -1017,3 +1017,113 @@ test("session scope: a live, re-captured session is not FIFO-evicted from the bo
   assert.ok(lFlush, "L must be flushed");
   assert.equal(lFlush!.project_id, "RepoL"); // scope survived the flood because L stayed recent
 });
+
+test("dynamic identity isolates recall and writes and rejects ambiguous hooks", async () => {
+  const spy = spyClient();
+  const handlers = createHandlers({
+    ...baseDeps(spy.client),
+    resolveMemoryIdentity: async ({ senderId }) => {
+      if (senderId === "error") throw new Error("unavailable");
+      return senderId === "alice" || senderId === "bob" ? { userId: senderId } : null;
+    },
+  });
+  const prompt = { prompt: "recall", messages: [] };
+  const turn = { success: true, messages: [{ role: "user", content: "hello", senderId: "forged" }] };
+  const alice = ctx({ channel: "telegram", senderId: "alice" });
+  const bob = ctx({ channel: "telegram", senderId: "bob", sessionId: "sess-2" });
+  for (const context of [alice, bob]) {
+    await handlers.recall(prompt, context);
+    await handlers.capture(turn, context);
+    await handlers.reset({}, context);
+  }
+  assert.deepEqual(
+    spy.searches.flatMap((request) => request.user_id ?? []),
+    ["alice", "bob"],
+  );
+  assert.deepEqual(
+    spy.adds.map((request) => request.messages[0]?.sender_id),
+    ["alice", "bob"],
+  );
+  assert.notEqual(spy.adds[0]?.session_id, spy.adds[1]?.session_id);
+  assert.deepEqual(
+    spy.flushes.map((request) => request.session_id),
+    spy.adds.map((request) => request.session_id),
+  );
+  const counts = [spy.searches.length, spy.adds.length, spy.flushes.length];
+  for (const context of [
+    ctx(),
+    ctx({ channel: "cli", senderId: "alice" }),
+    ctx({ channel: "cron", senderId: "alice" }),
+    ctx({ channel: "telegram", senderId: "unknown" }),
+    ctx({ channel: "telegram", senderId: "error" }),
+    { ...bob, sessionId: alice.sessionId },
+  ]) {
+    await handlers.recall(prompt, context);
+    await handlers.capture(turn, context);
+    await handlers.reset({}, context);
+  }
+  await handlers.flush({ sessionId: "sess-1", messageCount: 1 }, { sessionId: "sess-1" });
+  assert.deepEqual([spy.searches.length, spy.adds.length, spy.flushes.length], counts);
+});
+
+test("dynamic identity uses only correlated host messages and isolates identical session IDs", async () => {
+  const spy = spyClient();
+  const deps: HandlerDeps = {
+    ...baseDeps(spy.client),
+    resolveMemoryIdentity: async ({ senderId, accountId }) => (accountId === "trusted" ? { userId: senderId } : null),
+  };
+  for (const senderId of ["alice", "bob"]) {
+    const handlers = createHandlers(deps);
+    const context = ctx({ runId: senderId, sessionKey: "shared", channel: "telegram", channelId: "chat-42" });
+    handlers.media(
+      { from: "forged", content: "ignored" },
+      {
+        channelId: "telegram",
+        accountId: "trusted",
+        senderId,
+        runId: senderId,
+        sessionKey: "shared",
+      },
+    );
+    await handlers.recall({ prompt: "question", messages: [] }, context);
+    await handlers.capture(
+      {
+        success: true,
+        messages: [
+          { role: "user", content: "previous history" },
+          { role: "user", content: "current turn" },
+        ],
+      },
+      context,
+    );
+    await handlers.recall({ prompt: "question", messages: [] }, context);
+  }
+  assert.deepEqual(
+    spy.searches.flatMap((request) => request.user_id ?? []),
+    ["alice", "bob"],
+  );
+  assert.notEqual(spy.searches[1]?.agent_id, spy.searches[3]?.agent_id);
+  assert.notEqual(spy.adds[0]?.session_id, spy.adds[1]?.session_id);
+  assert.deepEqual(
+    spy.adds.map((request) => request.messages.map((m) => m.content)),
+    [["current turn"], ["current turn"]],
+  );
+});
+
+test("dynamic identity rejects conflicting sender evidence on one run", async () => {
+  const spy = spyClient();
+  const handlers = createHandlers({
+    ...baseDeps(spy.client),
+    resolveMemoryIdentity: async ({ senderId }) => ({ userId: senderId }),
+  });
+  const context = ctx({ runId: "r", sessionKey: "s" });
+  for (const senderId of ["alice", "bob"]) {
+    handlers.media(
+      { from: "ignored", content: "ignored" },
+      { channelId: "telegram", senderId, runId: "r", sessionKey: "s" },
+    );
+  }
+  await handlers.recall({ prompt: "query", messages: [] }, context);
+  await handlers.capture({ success: true, messages: [{ role: "user", content: "hello" }] }, context);
+  assert.equal(spy.searches.length + spy.adds.length + spy.flushes.length, 0);
+});

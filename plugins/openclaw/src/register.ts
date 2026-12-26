@@ -11,7 +11,7 @@ import { userInfo } from "node:os";
 
 import { loadConfig, mergeConfigSources } from "./config.js";
 import { createEverosClient } from "./everos.js";
-import { createHandlers } from "./handlers.js";
+import { createHandlers, type MemoryIdentityResolver } from "./handlers.js";
 import type { OpenClawPluginApi } from "./openclaw-types.js";
 import { type ProvisionResult, provision } from "./provision.js";
 
@@ -52,16 +52,20 @@ export function resolveUserId(
  * @internal Consumed by `index.ts` and `test/register.test.ts`. Not a supported
  * public API — do not import it from downstream code.
  */
-export function register(api: OpenClawPluginApi, deps: { provisionFn?: typeof provision } = {}): void {
+export function register(
+  api: OpenClawPluginApi,
+  deps: { provisionFn?: typeof provision; resolveMemoryIdentity?: MemoryIdentityResolver } = {},
+): void {
   // Host-managed plugin config (plugins.entries.<id>.config, the surface our
   // manifest configSchema describes) is honored, with env vars taking precedence.
   const cfg = loadConfig(mergeConfigSources(process.env, api.pluginConfig));
-  const userId = cfg.userMemoryEnabled ? resolveUserId(cfg.userId, process.env) : undefined;
+  const userId =
+    cfg.userMemoryEnabled && !deps.resolveMemoryIdentity ? resolveUserId(cfg.userId, process.env) : undefined;
   if (!cfg.userMemoryEnabled) {
     api.logger?.info?.(
       "[everos] user-track memory is disabled by EVEROS_OC_USER_MEMORY_ENABLED. (Agent-track memory still works.)",
     );
-  } else if (!userId) {
+  } else if (!userId && !deps.resolveMemoryIdentity) {
     api.logger?.warn?.(
       "[everos] user-track memory is DISABLED — could not resolve a user id. " +
         "Set EVEROS_OC_USER_ID to enable it. (Agent-track memory still works.)",
@@ -96,9 +100,10 @@ export function register(api: OpenClawPluginApi, deps: { provisionFn?: typeof pr
   const handlers = createHandlers({
     client,
     userId,
+    resolveMemoryIdentity: deps.resolveMemoryIdentity,
     agentId: cfg.agentId,
     appId: APP_ID,
-    conversationAccessGranted,
+    conversationAccessGranted: conversationAccessGranted && (cfg.userMemoryEnabled || !deps.resolveMemoryIdentity),
     queryN: cfg.queryN,
     queryMaxChars: cfg.queryMaxChars,
     logger: api.logger,
@@ -172,4 +177,12 @@ export function register(api: OpenClawPluginApi, deps: { provisionFn?: typeof pr
       (provisioned?.stop ?? stopInFlight)?.();
     },
   });
+}
+
+/** Programmatic entry for hosts with a trusted sender-to-owner binding. */
+export function registerWithMemoryIdentity(
+  api: OpenClawPluginApi,
+  resolveMemoryIdentity: MemoryIdentityResolver,
+): void {
+  register(api, { resolveMemoryIdentity });
 }
