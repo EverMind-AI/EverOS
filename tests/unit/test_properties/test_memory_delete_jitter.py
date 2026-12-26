@@ -520,11 +520,6 @@ class _MdIndex:
         return await self.world.stores.episode.read_many(scope, entry_ids)
 
 
-class _NoFacts:
-    async def find(self, *args: Any, **kwargs: Any) -> list[Any]:
-        return []
-
-
 async def _reflect(world: _World, owner: str) -> None:
     """A Reflection merge of the owner's clusters, then its finish."""
     stores = world.stores
@@ -556,7 +551,6 @@ async def _reflect(world: _World, owner: str) -> None:
         cluster_store=stores.cluster,
         episode_store=stores.episode,
         atomic_fact_store=stores.atomic_fact,
-        atomic_fact_index=_NoFacts(),  # type: ignore[arg-type]
         report_store=stores.reflection_report,
         embedder=_Embedder(world),  # type: ignore[arg-type]
     )

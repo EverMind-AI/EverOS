@@ -183,12 +183,19 @@ class InMemoryEpisodeStore(_DailyLog[Episode]):
             for stored in self.records
         )
 
-    async def exists(self, scope: Scope, entry_ids: Collection[str]) -> set[str]:
+    async def exists(
+        self, scope: Scope, entry_ids: Collection[str], *, active_only: bool = False
+    ) -> set[str]:
         wanted = set(entry_ids)
         return {
             s.ref.entry_id
             for s in self.records
-            if s.scope == scope and s.ref.entry_id in wanted
+            if s.scope == scope
+            and s.ref.entry_id in wanted
+            and (
+                not active_only
+                or s.ref.entry_id not in self.deprecated.get(s.ref.md_path, {})
+            )
         }
 
     async def read_many(
@@ -237,6 +244,28 @@ class InMemoryEpisodeStore(_DailyLog[Episode]):
 class InMemoryAtomicFactStore(_DailyLog[AtomicFact]):
     def __init__(self) -> None:
         super().__init__("af", ".atomic_facts")
+
+    async def deprecate_by_parents(
+        self,
+        scope: Scope,
+        *,
+        parent_ids: Collection[str],
+        replaced_by: str,
+        only_if: SourceCheck | NoSourceCheck,
+    ) -> int:
+        parents = set(parent_ids)
+        entries = [
+            (s.ref.md_path, s.ref.entry_id)
+            for s in self.records
+            if s.scope == scope
+            and s.item.parent_id in parents
+            and s.ref.entry_id not in self.deprecated.get(s.ref.md_path, {})
+        ]
+        if entries and await self.deprecate(
+            scope, entries=entries, replaced_by=replaced_by, only_if=only_if
+        ):
+            return len(entries)
+        return 0
 
     async def remove_by_parents(
         self, scope: Scope, parent_ids: Collection[str]

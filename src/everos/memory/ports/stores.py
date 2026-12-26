@@ -161,9 +161,12 @@ class EpisodeStore(Protocol):
         """
         ...
 
-    async def exists(self, scope: Scope, entry_ids: Collection[str]) -> set[str]:
-        """The ``entry_ids`` still in the owner's files, merged or not.
+    async def exists(
+        self, scope: Scope, entry_ids: Collection[str], *, active_only: bool = False
+    ) -> set[str]:
+        """The ``entry_ids`` still in the owner's files.
 
+        Set ``active_only`` to exclude episodes already replaced by a merge.
         Reads the files without the owner lock, so a source check running
         under it may call this.
         """
@@ -231,6 +234,20 @@ class AtomicFactStore(Protocol):
 
         Takes the owner lock once first (a barrier), then rewrites each file
         under it. The caller deletes the session's memcells before.
+        """
+        ...
+
+    async def deprecate_by_parents(
+        self,
+        scope: Scope,
+        *,
+        parent_ids: Collection[str],
+        replaced_by: str,
+        only_if: SourceCheck | NoSourceCheck,
+    ) -> int:
+        """Retire this owner's live facts of the given episodes in the logs.
+
+        Return the number newly marked, including facts awaiting indexing.
         """
         ...
 

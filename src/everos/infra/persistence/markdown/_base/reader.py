@@ -10,18 +10,18 @@ The reader is purely parsing; it does not validate frontmatter shape,
 entry content, or cross-references. Higher layers add business-aware
 checks. The :class:`ParsedMarkdown` data type lives in :mod:`.parsed`.
 
-``parse`` is sync (pure in-memory string processing). ``read`` and
-``read_text`` are async and run the file I/O in a worker thread so it does
-not block the event loop. Every read of a markdown file under the memory
-root goes through ``read_text``: on Windows an ``open`` that races another
-writer's ``os.replace`` of the same file can be refused for a moment, and
-``read_text`` waits that out (see :func:`_read_text_with_retry`).
+``parse`` is sync (pure in-memory string processing). Single-file reads and
+batch scans run in worker threads and share :func:`_read_text_with_retry`.
+On Windows an ``open`` that races a writer's ``os.replace`` of the same file
+can be refused for a moment.
 """
 
 from __future__ import annotations
 
 import os
 import time
+from collections.abc import Sequence
+from itertools import batched
 from pathlib import Path
 
 import anyio
@@ -38,6 +38,7 @@ logger = get_logger(__name__)
 # one race, so they wait equally long.
 _READ_ATTEMPTS = 8
 _READ_FIRST_BACKOFF_S = 0.02  # doubles each time: ~2.5 s of patience in total
+_SCAN_BATCH_SIZE = 64
 
 
 def _read_text_with_retry(path: Path) -> str:
@@ -88,6 +89,27 @@ class MarkdownReader:
         """Read the file at ``path`` as UTF-8 text, outlasting a Windows
         sharing violation (see :func:`_read_text_with_retry`)."""
         return await anyio.to_thread.run_sync(_read_text_with_retry, Path(path))
+
+    @staticmethod
+    async def files_mentioning(paths: Sequence[Path], *needles: str) -> list[Path]:
+        """Return matching paths in input order, skipping files removed mid-scan."""
+
+        def scan(batch: tuple[Path, ...]) -> list[Path]:
+            matches = []
+            for path in batch:
+                try:
+                    text = _read_text_with_retry(path)
+                except FileNotFoundError:
+                    continue
+                if any(needle in text for needle in needles):
+                    matches.append(path)
+            return matches
+
+        # Amortize worker handoffs while allowing cancellation between batches.
+        hits = []
+        for batch in batched(paths, _SCAN_BATCH_SIZE):
+            hits.extend(await anyio.to_thread.run_sync(scan, batch))
+        return hits
 
     @staticmethod
     async def read(path: Path) -> ParsedMarkdown:

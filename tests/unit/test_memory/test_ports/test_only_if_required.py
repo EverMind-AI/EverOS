@@ -35,6 +35,7 @@ _WRITES: list[tuple[type, str]] = [
     (EpisodeStore, "deprecate"),
     (AtomicFactStore, "append_many"),
     (AtomicFactStore, "deprecate"),
+    (AtomicFactStore, "deprecate_by_parents"),
     (AgentCaseStore, "append"),
 ]
 _ADAPTERS = {
