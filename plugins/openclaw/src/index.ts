@@ -31,9 +31,10 @@ export { DEFAULTS, loadConfig } from "./config.js";
 export type { CallOptions, EverosClient, EverosClientOptions } from "./everos.js";
 // ── library surface ──────────────────────────────────────────────────────────
 export { assertScopeId, createEverosClient, EverosError } from "./everos.js";
-export type { HandlerDeps, Handlers } from "./handlers.js";
+export type { HandlerDeps, Handlers, MemoryIdentityContext, MemoryIdentityResolver } from "./handlers.js";
 export { createHandlers, projectIdFrom, recentUserText, render } from "./handlers.js";
 export type * from "./openclaw-types.js";
 export type { ProvisionOptions, ProvisionResult, ProvisionStatus } from "./provision.js";
 export { portFromUrl, provision, waitForHealthy } from "./provision.js";
+export { registerWithMemoryIdentity } from "./register.js";
 export type * from "./types.js";

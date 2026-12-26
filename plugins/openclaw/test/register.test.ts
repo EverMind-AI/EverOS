@@ -11,7 +11,7 @@ import type {
   PluginHookAgentContext,
 } from "../src/openclaw-types.js";
 import type { ProvisionOptions, ProvisionResult } from "../src/provision.js";
-import { register, resolveUserId } from "../src/register.js";
+import { register, registerWithMemoryIdentity, resolveUserId } from "../src/register.js";
 import type { AddRequest, SearchRequest } from "../src/types.js";
 
 // A fake host `api` that records every wiring call register() makes. register()
@@ -283,4 +283,56 @@ test("resolveUserId: config wins, then USER, then USERNAME, then OS, else undefi
     resolveUserId("", {}, () => undefined),
     undefined,
   ); // truly unresolvable
+});
+
+test("dynamic identity routes registered HTTP searches and capture by trusted sender", async (t) => {
+  const requests: { path: string; body: SearchRequest & AddRequest }[] = [];
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    const body = JSON.parse(Buffer.concat(chunks).toString());
+    requests.push({ path: req.url ?? "", body });
+    const data = body.user_id
+      ? { profiles: [{ content: `preference-${body.user_id}` }] }
+      : body.agent_id
+        ? { agent_skills: [] }
+        : { status: "accumulated", message_count: 1 };
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ request_id: "fixture", data }));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const host = recorder();
+  host.api.pluginConfig = {
+    EVEROS_OC_BASE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    EVEROS_OC_USER_ID: "global_owner",
+  };
+  registerWithMemoryIdentity(host.api, async ({ senderId }) => ({ userId: senderId }));
+  const recall = host.onCalls.find((call) => call.event === "before_prompt_build")?.handler as (
+    event: BeforePromptBuildEvent,
+    ctx: PluginHookAgentContext,
+  ) => Promise<BeforePromptBuildResult | void>;
+  const capture = host.onCalls.find((call) => call.event === "agent_end")?.handler as (
+    event: AgentEndEvent,
+    ctx: PluginHookAgentContext,
+  ) => Promise<void>;
+  const prompt = { prompt: "recall", messages: [] };
+  for (const senderId of ["alice", "bob"]) {
+    const ctx = { sessionId: senderId, channel: "telegram", channelId: "chat-42", senderId };
+    const result = await recall(prompt, ctx);
+    assert.ok(result?.prependContext?.includes(`preference-${senderId}`));
+    assert.ok(!result?.prependContext?.includes(senderId === "alice" ? "preference-bob" : "preference-alice"));
+    await capture({ success: true, messages: [{ role: "user", content: "test" }] }, ctx);
+  }
+  await recall(prompt, { sessionId: "unknown" });
+  assert.equal(requests.length, 6);
+  assert.deepEqual(
+    requests.filter((r) => r.path.endsWith("/add")).map((r) => r.body.messages[0]?.sender_id),
+    ["alice", "bob"],
+  );
+  assert.ok(!JSON.stringify(requests).includes("global_owner"));
 });
