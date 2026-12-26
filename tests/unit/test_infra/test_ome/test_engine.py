@@ -121,6 +121,48 @@ async def test_engine_emit_drives_strategy(cfg: OMEConfig) -> None:
 
 
 @pytest.mark.asyncio
+async def test_engine_requeues_event_when_running_record_cannot_be_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = OMEConfig(
+        jobstore_path=tmp_path / "ome.db",
+        config_watch=False,
+        retry_backoff_base_seconds=0.05,
+    )
+    seen: list[_E] = []
+
+    @ome_strategy(name="collector", trigger=Immediate(on=[_E]), emits=[])
+    async def s(event: _E, deps: MemoryDeps) -> list[Event]:
+        seen.append(event)
+        return []
+
+    engine = OfflineEngine(config=cfg)
+    engine.register(s)
+    await engine.start()
+    original_mark_running = engine._run_record_store.mark_running
+    attempts = 0
+
+    async def fail_once(**kwargs: Any) -> None:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("temporary sqlite lock")
+        await original_mark_running(**kwargs)
+
+    monkeypatch.setattr(engine._run_record_store, "mark_running", fail_once)
+    try:
+        await engine.emit(_E())
+        assert await engine.wait_idle(timeout=5)
+        runs = await engine.list_runs("collector")
+    finally:
+        await engine.stop()
+
+    assert len(seen) == 1
+    assert attempts == 2
+    assert [run.status for run in runs] == [RunStatus.SUCCESS]
+
+
+@pytest.mark.asyncio
 async def test_engine_chain_emit_through_ctx(cfg: OMEConfig) -> None:
     seen_b: list = []
 
@@ -802,3 +844,109 @@ async def test_engine_does_not_release_a_borrowed_lock(
             await engine.stop()
         assert not OmeLock(cfg.jobstore_path).is_free()
     assert OmeLock(cfg.jobstore_path).is_free()
+
+
+class _Queued(Event):
+    app_id: str = "app"
+    project_id: str
+
+
+@pytest.mark.asyncio
+async def test_waiting_run_is_recoverable_before_a_slot_opens(cfg: OMEConfig) -> None:
+    """The waiting event must survive a restart even after APS dequeues it."""
+    from everos.core.purge_marks import PurgeMarks, PurgeScope, Tombstone
+    from everos.core.utils.datetime import get_utc_now
+    from everos.service.purge import PurgeRunGate
+
+    marks = PurgeMarks()
+    cfg.max_concurrent_runs = 1
+    entered, release = asyncio.Event(), asyncio.Event()
+    seen: list[str] = []
+
+    @ome_strategy(name="busy", trigger=Immediate(on=[_A]), emits=[])
+    async def busy(event: _A, deps: MemoryDeps) -> list[Event]:
+        entered.set()
+        await release.wait()
+        return []
+
+    @ome_strategy(name="collect", trigger=Immediate(on=[_Queued]), emits=[])
+    async def collect(event: _Queued, deps: MemoryDeps) -> list[Event]:
+        seen.append(event.event_id)
+        return []
+
+    engine = OfflineEngine(config=cfg)
+    engine.set_run_gate(PurgeRunGate(marks))
+    engine.register(busy)
+    engine.register(collect)
+    await engine.start()
+    event = _Queued(project_id="keep")
+    stale = _Queued(project_id="purge")
+    try:
+        await engine.emit(_A())
+        await asyncio.wait_for(entered.wait(), timeout=5)
+        await engine.emit(event)
+        await engine.emit(stale)
+        async with asyncio.timeout(5):
+            while True:
+                jobs = engine._scheduler.get_jobs()
+                if len(jobs) == 2 and all(j.next_run_time is None for j in jobs):
+                    break
+                await asyncio.sleep(0.01)
+        assert not await engine.list_runs_by_event_id(stale.event_id)
+        scope = PurgeScope("project", "app", "purge", "app", "purge")
+        marks.add_tombstone(Tombstone(scope, get_utc_now()))
+        await engine.redact_payloads(lambda payload: stale.event_id in payload, "gone")
+        (waiting,) = engine._scheduler.get_jobs()
+        assert _Queued.model_validate_json(waiting.args[4]) == event
+        assert not await engine.list_runs_by_event_id(event.event_id)
+        assert not seen
+        release.set()
+        assert await engine.wait_idle(timeout=5)
+        assert not engine._scheduler.get_jobs()
+    finally:
+        release.set()
+        await engine.stop()
+    assert seen == [event.event_id]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("paused", [False, True])
+async def test_persisted_job_is_delivered_once_by_next_server(
+    cfg: OMEConfig, paused: bool
+) -> None:
+    """Backfill must leave a previous server's unsubmitted APS jobs alone."""
+    from everos.infra.ome._dispatch import scheduling
+
+    event = _E()
+    scheduler = scheduling.launch_scheduler(cfg.aps_jobstore_path)
+    scheduling.add_run_job(
+        scheduler,
+        engine_id="previous-server",
+        strategy_name="collector",
+        run_id="persisted",
+        event_topic=_E.topic(),
+        event_payload=event.model_dump_json(),
+        max_retries=0,
+        paused=paused,
+    )
+    scheduler.shutdown(wait=False)
+    await asyncio.sleep(0)
+
+    seen: list[str] = []
+
+    @ome_strategy(name="collector", trigger=Immediate(on=[_E]), emits=[])
+    async def collect(event: _E, deps: MemoryDeps) -> list[Event]:
+        seen.append(event.event_id)
+        return []
+
+    for recover in (False, True, True):
+        engine = OfflineEngine(
+            config=cfg.model_copy(update={"crash_recovery_enabled": recover})
+        )
+        engine.register(collect)
+        await engine.start()
+        try:
+            assert await engine.wait_idle(timeout=5)
+            assert seen == ([event.event_id] if recover else [])
+        finally:
+            await engine.stop()

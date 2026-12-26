@@ -33,7 +33,7 @@ from everos.component.tokenizer import Tokenizer
 from everos.config import load_settings
 from everos.core.errors import ProviderNotConfiguredError
 from everos.memory.models import CanonicalMessage, Cluster
-from everos.memory.ports import Scope, SearchHit, SessionKey
+from everos.memory.ports import All, Scope, SearchHit, SessionKey, one_of
 from everos.memory.search import FilterError, FilterNode
 from everos.memory.search.dto import SearchMethod, SearchProfileItem, SearchRequest
 from everos.memory.search.manager import SearchManager
@@ -615,6 +615,34 @@ async def test_user_hybrid_episode_attaches_the_fact_it_ranked_on() -> None:
     assert [f.id for f in by_id["ep_1"].atomic_facts] == ["f1"]
     assert by_id["ep_1"].atomic_facts[0].score == by_id["ep_1"].score
     assert by_id["ep_2"].atomic_facts == []
+
+
+@pytest.mark.parametrize(
+    ("scoped_score", "expected_ids"), [(0.7, []), (0.95, ["f_best"])]
+)
+async def test_hybrid_attaches_only_a_fact_supporting_the_episode_score(
+    monkeypatch: pytest.MonkeyPatch, scoped_score: float, expected_ids: list[str]
+) -> None:
+    original_dense_search = ScriptedIndex.dense_search
+
+    async def dense_search(self, vector, where, *, limit):
+        if isinstance(where, All) and one_of("parent_id", ["ep_1"]) in where.children:
+            fact_id = "f_best" if scoped_score == 0.95 else "f_other"
+            return [_atomic_fact_row(fact_id, parent_id="ep_1", score=scoped_score)]
+        return await original_dense_search(self, vector, where, limit=limit)
+
+    monkeypatch.setattr(ScriptedIndex, "dense_search", dense_search)
+    mgr = _build_manager(
+        episode_dense=[_episode_row("ep_1", score=0.5, memcell_id="ep_1")],
+        atomic_fact_dense=[_atomic_fact_row("f_best", parent_id="ep_1", score=0.95)],
+        embedding=_StubEmbedding(),
+    )
+
+    response = await mgr.search(_user_req(method=SearchMethod.HYBRID, top_k=1))
+
+    [episode] = response.data.episodes
+    assert episode.score == pytest.approx(cosine_to_lr_score(0.95))
+    assert [fact.id for fact in episode.atomic_facts] == expected_ids
 
 
 async def test_hybrid_top_k_counts_episodes_each_with_one_fact() -> None:
@@ -1213,6 +1241,48 @@ async def test_agent_hybrid_llm_rerank_merges_bridged_skills_into_dense_pool(
         by_phase[("agent_skill", "sparse")].stage_id,
         bridge.stage_id,
     )
+
+
+@pytest.mark.parametrize("already_dense", [False, True])
+async def test_agent_hybrid_reranks_the_highest_scoring_bridged_skill(
+    already_dense: bool,
+) -> None:
+    """A stronger case-derived score must promote a skill before top-k."""
+    case = stored_case("ac_20261009_0001", owner_id="agent_a")
+    weaker = _skill_row("s_weak", score=0.7)
+    stronger = _skill_row("s_strong", source_case_ids=["ac_20261009_0001"], score=0.3)
+    dense = [weaker, stronger] if already_dense else [weaker]
+    offered: list[list[str]] = []
+
+    def _answer(messages: Any, **_kwargs: Any) -> str:
+        payload = (
+            messages[-1]
+            .content.split("<candidates>", 1)[1]
+            .split("</candidates>", 1)[0]
+        )
+        ids = [candidate["id"] for candidate in json.loads(payload)]
+        offered.append(ids)
+        return json.dumps({"ranked": [{"id": ids[0], "score": 0.9}]})
+
+    mgr = _build_manager(
+        embedding=_StubEmbedding(),
+        llm_client=FakeLLMClient(handler=_answer),
+        case_dense=[hit(case, 0.8)],
+        skill_sparse=[_skill_row("s_sparse", score=0.2)],
+        skill_dense=dense,
+        skill_by_case=[stronger],
+    )
+    resp = await mgr.search(
+        _agent_req(
+            method=SearchMethod.HYBRID,
+            agent_memory_type="agent_skill",
+            enable_llm_rerank=True,
+            top_k=1,
+        )
+    )
+
+    assert offered == [[case.ref.id], [stronger.stored.ref.id]]
+    assert [skill.id for skill in resp.data.agent_skills] == [stronger.stored.ref.id]
 
 
 async def test_search_emits_memory_search_span() -> None:

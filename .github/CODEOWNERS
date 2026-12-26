@@ -5,4 +5,5 @@
 /.agents/ @cyfyifanchen
 /server.json @cyfyifanchen
 /.github/workflows/plugin-*.yml @cyfyifanchen
+/.github/workflows/mcp-registry.yml @cyfyifanchen
 /.github/workflows/release-mcp.yml @cyfyifanchen @dani1005

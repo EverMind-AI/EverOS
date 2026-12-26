@@ -30,7 +30,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-_MAX_DIRNAME_LEN = 50
+MAX_DIRNAME_LEN = 50
 _SAFE_CHARS = re.compile(r"[^\w\-.]", re.UNICODE)
 _DEGENERATE = frozenset({"", ".", ".."})
 
@@ -79,5 +79,5 @@ def sanitize_dirname(raw: str, fallback: str) -> str:
     slug = unicodedata.normalize("NFC", raw)
     slug = slug.replace(" ", "_")
     slug = _SAFE_CHARS.sub("", slug)
-    slug = slug[:_MAX_DIRNAME_LEN]
+    slug = slug[:MAX_DIRNAME_LEN]
     return slug if slug not in _DEGENERATE else fallback

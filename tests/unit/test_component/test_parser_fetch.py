@@ -253,6 +253,22 @@ async def test_an_error_status_is_refused() -> None:
         await _fetch("http://docs.example/missing", server, {"docs.example": [_PUBLIC]})
 
 
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "https://docs.example:port/page",
+        "http://999.1.1.1/page",
+        "https://docs.example/page\n",
+    ],
+)
+async def test_a_malformed_uri_is_refused(uri: str) -> None:
+    """httpx.InvalidURL is not a ValueError, which is what callers map to 415."""
+    server = _Server({})
+    with pytest.raises(ValueError, match="is not a valid URL"):
+        await _fetch(uri, server, {"docs.example": [_PUBLIC]})
+    assert server.requests == []
+
+
 async def test_an_unresolvable_host_is_refused() -> None:
     with pytest.raises(ValueError, match="cannot resolve the host"):
         await _fetch("http://nowhere.example/", _Server({}), {})

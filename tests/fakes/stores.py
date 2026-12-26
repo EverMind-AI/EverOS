@@ -327,7 +327,19 @@ class InMemoryAgentSkillStore:
             if s.cluster_id == cluster_id
         ]
 
-    async def write(self, scope: Scope, skill: AgentSkill) -> MemoryRef:
+    async def write(
+        self, scope: Scope, skill: AgentSkill, *, disambiguate: bool = False
+    ) -> MemoryRef:
+        if disambiguate:
+            base_name = skill.name
+            suffix = 2
+            while (
+                (prior := self.skills[scope].get(skill.name)) is not None
+                and prior.id != skill.id
+                and prior.model_copy(update={"id": skill.id}) != skill
+            ):
+                skill = skill.model_copy(update={"name": f"{base_name}_{suffix}"})
+                suffix += 1
         self.skills[scope][skill.name] = skill
         return self._ref(scope, skill)
 

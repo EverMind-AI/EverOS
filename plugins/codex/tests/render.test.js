@@ -125,6 +125,19 @@ test("explicit_info survives being a list instead of a mapping", () => {
   assert.ok(out.block.includes("Chinese"));
 });
 
+test("profile facts and traits show in the shape the server stores them", () => {
+  const out = render(
+    { ...empty, profiles: [{ id: "p", profile_data: {
+      summary: "Backend engineer",
+      explicit_info: [{ category: "language", description: "Writes Go at work", evidence: "I write Go", observed_at: 1 }],
+      implicit_traits: [{ trait: "terse", description: "Prefers short answers", basis: "asks for less", observed_at: 1 }],
+    } }] },
+    empty,
+  );
+  assert.ok(out.block.includes("- language: Writes Go at work"));
+  assert.ok(out.block.includes("- terse: Prefers short answers"));
+});
+
 test("the whole block is capped so recall cannot eat the context window", () => {
   const long = "y".repeat(280);
   const many = (n, make) => Array.from({ length: n }, (_, i) => make(i));

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULTS, loadConfig, mergeConfigSources } from "../src/config.js";
 import { assertScopeId, createEverosClient, EverosError } from "../src/everos.js";
+import { buildRecallQuery } from "../src/handlers.js";
 import type { SearchResponse } from "../src/types.js";
 
 // ── helpers ──────────────────────────────────────────────────────────────
@@ -43,8 +44,24 @@ test("loadConfig: defaults", () => {
   assert.equal(cfg.baseUrl, DEFAULTS.baseUrl);
   assert.equal(cfg.agentId, "openclaw");
   assert.equal(cfg.userId, undefined);
+  assert.equal(cfg.userMemoryEnabled, true);
   assert.equal(cfg.queryN, 1);
   assert.equal(cfg.queryMaxChars, 500);
+});
+
+test("loadConfig: explicit user memory opt-out supports both config sources", () => {
+  const hostConfig = { EVEROS_OC_USER_MEMORY_ENABLED: false };
+  assert.equal(loadConfig(mergeConfigSources({}, hostConfig)).userMemoryEnabled, false);
+  assert.equal(
+    loadConfig(mergeConfigSources({ EVEROS_OC_USER_MEMORY_ENABLED: " " }, hostConfig)).userMemoryEnabled,
+    false,
+  );
+  assert.equal(
+    loadConfig(mergeConfigSources({ EVEROS_OC_USER_MEMORY_ENABLED: " TRUE " }, hostConfig)).userMemoryEnabled,
+    true,
+  );
+  assert.equal(loadConfig({ EVEROS_OC_USER_MEMORY_ENABLED: "false" }).userMemoryEnabled, false);
+  assert.equal(loadConfig({ EVEROS_OC_USER_MEMORY_ENABLED: "invalid" }).userMemoryEnabled, false);
 });
 
 test("loadConfig: overrides + trailing-slash strip + bad ints fall back", () => {
@@ -194,6 +211,18 @@ test("search: unwraps the success envelope's data + posts the right path/body", 
     query: "hi",
     include_profile: true,
   });
+});
+
+test("half an emoji left by clipping is replaced before the request leaves", async () => {
+  const calls: Captured[] = [];
+  const c = createEverosClient({
+    baseUrl: "http://x",
+    fetch: fakeFetch({ body: { request_id: "abc", data: EMPTY_SEARCH } }, calls),
+  });
+  const query = buildRecallQuery("\u{1f680} abc \u{1f680}", [], 1, 8);
+  assert.equal(query, "\u{1f680} abc \ud83d");
+  await c.search({ user_id: "kevin", query });
+  assert.deepEqual(calls[0]!.body, { user_id: "kevin", query: "\u{1f680} abc \ufffd" });
 });
 
 test("error envelope (non-2xx) throws EverosError with code/message/requestId", async () => {

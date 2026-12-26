@@ -372,6 +372,17 @@ def _snapshot(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> dict[str, 
         task: _difference(common, entry) for task, entry in tasks.items()
     }
     effective = _plain(settings.multimodal)
+    if hasattr(settings.multimodal, "vision"):
+        effective.pop("vision")
+        effective.pop("audio")
+        for name, default in {
+            "temperature": None,
+            "timeout_seconds": 60.0,
+            "extra": {},
+            "max_tokens": None,
+            "sdk_max_retries": None,
+        }.items():
+            assert effective.pop(name) == default
     entry = {"effective": effective, "available": True}
     try:
         _check_client(
@@ -379,6 +390,28 @@ def _snapshot(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> dict[str, 
         )
     except LLMNotConfiguredError:
         entry["available"] = False
+    if hasattr(settings.multimodal, "vision"):
+        # The capture command also runs against the original flat schema.
+        from everos.component.llm import resolve_multimodal_tasks
+
+        routes = resolve_multimodal_tasks(settings)
+        assert set(routes) == {
+            "vision",
+            "vision.add_image",
+            "vision.add_pdf",
+            "vision.knowledge_image",
+            "vision.knowledge_pdf",
+            "audio.add",
+            "audio.knowledge",
+        }
+        for route in routes.values():
+            if entry["available"]:
+                _check_client(
+                    _legacy_client(llm_client_config(route)), effective, "multimodal"
+                )
+            else:
+                with pytest.raises(LLMNotConfiguredError):
+                    llm_client_config(route)
     snapshot["multimodal"] = entry
     for role, factory, constructors, build in (
         (

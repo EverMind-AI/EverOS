@@ -221,6 +221,18 @@ def test_the_watcher_switch_reaches_the_orchestrator(
     assert build_application(switched).ops._cascade._watcher_enabled is enabled
 
 
+def test_each_application_uses_its_own_cascade_cadences(settings: Settings) -> None:
+    tuned = settings.cascade.model_copy(
+        update={"scan_interval_seconds": 1.0, "optimize_heartbeat_seconds": 7.0}
+    )
+    custom = _build(_with(settings, cascade=tuned)).ops._cascade
+    original = _build(settings).ops._cascade
+
+    assert custom._scanner._interval == 1.0
+    assert custom._worker._maintenance._optimize_heartbeat == 7.0
+    assert original._scanner._interval == settings.cascade.scan_interval_seconds
+
+
 def test_the_ome_tunables_reach_the_engine(settings: Settings) -> None:
     tuned = _with(
         settings, ome=OmeSettings(max_concurrent_runs=7, run_timeout_seconds=None)

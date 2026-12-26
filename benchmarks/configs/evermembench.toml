@@ -1,40 +1,5 @@
-# EverMemBench, the standard run: ORIGINAL merged reference stores, profile injection OFF.
-#
-# Renamed from evermembench_refstore.toml when it became the only
-# EverMemBench config. The arm it used to contrast against -- a store this harness
-# extracted itself, with profile ON, scoring 49.6% -- was deleted along with its
-# 4.4 GB store and its 2.4 GB results, deliberately: that store was killed mid-ADD by
-# ENOSPC and held only 89% of the reference episodes and 71% of its atomic facts, so
-# keeping it invited someone to mistake it for a usable EverMemBench store. Its numbers
-# survive only in the header below, as the reason these two axes were chosen.
-#
-# Point --everos-root straight at the five reference stores:
-#   Evaluation/EverMemBench/shared_stores/EverMemBench_Qwen3.6-27B_1024_sample0{1..5}
-# They already carry a built .index (760 MB each), so the copy-to-a-working-dir step
-# an earlier run used was pure waste -- it duplicated 7.6 GB into tmpfs to rebuild
-# an index that was already there. Those copies are deleted.
-# Note the reference stores carry NO profile: profile_md=0, users=0.
-#
-# Two things separate this from evermembench.toml, and both were incomparabilities in
-# the run that scored 49.6%:
-#
-#   store    that run reused a store this harness built itself, and which was
-#            and killed mid-ADD by ENOSPC: 6,386 episodes and 105,652
-#            atomic facts against the reference stores' 7,178 and 148,788 -- 89% of the
-#            episodes but only 71% of the facts, since fact extraction is the OME
-#            strategy that runs after the episode lands and got cut off. This arm points
-#            at a copy of /tmp/everos_emb_01..05 instead.
-#
-#   profile  that run injected 38 per-speaker profiles alongside the 20 episodes, and
-#            measured them at 831,145 characters against the episodes' 50,233 -- 94% of
-#            the injected context, which is how a question reached 102,770 tokens. The
-#            official evaluator has no profile concept at all (zero hits for
-#            profile|persona under EverMemBench/EverOS/src/upstream/eval/src), so this is off here.
-#
-# Everything else is evermembench.toml unchanged, so the two arms differ on exactly
-# those two axes and the pair also answers whether profile injection helps or hurts.
-
 # EverMemBench. 5 conversations of ~723 sessions each, so ADD dominates the run.
+# Profile injection is disabled to match the official EverMemBench evaluator.
 
 adapter = "evermembench"
 data_path = "${BENCH_DATA_EVERMEMBENCH:-benchmarks/data/evermembench.json}"

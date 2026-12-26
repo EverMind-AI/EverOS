@@ -40,6 +40,7 @@ __all__ = [
     "build_replay_engine",
     "configure_process",
     "describe_llm_tasks",
+    "describe_multimodal_tasks",
     "embedding_endpoint_warning",
     "export_memory_root",
     "import_memory_archive",
@@ -71,17 +72,21 @@ from everos.component.embedding import (
 )
 from everos.component.llm import (
     LLMCaseJudge,
-    LLMClientConfig,
     LLMNotConfiguredError,
     LLMTaskResolution,
-    build_llm_provider,
     build_llm_task_providers,
     llm_client_config,
     observer_for,
     resolve_llm_tasks,
-    resolve_multimodal_config,
+    resolve_multimodal_tasks,
 )
-from everos.component.parser import aparse_file, build_raw_file, parser_available
+from everos.component.parser import (
+    MultimodalClients,
+    ParserClient,
+    aparse_file,
+    build_raw_file,
+    parser_available,
+)
 from everos.component.rerank import (
     RerankProvider,
     build_rerank_provider,
@@ -116,6 +121,7 @@ from everos.core.purge_marks import MARKS, PurgeMarks
 from everos.infra.cascade import (
     DEFAULT_OPTIMIZE_PRUNE_RETENTION_SECONDS,
     CascadeAdmin,
+    CascadeConfig,
     CascadeOrchestrator,
     DeleteFence,
     FencedIndexEraser,
@@ -214,7 +220,7 @@ class Providers:
     """
 
     llms: LLMClients
-    multimodal_llm: LLMClient | None
+    multimodal_llm: ParserClient | None
     embedding: EmbeddingProvider | None
     rerank: RerankProvider | None
 
@@ -405,9 +411,7 @@ def build_providers(settings: Settings) -> Providers:
 def _build_providers(settings: Settings, embedding: EmbeddingSettings) -> Providers:
     return Providers(
         llms=_build_llm_clients(settings),
-        multimodal_llm=_llm_or_none(
-            settings, "multimodal_llm", resolve_multimodal_config
-        ),
+        multimodal_llm=_multimodal_clients(settings),
         embedding=_embedding_or_none(embedding),
         rerank=_rerank_or_none(settings),
     )
@@ -420,6 +424,11 @@ def describe_llm_tasks(settings: Settings) -> list[LLMTaskResolution]:
     them or checking credentials -- for ``everos config show``.
     """
     return list(resolve_llm_tasks(settings).values())
+
+
+def describe_multimodal_tasks(settings: Settings) -> list[LLMTaskResolution]:
+    """Describe each parser destination without constructing any clients."""
+    return list(resolve_multimodal_tasks(settings).values())
 
 
 async def embedding_endpoint_warning(
@@ -525,6 +534,7 @@ async def _rebuild_restored_index(
         embedding=effective_embedding,
         index=index,
         sqlite=sqlite,
+        config=CascadeConfig.from_settings(settings.cascade),
         watcher_enabled=False,
         fence=fence,
     )
@@ -746,6 +756,7 @@ def build_application(
         embedding=providers.embedding,
         index=index,
         sqlite=sqlite,
+        config=CascadeConfig.from_settings(settings.cascade),
         watcher_enabled=settings.cascade.watcher_enabled,
         fence=fence,
         on_md_change=memtrace_tracker.note_md_change
@@ -882,15 +893,27 @@ def _log_llm_tasks(resolutions: Iterable[LLMTaskResolution]) -> None:
             )
 
 
-def _llm_or_none(
-    settings: Settings, role: str, resolve: Callable[[Settings], LLMClientConfig]
-) -> LLMClient | None:
-    try:
-        config = resolve(settings)
-    except LLMNotConfiguredError as exc:
-        logger.warning("llm_not_configured", role=role, reason=str(exc))
+def _multimodal_clients(settings: Settings) -> ParserClient | None:
+    routes = resolve_multimodal_tasks(settings)
+    configs = {}
+    for task, route in routes.items():
+        try:
+            configs[task] = llm_client_config(route)
+        except LLMNotConfiguredError as exc:
+            if route.headers is not None:
+                raise
+            if task == "vision":
+                logger.warning(
+                    "llm_not_configured", role="multimodal_llm", reason=str(exc)
+                )
+    if not configs:
         return None
-    return build_llm_provider(config, observer=observer_for(settings))
+    providers = build_llm_task_providers(configs, observer=observer_for(settings))
+    if len(configs) == len(routes) and all(
+        client is providers["vision"] for client in providers.values()
+    ):
+        return providers["vision"]
+    return MultimodalClients(providers)
 
 
 def _embedding_or_none(settings: EmbeddingSettings) -> EmbeddingProvider | None:
@@ -1075,7 +1098,9 @@ def _build_knowledge_service(
             RecallerDeps(tokenizer=tokenizer), indexes.knowledge_topic
         ),
         search_config=settings.knowledge.search,
-        parse_file=functools.partial(aparse_file, llm=providers.multimodal_llm),
+        parse_file=functools.partial(
+            aparse_file, llm=providers.multimodal_llm, ingress="knowledge"
+        ),
         parser_available=capabilities.parser,
         max_upload_bytes=settings.knowledge.max_upload_bytes,
     )

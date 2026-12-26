@@ -106,10 +106,12 @@ def start(
         bootstrap_logger.info("open-file soft limit %d -> %d", *limits)
     if warning := low_limit_warning(limits):
         bootstrap_logger.warning(warning)
+    client_url = mcp_base_url(host_resolved, port_resolved)
     bootstrap_logger.info(
-        "once up, MCP clients connect with: uvx everos-mcp, "
-        "EVEROS_BASE_URL=%s (guide: %s)",
-        mcp_base_url(host_resolved, port_resolved),
+        "once up, connect MCP clients directly to %s/mcp or via stdio: "
+        "uvx everos-mcp, EVEROS_BASE_URL=%s (guide: %s)",
+        client_url,
+        client_url,
         MCP_GUIDE_URL,
     )
     if host_resolved == "0.0.0.0":

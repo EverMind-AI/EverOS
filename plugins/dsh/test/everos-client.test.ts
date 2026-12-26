@@ -56,3 +56,18 @@ test('rejects invalid owner and scope before network access', async () => {
     (error: unknown) => error instanceof EverosError && error.code === 'INVALID_SCOPE_ID',
   )
 })
+
+test('replaces half an emoji left by clipping before the request leaves', async () => {
+  const bodies: unknown[] = []
+  const client = createEverosClient({
+    baseUrl: 'http://127.0.0.1:8000',
+    fetch: async (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)))
+      return new Response(JSON.stringify({ request_id: 'r1', data: emptySearch }))
+    },
+  })
+
+  await client.search({ user_id: 'alice', query: '\u{1f680} ok \ud83d' })
+
+  assert.deepEqual(bodies, [{ user_id: 'alice', query: '\u{1f680} ok \ufffd' }])
+})

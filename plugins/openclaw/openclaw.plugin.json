@@ -12,6 +12,7 @@
     "properties": {
       "EVEROS_OC_BASE_URL": { "type": "string", "default": "http://127.0.0.1:8000" },
       "EVEROS_OC_USER_ID": { "type": "string" },
+      "EVEROS_OC_USER_MEMORY_ENABLED": { "type": "boolean", "default": true },
       "EVEROS_OC_AGENT_ID": { "type": "string", "default": "openclaw" },
       "EVEROS_OC_QUERY_N": { "type": "number", "default": 1 },
       "EVEROS_OC_QUERY_MAX_CHARS": { "type": "number", "default": 500 },

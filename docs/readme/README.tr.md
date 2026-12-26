@@ -1,6 +1,6 @@
 <div align="center">
 
-![EverOS: her yapay zeka ajanı için paylaşımlı, yerel öncelikli Markdown bellek](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified-v7.webp)
+![EverOS: her yapay zeka ajanı için paylaşımlı, yerel öncelikli Markdown bellek](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-hero-unified-v11-2x.webp)
 
 <p align="center">
   <a href="https://x.com/evermind"><img src="https://img.shields.io/badge/EverMind-000000?labelColor=gray&style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
@@ -14,8 +14,9 @@
 <h2 align="center">EverOS'u ajanlarınızda bugün kullanın.</h2>
 
 <p align="center">
-  Claude Code, Codex'da aldığınız kararları hatırlar. OpenClaw, Hermes'ın bıraktığı yerden devam eder.<br>
-  Makinenizde düz, düzenlenebilir Markdown — <strong>LoCoMo'da 1 numara (94.61%)</strong> ve <strong>LongMemEval (94.00%)</strong>.
+  Claude Code, Codex'te aldığınız kararları hatırlar. OpenClaw, Hermes'in bıraktığı yerden devam eder.<br>
+  Diskinizde gerçek Markdown dosyaları — ne bir veritabanı kara kutusu ne de sanal bir dosya sistemi.<br>
+  Apache-2.0 · 31 ajan + uç donanım · <strong>LoCoMo'da 1 numara (94.61%)</strong> ve <strong>LongMemEval (94.00%)</strong>.
 </p>
 
 </div>
@@ -51,7 +52,6 @@ claude plugin marketplace add EverMind-AI/EverOS && claude plugin install everos
 # Codex
 codex plugin marketplace add EverMind-AI/EverOS && codex plugin add everos@everos
 
-
 # OpenClaw ve LobsterAI
 npx --yes --package @everos-ai/openclaw-plugin everos-setup
 
@@ -65,7 +65,7 @@ hermes plugins install EverMind-AI/EverOS/plugins/hermes
 uvx everos-mcp
 ```
 
-**Yerel kurulum gerektirmez:** OAuth MCP istemcilerini (Claude, ChatGPT) doğrudan `https://everos-mcp.evermind.ai/mcp` adresine bağlayın ([Cloud MCP kılavuzu](https://docs.evermind.ai/cloud/mcp)).
+**Yerel kurulum gerektirmez:** OAuth MCP istemcilerini (Claude, ChatGPT veya Resmi MCP Registry `io.github.EverMind-AI/everos` üzerinden VS Code) doğrudan `https://everos-mcp.evermind.ai/mcp` adresine bağlayın ([Cloud MCP kılavuzu](https://docs.evermind.ai/cloud/mcp)).
 
 </details>
 
@@ -73,24 +73,26 @@ uvx everos-mcp
 
 <table>
 <tr>
-<td width="28%" valign="top"><strong>Kodlama Ajanları ve IDE'ler</strong></td>
-<td><a href="../../plugins/claude-code/README.md">Claude Code</a> · <a href="../../plugins/codex/README.md">Codex</a> · <a href="../../plugins/dsh/README.md">DeepSeek Harness</a> · <a href="../../docs/mcp.md">OpenCode</a> · <a href="../../docs/mcp.md">Kimi Code</a> · <a href="../../docs/mcp.md">MiniMax Code</a> · <a href="../../docs/mcp.md">Devin</a><br><sub><a href="../../docs/mcp.md">MCP</a> ve <a href="https://github.com/EverMind-AI/EverMe">birleşik CLI</a> ile de: Pi, Kilo Code, Qwen Code, Cline CLI, Qoder CLI.</sub></td>
+<td width="21%" valign="middle"><strong>Kodlama Ajanları</strong></td>
+<td><a href="../../plugins/claude-code/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-claude.png" alt="Claude Code" width="14" height="14" valign="middle" /> Claude Code</kbd></a> <a href="../../plugins/codex/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-codex.png" alt="Codex" width="14" height="14" valign="middle" /> Codex</kbd></a> <a href="../../plugins/dsh/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-dsh.png" alt="DeepSeek Harness" width="14" height="14" valign="middle" /> DeepSeek Harness</kbd></a> <a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-opencode.png" alt="OpenCode" width="14" height="14" valign="middle" /> OpenCode</kbd></a> <a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-kimi.png" alt="Kimi Code" width="14" height="14" valign="middle" /> Kimi Code</kbd></a> <a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-minimax.png" alt="MiniMax Code" width="14" height="14" valign="middle" /> MiniMax Code</kbd></a><br><a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-devin.png" alt="Devin" width="14" height="14" valign="middle" /> Devin</kbd></a> <a href="../../plugins/agent-plugin/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-vscode.png" alt="VS Code / Copilot" width="14" height="14" valign="middle" /> VS Code / Copilot</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-pi.png" alt="Pi" width="14" height="14" valign="middle" /> Pi</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-kilo.png" alt="Kilo Code" width="14" height="14" valign="middle" /> Kilo Code</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-qwen.png" alt="Qwen Code" width="14" height="14" valign="middle" /> Qwen Code</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-cline.png" alt="Cline" width="14" height="14" valign="middle" /> Cline</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-qoder.png" alt="Qoder" width="14" height="14" valign="middle" /> Qoder</kbd></a></td>
 </tr>
 <tr>
-<td width="28%" valign="top"><strong>Kesintisiz ve Kişisel Ajanlar</strong></td>
-<td><a href="../../plugins/openclaw/README.md">OpenClaw &amp; LobsterAI</a> · <a href="../../plugins/hermes/README.md">Hermes</a> · <a href="https://github.com/EverMind-AI/EverMe">WorkBuddy</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">AstrBot</a> · <a href="https://docs.evermind.ai/cloud/mcp">Claude &amp; ChatGPT (OAuth MCP)</a> · <a href="https://github.com/EverMind-AI/Raven">Raven</a><br><sub><a href="https://everos.evermind.ai">EverOS Cloud</a> ve <a href="https://github.com/EverMind-AI/EverMe">EverMe CLI</a> ile de uyumlu: LangBot, CowAgent, nanobot, oh-my-pi, ZeroClaw, PicoClaw, NanoClaw, Qwen Office.</sub></td>
+<td width="21%" valign="middle"><strong>Kişisel ve Otonom</strong></td>
+<td><a href="../../plugins/openclaw/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-openclaw.png" alt="OpenClaw" width="14" height="14" valign="middle" /> OpenClaw &amp; LobsterAI</kbd></a> <a href="../../plugins/hermes/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-hermes.png" alt="Hermes" width="14" height="14" valign="middle" /> Hermes</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-workbuddy.png" alt="WorkBuddy" width="14" height="14" valign="middle" /> WorkBuddy</kbd></a> <a href="https://github.com/EverMind-AI/astrbot_plugin_everos"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-astrbot.png" alt="AstrBot" width="14" height="14" valign="middle" /> AstrBot</kbd></a> <a href="https://docs.evermind.ai/cloud/mcp"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-claude.png" alt="Claude" width="14" height="14" valign="middle" /> Claude</kbd></a><br><a href="https://docs.evermind.ai/cloud/mcp"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-openai.png" alt="ChatGPT" width="14" height="14" valign="middle" /> ChatGPT</kbd></a> <a href="https://github.com/EverMind-AI/Raven"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-raven.png" alt="Raven" width="14" height="14" valign="middle" /> Raven</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-langbot.png" alt="LangBot" width="14" height="14" valign="middle" /> LangBot</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-omp.png" alt="oh-my-pi" width="14" height="14" valign="middle" /> oh-my-pi</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-everme.png" alt="EverMe CLI" width="14" height="14" valign="middle" /> EverMe CLI</kbd></a></td>
 </tr>
 <tr>
-<td width="28%" valign="top"><strong>İş Akışları, SDK'ler ve İzleme</strong></td>
-<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos">Dify Self-Hosted</a> ve <a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud">Cloud</a> · <a href="https://www.convex.dev/components/everos-ai/convex">Convex Bileşeni</a> · <a href="../../plugins/mcp/README.md"><code>everos-mcp</code></a> · <a href="https://pypi.org/project/everos-cloud/"><code>everos-cloud</code></a> · <a href="../../examples/langfuse/README.md">Langfuse</a> · <a href="../../examples/memtrace/README.md">MemTrace</a></td>
+<td width="21%" valign="middle"><strong>İş Akışları ve SDK'ler</strong></td>
+<td><a href="https://marketplace.dify.ai/plugin/evermind-ai/everos"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-dify.png" alt="Dify Öz Barındırmalı" width="14" height="14" valign="middle" /> Dify Öz Barındırmalı</kbd></a> <a href="https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-dify.png" alt="Dify Bulut" width="14" height="14" valign="middle" /> Dify Bulut</kbd></a> <a href="https://www.convex.dev/components/everos-ai/convex"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-convex.png" alt="Convex" width="14" height="14" valign="middle" /> Convex</kbd></a> <a href="../../plugins/nemo-relay/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-nvidia.png" alt="NVIDIA NeMo Relay" width="14" height="14" valign="middle" /> NVIDIA NeMo Relay</kbd></a><br><a href="../../plugins/mcp/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-mcp.png" alt="everos-mcp" width="14" height="14" valign="middle" /> everos-mcp</kbd></a> <a href="https://pypi.org/project/everos-cloud/"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-python.png" alt="everos-cloud" width="14" height="14" valign="middle" /> everos-cloud</kbd></a> <a href="../../examples/langfuse/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-langfuse.png" alt="Langfuse" width="14" height="14" valign="middle" /> Langfuse</kbd></a> <a href="../../examples/memtrace/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-memtrace.png" alt="MemTrace" width="14" height="14" valign="middle" /> MemTrace</kbd></a> <a href="../../docs/mcp.md"><kbd>+ herhangi bir MCP istemcisi</kbd></a></td>
 </tr>
 </table>
 
 [Tüm eklentiler →](../../plugins/README.md) · [Ajan kurulum kılavuzu →](../../docs/agent-install.md) · [MCP kurulumu →](../../docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
 
-## Makinenizde Düz Markdown
+## Neden EverOS
 
-Her bellek `~/.everos/` dizininde okunabilir `.md` dosyaları olarak saklanır — yerel SQLite ve LanceDB otomatik olarak senkronize kalırken düzenleyicinizde inceleyin, Obsidian'da gezinin veya Git ile sürümleyin.
+Çoğu bellek aracı, ajanlarınızın bildiklerini bir vektör deposunun, bir Postgres veritabanının veya özel bir CLI arkasındaki sanal bir dosya sisteminin içine hapseder. Onu açamaz, farkını (diff) inceleyemez veya yanınızda taşıyamazsınız.
+
+EverOS, kalıcı belleği **`~/.everos/` içinde gerçek `.md` dosyaları** olarak saklar — VS Code'da inceleyin, Obsidian'da gezinin, Git ile sürümleyin ve SQLite çalışma zamanı durumunu koruyarak türetilmiş arama dizinini istediğiniz zaman `everos cascade rebuild` ile yeniden oluşturun.
 
 ```text
 ~/.everos/
@@ -103,12 +105,22 @@ Her bellek `~/.everos/` dizininde okunabilir `.md` dosyaları olarak saklanır �
 │   │   └── skills/
 │   │       └── skill_<name>/SKILL.md    # yeniden kullanılabilir ajan becerileri
 │   └── knowledge/                       # paylaşımlı bilgi ve wiki
-└── .index/                              # türetilmiş SQLite + LanceDB (yeniden oluşturulabilir)
+└── .index/                              # SQLite durumu + yeniden oluşturulabilir LanceDB dizini
 ```
 
-- **Ajanlar arasında paylaşımlı** — `user_id`, `app_id` ve `project_id` ile temiz biçimde kapsamlandırılarak kullanıcı tercihlerini ajan becerilerinden ayırır.
-- **Sıfır altyapı** — Diskte Markdown + SQLite + LanceDB; MongoDB, Redis veya harici bir vektör veritabanı gerekmez.
-- **Çok modlu ve kendi kendine gelişen** — Metin, görsel, PDF, ses ve Office dosyalarını aktarır; arka plandaki yansıtma (reflection) süreci profilleri ve becerileri zamanla iyileştirir.
+- **Gerçekten size ait dosyalar** — bir `.md` dosyasını düzenlediğinizde bağlı tüm ajanlar güncellemeyi anında görür; sıfır harici veritabanı sunucusu (Postgres, MongoDB, Redis veya Qdrant gerekmez).
+- **Kullanıcıyı hatırlar, ajanı geliştirir** — kullanıcı tercihlerini (`user.md`), yeniden kullanılabilir ajan becerilerinden (`SKILL.md`) ve paylaşımlı bilgiden temiz biçimde ayrı tutar; `user_id`, `app_id` ve `project_id` ile kapsamlandırır.
+- **Ajanlar, dosyalar ve uç donanım** — 31 yerel ajan, çok modlu girdiler (görseller, PDF'ler, ses, Office belgeleri) ve paylaşımlı fiziksel cihazlar (ses izi toplantı odaları, kokpitler, akıllı gözlükler, AI PC'ler, robotlar) genelinde çalışır.
+
+### EverOS Karşılaştırması
+
+| | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
+| :--- | :--- | :--- | :--- | :--- |
+| **Doğruluk kaynağı** | **Diskte gerçek `.md` dosyaları** (`~/.everos/`, doğrudan Git ve Obsidian uyumlu) | Sanal `viking://` dosya sistemi (yerel FS / S3 üzerinde AGFS + vektör dizini; `ov` CLI / Studio) | PostgreSQL (`pg0` veya harici Postgres / Oracle) | Vektör veritabanı (Qdrant / Chroma vb.; Cloud'da yerleşik Graph Memory) |
+| **Lisans** | **Apache-2.0** | AGPL-3.0 | MIT | Apache-2.0 |
+| **Neleri geliştirir** | Kullanıcı profili + epizodik anılar + **yeniden kullanılabilir `SKILL.md`** + wiki | Kaynaklar + L0/L1/L2 özetleri + bellekler ve beceriler | Olgular + gözlemler + zihinsel modeller | Çıkarılan kullanıcı / oturum olguları |
+| **Modlar ve cihazlar** | Metin + **görseller, PDF, ses, Office + ses izi / uç cihazlar** | Metin, belgeler, depolar ve VLM kaynakları | Konuşmalar ve metin | Konuşmalar ve uygulama durumu |
+| **Sıfır altyapılı yerel mod** | **Evet** (dosyalar + gömülü SQLite ve LanceDB) | Yerel sunucu (embedding + VLM gerekir) | Gömülü `pg0` veya Docker | Gömülü kütüphane veya Docker / Cloud |
 
 [Depolama düzeni →](../../docs/storage_layout.md) · [Bellek nasıl çalışır →](../../docs/how-memory-works.md)
 
@@ -125,27 +137,27 @@ Her bellek `~/.everos/` dizininde okunabilir `.md` dosyaları olarak saklanır �
 </thead>
 <tbody>
 <tr>
-<td><a href="../../benchmarks/locomo.md">LoCoMo</a></td>
+<td><a href="https://github.com/snap-research/locomo">LoCoMo</a></td>
 <td>1,540</td>
-<td><strong>94.61%</strong>*</td>
+<td><a href="../../benchmarks/locomo.md"><strong>94.61%</strong></a>*</td>
 <td><code>openai/gpt-4.1-mini</code></td>
 </tr>
 <tr>
-<td>LongMemEval</td>
+<td><a href="https://github.com/xiaowu0162/LongMemEval">LongMemEval</a></td>
 <td>500</td>
-<td><strong>94.00%</strong></td>
+<td><a href="../../benchmarks/configs/longmemeval.toml"><strong>94.00%</strong></a></td>
 <td><code>google/gemini-3.6-flash</code></td>
 </tr>
 <tr>
-<td>EverMemBench</td>
+<td><a href="https://github.com/EverMind-AI/EverMemBench">EverMemBench</a></td>
 <td>2,400</td>
-<td><strong>66.67%</strong></td>
+<td><a href="../../benchmarks/configs/evermembench.toml"><strong>66.67%</strong></a></td>
 <td><code>google/gemini-3-flash-preview</code></td>
 </tr>
 <tr>
-<td>SubtleMemory</td>
+<td><a href="https://huggingface.co/datasets/Yummytanmo/SubtleMemory">SubtleMemory</a></td>
 <td>1,522</td>
-<td><strong>71.75%</strong></td>
+<td><a href="../../benchmarks/configs/subtlememory.toml"><strong>71.75%</strong></a></td>
 <td><code>openai/gpt-5.4</code></td>
 </tr>
 </tbody>
@@ -209,7 +221,7 @@ for ep in res["data"]["episodes"]:
 
 ```bash
 TS=$(($(date +%s)*1000))
-curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: application/json' -d "{"session_id":"demo-001","app_id":"default","project_id":"default","messages":[{"sender_id":"alice","role":"user","timestamp":$TS,"content":"I prefer a cabin temperature of 22 degrees Celsius."}]}"
+curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: application/json' -d '{"session_id":"demo-001","app_id":"default","project_id":"default","messages":[{"sender_id":"alice","role":"user","timestamp":'"$TS"',"content":"I prefer a cabin temperature of 22 degrees Celsius."}]}'
 curl -X POST http://127.0.0.1:8000/api/v2/memory/flush -H 'Content-Type: application/json' -d '{"session_id":"demo-001","app_id":"default","project_id":"default"}'
 curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: application/json' -d '{"user_id":"alice","app_id":"default","project_id":"default","query":"cabin temperature","method":"keyword","top_k":5}'
 ```
@@ -224,92 +236,80 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 ### Kurumsal Senaryolar
 
-Paylaşımlı donanımlar için kullanıcı bazlı kalıcı bellek — araçlar, akıllı gözlükler, dizüstü bilgisayarlar ve robotlar. Açık kaynaklı **EverOS Voiceprint + Bellek** referans yığınımız, 3D-Speaker ile birden fazla konuşmacıyı yerel olarak tanır ve her konuşma turunu ilgili kişinin yalıtılmış EverOS belleğine bağlar.
+Uç ve paylaşımlı donanımlar için kalıcı bellek — ses izi toplantı odaları, akıllı kokpitler, birinci şahıs video akıllı gözlükler, AI PC'ler ve bedenlenmiş robotlar. Açık kaynaklı **EverOS Voiceprint + Bellek** referans yığınımız, yerel 3D-Speaker ses izi tanımayı ve isteğe bağlı [**Voice Isolator** (VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) modülünü — tek CPU iş parçacığında 0 dB çakışan konuşmaları ayırıp hedef konuşmacıya kilitlenen — birinci şahıs görsel yakalama, oturumlar arası çalışma alanı bağlamı ve yalıtılmış EverOS belleği ile birleştirir.
 
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><img src="https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v2/voiceprint-room-en-v2.webp" alt="EverOS Voiceprint + Bellek: kullanıcı bazlı EverOS belleği ile eşleştirilmiş yerel konuşmacı tanıma" width="100%"></a>
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v7.webp" alt="EverOS Voiceprint + Bellek: kullanıcı bazlı EverOS belleği ile eşleştirilmiş yerel konuşmacı tanıma" width="100%"></picture></a>
 
-[Voiceprint Kodu →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Canlı 3D Oda →](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [Cihaz Asistanı API'si →](../../docs/device-assistant.md)
+[Voiceprint Kodu →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Voice Isolator A/B →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [5 Sahneli Canlı Vitrin →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Canlı 3D Oda →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [Cihaz Asistanı API'si →](../../docs/device-assistant.md)
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
-[![Akıllı Kokpit](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-cockpit.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v7.webp" alt="Akıllı Kokpit" width="100%"></picture></a>
 
-**Akıllı Kokpit** · Her sürücünün tercih ettiği kabin ayarlarını otomatik olarak hatırlayın.
+**Akıllı Kokpit** · Yerel ses izi ve Voice Isolator, yolcu konuşma karışımı içinde her sürücüye kilitlenir ve klima ile navigasyon ayarlarını otomatik geri yükler.
 
-[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#cockpit)
+[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive) · [Voice Isolator A/B](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#drive)
 
 </td>
 <td width="50%" valign="top">
 
-[![Giyilebilir Cihazlar ve Akıllı Gözlükler](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-glasses.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v7.webp" alt="Giyilebilir Cihazlar ve Akıllı Gözlükler" width="100%"></picture></a>
 
-**Giyilebilir Cihazlar ve Akıllı Gözlükler** · Park yerlerini, fotoğrafları ve görsel ipuçlarını hatırlayın.
+**Giyilebilir Cihazlar ve Akıllı Gözlükler** · Birinci şahıs egosantrik video park tabelalarını yakalar ve saatler sonra 3B AR rotası sunar.
 
-[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#glasses)
+[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-[![AI PC ve Dizüstü Bilgisayarlar](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-pc.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v7.webp" alt="AI PC ve Dizüstü Bilgisayarlar" width="100%"></picture></a>
 
-**AI PC ve Dizüstü Bilgisayarlar** · Sunumlara ve etkin ekran bağlamına ertesi sabah kaldığınız yerden devam edin.
+**AI PC ve Dizüstü Bilgisayarlar** · Oturumlar arası çalışma alanı belleği ertesi sabah etkin slaytı ve açık görevleri kaldığı yerden sürdürür.
 
-[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#pc)
+[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
 </td>
 <td width="50%" valign="top">
 
-[![Bedenlenmiş Yapay Zeka ve Robotlar](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/device-frame-robot.webp)](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v7.webp" alt="Bedenlenmiş Yapay Zeka ve Robotlar" width="100%"></picture></a>
 
-**Bedenlenmiş Yapay Zeka ve Robotlar** · Günlük nesneler için her kişinin tercih ettiği noktayı hatırlayın.
+**Bedenlenmiş Yapay Zeka ve Robotlar** · Ses izi, Voice Isolator ve uzamsal bellek, gürültülü laboratuvarlarda her mühendisi tanır ve tercih ettiği aktarım tepsisini ve rotasını hatırlar.
 
-[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html#robot)
+[Canlı Demo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
 </td>
 </tr>
 </table>
 
-[Etkileşimli önizleme →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42 sn video →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+[Etkileşimli 5 sahneli vitrin →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Voice Isolator kıyaslaması →](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) · [Bağımsız cihaz görünümü →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42 sn video →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 ### Topluluk Projeleri
 
 <table>
 <tr>
-<td width="240" valign="middle">
-<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-aiui.webp" alt="AIUI Sports Agents" width="224"></a>
-</td>
-<td width="760" valign="middle">
+<td width="50%" valign="top">
+<a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-7a8e6bca.webp" alt="AIUI Sports Agents" width="100%"></a><br>
 <strong><a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">AIUI Sports Agents</a></strong> &nbsp;<code>Akıllı Gözlükler</code><br>
 Koşu sonrası özetler için EverOS bellek arka ucuna sahip akıllı gözlük koşu, bisiklet ve kürek ajanları. <a href="https://github.com/EasonZhu1997/AIUI-Sports-Agents">Kod →</a>
 </td>
-</tr>
-<tr>
-<td width="240" valign="middle">
-<a href="https://evermind.ai/usecase_reunite"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-reunite.webp" alt="Reunite - EverOS ile Bul" width="224"></a>
-</td>
-<td width="760" valign="middle">
+<td width="50%" valign="top">
+<a href="https://evermind.ai/usecase_reunite"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-840470d7.webp" alt="Reunite - EverOS ile Bul" width="100%"></a><br>
 <strong><a href="https://evermind.ai/usecase_reunite">Reunite - EverOS ile Bul</a></strong> &nbsp;<code>Kamu Yararı</code><br>
 Olası eşleşmeleri ortaya çıkarmak için ebeveynlerin ve çocukların anlatımlarını eşleştiren anlamsal bellek. <a href="https://evermind.ai/usecase_reunite">Daha fazla bilgi →</a>
 </td>
 </tr>
 <tr>
-<td width="240" valign="middle">
-<a href="https://github.com/tt-a1i/hive"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-hive.webp" alt="Hive Orchestrator" width="224"></a>
-</td>
-<td width="760" valign="middle">
+<td width="50%" valign="top">
+<a href="https://github.com/tt-a1i/hive"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-7282b38b.webp" alt="Hive Orchestrator" width="100%"></a><br>
 <strong><a href="https://github.com/tt-a1i/hive">Hive Orchestrator</a></strong> &nbsp;<code>Kodlama Ajanları</code><br>
 Claude Code, Codex, Gemini ve OpenCode'un canlı PTY süreçleri olarak iş birliği yaptığı tarayıcı tabanlı kolektif zihin. <a href="https://github.com/tt-a1i/hive">Kod →</a>
 </td>
-</tr>
-<tr>
-<td width="240" valign="middle">
-<a href="https://github.com/xunyud/Earth-Online"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/community-dark-earth.webp" alt="Earth Online Bellek Oyunu" width="224"></a>
-</td>
-<td width="760" valign="middle">
+<td width="50%" valign="top">
+<a href="https://github.com/xunyud/Earth-Online"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-f30617a1.webp" alt="Earth Online Bellek Oyunu" width="100%"></a><br>
 <strong><a href="https://github.com/xunyud/Earth-Online">Earth Online Bellek Oyunu</a></strong> &nbsp;<code>Bellek Oyunu</code><br>
 Günlük planlamayı yaşayan bir görev günlüğüne dönüştüren bellek farkındalığına sahip üretkenlik oyunu. <a href="https://github.com/xunyud/Earth-Online">Kod →</a>
 </td>
@@ -323,7 +323,7 @@ Günlük planlamayı yaşayan bir görev günlüğüne dönüştüren bellek far
 <table>
 <tr><th colspan="2">Çalışma Zamanı, Eklentiler ve SDK'ler</th></tr>
 <tr><td width="26%"><strong>EverOS</strong> <em>(bu depo)</em></td><td>Ajanlar ve cihazlar için yerel öncelikli, Markdown tabanlı uzun süreli bellek çalışma zamanı.</td></tr>
-<tr><td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>(bu depoda)</em></td><td>Resmi MCP sunucusu (<code>uvx everos-mcp</code>) ile Claude Code, Codex, OpenClaw, Hermes, DSH, Dify, Antigravity ve VS Code / Copilot CLI için 10 host eklentisi.</td></tr>
+<tr><td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>(bu depoda)</em></td><td>Resmi MCP sunucusu (<code>uvx everos-mcp</code>) ile Claude Code, Codex, OpenClaw, Hermes, DSH, NVIDIA NeMo Relay, Dify, Antigravity ve VS Code / Copilot CLI için 11 host eklentisi.</td></tr>
 <tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMe">EverMe</a></strong></td><td>31 yerel ortamı kapsayan birleşik CLI (<code>evercli</code>) ve çoklu ajan eklenti paketi.</td></tr>
 <tr><td width="26%"><strong>SDK'ler ve Bileşenler</strong></td><td><a href="https://github.com/EverMind-AI/everos-cloud-sdk-python">everos-cloud-sdk-python</a> · <a href="https://github.com/EverMind-AI/EverOS-Convex">EverOS-Convex</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">astrbot_plugin_everos</a> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS-Tools</a></td></tr>
 <tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td><td>Bellek öncelikli proaktiflik ve beceri evrimini araştıran açık kaynaklı ajan çatısı.</td></tr>

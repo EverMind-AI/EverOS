@@ -241,7 +241,7 @@ async def run_skills_phase(
     await _sync_new_skill_files(deps)
     skills_after = await deps.skills.count()
 
-    presenter.phase_3_complete(skills_before, skills_after, emitted)
+    presenter.phase_3_complete(skills_before, skills_after, emitted, drained=drained)
     return SkillsPhaseResult(
         events_emitted=emitted,
         skills_before=skills_before,

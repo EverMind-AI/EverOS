@@ -159,6 +159,13 @@ markdown change itself, so nothing is lost by waiting for it — unless it
 was started with `[cascade] enabled = false` or has been quiesced, in
 which case stop it before syncing.
 
+`cascade sync` exits **4** unless the queue is clean when the drain ends:
+pending rows, permanently failed rows and retryable failures are printed
+with their counts and the command does not print "sync complete". Inspect
+`everos cascade status`; edit permanently failed markdown, or run
+`cascade fix --apply` for retryable rows, then sync again. A clean drain
+still exits 0.
+
 ## Rebuild the index: `everos cascade rebuild`
 
 The safe recovery from a drifted or corrupt derived index. It rebuilds

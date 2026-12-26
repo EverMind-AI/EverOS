@@ -15,9 +15,7 @@ from everos.core.errors import UnsupportedModalityError
 from everos.core.observability.logging import get_logger
 
 if TYPE_CHECKING:
-    from everalgo.llm import LLMClient
-
-    from everos.component.parser import RawFileBuilder
+    from everos.component.parser import ParserClient, RawFileBuilder
 
 logger = get_logger(__name__)
 
@@ -25,7 +23,7 @@ logger = get_logger(__name__)
 async def enrich_content_items(
     items: list[dict[str, Any]],
     *,
-    llm: LLMClient | None,
+    llm: ParserClient | None,
     raw_file_builder: RawFileBuilder,
     max_concurrency: int = 4,
 ) -> None:

@@ -90,6 +90,15 @@ def test_vector_without_embed_raises_embedding_error(manager: SearchManager) -> 
     assert excinfo.value.feature == "vector"
 
 
+def test_user_multiround_requires_embedding(manager: SearchManager) -> None:
+    req = SearchRequest(user_id="u1", query="q", method=SearchMethod.LLM_MULTIROUND)
+    with pytest.raises(ProviderNotConfiguredError) as excinfo:
+        manager._validate_components(req)
+    assert excinfo.value.provider == "embedding"
+    assert excinfo.value.feature == "llm_multiround"
+    _build_manager(embedding_present=True)._validate_components(req)
+
+
 def test_hybrid_without_embed_raises_embedding_error(manager: SearchManager) -> None:
     req = SearchRequest(user_id="u1", query="q", method=SearchMethod.HYBRID)
     with pytest.raises(ProviderNotConfiguredError) as excinfo:

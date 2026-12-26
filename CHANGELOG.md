@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Multimodal routing by file type and scenario** (#666). Reuse named
+  OpenAI-compatible providers in `[multimodal]` and override image, PDF
+  and audio clients for memory attachments and knowledge uploads.
+  `everos config show` reports each route and its field sources.
+
 - **Optional LiteLLM chat and embedding routes** (#666). Install
   `everos[litellm]` and select a named endpoint with `api_type = "litellm"`.
   The SDK loads only for selected routes and uses its bundled model map.
@@ -67,6 +72,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An archive export no longer silently omits an unreadable Markdown
+  directory.** The source walk ignored directory enumeration errors and
+  treated a failed entry type check as a non-directory, so a permission error
+  on `episodes/` could produce a backup that verified successfully while
+  missing the episodes. Enumeration and classification failures now abort the
+  export with `ArchiveIntegrityError`, preserving any previous archive.
+
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer
   English for a mixed CJK conversation, and a failed or slow call previously
@@ -74,6 +86,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now guards the answer and survives a failed task, so the episode, summary,
   atomic facts and profile keep the source language and the BM25 channel still
   indexes the user's words. See issue #747.
+
+- **Cascade honors the application's scan and maintenance intervals.**
+  `build_application(settings)` previously read these intervals from the
+  process configuration even when passed different settings. Archive
+  imports now use the settings selected for the restored root as well.
 
 - **A throttled embedding batch is retried instead of failed permanently.**
   SiliconFlow reports its per-minute token budget as HTTP 400 with
@@ -90,6 +107,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now holds the session lock of every unfinished memcell that names the
   owner, so resume finishes before the owner's memories are removed.
 
+- **An undrained backfill replay is no longer reported as complete.**
+  `everos cascade backfill` phases 2 and 3 returned success when their replay
+  engine did not drain within the wait and still printed "phase complete".
+  They now stop with `INCOMPLETE` and exit code 5; the phase and summary mark
+  the incomplete replay, and the next phase does not run on partial output.
+
 - **A run stopped by `run_timeout_seconds` says so** (#727). The stored
   run error used to be a bare `TimeoutError` with no hint at its cause. It
   now starts with `run exceeded run_timeout_seconds=<n> and was cancelled`,
@@ -97,6 +120,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `user_profile_fold_started` with the episode entry ids of its batch before
   the LLM call, so a profile fold that times out can be traced by its
   `run_id` to the episodes it was folding.
+
+- **`everos cascade sync` no longer reports success when the queue still has
+  rows.** A permanently failed projection left the CLI printing
+  "sync complete" and exiting 0 even though the index was missing that row.
+  The command now exits 4 with the pending, permanently failed and retryable
+  counts; a clean drain still prints "sync complete" and exits 0.
 
 - **Keyword search no longer drops Japanese kana.** The jieba tokenizer
   segmented hiragana and katakana into single characters, and the
@@ -144,12 +173,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   write and the time between steps were missed; a purge that retried could
   run past `[purge].run_budget_seconds`. The time is now measured from the
   attempt's start and saved with each retry.
+- **An archive export no longer publishes a backup whose source changed while
+  it was being written.** The export reads each source file once for the
+  manifest and again for the tar payload; a same-size edit between the two
+  passes used to produce an archive that failed its own checksum only at
+  restore time. The tar pass now hashes the bytes it actually writes and
+  aborts before replacing an existing archive when the size or SHA-256 no
+  longer matches the manifest.
+
 - Archive commands print each portability warning once. Windows imports list
   all file paths with incompatible names before staging file contents.
 - **Knowledge search reports its real duration on Windows.** `took_ms` was
   measured with `time.monotonic()`, which on Windows before Python 3.13
   advances in ticks of about 15 ms, so a fast search reported `0.0`. It now
   uses `time.perf_counter()`.
+- **MemTrace deletion no longer reports success when its export directory
+  cannot be read.** `forget()` discovered persisted graphs with `Path.glob`,
+  which silently skipped an unreadable output directory after a restart and
+  left the deleted owner's raw history on disk. It now enumerates the export
+  directory strictly, propagates PermissionError/I/O errors, and allows the
+  cleanup to be retried once access returns; a genuinely absent directory
+  stays idempotent.
+
 - **An owner-only deletion now removes the owner's raw input-log lines.**
   `/memory/delete` with `user_id` or `agent_id` previously left those lines
   behind, including assistant replies that can quote the deleted user. A line

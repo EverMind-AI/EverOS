@@ -29,6 +29,19 @@ def test_a_mark_is_taken_once() -> None:
     assert not batcher.is_marked(_scope(), "ep_1")
 
 
+def test_a_cancelled_batch_halves_only_that_owners_cap() -> None:
+    batcher = ProfileBatcher(10)
+    alice = _scope("u_alice")
+    bob = _scope("u_bob")
+
+    assert batcher.limit_for(alice) == 10
+    assert batcher.shrink(alice, 10) == 5
+    assert batcher.limit_for(alice) == 5
+    assert batcher.limit_for(bob) == 10
+    assert batcher.shrink(alice, 5) == 2
+    assert batcher.shrink(alice, 1) == 2
+
+
 def test_marks_are_per_owner() -> None:
     batcher = ProfileBatcher(10)
     batcher.mark(_scope("u_alice"), ["ep_1"])

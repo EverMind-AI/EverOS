@@ -197,7 +197,7 @@ class OpenAIEmbeddingProvider:
         return vectors[0]
 
     async def embed_batch(self, texts: Sequence[str]) -> list[list[float]]:
-        """Embed many strings, preserving input order."""
+        """Preserve input order using per-request indices when provided."""
         if not texts:
             return []
         chunks = [
@@ -251,8 +251,20 @@ class OpenAIEmbeddingProvider:
                 model=self._model,
                 input_tokens=usage.prompt_tokens if usage else None,
             )
+            items = response.data
+            indices = [getattr(item, "index", None) for item in items]
+            if any(index is not None for index in indices):
+                expected = set(range(len(chunk)))
+                if (
+                    any(type(index) is not int for index in indices)
+                    or set(indices) != expected
+                ):
+                    raise EmbeddingServiceError(
+                        "Embedding API returned invalid embedding indices"
+                    )
+                items = sorted(items, key=lambda item: item.index)
             # Client-side truncation — always applied as fallback.
-            return [list(item.embedding[: self.dim]) for item in response.data]
+            return [list(item.embedding[: self.dim]) for item in items]
 
     async def _send(self, chunk: list[str]) -> CreateEmbeddingResponse:
         if self._embedding is not None:

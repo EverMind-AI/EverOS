@@ -307,7 +307,8 @@ class LLMRoundDecider:
                 stop=True, queries=[], core=fallback, raw=raw, failed=True
             )
         core = _coerce_core_indices(reply.core, n_candidates)
-        queries = [q.strip() for q in reply.next_queries if q.strip()][
+        stripped_queries = (query.strip() for query in reply.next_queries)
+        queries = list(dict.fromkeys(filter(None, stripped_queries)))[
             : tune.max_subqueries
         ]
         return RoundDecision(stop=not queries, queries=queries, core=core, raw=raw)
@@ -364,6 +365,7 @@ async def search_episodes_llm_multiround(
     embed_query_fn: Callable[[str], Awaitable[list[float]]],
     llm: LLMClient,
     top_k: int,
+    radius: float | None = None,
     reranker: RerankProvider | None = None,
     decider: RoundDecider | None = None,
     tuning_source: Callable[[], DeciderSettings],
@@ -390,6 +392,7 @@ async def search_episodes_llm_multiround(
         embed_query_fn: Async ``(str) -> vector`` query embedder.
         llm: LLM client for the decider.
         top_k: Maximum episodes to return.
+        radius: Cosine floor for each dense recall, applied before RRF.
         reranker: Accepted for parity but UNUSED — no cross-encoder stage.
         decider: Round-control hook. When given, it REPLACES the built-in
             :class:`LLMRoundDecider` and drives every round, which is how a
@@ -411,6 +414,7 @@ async def search_episodes_llm_multiround(
         embed_query_fn=embed_query_fn,
         llm=llm,
         top_k=top_k,
+        radius=radius,
         reranker=reranker,
         decider=decider,
         tuning_source=tuning_source,
@@ -513,8 +517,9 @@ def _build_round_trace(
     the decider's blocked view (``evidence``: every global index with its block /
     sub-query / RRF provenance), the action (``core_indices`` + resolved sessions
     + source sub-query), the core carried INTO this round, the full per-block
-    recall pools (``recall.blocks``: sparse/dense pre-truncation + the RRF-ranked
-    kept block with in_sparse/in_dense flags), the decider tokens + raw verdict,
+    recall pools (``recall.blocks``: sparse and radius-filtered dense before
+    truncation + the RRF-ranked kept block with in_sparse/in_dense flags),
+    the decider tokens + raw verdict,
     and per-stage timing. There is NO ``fused`` / ``reranked`` pool — this scheme
     has neither a merged fuse nor a cross-encoder. ``question_id`` and the gold labels
     are left for a downstream labeller (the search layer cannot know them).
@@ -579,6 +584,7 @@ async def _search_episodes_subq(
     embed_query_fn: Callable[[str], Awaitable[list[float]]],
     llm: LLMClient,
     top_k: int,
+    radius: float | None,
     reranker: RerankProvider | None,
     decider: RoundDecider | None,
     tuning_source: Callable[[], DeciderSettings],
@@ -623,7 +629,7 @@ async def _search_episodes_subq(
     subq_hits: dict[str, dict[str, float]] = {}  # id -> {sub_query: rrf_score}
     cand_by_id: dict[str, Candidate] = {}  # id -> best-score candidate ever seen
     episodes_by_id: dict[str, Stored[Episode]] = {}  # id -> recalled record
-    guarantee: list[tuple[str, str]] = []  # (sub_query, top id) per block, in order
+    guarantee_blocks: list[list[str]] = []
     subqueries_seen: list[str] = []
     no_new_core_streak = 0
     cur_queries = [query]  # round 0 seeds with the user question
@@ -653,6 +659,9 @@ async def _search_episodes_subq(
         blocks: list[tuple[str, list[Candidate]]] = []
         block_meta: list[dict[str, object]] = []
         for q, (sparse_result, dense_result) in zip(cur_queries, recalls, strict=True):
+            # The request's cosine floor applies to every query's vector
+            # lane before RRF replaces the raw scores with rank scores.
+            dense_result = dense_result.within_radius(radius)
             episodes_by_id.update(sparse_result.stored_by_id)
             episodes_by_id.update(dense_result.stored_by_id)
             r_sparse, r_dense = sparse_result.candidates, dense_result.candidates
@@ -669,13 +678,18 @@ async def _search_episodes_subq(
             sparse_ids = {c.id for c in r_sparse}
             dense_ids = {c.id for c in r_dense}
             for c in block:
-                subq_hits.setdefault(c.id, {})[label] = c.score
+                scores = subq_hits.setdefault(c.id, {})
+                # A repeated sub-query can rank the same episode lower.
+                # Keep its best observed score for final assembly and tracing.
+                scores[label] = max(scores.get(label, c.score), c.score)
                 cur = cand_by_id.get(c.id)
                 if cur is None or c.score > cur.score:
                     cand_by_id[c.id] = c
-            # Guarantee this block's top per_subquery_guarantee for the final fill.
-            for c in block[: tune.per_subquery_guarantee]:
-                guarantee.append((label, c.id))
+            if tune.per_subquery_guarantee:
+                # Keep the seed's existing prefix. Follow-up blocks need
+                # their ranked tails to replace core or already chosen hits.
+                eligible = block if round_idx else block[: tune.per_subquery_guarantee]
+                guarantee_blocks.append([c.id for c in eligible])
             block_meta.append(
                 {
                     "sub_query": label,
@@ -798,7 +812,8 @@ async def _search_episodes_subq(
         cand_by_id=cand_by_id,
         episodes_by_id=episodes_by_id,
         subq_hits=subq_hits,
-        guarantee=guarantee,
+        guarantee_blocks=guarantee_blocks,
+        guarantee_per_block=tune.per_subquery_guarantee,
         subqueries_seen=subqueries_seen,
         tuning_source=tuning_source,
         trace_path_source=trace_path_source,
@@ -815,7 +830,8 @@ def _finalize_injection(
     cand_by_id: dict[str, Candidate],
     episodes_by_id: dict[str, Stored[Episode]],
     subq_hits: dict[str, dict[str, float]],
-    guarantee: list[tuple[str, str]],
+    guarantee_blocks: list[list[str]],
+    guarantee_per_block: int,
     subqueries_seen: list[str],
     tuning_source: Callable[[], DeciderSettings],
     trace_path_source: Callable[[], str | None],
@@ -826,8 +842,8 @@ def _finalize_injection(
       1. CORE first — every accumulated core, pinned to the front (a hard
          guarantee: kept even when ``len(core) > top_k``), ordered by max RRF
          score.
-      2. GUARANTEE — each sub-query's top non-core candidate (its ``guarantee``
-         entries) reserves a slot, so no facet loses coverage.
+      2. GUARANTEE — try the original query's reserved prefix, then fill each
+         follow-up block's quota from its ranked non-core, unselected candidates.
       3. FILL — remaining candidates by MAX RRF score across sub-queries. MAX, not
          sum: a specialist that is #1 for a single sub-query keeps that score
          instead of being diluted by consensus items (the RRF-dilution fix).
@@ -872,16 +888,21 @@ def _finalize_injection(
             kept=n_core,
             top_k=top_k,
         )
-    # 2. per-sub-query guarantee (top non-core, in block discovery order)
+    # 2. Per-sub-query guarantee in block discovery order.
     n_guaranteed = 0
-    for _sub_query, cid in guarantee:
+    for block in guarantee_blocks:
         if len(chosen) >= top_k:
             break
-        if cid in slot_source or cid in core_ids:
-            continue
-        chosen.append(cid)
-        slot_source[cid] = "guarantee-top1"
-        n_guaranteed += 1
+        remaining_slots = min(guarantee_per_block, top_k - len(chosen))
+        for cid in block:
+            if remaining_slots == 0:
+                break
+            if cid in slot_source or cid in core_ids:
+                continue
+            chosen.append(cid)
+            slot_source[cid] = "guarantee-top1"
+            n_guaranteed += 1
+            remaining_slots -= 1
     # 3. max-score fill to top_k
     n_filled = 0
     remaining = [cid for cid in cand_by_id if cid not in slot_source]

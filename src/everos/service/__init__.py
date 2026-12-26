@@ -49,6 +49,7 @@ from .bootstrap import build_application as build_application
 from .bootstrap import build_providers as build_providers
 from .bootstrap import configure_process as configure_process
 from .bootstrap import describe_llm_tasks as describe_llm_tasks
+from .bootstrap import describe_multimodal_tasks as describe_multimodal_tasks
 from .bootstrap import embedding_endpoint_warning as embedding_endpoint_warning
 from .bootstrap import export_memory_root as export_memory_root
 from .bootstrap import import_memory_archive as import_memory_archive
@@ -174,6 +175,7 @@ __all__ = [
     "compute_disabled_features",
     "configure_process",
     "describe_llm_tasks",
+    "describe_multimodal_tasks",
     "embedding_endpoint_warning",
     "export_memory_root",
     "format_tokens",

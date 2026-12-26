@@ -110,7 +110,8 @@ def score_episodes(
         score = cosine_to_lr_score(max(own, via_fact), bm25.get(episode.id, 0.0))
         scored.append(ScoredItem(id=episode.id, score=score, item_type="episode"))
         facts = episode_to_facts.get(episode.id)
-        if facts and via_fact > own:
+        # The fact lane may have found a stronger match than the scoped lookup.
+        if facts and via_fact > own and facts[0].score == via_fact:
             scored.append(
                 ScoredItem(
                     id=facts[0].id,

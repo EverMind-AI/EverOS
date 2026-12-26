@@ -62,8 +62,11 @@ def test_infra_endpoints_are_not_versioned() -> None:
     paths = set(_openapi_paths())
     assert "/health" in paths
     assert "/metrics" in paths
-    # No accidental versioned mirror of infra endpoints.
+    assert "/mcp" in paths
+    # No accidental versioned mirror of infra/protocol endpoints.
     assert "/api/v1/health" not in paths
     assert "/api/v2/health" not in paths
     assert "/api/v1/metrics" not in paths
     assert "/api/v2/metrics" not in paths
+    assert "/api/v1/mcp" not in paths
+    assert "/api/v2/mcp" not in paths

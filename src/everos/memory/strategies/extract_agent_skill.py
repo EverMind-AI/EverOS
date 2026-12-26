@@ -466,7 +466,7 @@ async def _persist_skill(
     stamped = agent_skill_mapper.from_algo(skill).model_copy(
         update={"cluster_id": cluster_id}
     )
-    ref = await store.write(scope, stamped)
+    ref = await store.write(scope, stamped, disambiguate=True)
     return ref.entry_id
 
 

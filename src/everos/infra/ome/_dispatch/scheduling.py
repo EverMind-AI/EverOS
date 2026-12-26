@@ -17,10 +17,12 @@ keeps importing them.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from apscheduler.executors.asyncio import AsyncIOExecutor
+from apscheduler.job import Job
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -122,8 +124,11 @@ async def idle_entry(engine_id: str, strategy_name: str) -> None:
     await engine.run_idle_scan(strategy_name)
 
 
-def launch_scheduler(aps_jobstore_path: Path) -> AsyncIOScheduler:
-    """Wire up AsyncIOScheduler + SQLAlchemyJobStore and start it.
+def launch_scheduler(aps_jobstore_path: Path | None) -> AsyncIOScheduler:
+    """Start paused so restored jobs cannot fire before recovery finishes.
+
+    A replay engine uses the default memory store. It must not consume a
+    stopped server's pending jobs from the shared root.
 
     The APS jobstore lives in its own SQLite file (``aps_jobstore_path``) so
     APS's sync SQLAlchemy writes never contend with OME's async aiosqlite
@@ -132,14 +137,14 @@ def launch_scheduler(aps_jobstore_path: Path) -> AsyncIOScheduler:
     locked`` during concurrent strategy dispatch.
     """
     scheduler = AsyncIOScheduler(
-        jobstores={
-            "default": SQLAlchemyJobStore(
-                url=f"sqlite:///{aps_jobstore_path}",
-            ),
-        },
+        jobstores=(
+            {"default": SQLAlchemyJobStore(url=f"sqlite:///{aps_jobstore_path}")}
+            if aps_jobstore_path is not None
+            else {}
+        ),
         executors={"default": AsyncIOExecutor()},
     )
-    scheduler.start()
+    scheduler.start(paused=True)
     return scheduler
 
 
@@ -153,8 +158,10 @@ def add_run_job(
     event_payload: str,
     max_retries: int,
     traceparent: str | None = None,
-) -> None:
-    """Add the one-shot job that runs one strategy run now.
+    delay_seconds: float = 0.0,
+    paused: bool = False,
+) -> Job:
+    """Schedule a run or save it paused while the live task waits.
 
     ``traceparent`` is ``None`` for a crash-recovered run, whose job keeps the
     six-argument shape :func:`runner_entry` accepts with its default.
@@ -169,10 +176,12 @@ def add_run_job(
     ]
     if traceparent is not None:
         args.append(traceparent)
-    scheduler.add_job(
+    due = get_utc_now() + timedelta(seconds=delay_seconds)
+    return scheduler.add_job(
         runner_entry,
         trigger="date",
-        run_date=get_utc_now(),
+        run_date=due,
+        next_run_time=None if paused else due,
         args=args,
         id=run_id,
         replace_existing=False,

@@ -44,7 +44,11 @@ from everalgo.rank import DEFAULT_RANK_CONFIG, RankConfig, arank
 from everos.config import load_settings
 from everos.config.settings import DeciderSettings
 from everos.core.context import resolve_request_id
-from everos.core.errors import ConfigurationError, ProviderNotConfiguredError
+from everos.core.errors import (
+    ConfigurationError,
+    InvalidInputError,
+    ProviderNotConfiguredError,
+)
 from everos.core.observability.logging import get_logger
 from everos.core.observability.tracing import (
     capture_input,
@@ -451,6 +455,7 @@ class SearchManager:
                 embed_query_fn=self._embedding.embed_query,  # type: ignore[union-attr]
                 llm=self._decider_llm,  # type: ignore[arg-type]
                 top_k=self._top_k(req.top_k),
+                radius=_effective_radius(req),
                 reranker=self._reranker,  # type: ignore[arg-type]
                 decider=decider,
                 tuning_source=self._tuning_source,
@@ -959,6 +964,12 @@ class SearchManager:
         disabled and never touches the rerank provider.
         """
         method = req.method
+        if method == SearchMethod.LLM_MULTIROUND and req.owner_type == "agent":
+            raise InvalidInputError(
+                "method='llm_multiround' is only supported for user memory; "
+                "provide user_id instead of agent_id"
+            )
+
         is_agent_hybrid = method == SearchMethod.HYBRID and req.owner_type == "agent"
 
         needs_embedding = method in (
@@ -971,12 +982,6 @@ class SearchManager:
             raise ProviderNotConfiguredError(
                 provider="embedding",
                 feature=_feature_name(method, req.owner_type),
-            )
-
-        if method == SearchMethod.LLM_MULTIROUND and req.owner_type == "agent":
-            raise RuntimeError(
-                "method='llm_multiround' is only supported for user memory; "
-                "provide user_id instead of agent_id"
             )
 
         # agent HYBRID cross-encoder lane (enable_llm_rerank=False, the

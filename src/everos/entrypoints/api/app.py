@@ -40,6 +40,7 @@ from .routes import (
     get,
     health,
     knowledge,
+    mcp,
     memorize,
     metrics,
     ome,
@@ -134,6 +135,7 @@ def create_app(
         allow_credentials=cors_allow_credentials,
         allow_methods=cors_allow_methods or DEFAULT_CORS_ALLOW_METHODS,
         allow_headers=cors_allow_headers or DEFAULT_CORS_ALLOW_HEADERS,
+        expose_headers=["Mcp-Session-Id", "X-Request-Id"],
     )
     # Outside CORS, so it also answers preflights: a browser page of another
     # site, or one rebinding a public name to this server, gets 403.
@@ -148,9 +150,10 @@ def create_app(
     # or handler runs, so all logs + the response header carry it.
     app.add_middleware(RequestIdMiddleware)
 
-    # Infra endpoints — deliberately unversioned.
+    # Infra & protocol endpoints — deliberately unversioned.
     app.include_router(health.router)
     app.include_router(metrics.router)
+    app.include_router(mcp.router)
 
     # Business API — served under both /api/v2 (canonical, cloud-aligned name)
     # and /api/v1 (legacy compatibility alias, removable in a future major).

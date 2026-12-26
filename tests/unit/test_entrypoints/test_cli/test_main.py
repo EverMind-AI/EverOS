@@ -17,6 +17,9 @@ def test_help_exits_zero() -> None:
     assert "export" in result.stdout
     assert "verify" in result.stdout
     assert "import" in result.stdout
+    assert "add" in result.stdout
+    assert "search" in result.stdout
+    assert "status" in result.stdout
     assert "demo" not in result.stdout
 
 

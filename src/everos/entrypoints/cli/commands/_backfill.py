@@ -77,6 +77,7 @@ _EXIT_CODES: dict[BackfillOutcome, int] = {
     BackfillOutcome.BLOCKED_BY_CAPABILITY: 2,
     BackfillOutcome.BLOCKED_BY_SERVER: 3,
     BackfillOutcome.COMPLETED_WITH_FAILURES: 4,
+    BackfillOutcome.INCOMPLETE: 5,
 }
 
 
@@ -86,6 +87,7 @@ _EXIT_LABELS: dict[int, str] = {
     2: "FAILED",
     3: "SERVER_RUNNING",
     4: "COMPLETED_WITH_FAILURES",
+    5: "INCOMPLETE",
     130: "INTERRUPTED",
 }
 """Maps :func:`run_backfill`'s exit codes to the summary block's ``Exit:``
@@ -94,7 +96,9 @@ holds the OME jobstore lock (typically ``everos server start``). ``4``
 marks a partial-success run: every phase ran to completion, but at
 least one row failed embedding even after the per-row fallback —
 operators consult the ``cascade_backfill_row_embed_failed`` log events
-for the failed row ids.
+for the failed row ids. ``5`` marks a replay that did not drain within
+the wait and therefore did not complete; operators consult the
+``cascade_backfill_*_wait_timeout`` log events and rerun that phase.
 ``130`` is the SIGINT convention (128 + signal number 2)."""
 
 
@@ -201,7 +205,7 @@ def _print_summary(summary: BackfillSummary, *, exit_code: int) -> None:
         created = c.clusters_after - c.clusters_before
         typer.echo(
             f"  Phase 2 (clusters)  — {c.events_emitted:,} events emitted / "
-            f"{created:,} clusters created"
+            f"{created:,} clusters created" + ("" if c.drained else "  [INCOMPLETE]")
         )
     if summary.skills is not None:
         s = summary.skills
@@ -209,6 +213,7 @@ def _print_summary(summary: BackfillSummary, *, exit_code: int) -> None:
         typer.echo(
             f"  Phase 3 (skills)    — {s.events_emitted:,} agent cases "
             f"processed / {extracted:,} skills extracted"
+            + ("" if s.drained else "  [INCOMPLETE]")
         )
     typer.echo("-" * 44)
     label = _EXIT_LABELS.get(exit_code, "UNKNOWN")
@@ -217,6 +222,13 @@ def _print_summary(summary: BackfillSummary, *, exit_code: int) -> None:
         typer.secho(
             f"  {summary.rows_failed:,} rows failed embedding — see log events "
             "`cascade_backfill_row_embed_failed` for row_ids and text prefixes.",
+            fg=typer.colors.YELLOW,
+        )
+    if exit_code == 5:
+        typer.secho(
+            "  Replay did not drain within the wait; the phase is incomplete. "
+            "See `cascade_backfill_*_wait_timeout` and rerun the phase after "
+            "checking the engine.",
             fg=typer.colors.YELLOW,
         )
 
@@ -282,20 +294,41 @@ class TyperPresenter:
             fg=typer.colors.GREEN,
         )
 
-    def phase_2_complete(self, before: int, after: int, emitted: int) -> None:
+    def phase_2_complete(
+        self, before: int, after: int, emitted: int, *, drained: bool = True
+    ) -> None:
+        if drained:
+            typer.secho(
+                f"phase 2 complete — clusters {before:,} -> {after:,} "
+                f"({emitted:,} events processed)",
+                fg=typer.colors.GREEN,
+            )
+            return
         typer.secho(
-            f"phase 2 complete — clusters {before:,} -> {after:,} "
-            f"({emitted:,} events processed)",
-            fg=typer.colors.GREEN,
+            f"phase 2 incomplete — replay did not drain; clusters "
+            f"{before:,} -> {after:,} ({emitted:,} events emitted)",
+            fg=typer.colors.YELLOW,
         )
 
     def phase_3_complete(
-        self, skills_before: int, skills_after: int, emitted: int
+        self,
+        skills_before: int,
+        skills_after: int,
+        emitted: int,
+        *,
+        drained: bool = True,
     ) -> None:
+        if drained:
+            typer.secho(
+                f"phase 3 complete — skills {skills_before:,} -> {skills_after:,} "
+                f"({emitted:,} events processed)",
+                fg=typer.colors.GREEN,
+            )
+            return
         typer.secho(
-            f"phase 3 complete — skills {skills_before:,} -> {skills_after:,} "
-            f"({emitted:,} events processed)",
-            fg=typer.colors.GREEN,
+            f"phase 3 incomplete — replay did not drain; skills "
+            f"{skills_before:,} -> {skills_after:,} ({emitted:,} events emitted)",
+            fg=typer.colors.YELLOW,
         )
 
 

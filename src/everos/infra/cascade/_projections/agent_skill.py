@@ -13,8 +13,8 @@ Unlike the daily-log kinds, AgentSkill is a *named single-file entity*:
 Diff strategy: SHA-256 over the **content-bearing fields only** of
 the skill (see :attr:`AgentSkillHandler.content_change_keys`) is
 stored on the LanceDB row as ``content_sha256``. A re-process call
-recomputes the digest from the current md + references and short-
-circuits when it matches the prior row — no re-embed, no re-upsert.
+recomputes the digest from the current md + references. When it matches,
+lineage changes in the same file can update the row using its stored vector.
 
 md contract:
 
@@ -79,9 +79,8 @@ class AgentSkillHandler(Handler):
         "references_content",
     )
     """Skill identity (name) + retrieval anchor (description) + scores
-    + the full content (body + references). Lineage / clustering fields
-    (``source_case_ids`` / ``cluster_id``) are excluded — they're
-    derivable from upstream and rarely change on their own."""
+    + the full content (body + references). Source case IDs are compared
+    separately so lineage updates can reuse the stored vector."""
 
     async def handle_added_or_modified(self, md_path: str) -> HandlerOutcome:
         absolute = self._deps.memory_root.root / md_path
@@ -106,6 +105,7 @@ class AgentSkillHandler(Handler):
         description = str(fm.get("description", ""))
         confidence = float(fm.get("confidence", 0.0))
         maturity_score = float(fm.get("maturity_score", 0.0))
+        source_case_ids = list(fm.get("source_case_ids", []))
 
         # Content digest — covers what feeds the row's BM25 / vector / scores.
         digest = compute_content_sha256(
@@ -119,12 +119,20 @@ class AgentSkillHandler(Handler):
             }
         )
 
-        # Skip when an existing row has the same digest.
         skill_id = f"{owner_id}_{name}"
         prior = await self.index_repo.find_one_where(
             primary_key(app_id, project_id, skill_id)
         )
         if prior is not None and prior.content_sha256 == digest:
+            # Search filters use the indexed lineage even when the skill text
+            # and vector have not changed.
+            if prior.md_path == md_path and prior.source_case_ids != source_case_ids:
+                await self.index_repo.upsert(
+                    [prior.model_copy(update={"source_case_ids": source_case_ids})]
+                )
+                return HandlerOutcome(
+                    md_path=md_path, kind=self.kind, upserted=1, deleted=0, skipped=0
+                )
             return HandlerOutcome(
                 md_path=md_path,
                 kind=self.kind,
@@ -181,7 +189,7 @@ class AgentSkillHandler(Handler):
             content_tokens=content_tokens,
             confidence=confidence,
             maturity_score=maturity_score,
-            source_case_ids=list(fm.get("source_case_ids", [])),
+            source_case_ids=source_case_ids,
             cluster_id=fm.get("cluster_id"),  # type: ignore[arg-type]
             md_path=md_path,
             content_sha256=digest,

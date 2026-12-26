@@ -3,7 +3,7 @@
 Over stdio a server process serves one user, so there is exactly one
 conversation, configured from the environment. Over HTTP one process serves
 many users: every request carries its own API key, and everything that belongs
-to a conversation — its session id, the failure notes of its background saves,
+to a conversation — its session id, its background save notices,
 the trajectories it recorded — must never leak into another one.
 """
 
@@ -28,7 +28,7 @@ log = logging.getLogger("everos_mcp")
 USER_HEADER = "x-everos-user-id"
 # Bounds per conversation, so one caller cannot pile up unbounded work: past
 # MAX_PENDING background saves, further saves run in the foreground; only the
-# latest MAX_NOTICES failure notes are kept.
+# latest MAX_NOTICES notices are kept.
 MAX_PENDING = 16
 MAX_NOTICES = 20
 
@@ -47,13 +47,10 @@ class Conversation:
         self.client = client
         self.session_id = client.settings.session_id
         self.ephemeral = ephemeral
-        # Outcome notes of background saves that finished badly; they ride
-        # along on the next tool result so a failure is never silent.
+        # Report pending and unsuccessful saves once, on the next tool result.
         self.notices: list[str] = []
         self._pending: set[asyncio.Task[None]] = set()
-        # Serializes add -> flush on the session. Every store ends with the
-        # buffer extracted, so a trajectory never mixes with earlier messages
-        # and each store is extracted as its own unit.
+        # Serialize each add and its flush, even when the server queues them.
         self._lock = asyncio.Lock()
         # Set while a store is between its add and a successful flush. A store
         # that failed there may have left messages in the session buffer.
@@ -85,7 +82,8 @@ class Conversation:
             try:
                 await coro
             except EverOSError as exc:
-                self.note(f"background {label} failed: {exc}")
+                outcome = "unconfirmed" if exc.code in ("invalid_response", "timeout") else "failed"
+                self.note(f"background {label} {outcome}: {exc}")
             except Exception as exc:  # never let a background task die silently
                 log.exception("background %s crashed", label)
                 self.note(f"background {label} failed unexpectedly: {exc!r}")
@@ -104,16 +102,16 @@ class Conversation:
             return text
         notes = "\n".join(f"- {n}" for n in self.notices)
         self.notices.clear()
-        return f"{text}\n\nEarlier background saves reported problems:\n{notes}"
+        return f"{text}\n\nBackground save updates:\n{notes}"
 
-    async def store(self, messages: list[dict[str, Any]], session_id: str) -> str | None:
-        """Write messages, then make sure extraction ran.
+    async def store(self, messages: list[dict[str, Any]], session_id: str) -> str:
+        """Write messages and request a flush, which may still be queued.
         Returns the final status; "extracted" means extraction finished, not that
         the memory is searchable yet (the index catches up afterwards)."""
         async with self._lock:
             return await self._add_and_flush(messages, session_id)
 
-    async def _add_and_flush(self, messages: list[dict[str, Any]], session_id: str) -> str | None:
+    async def _add_and_flush(self, messages: list[dict[str, Any]], session_id: str) -> str:
         if self._unflushed:
             # The last store failed after its add: close what it left in the
             # buffer on its own first, so it is not extracted together with
@@ -121,20 +119,26 @@ class Conversation:
             await self.client.flush(session_id)
             self._unflushed = False
         self._unflushed = True
-        # Synchronous add: the buffer write has landed before the flush runs.
-        added = (await self.client.add(messages, session_id=session_id, sync=True)).get("status")
+        # Request an inline add. A busy session can still queue both operations.
+        added = (await self.client.add(messages, session_id=session_id, sync=True))["status"]
         # Always flush: an add answering "extracted" only means at least one
         # cell closed — boundary detection leaves the open tail buffered. The
-        # flush closes it, so every store ends with an empty buffer.
-        flushed = (await self.client.flush(session_id)).get("status")
+        # flush closes it inline or joins the queue after the add.
+        flushed = (await self.client.flush(session_id))["status"]
         self._unflushed = False
-        return "extracted" if "extracted" in (added, flushed) else flushed or added
+        # A concurrent writer can create a backlog after an inline add.
+        # A closed cell does not confirm extraction of the queued tail.
+        if flushed == "queued":
+            return flushed
+        return "extracted" if "extracted" in (added, flushed) else flushed
 
     async def store_in_background(
         self, messages: list[dict[str, Any]], session_id: str, *, label: str
     ) -> None:
         status = await self.store(messages, session_id)
-        if status != "extracted":
+        if status == "queued":
+            self.note(f"{label}: queued for extraction. Do not resubmit it.")
+        elif status != "extracted":
             self.note(
                 f"{label}: stored, but extraction returned {status!r}; it is not searchable yet"
             )

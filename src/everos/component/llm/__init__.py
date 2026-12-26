@@ -49,6 +49,7 @@ from .factory import observer_for as observer_for
 from .factory import resolve_llm_task as resolve_llm_task
 from .factory import resolve_llm_tasks as resolve_llm_tasks
 from .factory import resolve_multimodal_config as resolve_multimodal_config
+from .factory import resolve_multimodal_tasks as resolve_multimodal_tasks
 from .observer import LLMCallObserver as LLMCallObserver
 from .observer import NullObserver as NullObserver
 from .observer import TokenUsage as TokenUsage
@@ -71,4 +72,5 @@ __all__ = [
     "resolve_llm_task",
     "resolve_llm_tasks",
     "resolve_multimodal_config",
+    "resolve_multimodal_tasks",
 ]

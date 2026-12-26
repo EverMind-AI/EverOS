@@ -50,6 +50,11 @@ EXEMPT: dict[tuple[str, str], str] = {
     ("POST", "/memory/purge/confirm"): "the purge itself",
     ("POST", "/ome/trigger"): "names no app / project (known gap G1)",
     ("POST", "/cascade/quiesce"): "names no app / project",
+    ("POST", "/mcp"): (
+        "JSON-RPC dispatcher (read/init/delete tools allowed; add_memory checks "
+        "purge.refuse_writes_to per call, pinned below)"
+    ),
+    ("DELETE", "/mcp"): "stateless MCP session teardown; writes no data",
 }
 
 
@@ -96,4 +101,29 @@ async def test_a_write_into_the_purged_range_is_409(
     error = resp.json()["error"]
     assert error["code"] == "PURGE_IN_PROGRESS"
     assert "pj_1" in error["message"]
+    assert purge.checked_writes == [("a1", "p1")]
+
+
+async def test_mcp_add_memory_is_refused_during_purge(
+    client: AsyncClient, purge: StubPurgeService
+) -> None:
+    resp = await client.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "add_memory",
+                "arguments": {
+                    "user_message": "remember this",
+                    **WHERE,
+                },
+            },
+        },
+    )
+    assert resp.status_code == 200
+    result = resp.json()["result"]
+    assert result["isError"] is True
+    assert "pj_1" in result["content"][0]["text"]
     assert purge.checked_writes == [("a1", "p1")]

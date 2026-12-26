@@ -11,6 +11,11 @@ their episode a second time -- the at-least-once repeat the strategy already
 accepts. An owner holds at most ``_MAX_MARKS_PER_OWNER`` marks, oldest dropped
 first, so marks whose run never comes cannot grow without bound; dropping a
 live one only costs that episode a second fold.
+
+The configured episode cap is also an in-process starting point: a cancelled
+multi-episode extraction halves that owner's cap so the framework retry can
+fit inside its run budget. Other owners and later process starts keep the
+configured value.
 """
 
 from __future__ import annotations
@@ -27,7 +32,7 @@ _MAX_MARKS_PER_OWNER = 1_000
 
 
 class ProfileBatcher:
-    """The per-call episode cap, and the marks of episodes folded ahead.
+    """The adaptive per-owner episode cap and the marks of folded-ahead episodes.
 
     Args:
         max_episodes: Most episodes one extraction call folds, the run's own
@@ -41,7 +46,23 @@ class ProfileBatcher:
         if max_episodes < 1:
             raise ValueError(f"max_episodes must be >= 1, got {max_episodes}")
         self.max_episodes = max_episodes
+        self._limits: dict[Scope, int] = {}
         self._marks: dict[Scope, dict[str, None]] = {}
+
+    def limit_for(self, scope: Scope) -> int:
+        """Current episode cap for ``scope`` after cancelled multi-episode calls."""
+        return self._limits.get(scope, self.max_episodes)
+
+    def shrink(self, scope: Scope, failed_batch_size: int) -> int:
+        """Halve ``scope``'s cap after a cancelled extraction batch."""
+        current = self.limit_for(scope)
+        if failed_batch_size <= 1:
+            return current
+        smaller = max(1, min(current, failed_batch_size) // 2)
+        if smaller < current:
+            self._limits[scope] = smaller
+            return smaller
+        return current
 
     def mark(self, scope: Scope, entry_ids: Iterable[str]) -> None:
         """Record that ``entry_ids`` of ``scope`` were folded ahead of their runs."""

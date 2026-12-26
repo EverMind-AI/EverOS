@@ -313,6 +313,29 @@ async def test_subquery_expansion_reembeds_and_two_rounds() -> None:
     assert {"alice__a", "alice__z"} <= ids  # both rounds' cores injected
 
 
+async def test_duplicate_followups_do_not_crowd_out_distinct_evidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("EVEROS_LLMMR_MAX_ROUNDS", "2")
+    monkeypatch.setenv("EVEROS_LLMMR_MAX_SUBQUERIES", "2")
+    rec = _Recaller(
+        seed=[_ep("seed", 0.9)],
+        per_query={
+            "alpha": [_ep("alpha", 0.8)],
+            "beta": [_ep("beta", 0.7)],
+            "gamma": [_ep("gamma", 0.6)],
+        },
+    )
+    llm = _script_llm(
+        [_reply([0], [" alpha ", "alpha", " ", "beta", "gamma"]), _reply([], [])]
+    )
+
+    eps = await _run(rec, llm=llm, embed=_embed_empty, top_k=3)
+
+    assert [ep.id for ep in eps] == ["alice__seed", "alice__alpha", "alice__beta"]
+    assert rec.sparse_queries == ["q", "alpha", "beta"]
+
+
 async def test_max_rounds_cap(monkeypatch: pytest.MonkeyPatch) -> None:
     # never stop (always a next query) + patience disabled -> exactly _MAX_ROUNDS.
     monkeypatch.setenv("EVEROS_LLMMR_PATIENCE", "99")
@@ -348,6 +371,36 @@ async def test_core_first_pins_low_scored_core() -> None:
     assert {e.id for e in eps} == {"alice__hi", "alice__mid", "alice__lo"}
 
 
+@pytest.mark.parametrize("guarantee", [0, 1])
+async def test_guarantee_backfills_past_core_and_selected_candidates(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, guarantee: int
+) -> None:
+    monkeypatch.setenv("EVEROS_LLMMR_MAX_ROUNDS", "2")
+    monkeypatch.setenv("EVEROS_LLMMR_MAX_SUBQUERIES", "2")
+    monkeypatch.setenv("EVEROS_LLMMR_GUARANTEE", str(guarantee))
+    trace = tmp_path / "coverage.jsonl"
+    monkeypatch.setenv("EVEROS_LLMMR_TRACE_DUMP", str(trace))
+    anchor, distractor = _ep("anchor", 0.9), _ep("distractor", 0.8)
+    shared, beta = _ep("shared", 0.7), _ep("beta", 0.6)
+    recaller = _Recaller(
+        seed=[anchor, distractor],
+        per_query={"alpha": [anchor, shared], "beta": [anchor, shared, beta]},
+    )
+    llm = _script_llm([_reply([0], ["alpha", "beta"]), _reply([], [])])
+
+    result = await _run(recaller, llm=llm, embed=_embed_empty, top_k=3)
+
+    assert recaller.sparse_queries == ["q", "alpha", "beta"]
+    final = json.loads(trace.read_text(encoding="utf-8").splitlines()[-1])
+    expected = (
+        ["alice__anchor", "alice__shared", "alice__beta"]
+        if guarantee
+        else ["alice__anchor", "alice__distractor", "alice__shared"]
+    )
+    assert [episode.id for episode in result] == expected
+    assert final["assembly"]["n_guaranteed"] == guarantee * 2
+
+
 async def test_guarantee_gives_subquery_top1_a_slot() -> None:
     # top_k=2, round0 cores "a"; a later sub-query's rank-0 "z" must be guaranteed
     # a slot over the higher-scored non-core "b" from round 0.
@@ -360,6 +413,52 @@ async def test_guarantee_gives_subquery_top1_a_slot() -> None:
     ids = [e.id for e in eps]
     assert ids[0] == "alice__a"  # core first
     assert "alice__z" in ids  # sub-query top-1 guaranteed a slot despite low score
+
+
+async def test_repeated_subquery_keeps_best_rrf_score(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A lower rank on a repeated lookup must not erase earlier evidence."""
+    monkeypatch.setenv("EVEROS_LLMMR_MAX_ROUNDS", "3")
+    monkeypatch.setenv("EVEROS_LLMMR_PATIENCE", "2")
+    monkeypatch.setenv("EVEROS_LLMMR_GUARANTEE", "0")
+    trace = tmp_path / "repeated.jsonl"
+    monkeypatch.setenv("EVEROS_LLMMR_TRACE_DUMP", str(trace))
+    anchor, best, other = _ep("anchor", 1), _ep("best", 1), _ep("other", 1)
+
+    class _RepeatedQueryRecaller(_Recaller):
+        async def sparse_recall(
+            self, query: str, where: str, *, limit: int
+        ) -> RecallResult[Any]:
+            if query != "gap":
+                return await super().sparse_recall(query, where, limit=limit)
+            hits = (
+                [anchor, other, best]
+                if "gap" in self.sparse_queries
+                else [best, other, anchor]
+            )
+            self.sparse_queries.append(query)
+            return recalled(*hits, source="keyword")
+
+    recaller = _RepeatedQueryRecaller(seed=[anchor])
+    llm = _script_llm([_reply([0], ["gap"]), _reply([], ["gap"]), _reply([], [])])
+    episodes = await _run(recaller, llm=llm, embed=_embed_empty, top_k=2)
+
+    assert recaller.sparse_queries == ["q", "gap", "gap"]
+    rounds = [
+        json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()
+    ]
+    first_gap = rounds[1]["recall"]["blocks"][0]["rrf_ranked"]
+    repeated_gap = rounds[2]["recall"]["blocks"][0]["rrf_ranked"]
+    initial_score = first_gap[0]["rrf_score"]
+    assert first_gap[0]["id"] == repeated_gap[2]["id"] == "alice__best"
+    assert repeated_gap[2]["rrf_score"] < initial_score
+    injected = rounds[-1]["injected"]
+    assert [episode.id for episode in episodes] == ["alice__anchor", "alice__best"]
+    assert injected[1]["slot_source"] == "maxscore-fill"
+    assert episodes[1].score == pytest.approx(initial_score)
+    assert injected[1]["max_rrf_score"] == pytest.approx(initial_score)
+    assert injected[1]["per_subquery_scores"]["gap"] == pytest.approx(initial_score)
 
 
 # ── trace completeness (schema C) ───────────────────────────────────────────

@@ -11,10 +11,10 @@
 
 | 评测 | 题量 | 准确率 | decider | 答题模型 |
 |---|---|---|---|---|
-| [LoCoMo](locomo.zh.md) | 1,540 | **94.61\*** | --（`agentic` 不用） | `openai/gpt-4.1-mini` |
-| LongMemEval | 500 | **94.00** | `qwen3.6-27B` | `google/gemini-3.6-flash` |
-| EverMemBench | 2,400 | **66.67** | `qwen3.6-27B` | `google/gemini-3-flash-preview` |
-| SubtleMemory | 1,522 | **71.75** | `qwen3.6-27B` | `openai/gpt-5.4` |
+| [LoCoMo](https://github.com/snap-research/locomo) | 1,540 | [**94.61\***](locomo.zh.md) | --（`agentic` 不用） | `openai/gpt-4.1-mini` |
+| [LongMemEval](https://github.com/xiaowu0162/LongMemEval) | 500 | [**94.00**](configs/longmemeval.toml) | `qwen3.6-27B` | `google/gemini-3.6-flash` |
+| [EverMemBench](https://github.com/EverMind-AI/EverMemBench) | 2,400 | [**66.67**](configs/evermembench.toml) | `qwen3.6-27B` | `google/gemini-3-flash-preview` |
+| [SubtleMemory](https://huggingface.co/datasets/Yummytanmo/SubtleMemory) | 1,522 | [**71.75**](configs/subtlememory.toml) | `qwen3.6-27B` | `openai/gpt-5.4` |
 
 \* 重判口径：LoCoMo 审计认为标准答案有误的 99 道题，按审计修正后的答案判分。
 

@@ -51,6 +51,9 @@ dependencies = [
     # <3: openai 3.x (2026-09-24) moved to the httpx 1.0 pre-release line and its
     # client raises AttributeError on every request; 2.x is what the lock tests.
     "openai>=1.0.0,<3",
+    # Direct dep of the Python HTTP SDK (``everos.client``); keep on the 0.x
+    # line alongside ``openai<3``.
+    "httpx>=0.27.0,<1.0",
 
     # Markdown / file system
     "PyYAML>=6.0",                # YAML frontmatter parsing
@@ -546,12 +549,48 @@ ignore_imports = [
 ]
 
 [[tool.importlinter.contracts]]
+# The HTTP Python SDK (``everos.client``) speaks only over the wire to
+# ``/api/v2/*`` and ``/health``; it must never directly couple to internal
+# server, service, domain, infra, or provider layers.
+name = "client-isolated: HTTP SDK depends only on core"
+type = "forbidden"
+source_modules = ["everos.client"]
+forbidden_modules = [
+    "everos.entrypoints",
+    "everos.service",
+    "everos.memory",
+    "everos.infra",
+    "everos.component",
+    "everos.config",
+    "everalgo",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+# Internal server/domain/infra layers must never import the HTTP client SDK.
+# Direct imports only: ``core`` imports ``everos.__version__``, whose lazy
+# ``__getattr__`` references ``everos.client``.
+name = "internal-no-client: server and domain layers do not import everos.client"
+type = "forbidden"
+source_modules = [
+    "everos.core",
+    "everos.config",
+    "everos.component",
+    "everos.memory",
+    "everos.infra",
+    "everos.service",
+]
+forbidden_modules = ["everos.client"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 # Logging, tracing and metrics are reached through ``everos.core.observability``
 # only: the backends are swapped where they are configured, not where they
 # are called. ``core`` itself is the facade, so it is not a source here.
 name = "no-bypass-facade: business layers log and trace through core.observability"
 type = "forbidden"
 source_modules = [
+    "everos.client",
     "everos.entrypoints",
     "everos.service",
     "everos.memory",

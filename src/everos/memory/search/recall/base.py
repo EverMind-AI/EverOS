@@ -141,11 +141,12 @@ def merge_stored[T](*results: RecallResult[T]) -> dict[str, Stored[T]]:
 def merge_by_id_max[T](
     primary: RecallResult[T], extra: RecallResult[T]
 ) -> RecallResult[T]:
-    """Union by id, keeping the higher score.
+    """Union by id, keeping the higher score and ranking the merged pool.
 
     One pass over both lists, primary first, so a duplicate id inside
     ``primary`` also keeps its higher score and a tie keeps the primary
-    candidate.
+    candidate. RRF consumes list positions, so a newly added or boosted
+    candidate must be ordered by its final score before fusion.
     """
     by_id: dict[str, Candidate] = {}
     for c in (*primary.candidates, *extra.candidates):
@@ -153,7 +154,7 @@ def merge_by_id_max[T](
         if existing is None or c.score > existing.score:
             by_id[c.id] = c
     return RecallResult(
-        candidates=list(by_id.values()),
+        candidates=sorted(by_id.values(), key=lambda c: c.score, reverse=True),
         stored_by_id=merge_stored(primary, extra),
     )
 
