@@ -283,7 +283,7 @@ Points of fidelity:
 |---|---|---|
 | `session_id` (pipeline argument) | `session_id` | — |
 | constant `"hermes"` | `app_id` | — |
-| profile (`$HERMES_HOME` basename) or cwd project | `project_id` | — |
+| profile (`$HERMES_HOME` basename); config `project_id` overrides | `project_id` | — |
 | developer id (config; default `$USER` / OS account) | user message `sender_id` | **user** |
 | constant agent id (config; default `"hermes"`) | assistant `sender_id` = `agent_id` | **agent** |
 
@@ -309,6 +309,7 @@ Provider config is prompted by **`hermes memory setup`** (the host's built-in se
 | `base_url` | `http://127.0.0.1:8000` | Where EverOS is (scheme-less values normalized) |
 | `user_id` | `$USER` / OS account | Developer identity for the user track |
 | `agent_id` | `"hermes"` | Constant pooled agent identity |
+| `project_id` | profile (`$HERMES_HOME`) directory name | Shared project scope — the same value in two profiles joins one memory tree |
 | `query_max_units` | `500` | Weighted head-clip ceiling for the recall query (CJK char = 2 units, other = 1) |
 | `everos_dir` | — | EverOS checkout, for auto-start from a venv |
 | `start_cmd` | `everos server start` | Auto-start command (quotes group spaced paths) |

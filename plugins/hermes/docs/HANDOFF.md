@@ -68,7 +68,8 @@ a purpose-built pipeline; we implement the methods, the host owns the loop:
   port this **verbatim** from the OpenClaw plugin.
 
 **ID mapping (recall MUST match capture or search returns nothing):**
-`app_id="hermes"` (constant) · `project_id` = profile/cwd · user track =
+`app_id="hermes"` (constant) · `project_id` = profile directory (config
+`project_id` overrides) · user track =
 configured `user_id` (default `$USER`) · agent track = constant `agent_id`
 (default `"hermes"`) · `session_id` from the pipeline.
 

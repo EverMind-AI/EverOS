@@ -61,7 +61,8 @@ _截至 2026-08-06。写给接手开发的人。设计文档已完成并经源�
   中和围栏仿冒 token——从 OpenClaw 插件**逐字**移植。
 
 **ID 映射（召回必须与捕获一致，否则搜索为空）：**
-`app_id="hermes"`（常量）· `project_id` = profile/cwd · user track =
+`app_id="hermes"`（常量）· `project_id` = profile 目录（配置 `project_id`
+可覆盖）· user track =
 配置的 `user_id`（默认 `$USER`）· agent track = 常量 `agent_id`
 （默认 `"hermes"`）· `session_id` 来自 pipeline。
 

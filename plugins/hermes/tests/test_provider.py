@@ -375,29 +375,84 @@ class TestConfigAndSchema(unittest.TestCase):
     def test_save_then_load_roundtrip(self):
         with tempfile.TemporaryDirectory() as home:
             p = mod.EverosMemoryProvider()
-            p.save_config({"base_url": "localhost:9999", "agent_id": "h2"}, home)
+            p.save_config(
+                {
+                    "base_url": "localhost:9999",
+                    "agent_id": "h2",
+                    "project_id": "shared",
+                },
+                home,
+            )
             cfg = mod.load_config(home)
             self.assertEqual(cfg.base_url, "http://localhost:9999")
             self.assertEqual(cfg.agent_id, "h2")
+            self.assertEqual(cfg.project_id, "shared")
             data = json.loads((Path(home) / "everos.json").read_text())
             self.assertEqual(data["agent_id"], "h2")
 
     def test_wrong_typed_config_values_do_not_crash(self):
         cfg = mod.Config(
-            {"base_url": 123, "user_id": 42, "agent_id": None, "start_cmd": 7,
-             "query_max_units": "abc"}
+            {"base_url": 123, "user_id": 42, "agent_id": None, "project_id": 7,
+             "start_cmd": 7, "query_max_units": "abc"}
         )
         self.assertEqual(cfg.base_url, mod.DEFAULTS["base_url"])
         self.assertEqual(cfg.agent_id, mod.DEFAULTS["agent_id"])
         self.assertEqual(cfg.query_max_units, 500)
+        self.assertIsNone(cfg.project_id)
         self.assertIsNone(cfg.start_cmd)
 
     def test_config_schema_keys(self):
         keys = {f["key"] for f in mod.EverosMemoryProvider().get_config_schema()}
         self.assertEqual(
             keys,
-            {"base_url", "user_id", "agent_id", "query_max_units", "everos_dir", "start_cmd"},
+            {"base_url", "user_id", "agent_id", "project_id", "query_max_units",
+             "everos_dir", "start_cmd"},
         )
+
+
+class TestProjectOverride(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.real_spawn = mod._spawn_daemon
+        mod._spawn_daemon = lambda fn: fn()
+
+    def tearDown(self):
+        mod._spawn_daemon = self.real_spawn
+        self.tmp.cleanup()
+
+    def _provider_with_config(self, values):
+        (Path(self.tmp.name) / "everos.json").write_text(
+            json.dumps(values), encoding="utf-8"
+        )
+        return make_provider(self.tmp.name)
+
+    def test_default_scope_is_profile_directory_name(self):
+        provider, _ = make_provider(self.tmp.name)
+        self.assertEqual(provider._project, mod.path_safe_project_id(self.tmp.name))
+
+    def test_configured_project_id_scopes_search_add_and_flush(self):
+        provider, fake = self._provider_with_config({"project_id": "shared"})
+        self.assertEqual(provider._project, "shared")
+        fake.search_results = {"user": {"episodes": ["e1"]}, "agent": {}}
+        provider.prefetch("q")
+        provider.sync_turn("q", "a", session_id="s")
+        provider.on_session_end([])
+        self.assertEqual(len(fake.of("search")), 2)
+        for req in fake.of("search") + fake.of("add") + fake.of("flush"):
+            self.assertEqual(req["project_id"], "shared")
+
+    def test_unusable_override_falls_back_to_profile_scope(self):
+        provider, _ = self._provider_with_config({"project_id": ".."})
+        self.assertEqual(provider._project, mod.path_safe_project_id(self.tmp.name))
+
+    def test_reserved_default_project_alias_falls_back_to_profile_scope(self):
+        provider, fake = self._provider_with_config({"project_id": "default_project"})
+        expected = mod.path_safe_project_id(self.tmp.name)
+        self.assertEqual(provider._project, expected)
+        provider.sync_turn("q", "a", session_id="s")
+        for req in fake.of("add"):
+            self.assertEqual(req["project_id"], expected)
+            self.assertNotEqual(req["project_id"], "default_project")
 
 
 class TestRegister(unittest.TestCase):

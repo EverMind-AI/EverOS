@@ -37,6 +37,7 @@ install command above.
 | `base_url` | `http://127.0.0.1:8000` | Where EverOS listens (its port is EverOS config) |
 | `user_id` | OS account | Developer identity for the user track |
 | `agent_id` | `hermes` | Constant pooled agent identity |
+| `project_id` | profile directory name | Project scope override; the same value in two profiles shares one memory tree |
 | `query_max_units` | `500` | Weighted recall-query clip (CJK char = 2 units) |
 | `everos_dir` | — | EverOS checkout, for auto-start from its venv |
 | `start_cmd` | `everos server start` | Auto-start command (quote spaced paths) |

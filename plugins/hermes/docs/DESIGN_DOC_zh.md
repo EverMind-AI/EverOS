@@ -281,7 +281,7 @@ def register(ctx) -> None:
 |---|---|---|
 | `session_id`（pipeline 入参） | `session_id` | — |
 | 常量 `"hermes"` | `app_id` | — |
-| profile（`$HERMES_HOME` 名）或 cwd 项目 | `project_id` | — |
+| profile（`$HERMES_HOME` 名）；配置 `project_id` 可覆盖 | `project_id` | — |
 | 开发者 id（配置；默认 `$USER` / OS 账户） | user 消息 `sender_id` | **user** |
 | 常量 agent id（配置；默认 `"hermes"`） | assistant `sender_id` = `agent_id` | **agent** |
 
@@ -307,6 +307,7 @@ provider 配置由**`hermes memory setup`**（宿主内置的 setup 流程——
 | `base_url` | `http://127.0.0.1:8000` | EverOS 在哪（无 scheme 值会被规范化） |
 | `user_id` | `$USER` / OS 账户 | user track 的开发者身份 |
 | `agent_id` | `"hermes"` | 常量 agent 身份 |
+| `project_id` | profile（`$HERMES_HOME`）目录名 | 共享项目作用域——两个 profile 填同一值即汇入同一棵记忆树 |
 | `query_max_units` | `500` | 召回 query 的加权头部截断上限（CJK 字 = 2 单位，其他 = 1） |
 | `everos_dir` | — | EverOS 检出目录，用于从 venv 自启 |
 | `start_cmd` | `everos server start` | 自启命令（引号括起含空格的路径） |
