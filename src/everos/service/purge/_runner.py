@@ -514,6 +514,22 @@ class PurgeRunner:
     async def _end(self, run: _Run, status: str, error: str | None) -> None:
         """Persist the terminal state (retrying the write); the job is done."""
         await afailpoint("purge.before_step9")
+        restored = True
+        if status == "failed":
+            # A failure after move_out leaves today's counters in the trash.
+            # Put them back before lifting the write fence, so a live append
+            # in this process cannot reuse an id the purge made unreachable.
+            # If the restore itself fails, keep the active mark: writes in
+            # this scope stay refused until a later startup recovers it.
+            try:
+                await self._markdown.restore_counters(run.scope, run.job_id)
+            except Exception as exc:
+                restored = False
+                logger.error(
+                    "purge_failed_counter_restore_failed",
+                    job_id=run.job_id,
+                    error=f"{type(exc).__name__}: {exc}"[:200],
+                )
         attempt = 0
         while True:
             try:
@@ -538,5 +554,8 @@ class PurgeRunner:
                     error=repr(exc)[:200],
                 )
                 await asyncio.sleep(self._backoff(attempt))
-        self._marks.lift_mark()
+        if restored:
+            self._marks.lift_mark()
+        else:
+            logger.error("purge_writes_fenced", job_id=run.job_id)
         logger.info("purge_finished", job_id=run.job_id, status=status, error=error)

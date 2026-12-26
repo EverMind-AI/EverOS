@@ -204,6 +204,101 @@ async def test_sweep_trash_skip(root: MemoryRoot) -> None:
     assert not (root.tmp_dir / "delete-u2").exists()
 
 
+async def test_sweep_inactive_restores_today_counters(root: MemoryRoot) -> None:
+    before = await _episodes(root, "a1", "p1", 3)
+    purger = _purger(root)
+    await purger.move_out(S, "stale")
+    assert (root.tmp_dir / "purge-stale").is_dir()
+
+    assert await purger.sweep_inactive(None) == 1
+
+    assert not (root.tmp_dir / "purge-stale").exists()
+    after = await _episodes(root, "a1", "p1", 1)
+    assert not set(after) & set(before)
+
+
+async def test_sweep_inactive_fails_closed_when_counter_restore_fails(
+    root: MemoryRoot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _episodes(root, "a1", "p1", 2)
+    owner_dirs = MarkdownOwnerDirStore(root)
+
+    async def fail(*args: object, **kwargs: object) -> None:
+        raise OSError("counter restore failed")
+
+    monkeypatch.setattr(owner_dirs, "restore_today_counters", fail)
+    purger = MarkdownScopePurger(root, owner_dirs)
+    await purger.move_out(S, "stale")
+
+    with pytest.raises(OSError, match="counter restore failed"):
+        await purger.sweep_inactive(None)
+
+    assert (root.tmp_dir / "purge-stale").is_dir()
+    assert not _today_file(root).exists()
+
+
+async def test_sweep_inactive_retries_after_counter_restore_failure(
+    root: MemoryRoot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = await _episodes(root, "a1", "p1", 3)
+    owner_dirs = MarkdownOwnerDirStore(root)
+    real = owner_dirs.restore_today_counters
+    calls = 0
+
+    async def flaky(scope: object, moved: object) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise OSError("transient restore failure")
+        await real(scope, moved)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(owner_dirs, "restore_today_counters", flaky)
+    purger = MarkdownScopePurger(root, owner_dirs)
+    await purger.move_out(S, "stale")
+
+    with pytest.raises(OSError, match="transient restore failure"):
+        await purger.sweep_inactive(None)
+    assert (root.tmp_dir / "purge-stale").is_dir()
+
+    assert await purger.sweep_inactive(None) == 1
+    assert not (root.tmp_dir / "purge-stale").exists()
+    live = await MarkdownReader.read(_today_file(root))
+    assert live.entries == []
+    assert live.frontmatter["entry_count"] == 3
+    after = await _episodes(root, "a1", "p1", 1)
+    assert not set(after) & set(before)
+
+
+async def test_sweep_inactive_continues_after_remove_failure(
+    root: MemoryRoot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = await _episodes(root, "a1", "p1", 2)
+    purger = _purger(root)
+    await purger.move_out(S, "stale")
+
+    from everos.infra.persistence.markdown import scope_purge as scope_purge_mod
+
+    real_rmtree = scope_purge_mod.shutil.rmtree
+    calls = 0
+
+    def flaky_rmtree(path: object, *args: object, **kwargs: object) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise OSError("trash busy")
+        real_rmtree(path, *args, **kwargs)
+
+    monkeypatch.setattr(scope_purge_mod.shutil, "rmtree", flaky_rmtree)
+
+    assert await purger.sweep_inactive(None) == 0
+    assert (root.tmp_dir / "purge-stale").is_dir()
+
+    assert await purger.sweep_inactive(None) == 1
+    assert not (root.tmp_dir / "purge-stale").exists()
+    after = await _episodes(root, "a1", "p1", 1)
+    assert not set(after) & set(before)
+
+
 async def test_sweep_inactive_keeps_the_active_job(root: MemoryRoot) -> None:
     for job in ("old", "live"):
         (root.tmp_dir / f"purge-{job}" / "a1").mkdir(parents=True)
