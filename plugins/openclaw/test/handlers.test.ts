@@ -1056,12 +1056,20 @@ test("dynamic identity isolates recall and writes and rejects ambiguous hooks", 
     ctx({ channel: "cron", senderId: "alice" }),
     ctx({ channel: "telegram", senderId: "unknown" }),
     ctx({ channel: "telegram", senderId: "error" }),
-    { ...bob, sessionId: alice.sessionId },
   ]) {
     await handlers.recall(prompt, context);
     await handlers.capture(turn, context);
     await handlers.reset({}, context);
   }
+  // A completed binding has been retired. Establish a live binding before
+  // testing a conflicting owner, then check that neither owner can seal it.
+  await handlers.capture(turn, alice);
+  assert.equal(spy.adds.length, 3);
+  counts[1] = spy.adds.length;
+  const conflicting = { ...bob, sessionId: alice.sessionId };
+  await handlers.recall(prompt, conflicting);
+  await handlers.capture(turn, conflicting);
+  await handlers.reset({}, conflicting);
   await handlers.flush({ sessionId: "sess-1", messageCount: 1 }, { sessionId: "sess-1" });
   assert.deepEqual([spy.searches.length, spy.adds.length, spy.flushes.length], counts);
 });
@@ -1126,4 +1134,75 @@ test("dynamic identity rejects conflicting sender evidence on one run", async ()
   await handlers.recall({ prompt: "query", messages: [] }, context);
   await handlers.capture({ success: true, messages: [{ role: "user", content: "hello" }] }, context);
   assert.equal(spy.searches.length + spy.adds.length + spy.flushes.length, 0);
+});
+
+test("dynamic identity seals the captured scope on SDK lifecycle hooks and retries failure", async () => {
+  const spy = spyClient();
+  const handlers = createHandlers({
+    ...baseDeps(spy.client),
+    resolveMemoryIdentity: async ({ senderId }) => ({ userId: senderId }),
+  });
+  const context = ctx({ channel: "telegram", senderId: "alice", sessionKey: "key" });
+  const end = { sessionId: "sess-1", messageCount: 1 };
+  await handlers.capture({ success: true, messages: [{ role: "user", content: "hello" }] }, context);
+  const original = spy.client.flush;
+  let attempts = 0;
+  spy.client.flush = async (req) => {
+    if (++attempts === 1) throw new Error("unavailable");
+    return original(req);
+  };
+  await handlers.reset({}, { sessionId: "sess-1", workspaceDir: "/other" });
+  await handlers.flush(end, { sessionId: "sess-1", sessionKey: "key" });
+  await handlers.flush(end, { sessionId: "sess-1" });
+  assert.equal(attempts, 2);
+  assert.deepEqual(spy.flushes, [{ session_id: spy.adds[0]?.session_id, app_id: "openclaw", project_id: "EverOS" }]);
+});
+
+test("dynamic identity retires completed bindings across gateway churn", async () => {
+  const spy = spyClient();
+  const handlers = createHandlers({
+    ...baseDeps(spy.client),
+    resolveMemoryIdentity: async ({ senderId }) => ({ userId: senderId }),
+  });
+  for (let i = 0; i <= 2048; i++) {
+    const sessionId = String(i);
+    const context = ctx({ channel: "telegram", senderId: "alice", sessionId });
+    await handlers.capture({ success: true, messages: [{ role: "user", content: "hello" }] }, context);
+    await handlers.flush({ sessionId, messageCount: 1 }, { sessionId });
+  }
+  assert.equal(spy.adds.length, 2049);
+  assert.equal(spy.flushes.length, 2049);
+});
+
+test("dynamic identity waits for pending capture and deduplicates overlapping lifecycle hooks", async () => {
+  const spy = spyClient();
+  const handlers = createHandlers({
+    ...baseDeps(spy.client),
+    resolveMemoryIdentity: async ({ senderId }) => ({ userId: senderId }),
+  });
+  let start!: () => void;
+  let release!: () => void;
+  const started = new Promise<void>((resolve) => {
+    start = resolve;
+  });
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const add = spy.client.add;
+  spy.client.add = async (req) => {
+    start();
+    await ready;
+    return add(req);
+  };
+  const context = ctx({ channel: "telegram", senderId: "alice" });
+  const capture = handlers.capture({ success: true, messages: [{ role: "user", content: "hello" }] }, context);
+  await started;
+  const end = { sessionId: "sess-1", messageCount: 1 };
+  const reset = handlers.reset({}, { sessionId: "sess-1" });
+  const flush = handlers.flush(end, { sessionId: "sess-1" });
+  assert.equal(spy.flushes.length, 0);
+  release();
+  await Promise.all([capture, reset, flush]);
+  assert.equal(spy.flushes.length, 1);
+  assert.equal(spy.flushes[0]?.session_id, spy.adds[0]?.session_id);
 });

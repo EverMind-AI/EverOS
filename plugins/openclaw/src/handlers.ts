@@ -613,13 +613,19 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     typeof id === "string" && id.length > 128 ? id.slice(0, 128) : id;
 
   const resolveIdentity = deps.resolveMemoryIdentity;
-  const bindings = new Map<string, string | null>();
+  interface Binding {
+    sessionId: string;
+    projectId?: string;
+    writes: Set<Promise<void>>;
+    sealing: boolean;
+  }
+  const bindings = new Map<string, Binding | null>();
   const inbound = new Map<string, PluginHookMessageContext | null>();
   const scopedId = (parts: string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 
   async function route(ctx: PluginHookAgentContext, runId?: string) {
     const raw = ctx.sessionId ?? ctx.sessionKey;
-    if (!resolveIdentity) return { sessionId: clipSessionId(raw), actor: deps };
+    if (!resolveIdentity) return { sessionId: clipSessionId(raw), actor: deps, binding: undefined };
     if (!deps.conversationAccessGranted || !raw?.trim()) return;
     const message = runId ? inbound.get(runId) : undefined;
     if (message === null || (message?.sessionKey && message.sessionKey !== ctx.sessionKey)) return;
@@ -648,17 +654,46 @@ export function createHandlers(deps: HandlerDeps): Handlers {
       assertScopeId(userId, "user_id");
       const sessionId = scopedId([deps.agentId, userId, raw, sessionScope]);
       const previous = bindings.get(raw);
-      if (previous !== undefined && previous !== sessionId) {
+      if (previous?.sealing) return;
+      if (previous !== undefined && previous?.sessionId !== sessionId) {
         bindings.set(raw, null);
         return;
       }
       // Never evict a live binding and accidentally accept a different sender.
       if (previous === undefined && bindings.size >= 2048) return;
-      bindings.set(raw, sessionId);
+      const binding = previous ?? { sessionId, writes: new Set<Promise<void>>(), sealing: false };
+      bindings.set(raw, binding);
       const agentId = scopedId([deps.agentId, userId]);
-      return { sessionId, actor: { ...deps, userId, agentId } };
+      return { sessionId, binding, actor: { ...deps, userId, agentId } };
     } catch {
       return;
+    }
+  }
+
+  // OpenClaw lifecycle hooks omit sender identity. Only seal an existing
+  // trusted binding, never infer an owner from a session key or workspace.
+  async function sealBinding(ctx: PluginHookAgentContext, reason: string) {
+    const raw = ctx.sessionId ?? ctx.sessionKey;
+    if (!raw) return;
+    const binding = bindings.get(raw);
+    if (!binding || binding.sealing) return;
+    if (ctx.senderId || ctx.channel || ctx.accountId) {
+      const routed = await route(ctx);
+      if (routed?.binding !== binding || binding.sealing) return;
+    }
+    binding.sealing = true;
+    deps.logger?.info?.(`[everos] sealing dynamic session=${binding.sessionId.slice(0, 8)} reason=${reason}`);
+    try {
+      await Promise.allSettled(binding.writes);
+      if (bindings.get(raw) !== binding) return;
+      if (binding.projectId) {
+        await deps.client.flush({ session_id: binding.sessionId, app_id: deps.appId, project_id: binding.projectId });
+      }
+      bindings.delete(raw);
+    } catch (err) {
+      deps.logger?.warn(`[everos] dynamic flush failed (will retry on the paired hook): ${String(err)}`);
+    } finally {
+      binding.sealing = false;
     }
   }
 
@@ -895,7 +930,7 @@ export function createHandlers(deps: HandlerDeps): Handlers {
           ? takePendingMedia({ ...event, runId: run }, { runId: run })
           : takePendingMedia(event, ctx);
         if (!routed) return;
-        const { sessionId, actor } = routed;
+        const { sessionId, actor, binding } = routed;
         let messages = event.messages ?? [];
         if (resolveIdentity) {
           // A host may include history from before the current sender's turn.
@@ -908,20 +943,24 @@ export function createHandlers(deps: HandlerDeps): Handlers {
         appendInboundMedia(items, media, actor, Date.now());
         if (items.length === 0) return;
         const project_id = projectIdFrom(ctx);
-        // Remember scope for the eventual flush. delete THEN set: `Map.set` on an
-        // existing key keeps its ORIGINAL slot, so without the delete a long-lived,
-        // repeatedly-captured session would still age to the front and be evicted
-        // below WHILE ACTIVE — then its session_end (which carries no workspaceDir
-        // fallback) would flush scopeless and strand its tail. delete+set makes the
-        // oldest key the truly least-recently-captured (LRU), so the bounded eviction
-        // only ever reclaims idle/abandoned scopes, never a live session's.
-        sessionProject.delete(sessionId);
-        sessionProject.set(sessionId, project_id);
-        if (sessionProject.size > 2048) {
-          const oldest = sessionProject.keys().next().value; // least-recently-captured
-          if (oldest !== undefined && oldest !== sessionId) sessionProject.delete(oldest);
+        if (binding) {
+          if (binding.sealing || (binding.projectId && binding.projectId !== project_id)) return;
+          binding.projectId = project_id;
+        } else {
+          // Remember scope for the eventual flush. delete THEN set: `Map.set` on an
+          // existing key keeps its ORIGINAL slot, so without the delete a long-lived,
+          // repeatedly-captured session would still age to the front and be evicted
+          // below WHILE ACTIVE — then its session_end (which carries no workspaceDir
+          // fallback) would flush scopeless and strand its tail. delete+set makes the
+          // oldest key the truly least-recently-captured (LRU), so the bounded eviction
+          // only ever reclaims idle/abandoned scopes, never a live session's.
+          sessionProject.delete(sessionId);
+          sessionProject.set(sessionId, project_id);
+          if (sessionProject.size > 2048) {
+            const oldest = sessionProject.keys().next().value; // least-recently-captured
+            if (oldest !== undefined && oldest !== sessionId) sessionProject.delete(oldest);
+          }
         }
-
         // Post one ≤500-message batch. If it carries structured media and the
         // server DEFINITIVELY rejects it — 415 (unsupported format), 422 (an older
         // DTO), or 503 CAPABILITY_UNAVAILABLE (multimodal extra/provider missing) —
@@ -955,8 +994,17 @@ export function createHandlers(deps: HandlerDeps): Handlers {
         // Chunk oversized turns into ≤500-message batches, posted sequentially so the
         // buffer accumulates in order. If a later batch throws, earlier ones already
         // landed → a contiguous prefix, no gaps.
-        for (let i = 0; i < items.length; i += ADD_MAX_MESSAGES) {
-          await addBatch(items.slice(i, i + ADD_MAX_MESSAGES));
+        const write = async () => {
+          for (let i = 0; i < items.length; i += ADD_MAX_MESSAGES) {
+            await addBatch(items.slice(i, i + ADD_MAX_MESSAGES));
+          }
+        };
+        const pending = write();
+        binding?.writes.add(pending);
+        try {
+          await pending;
+        } finally {
+          binding?.writes.delete(pending);
         }
       } catch (err) {
         deps.logger?.warn(`[everos] capture failed (ignored): ${(err as Error).message}`);
@@ -968,6 +1016,13 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     // (clipped the same way, so both address the same server-side buffer). Its ctx
     // has no workspaceDir, so the only project scope is the captured map entry.
     async flush(event, ctx) {
+      if (resolveIdentity) {
+        if (ctx.sessionId && ctx.sessionId !== event.sessionId) return;
+        return sealBinding(
+          { ...ctx, sessionId: ctx.sessionId ?? event.sessionId },
+          `session_end:${event.reason ?? "?"}`,
+        );
+      }
       const routed = await route({ ...ctx, sessionId: ctx.sessionId ?? ctx.sessionKey ?? event.sessionId });
       if (!routed) return;
       await doFlush(routed.sessionId, `session_end:${event.reason ?? "?"}`);
@@ -978,6 +1033,7 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     // workspaceDir, so we can re-derive the project scope even if the capture map
     // was lost (e.g. the gateway restarted since the last turn).
     async reset(event, ctx) {
+      if (resolveIdentity) return sealBinding(ctx, `before_reset:${event.reason ?? "?"}`);
       const routed = await route(ctx);
       if (!routed) return;
       await doFlush(routed.sessionId, `before_reset:${event.reason ?? "?"}`, projectIdFrom(ctx));
