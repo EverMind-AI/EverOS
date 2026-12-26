@@ -159,6 +159,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their old tokens — run `everos cascade rebuild` to index existing Korean
   text. The rebuild re-reads every memory from its markdown source and
   re-embeds every row, so expect it to take a while on a large store.
+- **Renaming a skill directory no longer erases its index row.** The skill
+  handler skipped an upsert whenever the content digest matched, even when
+  `md_path` had moved; the later delete of the old path then removed the only
+  row. It now follows a moved path (reusing the stored vector); an identical
+  copy keeps the existing row while the original exists, and deleting that
+  original re-indexes the surviving identical copy through a strict directory
+  scan. A stat error on the old path or an incomplete survivor scan propagates
+  instead of looking like a rename or an empty directory. A malformed
+  unrelated `SKILL.md` is logged and skipped, while an unparseable candidate
+  that still names the same skill keeps the old row.
+
 - **Agent filters no longer fail with a server error.** `agent_skill` has
   none of the filter columns and `agent_case` has no `sender_ids`, but
   `/search` and `/get` sent every filter to both tables, so an agent request

@@ -15,6 +15,9 @@ the skill (see :attr:`AgentSkillHandler.content_change_keys`) is
 stored on the LanceDB row as ``content_sha256``. A re-process call
 recomputes the digest from the current md + references. When it matches,
 lineage changes in the same file can update the row using its stored vector.
+A directory rename keeps the same digest but moves the row's ``md_path``;
+a copied duplicate leaves the original path in place and does not take over
+the existing row.
 
 md contract:
 
@@ -34,10 +37,13 @@ BM25/scalar-searchable only.
 
 from __future__ import annotations
 
+import os
+import stat
 from pathlib import Path
 from typing import Any, ClassVar
 
 import anyio
+import yaml
 
 from everos.core.observability.logging import get_logger
 from everos.infra.persistence.index import (
@@ -108,38 +114,53 @@ class AgentSkillHandler(Handler):
         source_case_ids = list(fm.get("source_case_ids", []))
 
         # Content digest — covers what feeds the row's BM25 / vector / scores.
-        digest = compute_content_sha256(
-            {
-                "frontmatter:name": name,
-                "frontmatter:description": description,
-                "frontmatter:confidence": str(confidence),
-                "frontmatter:maturity_score": str(maturity_score),
-                "body": parsed.body.rstrip(),
-                "references_content": references_content,
-            }
-        )
+        digest = _skill_content_digest(parsed, references_content)
 
+        # Skip only when the content and the path both still match.
+        # A directory rename keeps the content digest but changes md_path;
+        # the row must follow the file or the later old-path delete removes
+        # the only row. A copied duplicate (old path still present) must not
+        # take the existing row over, so it stays skipped as before.
         skill_id = f"{owner_id}_{name}"
         prior = await self.index_repo.find_one_where(
             primary_key(app_id, project_id, skill_id)
         )
-        if prior is not None and prior.content_sha256 == digest:
-            # Search filters use the indexed lineage even when the skill text
-            # and vector have not changed.
-            if prior.md_path == md_path and prior.source_case_ids != source_case_ids:
-                await self.index_repo.upsert(
-                    [prior.model_copy(update={"source_case_ids": source_case_ids})]
-                )
+        same_content = prior is not None and prior.content_sha256 == digest
+        if same_content and prior is not None:
+            if prior.md_path == md_path:
+                # Search filters use the indexed lineage even when the skill
+                # text and vector have not changed.
+                if prior.source_case_ids != source_case_ids:
+                    await self.index_repo.upsert(
+                        [prior.model_copy(update={"source_case_ids": source_case_ids})]
+                    )
+                    return HandlerOutcome(
+                        md_path=md_path,
+                        kind=self.kind,
+                        upserted=1,
+                        deleted=0,
+                        skipped=0,
+                    )
                 return HandlerOutcome(
-                    md_path=md_path, kind=self.kind, upserted=1, deleted=0, skipped=0
+                    md_path=md_path,
+                    kind=self.kind,
+                    upserted=0,
+                    deleted=0,
+                    skipped=1,
                 )
-            return HandlerOutcome(
-                md_path=md_path,
-                kind=self.kind,
-                upserted=0,
-                deleted=0,
-                skipped=1,
-            )
+            if await self._old_skill_path_exists(prior.md_path):
+                # The old directory is still present: this is an identical
+                # copy of the same skill, not a rename. Keep the existing
+                # canonical row; a later delete of the original re-indexes
+                # the survivor. Read errors (EACCES/EIO) propagate rather
+                # than being mistaken for a vanished path.
+                return HandlerOutcome(
+                    md_path=md_path,
+                    kind=self.kind,
+                    upserted=0,
+                    deleted=0,
+                    skipped=1,
+                )
 
         # Sweep row-level orphans on this md.
         #
@@ -167,7 +188,14 @@ class AgentSkillHandler(Handler):
             {"name": name, "description": description}
         )
         embedding = self._deps.embedding
-        vector = None if embedding is None else list(await embedding.embed(embed_text))
+        if same_content and prior is not None and prior.vector is not None:
+            # The path moved but the retrieval text did not: keep the stored
+            # vector instead of paying for the same embedding again.
+            vector = list(prior.vector)
+        else:
+            vector = (
+                None if embedding is None else list(await embedding.embed(embed_text))
+            )
         if vector is None:
             logger.debug(
                 "cascade_handler_embed_skipped",
@@ -204,7 +232,91 @@ class AgentSkillHandler(Handler):
             skipped=0,
         )
 
+    async def _old_skill_path_exists(self, md_path: str) -> bool:
+        """Whether the prior skill path is still a regular file.
+
+        A missing path is a rename; a permission/I/O error must propagate so
+        the copy guard cannot mistake an unreadable original for a moved one.
+        """
+        old_path = self._deps.memory_root.root / md_path
+        try:
+            info = await anyio.Path(old_path).stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        return stat.S_ISREG(info.st_mode)
+
+    async def _surviving_skill_path(
+        self, row: AgentSkill, deleted_md_path: str
+    ) -> str | None:
+        """Another SKILL.md for the same owner/name in the deleted skill's directory.
+
+        A copy can be scanned while the original is still indexed; if the
+        original is later removed, its row must move to the surviving copy
+        instead of dying with the deleted path.
+        """
+        root = self._deps.memory_root.root
+        deleted = root / deleted_md_path
+        skills_dir = deleted.parent.parent
+        for candidate in _skill_candidates(skills_dir):
+            if candidate == deleted:
+                continue
+            try:
+                rel = candidate.relative_to(root).as_posix()
+                parsed = await MarkdownReader.read(candidate)
+            except FileNotFoundError:
+                continue
+            except yaml.YAMLError:
+                try:
+                    raw = await MarkdownReader.read_text(candidate)
+                except FileNotFoundError:
+                    continue
+                if _malformed_skill_is_unrelated(candidate, raw, row.name):
+                    logger.warning(
+                        "cascade_skill_survivor_malformed_skipped",
+                        md_path=candidate.relative_to(root).as_posix(),
+                    )
+                    continue
+                logger.warning(
+                    "cascade_skill_survivor_malformed_unresolved",
+                    md_path=candidate.relative_to(root).as_posix(),
+                )
+                raise
+            fm = parsed.frontmatter
+            if (
+                str(fm.get("agent_id", "")) != row.owner_id
+                or str(fm.get("name", "")) != row.name
+                or resolve_scope(rel) != (row.app_id, row.project_id)
+            ):
+                continue
+            references = await _concat_references(
+                candidate.parent / AgentSkillFrontmatter.SKILL_REFERENCES_DIR_NAME
+            )
+            if _skill_content_digest(parsed, references) != row.content_sha256:
+                # Same name but different content is outside the duplicate
+                # conflict-resolution scope; do not pick it automatically.
+                continue
+            return rel
+        return None
+
     async def handle_deleted(self, md_path: str) -> HandlerOutcome:
+        row = await self.index_repo.find_by_md_path(md_path)
+        if row is not None:
+            survivor = await self._surviving_skill_path(row, md_path)
+            if survivor is not None:
+                outcome = await self.handle_added_or_modified(survivor)
+                logger.info(
+                    "cascade_skill_deleted_path_remains_at",
+                    md_path=md_path,
+                    survivor=survivor,
+                    skill_id=row.id,
+                )
+                return HandlerOutcome(
+                    md_path=md_path,
+                    kind=self.kind,
+                    upserted=outcome.upserted,
+                    deleted=0,
+                    skipped=outcome.skipped,
+                )
         deleted = await self.index_repo.delete_by_md_path(md_path)
         return HandlerOutcome(
             md_path=md_path,
@@ -213,6 +325,77 @@ class AgentSkillHandler(Handler):
             deleted=deleted,
             skipped=0,
         )
+
+
+def _skill_candidates(skills_dir: Path) -> list[Path]:
+    """Every direct skill directory's SKILL.md, with read errors propagated.
+
+    ``Path.glob`` silently skips an unreadable directory, which would make
+    the delete-survivor scan look empty and let the old row be removed while
+    the surviving copy stayed on disk. Missing/non-directory paths are still
+    an empty result; access/I/O errors and directory-classification errors
+    must reach the caller.
+    """
+    try:
+        with os.scandir(skills_dir) as entries:
+            found = list(entries)
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    candidates: list[Path] = []
+    for entry in found:
+        if entry.name.startswith("."):
+            continue
+        try:
+            is_dir = stat.S_ISDIR(entry.stat(follow_symlinks=True).st_mode)
+        except FileNotFoundError:
+            continue
+        if is_dir:
+            candidates.append(Path(entry.path) / "SKILL.md")
+    return sorted(candidates, key=lambda path: str(path))
+
+
+def _malformed_skill_is_unrelated(candidate: Path, raw: str, row_name: str) -> bool:
+    """Whether an invalid YAML skill is provably a different skill.
+
+    Invalid YAML cannot be parsed into ``name`` reliably. A raw ``name:``
+    line that differs from the row's name proves it is unrelated. With no
+    name line, only a non-canonical ``skill_<other>`` directory is treated as
+    unrelated; anything else is kept unresolved so the old row survives.
+    """
+    lines = raw.removeprefix("\ufeff").splitlines()
+    block: list[str] = []
+    if lines and lines[0].strip() == "---":
+        for line in lines[1:]:
+            if line.strip() == "---":
+                break
+            block.append(line)
+    for line in block:
+        if not line.startswith("name:"):
+            continue
+        value = line.split(":", 1)[1].strip()
+        value = value.split(" #", 1)[0].strip().strip("\"'")
+        return value != row_name
+    expected_dir = AgentSkillFrontmatter.skill_dir_name(row_name)
+    prefix = AgentSkillFrontmatter.SKILL_DIR_PREFIX
+    return (
+        candidate.parent.name.startswith(prefix)
+        and candidate.parent.name != expected_dir
+    )
+
+
+def _skill_content_digest(parsed: Any, references_content: str) -> str:
+    """Digest over the content-bearing fields used by the handler skip check."""
+    fm = parsed.frontmatter
+    return compute_content_sha256(
+        {
+            "frontmatter:name": str(fm.get("name", "")),
+            "frontmatter:description": str(fm.get("description", "")),
+            "frontmatter:confidence": str(float(fm.get("confidence", 0.0))),
+            "frontmatter:maturity_score": str(float(fm.get("maturity_score", 0.0))),
+            "body": parsed.body.rstrip(),
+            "references_content": references_content,
+        }
+    )
 
 
 async def _concat_references(references_dir: Path) -> str:
