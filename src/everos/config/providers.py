@@ -97,7 +97,9 @@ class ProviderSettings(BaseModel):
 
     api_key: SecretStr | None = None
     headers: dict[str, SecretStr] = Field(default_factory=dict)
-    preset: Literal["deepinfra", "dashscope", "openrouter"] | None = None
+    preset: Literal["deepinfra", "dashscope", "openrouter", "trustedrouter"] | None = (
+        None
+    )
     base_url: ProviderBaseUrl | None = Field(default=None, repr=False)
     capabilities: Capabilities | None = None
     endpoints: dict[ProviderName, ProviderEndpoint] = Field(default_factory=dict)
@@ -107,6 +109,10 @@ class ProviderSettings(BaseModel):
         """Expand only explicitly selected presets, never the operator's alias."""
         if self.preset == "openrouter":
             return {"openai": ProviderEndpoint(base_url="https://openrouter.ai/api/v1")}
+        if self.preset == "trustedrouter":
+            return {
+                "openai": ProviderEndpoint(base_url="https://api.trustedrouter.com/v1")
+            }
         if self.preset == "deepinfra":
             return {
                 "openai": ProviderEndpoint(
@@ -138,6 +144,10 @@ class ProviderSettings(BaseModel):
                 or self.capabilities is not None
             ):
                 raise ValueError("a preset supplies its own URLs and capabilities")
+            if self.preset == "trustedrouter" and not any(
+                name.lower() == "x-title" for name in self.headers
+            ):
+                self.headers["X-Title"] = SecretStr("EverOS")
             return self
         if self.capabilities is not None:
             if self.base_url is None:
