@@ -1463,6 +1463,26 @@ def test_wire_shape_tool_call_arguments_become_a_string():
     assert missing[0]["function"]["arguments"] == "{}"
 
 
+@pytest.mark.parametrize("confirmed", [True, False])
+def test_recovery_flush_tracks_session_deletion(tool_client, confirmed):
+    routes = {"flush": {"error": {"code": "internal", "message": "failed flush"}}}
+    seen = tool_client(routes=routes)
+    with pytest.raises(EverOSError, match="failed flush"):
+        run(server.add_memory("old note", wait=True))
+
+    routes["delete"] = {"data": {"count": 0}} if confirmed else OK
+    if confirmed:
+        run(server.delete_session())
+    else:
+        with pytest.raises(EverOSError, match="did not confirm"):
+            run(server.delete_session())
+
+    del routes["flush"]
+    run(server.add_memory("new note", wait=True))
+    recovery = [] if confirmed else ["flush"]
+    assert paths(seen) == ["add", "flush", "delete", *recovery, "add", "flush"]
+
+
 def test_leftover_from_a_failed_flush_is_flushed_on_its_own(monkeypatch):
     calls: list[str] = []
     fail = {"flush": 1}
