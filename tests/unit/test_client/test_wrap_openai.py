@@ -55,6 +55,16 @@ class _SyncCompletions:
         return _fake_response(self._reply)
 
 
+class _MappingCompletions:
+    def __init__(self, reply: str = "Got it!") -> None:
+        self.calls: list[dict[str, Any]] = []
+        self._reply = reply
+
+    def create(self, **kwargs: Any) -> Any:
+        self.calls.append(kwargs)
+        return _openai_json_reply(self._reply)
+
+
 class _AsyncCompletions:
     def __init__(self, reply: str = "Async got it!") -> None:
         self.calls: list[dict[str, Any]] = []
@@ -180,6 +190,62 @@ def test_wrap_openai_sync_recalls_injects_neutralizes_and_memorizes() -> None:
     saved_msgs = everos_requests[1][1]["messages"]
     assert [m["role"] for m in saved_msgs] == ["user", "assistant"]
     assert everos_requests[1][1]["session_id"] == "chat-1"
+
+
+def test_wrap_openai_captures_mapping_shaped_responses() -> None:
+    everos_requests: list[tuple[str, dict[str, Any]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode())
+        everos_requests.append((request.url.path, body))
+        if request.url.path == "/api/v2/memory/search":
+            return httpx.Response(
+                200,
+                json={
+                    "request_id": "r1",
+                    "data": {
+                        "episodes": [],
+                        "profiles": [],
+                        "agent_cases": [],
+                        "agent_skills": [],
+                    },
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "request_id": "r2",
+                "data": {
+                    "message_count": len(body["messages"]),
+                    "status": "accumulated",
+                },
+            },
+        )
+
+    raw_http = httpx.Client(
+        base_url="http://127.0.0.1:8000", transport=httpx.MockTransport(handler)
+    )
+    mem = EverOS(
+        base_url="http://127.0.0.1:8000", user_id="alice", http_client=raw_http
+    )
+    completions = _MappingCompletions(reply="Mapped response")
+    wrapped = mem.wrap_openai(_fake_openai(completions), session_id="mapped")
+
+    wrapped.chat.completions.create(
+        model="gpt-4.1-mini", messages=[{"role": "user", "content": "Hello"}]
+    )
+
+    assert [path for path, _ in everos_requests] == [
+        "/api/v2/memory/search",
+        "/api/v2/memory/add",
+    ]
+    assert [
+        (message["role"], message["content"])
+        for message in everos_requests[1][1]["messages"]
+    ] == [
+        ("user", "Hello"),
+        ("assistant", "Mapped response"),
+    ]
 
 
 def test_wrap_openai_real_sync_sdk_chat_message_and_deferred_flush() -> None:
