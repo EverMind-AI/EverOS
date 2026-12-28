@@ -151,7 +151,10 @@ class Conversation:
         async with self._lock:
             # Session-scoped, without an owner: covers the user's memories and
             # the agent cases distilled from this session's trajectories.
-            return await self.client.delete_session(self.session_id, owner=False)
+            result = await self.client.delete_session(self.session_id, owner=False)
+            # A confirmed session deletion clears the buffer even if it counted no memories.
+            self._unflushed = False
+            return result
 
 
 class ConversationRegistry:
