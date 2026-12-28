@@ -240,7 +240,8 @@ an explicit endpoint or inline URL override.
 
 If a Chat Completions endpoint rejects `max_tokens` and asks for
 `max_completion_tokens`, the OpenAI provider retries with the same cap under
-that name. If the endpoint says only the default temperature of 1 is supported,
+that name. If the endpoint rejects `temperature` entirely or supports only
+the default value of 1,
 the provider retries without `temperature`. Each adjustment applies to that call only.
 
 `[llm]` is the only LLM section you need: every task below uses it unless its

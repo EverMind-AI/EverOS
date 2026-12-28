@@ -652,14 +652,32 @@ async def test_named_providers_do_not_share_custom_headers(
     assert all("x-ambient" not in headers for headers in upstream.headers)
 
 
-async def test_reasoning_model_rejects_both_generation_options() -> None:
+@pytest.mark.parametrize("max_tokens_code", ["unsupported_parameter", None])
+@pytest.mark.parametrize(
+    ("temperature_code", "message"),
+    [
+        ("unsupported_value", "Only the default (1) value is supported."),
+        (
+            "unsupported_parameter",
+            "Unsupported parameter: 'temperature' is not supported with this model.",
+        ),
+        (
+            None,
+            "Unsupported parameter: 'temperature' is not supported with this model.",
+        ),
+        (None, "Only the default (1) value is supported."),
+    ],
+)
+async def test_reasoning_model_rejects_both_generation_options(
+    max_tokens_code: str | None, temperature_code: str | None, message: str
+) -> None:
     upstream = _Upstream(
         httpx.Response(
             400,
             json={
                 "error": {
                     "param": "max_tokens",
-                    "code": "unsupported_parameter",
+                    "code": max_tokens_code,
                     "message": "Use 'max_completion_tokens' instead.",
                 }
             },
@@ -669,8 +687,8 @@ async def test_reasoning_model_rejects_both_generation_options() -> None:
             json={
                 "error": {
                     "param": "temperature",
-                    "code": "unsupported_value",
-                    "message": "Only the default (1) value is supported.",
+                    "code": temperature_code,
+                    "message": message,
                 }
             },
         ),

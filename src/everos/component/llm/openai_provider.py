@@ -449,7 +449,6 @@ def _adapt_rejected_option(
     """Each correction removes its triggering key, bounding resends to two."""
     if (
         error.param == "max_tokens"
-        and error.code == "unsupported_parameter"
         and "max_completion_tokens" in error.message
         and "max_tokens" in request
         and "max_completion_tokens" not in request
@@ -458,8 +457,10 @@ def _adapt_rejected_option(
         return True
     if (
         error.param == "temperature"
-        and error.code == "unsupported_value"
-        and "Only the default (1) value is supported" in error.message
+        and (
+            "Only the default (1) value is supported" in error.message
+            or "is not supported with this model" in error.message
+        )
         and "temperature" in request
     ):
         del request["temperature"]
