@@ -620,7 +620,8 @@ def _sort_value(value: Any) -> Any:
         fallback = ensure_utc(dt.datetime.min)
         assert fallback is not None
         return fallback
-    return value
+    # Datetimes sharing a zone compare by wall time across a DST fold.
+    return ensure_utc(value) if isinstance(value, dt.datetime) else value
 
 
 def _first_result_set(results: Any) -> list[dict[str, Any]]:
