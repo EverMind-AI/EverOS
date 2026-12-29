@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import datetime as dt
 from pathlib import Path
+from unittest.mock import patch
 
+import pytest
+
+from everos.core.errors import PathTraversalError
 from everos.infra.persistence import MemoryRoot
 from everos.infra.persistence.markdown import EntryId, MarkdownReader, MarkdownWriter
 
@@ -112,3 +116,31 @@ async def test_patch_frontmatter_preserves_entries(tmp_path: Path) -> None:
     assert [e.body for e in post.entries] == pre_bodies
     assert post.frontmatter["deprecated_entries"] == {"ep_001": "ep_999"}
     assert post.frontmatter["entry_count"] == 2
+
+
+async def test_patch_frontmatter_does_not_read_out_of_root_file(tmp_path: Path) -> None:
+    root = tmp_path / "memory_root"
+    root.mkdir()
+    secret = tmp_path / "secret.md"
+    secret.write_text("---\ntop: secret\n---\nbody\n", encoding="utf-8")
+    writer = MarkdownWriter(MemoryRoot(root))
+    escaping = root / "users" / ".." / ".." / "secret.md"
+
+    with (
+        patch.object(MarkdownReader, "read_text", wraps=MarkdownReader.read_text) as spy,
+        pytest.raises(PathTraversalError),
+    ):
+        await writer.patch_frontmatter(escaping, {"new_key": "val"})
+
+    spy.assert_not_called()
+    assert secret.read_text(encoding="utf-8") == "---\ntop: secret\n---\nbody\n"
+
+
+async def test_patch_frontmatter_rejects_missing_out_of_root_path(tmp_path: Path) -> None:
+    root = tmp_path / "memory_root"
+    root.mkdir()
+    writer = MarkdownWriter(MemoryRoot(root))
+    escaping = root / "users" / ".." / ".." / "does-not-exist.md"
+
+    with pytest.raises(PathTraversalError):
+        await writer.patch_frontmatter(escaping, {"new_key": "val"})
