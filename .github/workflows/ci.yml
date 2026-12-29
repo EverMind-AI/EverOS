@@ -7,34 +7,108 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  schedule:
+    # Daily full-matrix regression (Python 3.12 + 3.13 + Windows + Milvus).
+    - cron: "17 4 * * *"
+  workflow_dispatch:
 
-# Cancel superseded runs on the same ref to save CI minutes.
+# Cancel superseded PR runs immediately to keep runners free; give each main
+# push, nightly run, and manual dispatch its own group so queued runs cannot
+# displace each other.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: >-
+    ci-${{
+      github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) ||
+      format('{0}-{1}', github.event_name, github.run_id)
+    }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
+env:
+  UV_FROZEN: "true"
+
 jobs:
+  # Fail-closed path classifier: skip heavy Python / Windows / Milvus jobs for
+  # docs, examples, skills, isolated plugins, and draft PRs while keeping all
+  # required status checks reporting cleanly. Any failure or empty output here
+  # fails `lint` (a required check) and `ci gate` so broken routing can never
+  # silently bypass CI.
+  changes:
+    name: detect changes
+    if: github.event_name != 'schedule' || github.repository == 'EverMind-AI/EverOS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      core: ${{ steps.classify.outputs.core }}
+      milvus: ${{ steps.classify.outputs.milvus }}
+      py313: ${{ steps.classify.outputs.py313 }}
+      doc_contracts: ${{ steps.classify.outputs.doc_contracts }}
+      memtrace: ${{ steps.classify.outputs.memtrace }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Classify changed paths
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_DRAFT: ${{ github.event.pull_request.draft || false }}
+          PR_FULL_CI: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 scripts/ci_changes.py \
+            --event "$EVENT_NAME" \
+            --draft "$PR_DRAFT" \
+            --full-ci "$PR_FULL_CI" \
+            --base "$BASE_SHA" \
+            --head "$HEAD_SHA" \
+            --github-output "$GITHUB_OUTPUT" \
+            --step-summary "$GITHUB_STEP_SUMMARY"
+
   lint:
     name: lint
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || github.repository == 'EverMind-AI/EverOS') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
+      - name: Verify change detection succeeded
+        if: >-
+          needs.changes.result != 'success' ||
+          (needs.changes.outputs.core != 'true' && needs.changes.outputs.core != 'false')
+        run: |
+          echo "::error::Change detection job did not produce valid routing outputs (result=${{ needs.changes.result }}, core=${{ needs.changes.outputs.core }})."
+          exit 1
+
+      # Converting a PR to draft cancels in-flight heavy runs via concurrency;
+      # fail fast here so draft commits never overwrite red required checks with
+      # green/skipped statuses or waste runner minutes re-running lint.
+      - name: Fast-block draft conversion
+        if: github.event_name == 'pull_request' && github.event.action == 'converted_to_draft'
+        run: |
+          echo "::notice::PR converted to draft — heavy core suites skipped until marked Ready for review."
+          exit 1
+
       # Full history: scripts/check_file_sizes.py diffs against the base
       # branch's merge base, which a shallow clone cannot resolve.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Install uv
+      - name: Install uv and Python 3.12
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          python-version: "3.12"
           enable-cache: true
           cache-dependency-glob: uv.lock
-
-      - name: Set up Python
-        run: uv python install 3.12
 
       - name: Install dependencies (frozen)
         run: make install-deps
@@ -42,20 +116,51 @@ jobs:
       - name: Lint (ruff + import-linter + repo gates + datetime + openapi drift)
         run: make lint
 
+      - name: Fast doc contract tests (non-core changes)
+        if: needs.changes.outputs.core != 'true' && needs.changes.outputs.doc_contracts == 'true'
+        run: >-
+          uv run --frozen pytest -q
+          tests/unit/test_purge_docs.py
+          tests/unit/test_config/test_documented_model_configs.py
+          tests/unit/test_benchmark_headline_definition.py
+          tests/unit/test_component/test_llm/test_multimodal_routes.py
+          tests/integration/test_named_llm_providers.py
+          tests/integration/test_named_rerank_provider.py
+          tests/integration/test_provider_presets.py
+
+      - name: Fast memtrace example tests (non-core changes)
+        if: needs.changes.outputs.core != 'true' && needs.changes.outputs.memtrace == 'true'
+        run: >-
+          uv run --frozen pytest -q
+          tests/unit/test_memtrace_example
+          tests/unit/test_infra/test_memtrace_regressions.py
+
+      # Keep draft commits non-mergeable while heavy core suites are suppressed,
+      # closing the async ready_for_review / auto-merge TOCTOU window after
+      # giving the author fast lint feedback above.
+      - name: Block merge while pull request is draft
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true
+        run: |
+          echo "::notice::Draft PR — lint passed; heavy core test suites are skipped until marked Ready for review."
+          exit 1
+
   unit:
     name: unit tests
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Install uv
+      - name: Install uv and Python 3.12
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          python-version: "3.12"
           enable-cache: true
           cache-dependency-glob: uv.lock
-
-      - name: Set up Python
-        run: uv python install 3.12
 
       - name: Install dependencies (frozen)
         run: make install-deps
@@ -65,20 +170,22 @@ jobs:
 
   unit-windows:
     name: unit tests (Windows)
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: windows-latest
     # Bound runner occupancy even if collection or teardown hangs.
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Install uv
+      - name: Install uv and Python 3.12
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          python-version: "3.12"
           enable-cache: true
           cache-dependency-glob: uv.lock
-
-      - name: Set up Python
-        run: uv python install 3.12
 
       # No `make` on the Windows image — call uv directly. The lock is
       # universal (it carries sys_platform == 'win32' resolution markers and
@@ -93,22 +200,25 @@ jobs:
       - name: Unit tests
         # Name the active test and dump all Python thread stacks after ten
         # minutes in one test; the job timeout above is the hard stop.
-        run: uv run pytest tests/unit -v -o faulthandler_timeout=600
+        run: uv run --frozen pytest tests/unit -v -o faulthandler_timeout=600
 
   unit-py313:
     name: unit tests (3.13)
+    needs: changes
+    if: needs.changes.outputs.py313 == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Install uv
+      - name: Install uv and Python 3.13
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          python-version: "3.13"
           enable-cache: true
           cache-dependency-glob: uv.lock
-
-      - name: Set up Python
-        run: uv python install 3.13
 
       - name: Install dependencies (frozen)
         run: make install-deps
@@ -118,18 +228,21 @@ jobs:
 
   integration:
     name: integration tests
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Install uv
+      - name: Install uv and Python 3.12
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          python-version: "3.12"
           enable-cache: true
           cache-dependency-glob: uv.lock
-
-      - name: Set up Python
-        run: uv python install 3.12
 
       - name: Install dependencies (frozen)
         run: make install-deps
@@ -142,18 +255,21 @@ jobs:
 
   integration-py313:
     name: integration tests (3.13)
+    needs: changes
+    if: needs.changes.outputs.py313 == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Install uv
+      - name: Install uv and Python 3.13
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          python-version: "3.13"
           enable-cache: true
           cache-dependency-glob: uv.lock
-
-      - name: Set up Python
-        run: uv python install 3.13
 
       - name: Install dependencies (frozen)
         run: make install-deps
@@ -161,20 +277,26 @@ jobs:
       - name: Integration tests
         run: make integration
 
+      - name: LiteLLM offline transport contract
+        run: uv run --frozen --extra litellm pytest tests/integration/test_litellm_routes.py -v
+
   integration-milvus:
     name: integration tests (Milvus 2.6)
+    needs: changes
+    if: needs.changes.outputs.milvus == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Install uv
+      - name: Install uv and Python 3.12
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          python-version: "3.12"
           enable-cache: true
           cache-dependency-glob: uv.lock
-
-      - name: Set up Python
-        run: uv python install 3.12
 
       - name: Install dependencies (frozen)
         run: make install-deps
@@ -250,18 +372,98 @@ jobs:
 
   package:
     name: package build
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Install uv
+      - name: Install uv and Python 3.12
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          python-version: "3.12"
           enable-cache: true
           cache-dependency-glob: uv.lock
 
-      - name: Set up Python
-        run: uv python install 3.12
-
       - name: Build and smoke-test package
         run: make package
+
+  # Unified aggregator gate matching mature OSS repos (Mem0, FastAPI, Ruff,
+  # Orca, OpenClaw): asserts every job matched its routed expectation (success
+  # when selected, skipped when deselected) and covers Windows + Milvus + 3.13.
+  ci-gate:
+    name: ci gate
+    needs:
+      - changes
+      - lint
+      - unit
+      - unit-windows
+      - unit-py313
+      - integration
+      - integration-py313
+      - integration-milvus
+      - package
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || github.repository == 'EverMind-AI/EverOS') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate routed CI results
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          UNIT_RESULT: ${{ needs.unit.result }}
+          UNIT_WINDOWS_RESULT: ${{ needs.unit-windows.result }}
+          UNIT_PY313_RESULT: ${{ needs.unit-py313.result }}
+          INTEGRATION_RESULT: ${{ needs.integration.result }}
+          INTEGRATION_PY313_RESULT: ${{ needs.integration-py313.result }}
+          INTEGRATION_MILVUS_RESULT: ${{ needs.integration-milvus.result }}
+          PACKAGE_RESULT: ${{ needs.package.result }}
+          WANT_CORE: ${{ needs.changes.outputs.core }}
+          WANT_MILVUS: ${{ needs.changes.outputs.milvus }}
+          WANT_PY313: ${{ needs.changes.outputs.py313 }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import sys
+
+          errors = []
+          if os.environ["CHANGES_RESULT"] != "success":
+              errors.append(f"detect changes: {os.environ['CHANGES_RESULT']}")
+          if os.environ["LINT_RESULT"] != "success":
+              errors.append(f"lint: {os.environ['LINT_RESULT']}")
+
+          want_core = os.environ["WANT_CORE"]
+          want_milvus = os.environ["WANT_MILVUS"]
+          want_py313 = os.environ["WANT_PY313"]
+          for key, value in (
+              ("core", want_core),
+              ("milvus", want_milvus),
+              ("py313", want_py313),
+          ):
+              if value not in ("true", "false"):
+                  errors.append(f"invalid changes output {key}={value!r}")
+
+          checks = [
+              ("unit tests", os.environ["UNIT_RESULT"], want_core == "true"),
+              ("unit tests (Windows)", os.environ["UNIT_WINDOWS_RESULT"], want_core == "true"),
+              ("integration tests", os.environ["INTEGRATION_RESULT"], want_core == "true"),
+              ("package build", os.environ["PACKAGE_RESULT"], want_core == "true"),
+              ("integration tests (Milvus 2.6)", os.environ["INTEGRATION_MILVUS_RESULT"], want_milvus == "true"),
+              ("unit tests (3.13)", os.environ["UNIT_PY313_RESULT"], want_py313 == "true"),
+              ("integration tests (3.13)", os.environ["INTEGRATION_PY313_RESULT"], want_py313 == "true"),
+          ]
+          for label, result, expected in checks:
+              want = "success" if expected else "skipped"
+              print(f"{label}: {result} (expected {want})")
+              if result != want:
+                  errors.append(f"{label}: got {result!r}, expected {want!r}")
+
+          if errors:
+              for err in errors:
+                  print(f"::error::CI gate failed: {err}")
+              sys.exit(1)
+          print("CI gate passed.")
+          PY

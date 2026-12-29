@@ -141,6 +141,28 @@ together. Every pull request into `main` must pass:
 | docs | `make docs-check` | Markdown and internal-link validity |
 | commit messages / PR title | `make check-commits` / `make check-pr-title` | Conventional Commits format |
 
+`ci.yml` routes heavy jobs through a fail-closed `detect changes` job
+([`scripts/ci_changes.py`](../scripts/ci_changes.py)) and verifies every job's
+routed outcome in `ci gate`:
+
+- **Non-core PRs** (changes confined to documentation, examples, skills,
+  isolated `plugins/` where most plugins run dedicated per-plugin workflows,
+  `.claude/`, `verification/`, or non-core `.github/` metadata) skip the heavy
+  Python, Windows, and Milvus jobs while still running `lint` (including fast
+  doc-contract and `memtrace` example checks), `links`, `commit messages`, and
+  `ci gate`.
+- **Draft PRs** skip heavy suites to conserve runners while still giving fast
+  `lint` feedback on push (and short-circuiting `converted_to_draft`), while
+  intentionally failing `lint` / `ci gate` until marked Ready for review so a
+  draft commit can never satisfy required checks early.
+- **Core PRs** run Python 3.12 unit, integration, Windows, and package checks,
+  plus Milvus 2.6 for all core paths except isolated client/benchmark/script
+  directories. Dependency or CI routing changes (`pyproject.toml`, `uv.lock`,
+  `ci.yml`, `scripts/ci_changes.py`) and PRs carrying the `full-ci` label also
+  exercise Python 3.13 pre-merge; the full matrix also runs on core pushes to
+  `main`, daily via `schedule` (guarded to the upstream repo), and on
+  `workflow_dispatch`.
+
 `main` is a protected branch: no direct pushes; changes land through a
 reviewed pull request with all checks green.
 
