@@ -68,7 +68,7 @@ copilot plugin install EverMind-AI/EverOS:plugins/agent-plugin
 uvx everos-mcp
 ```
 
-**本地内置 MCP 与 Skill：** `everos server start` 直接自带 Streamable HTTP 端点 `http://127.0.0.1:8000/mcp`（[MCP 接入](docs/mcp.md) · [`everos-memory` Skill](skills/everos-memory/SKILL.md)）。<br>
+**本地 MCP 与 Skill：** PyPI `1.8.0` 本地版请通过 `uvx everos-mcp` 连接 `everos server start`；源码主分支 / `v1.9+` 可直连内置 Streamable HTTP `http://127.0.0.1:8000/mcp`（[MCP 接入](docs/mcp.md) · [`everos-memory` Skill](skills/everos-memory/SKILL.md)）。<br>
 **零本地部署：** 支持 OAuth MCP 的客户端（Claude、ChatGPT、Raycast，以及通过官方 MCP Registry `io.github.EverMind-AI/everos` 接入的 VS Code）可直接连接托管地址 `https://everos-mcp.evermind.ai/mcp`（[云端 MCP 指南](https://docs.evermind.ai/cloud/mcp)）。
 
 </details>
@@ -146,7 +146,7 @@ base_url = "https://dashscope.aliyuncs.com"
 <table>
 <tr>
 <td width="19%" valign="middle"><strong>编程 Agent</strong></td>
-<td><a href="plugins/claude-code/README_zh.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-claude.png" alt="Claude Code" width="14" height="14" valign="middle" /> Claude Code</kbd></a> <a href="plugins/codex/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-codex.png" alt="Codex" width="14" height="14" valign="middle" /> Codex</kbd></a> <a href="docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-cursor.png" alt="Cursor" width="14" height="14" valign="middle" /> Cursor</kbd></a> <a href="plugins/dsh/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-dsh.png" alt="DeepSeek Harness" width="14" height="14" valign="middle" /> DeepSeek Harness</kbd></a> <a href="docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-opencode.png" alt="OpenCode" width="14" height="14" valign="middle" /> OpenCode</kbd></a> <a href="docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-kimi.png" alt="Kimi Code" width="14" height="14" valign="middle" /> Kimi Code</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-pi.png" alt="Pi" width="14" height="14" valign="middle" /> Pi</kbd></a><br><a href="plugins/agent-plugin/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-vscode.png" alt="VS Code / Copilot" width="14" height="14" valign="middle" /> VS Code / Copilot</kbd></a> <a href="docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-minimax.png" alt="MiniMax Code" width="14" height="14" valign="middle" /> MiniMax Code</kbd></a> <a href="docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-devin.png" alt="Devin" width="14" height="14" valign="middle" /> Devin</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-kilo.png" alt="Kilo Code" width="14" height="14" valign="middle" /> Kilo Code</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-qwen.png" alt="Qwen Code" width="14" height="14" valign="middle" /> Qwen Code</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-cline.png" alt="Cline" width="14" height="14" valign="middle" /> Cline</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-qoder.png" alt="Qoder" width="14" height="14" valign="middle" /> Qoder</kbd></a></td>
+<td><a href="plugins/claude-code/README_zh.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-claude.png" alt="Claude Code" width="14" height="14" valign="middle" /> Claude Code</kbd></a> <a href="plugins/codex/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-codex.png" alt="Codex" width="14" height="14" valign="middle" /> Codex</kbd></a> <a href="docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-cursor.png" alt="Cursor" width="14" height="14" valign="middle" /> Cursor</kbd></a> <a href="plugins/dsh/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-dsh.png" alt="DeepSeek Harness" width="14" height="14" valign="middle" /> DeepSeek Harness</kbd></a> <a href="docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-opencode.png" alt="OpenCode" width="14" height="14" valign="middle" /> OpenCode</kbd></a> <a href="docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-kimi.png" alt="Kimi Code" width="14" height="14" valign="middle" /> Kimi Code</kbd></a> <a href="docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-devin.png" alt="Devin" width="14" height="14" valign="middle" /> Devin</kbd></a><br><a href="plugins/agent-plugin/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-vscode.png" alt="VS Code/Copilot" width="14" height="14" valign="middle" /> VS Code/Copilot</kbd></a> <a href="docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-minimax.png" alt="MiniMax Code" width="14" height="14" valign="middle" /> MiniMax Code</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-kilo.png" alt="Kilo Code" width="14" height="14" valign="middle" /> Kilo Code</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-qwen.png" alt="Qwen Code" width="14" height="14" valign="middle" /> Qwen Code</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-cline.png" alt="Cline" width="14" height="14" valign="middle" /> Cline</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-qoder.png" alt="Qoder" width="14" height="14" valign="middle" /> Qoder</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-pi.png" alt="Pi" width="14" height="14" valign="middle" /> Pi</kbd></a></td>
 </tr>
 <tr>
 <td width="19%" valign="middle"><strong>个人与自治 Agent</strong></td>
@@ -173,12 +173,47 @@ base_url = "https://dashscope.aliyuncs.com"
 └── .index/                     # SQLite 状态 + 可重建的 LanceDB 索引
 ```
 
-| | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
-| :--- | :--- | :--- | :--- | :--- |
-| **底层数据归属** | **磁盘真实 `.md` 文件**（`~/.everos/`，Git / Obsidian 原生） | 虚拟 `viking://` FS（`ov` CLI / Studio） | PostgreSQL（`pg0` / 外置 Postgres） | 向量库（Qdrant / Chroma；云端 Graph） |
-| **沉淀内容** | 用户画像 + 情景记忆 + **`SKILL.md`** + 知识库 | 资源 + L0/L1/L2 摘要 + 技能 | 事实 + 观察结论 + 认知模型 | 用户 / 会话事实 |
-| **模态与端侧** | 文本 + **图片 / PDF / 音频 / Office + 声纹与端侧硬件** | 文本、文档、代码库与 VLM | 对话与文本 | 对话与应用状态 |
-| **本地部署与协议** | **本地零中间件**（SQLite + LanceDB）· **Apache-2.0** | 本地服务（需配 Embedding + VLM）· AGPL-3.0 | 内嵌 `pg0` / Docker · MIT | 内嵌库 / Docker · Apache-2.0 |
+<table>
+<thead>
+<tr>
+<th width="9%" align="left"></th>
+<th width="31%" align="left">EverOS</th>
+<th width="21%" align="left">OpenViking</th>
+<th width="20%" align="left">Hindsight</th>
+<th width="19%" align="left">Mem0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>存储</strong></td>
+<td><strong>磁盘真实 <code>.md</code> 文件</strong>（<code>~/.everos/</code>，Git / Obsidian 原生）</td>
+<td>虚拟 <code>viking://</code> FS（<code>ov</code> CLI / Studio）</td>
+<td>PostgreSQL（<code>pg0</code> / 外置 Postgres）</td>
+<td>向量库（Qdrant / Chroma；云端 Graph）</td>
+</tr>
+<tr>
+<td><strong>沉淀</strong></td>
+<td>用户画像 + 情景记忆 + <strong><code>SKILL.md</code></strong> + 知识库</td>
+<td>资源 + L0/L1/L2 摘要 + 技能</td>
+<td>事实 + 观察结论 + 认知模型</td>
+<td>用户 / 会话事实</td>
+</tr>
+<tr>
+<td><strong>模态</strong></td>
+<td>文本 + <strong>图片 / PDF / 音频 / Office + 声纹与端侧硬件</strong></td>
+<td>文本、文档、代码库与 VLM</td>
+<td>对话与文本</td>
+<td>对话与应用状态</td>
+</tr>
+<tr>
+<td><strong>部署</strong></td>
+<td><strong>本地零中间件</strong>（SQLite + LanceDB）· <strong>Apache-2.0</strong></td>
+<td>本地服务（需配 Embedding + VLM）· AGPL-3.0</td>
+<td>内嵌 <code>pg0</code> / Docker · MIT</td>
+<td>内嵌库 / Docker · Apache-2.0</td>
+</tr>
+</tbody>
+</table>
 
 [存储结构 →](docs/storage_layout.md) · [记忆机制 →](docs/how-memory-works.md)
 
