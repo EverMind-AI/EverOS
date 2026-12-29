@@ -7,20 +7,75 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  schedule:
+    # Daily full-matrix regression (Python 3.12 + 3.13 + Windows + Milvus).
+    - cron: "17 4 * * *"
+  workflow_dispatch:
 
-# Cancel superseded runs on the same ref to save CI minutes.
+# Cancel superseded PR runs immediately to keep runners free; let main pushes,
+# nightly runs, and manual dispatches finish intact.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: >-
+    ci-${{
+      github.event_name == 'schedule' && format('schedule-{0}', github.run_id) ||
+      github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) ||
+      github.event.pull_request.number ||
+      github.ref
+    }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  # Fail-closed path classifier: skip heavy Python / Windows / Milvus jobs for
+  # docs, examples, skills, isolated plugins, and draft PRs while keeping all
+  # required status checks reporting cleanly. Any failure here fails `lint`
+  # (a required check) so broken routing can never silently bypass CI.
+  changes:
+    name: detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      core: ${{ steps.classify.outputs.core }}
+      milvus: ${{ steps.classify.outputs.milvus }}
+      py313: ${{ steps.classify.outputs.py313 }}
+      doc_contracts: ${{ steps.classify.outputs.doc_contracts }}
+      memtrace: ${{ steps.classify.outputs.memtrace }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Classify changed paths
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_DRAFT: ${{ github.event.pull_request.draft || false }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 scripts/ci_changes.py \
+            --event "$EVENT_NAME" \
+            --draft "$PR_DRAFT" \
+            --base "$BASE_SHA" \
+            --head "$HEAD_SHA" \
+            --github-output "$GITHUB_OUTPUT"
+
   lint:
     name: lint
+    needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
+      - name: Verify change detection succeeded
+        if: needs.changes.result != 'success'
+        run: |
+          echo "::error::Change detection job did not succeed (${{ needs.changes.result }})."
+          exit 1
+
       # Full history: scripts/check_file_sizes.py diffs against the base
       # branch's merge base, which a shallow clone cannot resolve.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,8 +97,23 @@ jobs:
       - name: Lint (ruff + import-linter + repo gates + datetime + openapi drift)
         run: make lint
 
+      - name: Fast doc contract tests (non-core changes)
+        if: needs.changes.outputs.core != 'true' && needs.changes.outputs.doc_contracts == 'true'
+        run: >-
+          uv run --frozen pytest -q
+          tests/unit/test_purge_docs.py
+          tests/unit/test_config/test_documented_model_configs.py
+          tests/unit/test_benchmark_headline_definition.py
+          tests/unit/test_component/test_llm/test_multimodal_routes.py
+
+      - name: Fast memtrace example tests (non-core changes)
+        if: needs.changes.outputs.core != 'true' && needs.changes.outputs.memtrace == 'true'
+        run: uv run --frozen pytest -q tests/unit/test_memtrace_example
+
   unit:
     name: unit tests
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,6 +135,8 @@ jobs:
 
   unit-windows:
     name: unit tests (Windows)
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: windows-latest
     # Bound runner occupancy even if collection or teardown hangs.
     timeout-minutes: 40
@@ -97,6 +169,8 @@ jobs:
 
   unit-py313:
     name: unit tests (3.13)
+    needs: changes
+    if: needs.changes.outputs.py313 == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -118,6 +192,8 @@ jobs:
 
   integration:
     name: integration tests
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,6 +218,8 @@ jobs:
 
   integration-py313:
     name: integration tests (3.13)
+    needs: changes
+    if: needs.changes.outputs.py313 == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -163,6 +241,8 @@ jobs:
 
   integration-milvus:
     name: integration tests (Milvus 2.6)
+    needs: changes
+    if: needs.changes.outputs.milvus == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -250,6 +330,8 @@ jobs:
 
   package:
     name: package build
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -141,6 +141,16 @@ together. Every pull request into `main` must pass:
 | docs | `make docs-check` | Markdown and internal-link validity |
 | commit messages / PR title | `make check-commits` / `make check-pr-title` | Conventional Commits format |
 
+`ci.yml` routes heavy jobs through a fail-closed `detect changes` job
+([`scripts/ci_changes.py`](../scripts/ci_changes.py)): changes confined to
+documentation, examples, skills, isolated `plugins/` (which run their own
+per-plugin workflows), or draft PRs skip the heavy Python, Windows, and Milvus
+jobs while still running `lint` (including fast doc-contract and `memtrace`
+example checks), `links`, and commit lint. Core PRs run Python 3.12 unit,
+integration, Windows, and package checks (plus Milvus when storage, search,
+API, config, or dependency files change); Python 3.13 and the full matrix also
+run on core pushes to `main`, daily via `schedule`, and on `workflow_dispatch`.
+
 `main` is a protected branch: no direct pushes; changes land through a
 reviewed pull request with all checks green.
 
