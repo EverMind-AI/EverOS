@@ -1,9 +1,10 @@
 """structlog logger factory.
 
 Provides ``get_logger(__name__)`` for module-level logger acquisition.
-``configure_logging()`` is called once at process startup (run.py / lifespan)
-to set up the structlog processor chain and route stdlib logging through
-the same formatter so output stays uniform regardless of the caller.
+``configure_logging`` is called by the application bootstrap
+(``everos.service.configure_process``) to set up the structlog processor
+chain and route stdlib logging through the same formatter so output stays
+uniform regardless of the caller.
 
 The configuration follows structlog's official "Foreign Log Integration"
 recipe: a single ``ProcessorFormatter`` renders both everos's own
@@ -22,14 +23,43 @@ from __future__ import annotations
 
 import logging
 import sys
-from typing import Any
+import traceback
+from contextlib import AbstractContextManager
+from typing import Any, TextIO
 
 import structlog
+from structlog.typing import ExcInfo
+
+_TRACEBACK_FRAMES = 15
+"""Innermost frames kept per exception; deep async stacks run to 80+."""
+
+
+def _plain_traceback(sio: TextIO, exc_info: ExcInfo) -> None:
+    """Write ``exc_info`` as a plain stdlib traceback, innermost frames only.
+
+    structlog's default (rich, syntax-highlighted, with locals) is what the
+    server used to render. It is CPU-bound and runs inside the event loop:
+    ~290 ms per exception when first measured, ~3 s on a loaded soak host
+    (2026-11), long enough to keep other requests' SQLite write
+    transactions open past ``busy_timeout``. Locals are never printed: they
+    can hold request payloads.
+    """
+    sio.write("\n")
+    sio.write("".join(traceback.format_exception(*exc_info, limit=-_TRACEBACK_FRAMES)))
 
 
 def get_logger(name: str) -> Any:
     """Return a structlog logger bound to the given module name."""
     return structlog.get_logger(name)
+
+
+def bound_log_context(**fields: Any) -> AbstractContextManager[None]:
+    """Add ``fields`` to every log event inside the ``with`` block.
+
+    Bound through context variables, so the fields follow the current task
+    and are restored to their previous values on exit.
+    """
+    return structlog.contextvars.bound_contextvars(**fields)  # type: ignore[return-value]  # structlog types it as a Generator; @contextmanager wraps it at runtime
 
 
 def configure_logging(level: str = "INFO") -> None:
@@ -72,7 +102,10 @@ def configure_logging(level: str = "INFO") -> None:
         ],
         wrapper_class=structlog.make_filtering_bound_logger(log_level),
         logger_factory=structlog.stdlib.LoggerFactory(),
-        cache_logger_on_first_use=True,
+        # Not cached: a cached logger keeps the level and processors of the
+        # configuration it first ran under, so a later call (a CLI command
+        # changing the level, a test capturing logs) would not reach it.
+        cache_logger_on_first_use=False,
     )
 
     # The single formatter shared by both pipelines:
@@ -85,19 +118,11 @@ def configure_logging(level: str = "INFO") -> None:
         processors=[
             structlog.stdlib.ProcessorFormatter.remove_processors_meta,
             structlog.dev.ConsoleRenderer(
-                # structlog's default exception formatter is
-                # ``RichTracebackFormatter(show_locals=True, max_frames=100,
-                # extra_lines=3)``. On an async stack that is brutal: one
-                # unhandled exception in a soak run rendered 82 frames into
-                # **6423 log lines** (85MB of server.log across 11 such
-                # exceptions), and each render costs ~290ms of synchronous CPU
-                # inside the event loop. Locals also risk printing request
-                # payloads into logs. Keep the frames, drop the locals.
-                exception_formatter=structlog.dev.RichTracebackFormatter(
-                    show_locals=False,
-                    max_frames=15,
-                    extra_lines=1,
-                ),
+                # Not structlog's default ``RichTracebackFormatter``: one
+                # exception in a soak run rendered 82 frames into 6423 log
+                # lines, and the rendering blocks the event loop (see
+                # ``_plain_traceback``).
+                exception_formatter=_plain_traceback,
             ),
         ],
     )
@@ -129,3 +154,5 @@ def configure_logging(level: str = "INFO") -> None:
     # and let real errors still come through.
     for noisy in ("httpx", "httpcore", "urllib3"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    # DEBUG dumps request credentials; INFO reports rate-limit retries.
+    logging.getLogger("openai").setLevel(max(logging.INFO, log_level))

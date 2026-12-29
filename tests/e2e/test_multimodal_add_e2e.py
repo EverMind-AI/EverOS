@@ -5,8 +5,8 @@ multimodal parse → unprocessed_buffer. Proves the three paths the unit
 tests can only mock:
 
 1. ``type="html"`` + base64 + ``ext="html"`` — the normal HTML-file call.
-2. ``type="html"`` + ``https`` uri — everalgo fetches the page and
-   dispatches by the response Content-Type.
+2. ``type="html"`` + ``https`` uri — EverOS fetches the page (public
+   addresses only) and everalgo dispatches by the response Content-Type.
 3. ``type="html"`` + ``file://`` uri — EverOS reads the file locally and
    hands everalgo hydrated bytes (the library never touches the fs).
 
@@ -16,7 +16,10 @@ absent.
 
 White-box surface: reads the ``text`` column of ``unprocessed_buffer``
 (the derived text the ingest stage produced from the parsed content) to
-assert the parsed payload actually flowed into the buffer.
+assert the parsed payload actually flowed into the write path. The
+session's memcell payloads are read too: the boundary closes a segment the
+model judges complete into a cell at once, so a single parsed message may
+already have left the buffer by the time ``/add`` returns.
 """
 
 from __future__ import annotations
@@ -28,27 +31,39 @@ import httpx
 import pytest
 from sqlalchemy import text as sql_text
 
+from everos.config import load_settings
+from tests.fakes.storage import StorageView
+
 pytest.importorskip("everalgo.parser")
 
 pytestmark = pytest.mark.live_llm
 
 
-async def _buffer_text(session_id: str) -> str:
-    """Concatenated derived ``text`` of all buffer rows for a session."""
-    from everos.infra.persistence.sqlite import get_engine
+async def _ingested_text(storage_view: StorageView, session_id: str) -> str:
+    """Derived text of a session's buffer rows and memcell payloads, joined.
 
-    async with get_engine().connect() as conn:
-        rows = (
+    A parsed message sits in ``unprocessed_buffer`` until the boundary cuts
+    it; a segment the model judges complete is cut at once, so the text may
+    already be in a memcell's ``payload_json`` when ``/add`` returns.
+    """
+    async with storage_view.database.engine.connect() as conn:
+        buffered = (
             await conn.execute(
                 sql_text("SELECT text FROM unprocessed_buffer WHERE session_id = :sid"),
                 {"sid": session_id},
             )
         ).all()
-    return "\n".join(str(r[0]) for r in rows)
+        cells = (
+            await conn.execute(
+                sql_text("SELECT payload_json FROM memcell WHERE session_id = :sid"),
+                {"sid": session_id},
+            )
+        ).all()
+    return "\n".join(str(r[0]) for r in [*buffered, *cells])
 
 
 async def test_add_html_base64_parsed_into_buffer(
-    async_client: httpx.AsyncClient,
+    async_client: httpx.AsyncClient, storage_view: StorageView
 ) -> None:
     """A base64 HTML file is parsed and its text lands in the buffer."""
     html = (
@@ -79,12 +94,12 @@ async def test_add_html_base64_parsed_into_buffer(
     )
     assert resp.status_code == 200, resp.text
 
-    buffered = await _buffer_text(sid)
+    buffered = await _ingested_text(storage_view, sid)
     assert "9.9.9" in buffered
 
 
 async def test_add_html_https_uri_parsed_into_buffer(
-    async_client: httpx.AsyncClient,
+    async_client: httpx.AsyncClient, storage_view: StorageView
 ) -> None:
     """An https uri is fetched + parsed and its text lands in the buffer."""
     sid = "e2e-mm-html-uri"
@@ -104,14 +119,14 @@ async def test_add_html_https_uri_parsed_into_buffer(
     )
     assert resp.status_code == 200, resp.text
 
-    buffered = await _buffer_text(sid)
+    buffered = await _ingested_text(storage_view, sid)
     # example.com's markup is not a stable fixture: the <h1>Example Domain</h1>
     # that used to sit in its body is gone (2026-10), leaving that string only
     # in <title>, which the body-text parser does not emit. Assert what this
     # test is actually for -- the page was fetched, dispatched to the HTML
     # parser, and its text reached the buffer -- not one sentence of someone
     # else's copy.
-    assert buffered.strip(), "nothing landed in the buffer"
+    assert buffered.strip(), "nothing landed in the buffer or a memcell"
     assert "[HTML]" in buffered, (
         f"payload not dispatched to the HTML parser: {buffered!r}"
     )
@@ -123,12 +138,17 @@ async def test_add_html_https_uri_parsed_into_buffer(
 async def test_add_html_file_uri_parsed_into_buffer(
     async_client: httpx.AsyncClient,
     tmp_path: Path,
+    storage_view: StorageView,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A file:// html asset is read locally (hydrated) + parsed into buffer.
 
     Exercises EverOS-side file:// support: the parser receives bytes, never
-    the path. Default allowlist is empty (local-first) so the temp file reads.
+    the path. ``file://`` is refused by default, so the test opts its temp dir
+    in (the reader loads settings per file).
     """
+    monkeypatch.setenv("EVEROS_MULTIMODAL__FILE_URI_ALLOW_DIRS", f'["{tmp_path}"]')
+    load_settings.cache_clear()
     doc = tmp_path / "release.html"
     doc.write_text("<html><body><p>Version 9.9.9 ships Dark Mode.</p></body></html>")
     sid = "e2e-mm-html-file"
@@ -148,5 +168,5 @@ async def test_add_html_file_uri_parsed_into_buffer(
     )
     assert resp.status_code == 200, resp.text
 
-    buffered = await _buffer_text(sid)
+    buffered = await _ingested_text(storage_view, sid)
     assert "9.9.9" in buffered

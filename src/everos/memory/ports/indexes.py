@@ -1,0 +1,196 @@
+"""Read-side storage ports: the rebuildable derived indexes.
+
+Indexes are projections of the markdown truth maintained by the cascade;
+the domain only reads them. Every read returns domain objects: search
+methods as scored :class:`SearchHit` matches (owner-less knowledge topics
+as :class:`ScoredKnowledgeTopic`), other reads wrapped in :class:`Stored`.
+Column names, scoring columns and vector fields stay inside the adapters.
+"""
+
+from __future__ import annotations
+
+__all__ = [
+    "AgentCaseIndex",
+    "AgentSkillIndex",
+    "AtomicFactIndex",
+    "EpisodeIndex",
+    "IndexEraser",
+    "KnowledgeTopicIndex",
+    "ProfileIndex",
+]
+
+from collections.abc import Collection, Mapping, Sequence
+from typing import Protocol, runtime_checkable
+
+from everos.memory.models import (
+    AgentCase,
+    AgentSkill,
+    AtomicFact,
+    Episode,
+    EpisodeParentType,
+    Profile,
+)
+from everos.memory.ports.query import (
+    Filter,
+    MemoryRef,
+    Page,
+    PageResult,
+    Scope,
+    ScoredKnowledgeTopic,
+    SearchHit,
+    Stored,
+)
+
+
+@runtime_checkable
+class EpisodeIndex(Protocol):
+    async def sparse_search(
+        self, terms: Sequence[str], where: Filter, *, limit: int
+    ) -> list[SearchHit[Episode]]: ...
+
+    async def dense_search(
+        self, vector: Sequence[float], where: Filter, *, limit: int
+    ) -> list[SearchHit[Episode]]: ...
+
+    async def find(
+        self, where: Filter, *, limit: int | None = None
+    ) -> list[SearchHit[Episode]]:
+        """Every match when ``limit`` is ``None``."""
+        ...
+
+    async def find_by_entry_ids(
+        self, scope: Scope, entry_ids: Sequence[str]
+    ) -> list[Stored[Episode]]: ...
+
+    async def paginate(
+        self, where: Filter, page: Page
+    ) -> PageResult[Stored[Episode]]: ...
+
+    async def list_after(
+        self,
+        scope: Scope,
+        after_ts: int,
+        *,
+        parent_type: EpisodeParentType,
+        limit: int | None = None,
+    ) -> list[Stored[Episode]]:
+        """The owner's live episodes observed after ``after_ts`` (epoch ms).
+
+        Ascending by timestamp. ``limit`` caps how many rows are read, not
+        which: the capped set is not guaranteed to be the oldest or newest.
+        """
+        ...
+
+    async def orphans(self, where: Filter, *, limit: int) -> list[Stored[Episode]]: ...
+
+
+@runtime_checkable
+class AtomicFactIndex(Protocol):
+    async def sparse_search(
+        self, terms: Sequence[str], where: Filter, *, limit: int
+    ) -> list[SearchHit[AtomicFact]]: ...
+
+    async def count(self, where: Filter) -> int: ...
+
+    async def dense_search(
+        self, vector: Sequence[float], where: Filter, *, limit: int
+    ) -> list[SearchHit[AtomicFact]]: ...
+
+    async def find(
+        self, where: Filter, *, limit: int | None = None
+    ) -> list[SearchHit[AtomicFact]]: ...
+
+
+@runtime_checkable
+class AgentCaseIndex(Protocol):
+    async def sparse_search(
+        self, terms: Sequence[str], where: Filter, *, limit: int
+    ) -> list[SearchHit[AgentCase]]: ...
+
+    async def dense_search(
+        self, vector: Sequence[float], where: Filter, *, limit: int
+    ) -> list[SearchHit[AgentCase]]: ...
+
+    async def find_by_entry_ids(
+        self, scope: Scope, entry_ids: Sequence[str]
+    ) -> list[Stored[AgentCase]]: ...
+
+    async def paginate(
+        self, where: Filter, page: Page
+    ) -> PageResult[Stored[AgentCase]]: ...
+
+    async def entry_ids_where(
+        self, where: Filter, *, limit: int
+    ) -> PageResult[str]: ...
+
+
+@runtime_checkable
+class AgentSkillIndex(Protocol):
+    async def sparse_search(
+        self, terms: Sequence[str], where: Filter, *, limit: int
+    ) -> list[SearchHit[AgentSkill]]: ...
+
+    async def dense_search(
+        self, vector: Sequence[float], where: Filter, *, limit: int
+    ) -> list[SearchHit[AgentSkill]]: ...
+
+    async def find(
+        self, where: Filter, *, limit: int | None = None
+    ) -> list[SearchHit[AgentSkill]]: ...
+
+    async def paginate(
+        self, where: Filter, page: Page
+    ) -> PageResult[Stored[AgentSkill]]: ...
+
+    async def count(self) -> int: ...
+
+    async def count_in_cluster(self, scope: Scope, cluster_id: str) -> int: ...
+
+    async def top_k_in_cluster(
+        self, scope: Scope, cluster_id: str, vector: Sequence[float], k: int
+    ) -> list[Stored[AgentSkill]]:
+        """The ``k`` skills of the cluster closest to ``vector``."""
+        ...
+
+
+@runtime_checkable
+class ProfileIndex(Protocol):
+    async def get(self, scope: Scope) -> Stored[Profile] | None: ...
+
+
+@runtime_checkable
+class KnowledgeTopicIndex(Protocol):
+    async def sparse_search(
+        self, terms: Sequence[str], where: Filter, *, limit: int
+    ) -> list[ScoredKnowledgeTopic]: ...
+
+    async def dense_search(
+        self, vector: Sequence[float], where: Filter, *, limit: int
+    ) -> list[ScoredKnowledgeTopic]: ...
+
+
+@runtime_checkable
+class IndexEraser(Protocol):
+    """The one write a deletion makes to the derived index: removing rows.
+
+    The domain otherwise only reads the indexes (the cascade writes them).
+    A deletion removes the rows of what it removed from md at once, instead
+    of waiting for the cascade to notice, and keeps the cascade from writing
+    them back. Failures are logged and handed back to the cascade, never
+    raised: the markdown is already gone.
+    """
+
+    async def erase(
+        self, scope: Scope, removed: Mapping[str, Sequence[MemoryRef]]
+    ) -> None:
+        """Remove the rows of ``removed`` entries, by daily-log table.
+
+        Keys are table names (``episode``, ``atomic_fact``,
+        ``agent_case``).
+        """
+        ...
+
+    async def erase_owner(self, scope: Scope, kinds: Collection[str]) -> None:
+        """Remove every row of the owner in the per-owner tables ``kinds``
+        (``user_profile``, ``agent_skill``)."""
+        ...

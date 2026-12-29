@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EverOS Memory Plugin for NVIDIA NeMo Relay",
+  "description": "Adds automatic EverOS long-term memory recall and ATOF conversation capture to NVIDIA NeMo Relay.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "base_url": {
+      "description": "EverOS HTTP API base URL (local default: http://127.0.0.1:8000; Cloud: https://api.evermind.ai).",
+      "type": "string",
+      "minLength": 1,
+      "default": "http://127.0.0.1:8000"
+    },
+    "api_key_env": {
+      "description": "Environment variable holding an optional Bearer token for EverOS Cloud or authenticated proxies.",
+      "type": "string",
+      "minLength": 1,
+      "default": "EVEROS_API_KEY"
+    },
+    "app_id": {
+      "description": "EverOS application partition ID (PathSafeId: [a-zA-Z0-9_.-]+).",
+      "type": "string",
+      "minLength": 1,
+      "default": "default"
+    },
+    "project_id": {
+      "description": "EverOS project partition ID (PathSafeId: [a-zA-Z0-9_.-]+).",
+      "type": "string",
+      "minLength": 1,
+      "default": "default"
+    },
+    "user_id": {
+      "description": "Default user identity when Relay scope metadata does not supply user_id.",
+      "type": "string",
+      "minLength": 1,
+      "default": "default"
+    },
+    "assistant_sender_id": {
+      "description": "Sender ID recorded for assistant turns written to EverOS.",
+      "type": "string",
+      "minLength": 1,
+      "default": "assistant"
+    },
+    "recall": {
+      "description": "Controls automatic memory recall and prompt injection before LLM calls.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Enable automatic EverOS recall on managed LLM requests.",
+          "type": "boolean",
+          "default": true
+        },
+        "method": {
+          "description": "EverOS retrieval method.",
+          "type": "string",
+          "enum": ["hybrid", "keyword", "vector", "agentic"],
+          "default": "hybrid"
+        },
+        "top_k": {
+          "description": "Maximum number of memory episodes to inject.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "default": 5
+        },
+        "include_profile": {
+          "description": "Include the evolving user profile alongside episodic memories.",
+          "type": "boolean",
+          "default": true
+        },
+        "inject_mode": {
+          "description": "Inject on every new user turn (per_turn) or once per session (first_turn).",
+          "type": "string",
+          "enum": ["per_turn", "first_turn"],
+          "default": "per_turn"
+        },
+        "inject_position": {
+          "description": "Where to place recalled memory: before_last_user preserves prompt cache prefixes; instructions appends to system instructions.",
+          "type": "string",
+          "enum": ["before_last_user", "instructions"],
+          "default": "before_last_user"
+        },
+        "min_query_chars": {
+          "description": "Skip recall when the latest user message is shorter than this character count.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "default": 4
+        },
+        "max_context_chars": {
+          "description": "Maximum character budget for the injected <everos-memory> block.",
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 32000,
+          "default": 4000
+        },
+        "timeout_ms": {
+          "description": "Fail-open recall timeout in milliseconds.",
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 30000,
+          "default": 2500
+        },
+        "priority": {
+          "description": "Relay middleware priority for the LLM request intercept (lower runs earlier).",
+          "type": "integer",
+          "default": 40
+        },
+        "emit_marks": {
+          "description": "Emit Relay pending marks when recall injects or skips memory.",
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "capture": {
+      "description": "Controls asynchronous ATOF subscriber ingestion into EverOS.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Enable asynchronous capture of completed LLM turns into EverOS.",
+          "type": "boolean",
+          "default": true
+        },
+        "flush_on_session_end": {
+          "description": "Flush buffered session messages when an agent scope ends or compaction occurs.",
+          "type": "boolean",
+          "default": true
+        },
+        "flush_every_n_turns": {
+          "description": "Optional periodic flush interval (0 disables periodic flushing until session end).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 0
+        },
+        "timeout_ms": {
+          "description": "HTTP timeout in milliseconds for EverOS write requests.",
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 180000,
+          "default": 30000
+        }
+      }
+    }
+  }
+}

@@ -17,8 +17,8 @@ Two modes:
   --mode readonly             Bypass the lifespan stack, open LanceDB with
                               a fresh read connection, read md directly.
                               Safe even on an active corpus, but only
-                              covers the three daily-log kinds (episode /
-                              atomic_fact / foresight).
+                              covers the two user daily-log kinds (episode /
+                              atomic_fact).
 
 Examples:
   scripts/check_consistency.py ~/.everos-locomo-all-kv-fast
@@ -82,9 +82,9 @@ class MonotonicityReport:
 
 async def _scan_monotonicity(corpus: Path) -> list[MonotonicityReport]:
     """Walk all daily-log md files; report id-counter monotonicity per file."""
-    from everos.core.persistence import MarkdownReader
+    from everos.infra.persistence.markdown import MarkdownReader
 
-    daily_dirs = ("/episodes/", "/.atomic_facts/", "/.foresights/", "/.agent_cases/")
+    daily_dirs = ("/episodes/", "/.atomic_facts/", "/.agent_cases/")
     reports: list[MonotonicityReport] = []
     for md in sorted(corpus.rglob("*.md")):
         rel = md.relative_to(corpus).as_posix()
@@ -214,10 +214,9 @@ async def run_readonly_mode(corpus: Path, owners_filter: list[str] | None) -> in
     """
     import lancedb
 
-    from everos.core.persistence import MarkdownReader
-    from everos.memory.cascade.handlers.atomic_fact import AtomicFactHandler
-    from everos.memory.cascade.handlers.episode import EpisodeHandler
-    from everos.memory.cascade.handlers.foresight import ForesightHandler
+    from everos.infra.cascade._projections.atomic_fact import AtomicFactHandler
+    from everos.infra.cascade._projections.episode import EpisodeHandler
+    from everos.infra.persistence.markdown import MarkdownReader
     from tests._consistency_assertions import _daily_log_sha_for_entry
 
     db = lancedb.connect(str(corpus / ".index" / "lancedb"))
@@ -225,7 +224,6 @@ async def run_readonly_mode(corpus: Path, owners_filter: list[str] | None) -> in
     kinds = [
         ("episode", "episodes", "episode-", EpisodeHandler),
         ("atomic_fact", ".atomic_facts", "atomic_fact-", AtomicFactHandler),
-        ("foresight", ".foresights", "foresight-", ForesightHandler),
     ]
 
     # Pick owners

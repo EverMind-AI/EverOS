@@ -1,0 +1,54 @@
+# Path-filtered CI for the official DeepSeek Harness plugin (`plugins/dsh`).
+name: Plugin — DSH
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "plugins/dsh/**"
+      - ".github/workflows/plugin-dsh.yml"
+  pull_request:
+    paths:
+      - "plugins/dsh/**"
+      - ".github/workflows/plugin-dsh.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-dsh-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: lint, test, build, and package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: plugins/dsh
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22.19.0"
+          cache: npm
+          cache-dependency-path: plugins/dsh/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Lint, typecheck, test, and build
+        run: npm run ci
+
+      - name: Verify npm package contents
+        run: npm pack --dry-run
+
+      - name: Run the packed plugin on each supported DSH version
+        run: ./scripts/host-matrix.sh

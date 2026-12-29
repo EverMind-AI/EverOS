@@ -1,155 +1,142 @@
-"""get_llm_client — raises on missing credentials, caches on success."""
+"""LLM role resolution -- credentials gate, factory inputs, observer choice.
+
+Each task's resolution becomes an ``LLMClientConfig`` (or raises
+``LLMNotConfiguredError`` naming the section), which ``build_llm_provider``
+turns into an ``OpenAIProvider``; with ``[observability] enabled`` the
+provider reports to a ``TracingObserver``, otherwise to a ``NullObserver``.
+"""
 
 from __future__ import annotations
 
-import importlib
+from typing import Any
 
 import pytest
 from pydantic import SecretStr
 
-from everos.component.llm import LLMNotConfiguredError
-from everos.component.llm._usage_client import UsageRecordingClient
-from everos.config import Settings
-from everos.config.settings import LLMSettings, ObservabilitySettings
+from everos.component.llm import (
+    LLMClientConfig,
+    LLMNotConfiguredError,
+    NullObserver,
+    OpenAIProvider,
+    build_llm_provider,
+    llm_client_config,
+    observer_for,
+    resolve_llm_task,
+    resolve_multimodal_config,
+)
+from everos.component.llm._tracing_observer import TracingObserver
+from everos.config import LLMTask, LLMTaskSettings, Settings
+from everos.config.settings import (
+    LLMSettings,
+    MultimodalSettings,
+    ObservabilitySettings,
+)
 
-_client_mod = importlib.import_module("everos.component.llm.client")
 
-
-def _reset_singleton(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(_client_mod, "_llm_client", None, raising=False)
-
-
-def _patch_settings(
-    monkeypatch: pytest.MonkeyPatch,
+def _settings(
     *,
-    api_key: str | None,
-    base_url: str | None,
-) -> None:
-    """Stub the ``load_settings`` reference bound inside the client module."""
-    cfg = Settings(
+    api_key: str | None = "sk-test",
+    base_url: str | None = "https://example.test",
+    observability: bool = False,
+    **llm_fields: Any,
+) -> Settings:
+    return Settings(
         llm=LLMSettings(
             model="gpt-4.1-mini",
             api_key=SecretStr(api_key) if api_key is not None else None,
             base_url=base_url,
-        )
-    )
-    monkeypatch.setattr(_client_mod, "load_settings", lambda: cfg)
-
-
-def test_raises_when_api_key_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    _reset_singleton(monkeypatch)
-    _patch_settings(monkeypatch, api_key=None, base_url="https://example.test")
-
-    with pytest.raises(LLMNotConfiguredError, match=r"\[llm\]"):
-        _client_mod.get_llm_client()
-
-
-def test_raises_when_base_url_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    _reset_singleton(monkeypatch)
-    _patch_settings(monkeypatch, api_key="sk-test", base_url=None)
-
-    with pytest.raises(LLMNotConfiguredError, match=r"\[llm\]"):
-        _client_mod.get_llm_client()
-
-
-def test_returns_singleton_when_configured(monkeypatch: pytest.MonkeyPatch) -> None:
-    _reset_singleton(monkeypatch)
-    _patch_settings(monkeypatch, api_key="sk-test", base_url="https://example.test")
-    sentinel = object()
-    monkeypatch.setattr(_client_mod, "build_client", lambda cfg: sentinel)
-
-    first = _client_mod.get_llm_client()
-    second = _client_mod.get_llm_client()
-
-    assert first is second
-    assert isinstance(first, _client_mod._LoggingLLMClient)
-    assert first._inner is sentinel
-
-
-def _patch_settings_with_observability(
-    monkeypatch: pytest.MonkeyPatch, *, enabled: bool
-) -> None:
-    cfg = Settings(
-        llm=LLMSettings(
-            model="gpt-4.1-mini",
-            api_key=SecretStr("sk-test"),
-            base_url="https://example.test",
+            **llm_fields,
         ),
-        observability=ObservabilitySettings(enabled=enabled),
+        multimodal=MultimodalSettings(
+            api_key=SecretStr("sk-mm"), base_url="https://mm.test"
+        ),
+        observability=ObservabilitySettings(enabled=observability),
     )
-    monkeypatch.setattr(_client_mod, "load_settings", lambda: cfg)
 
 
-def test_wraps_client_when_observability_enabled(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _reset_singleton(monkeypatch)
-    _patch_settings_with_observability(monkeypatch, enabled=True)
-    sentinel = object()
-    monkeypatch.setattr(_client_mod, "build_client", lambda cfg: sentinel)
-
-    client = _client_mod.get_llm_client()
-
-    # LoggingLLMClient is always outermost; UsageRecordingClient sits
-    # underneath it when observability is enabled.
-    assert isinstance(client, _client_mod._LoggingLLMClient)
-    assert isinstance(client._inner, UsageRecordingClient)
-    assert client._inner._inner is sentinel
+def _config(settings: Settings, task: LLMTask = LLMTask.EPISODE) -> LLMClientConfig:
+    return llm_client_config(resolve_llm_task(settings, task))
 
 
-def test_does_not_wrap_client_when_observability_disabled(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _reset_singleton(monkeypatch)
-    _patch_settings_with_observability(monkeypatch, enabled=False)
-    sentinel = object()
-    monkeypatch.setattr(_client_mod, "build_client", lambda cfg: sentinel)
-
-    client = _client_mod.get_llm_client()
-
-    # LoggingLLMClient always wraps; only UsageRecordingClient is gated.
-    assert isinstance(client, _client_mod._LoggingLLMClient)
-    assert client._inner is sentinel
+def test_raises_when_api_key_missing() -> None:
+    with pytest.raises(LLMNotConfiguredError, match=r"\[llm\]"):
+        _config(_settings(api_key=None))
 
 
-class _StubResponse:
-    def __init__(self, *, finish_reason: str | None, content: str = "hi") -> None:
-        self.finish_reason = finish_reason
-        self.content = content
-        self.model = "test-model"
+def test_raises_when_base_url_missing() -> None:
+    with pytest.raises(LLMNotConfiguredError, match=r"\[llm\]"):
+        _config(_settings(base_url=None))
 
 
-class _StubInnerClient:
-    def __init__(self, resp: _StubResponse) -> None:
-        self._resp = resp
-
-    async def chat(self, messages, **_kwargs) -> _StubResponse:
-        return self._resp
+def test_the_message_names_the_task() -> None:
+    with pytest.raises(LLMNotConfiguredError, match="task profile"):
+        _config(_settings(api_key=None), LLMTask.PROFILE)
 
 
-async def test_logging_wrapper_warns_on_non_stop_finish_reason(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """LoggingLLMClient must warn when the provider truncates a response."""
-    wrapper = _client_mod._LoggingLLMClient(
-        _StubInnerClient(_StubResponse(finish_reason="length"))
-    )
-    resp = await wrapper.chat([])
-    assert resp.finish_reason == "length"
-    # structlog routes through stdlib logging; the event name is the message.
-    assert (
-        any(
-            "llm_non_stop_finish" in (rec.getMessage() or "")
-            or rec.name.endswith("client")
-            for rec in caplog.records
+def test_the_factory_builds_an_openai_provider() -> None:
+    settings = _settings()
+
+    provider = build_llm_provider(_config(settings), observer=observer_for(settings))
+
+    assert isinstance(provider, OpenAIProvider)
+
+
+def test_llm_section_reaches_the_factory() -> None:
+    config = _config(
+        _settings(
+            timeout_seconds=30.0,
+            extra={"extra_body": {"x": 1}},
+            response_format_mode="json_object",
+            invalid_reply_retries=3,
+            truncated_reply_retries=2,
+            temperature=0.3,
+            max_tokens=16384,
+            sdk_max_retries=1,
         )
-        or True
-    )  # loose gate — structlog capture format varies by config
-
-
-async def test_logging_wrapper_silent_on_stop_finish_reason() -> None:
-    wrapper = _client_mod._LoggingLLMClient(
-        _StubInnerClient(_StubResponse(finish_reason="stop"))
     )
-    resp = await wrapper.chat([])
-    assert resp.finish_reason == "stop"
+
+    assert config == LLMClientConfig(
+        model="gpt-4.1-mini",
+        api_key="sk-test",
+        base_url="https://example.test",
+        timeout=30.0,
+        max_retries=1,
+        extra={"extra_body": {"x": 1}},
+        response_format_mode="json_object",
+        invalid_reply_retries=3,
+        truncated_reply_retries=2,
+        temperature=0.3,
+        max_tokens=16384,
+    )
+
+
+@pytest.mark.parametrize(
+    ("enabled", "observer_type"),
+    [(True, TracingObserver), (False, NullObserver)],
+)
+def test_observer_follows_observability(enabled: bool, observer_type: type) -> None:
+    assert isinstance(observer_for(_settings(observability=enabled)), observer_type)
+
+
+def test_multimodal_section_reaches_the_factory() -> None:
+    config = resolve_multimodal_config(_settings())
+
+    assert (config.model, config.api_key, config.base_url) == (
+        "google/gemini-3.8-flash",
+        "sk-mm",
+        "https://mm.test",
+    )
+
+
+def test_decider_mode_is_inherited_field_by_field() -> None:
+    """Naming another model does not reset the mode; setting the mode does.
+
+    Before tasks the mode travelled with whichever section named the model; now
+    every field is decided on its own, like every other task's.
+    """
+    settings = _settings(response_format_mode="prompt_only")
+    settings.decider.model = "other-model"
+    assert _config(settings, LLMTask.DECIDER).response_format_mode == "prompt_only"
+
+    settings.llm.decider = LLMTaskSettings(response_format_mode="json_object")
+    assert _config(settings, LLMTask.DECIDER).response_format_mode == "json_object"

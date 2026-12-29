@@ -59,10 +59,8 @@ visually distinct from a user-named one).
 │       │       ├── user.md                 single-file   (profile)
 │       │       ├── episodes/
 │       │       │   └── episode-<YYYY-MM-DD>.md      daily-log append
-│       │       ├── .atomic_facts/                   daily-log (hidden)
-│       │       │   └── atomic_fact-<YYYY-MM-DD>.md
-│       │       └── .foresights/                     daily-log (hidden)
-│       │           └── foresight-<YYYY-MM-DD>.md
+│       │       └── .atomic_facts/                   daily-log (hidden)
+│       │           └── atomic_fact-<YYYY-MM-DD>.md
 │       ├── agents/
 │       │   └── <agent_id>/
 │       │       ├── .cases/                          daily-log (hidden)
@@ -95,7 +93,7 @@ visually distinct from a user-named one).
     [Operating it](#operating-it)).
 
 The path manager is
-[`MemoryRoot`](../src/everos/core/persistence/memory_root.py); every path
+[`MemoryRoot`](../src/everos/infra/persistence/memory_root.py); every path
 above is a property on it. `MemoryRoot.ensure()` creates the runtime dirs
 (`.index/{sqlite,lancedb}/`, `.tmp/`); user-visible dirs appear on first
 write. Config files (`everos.toml`, `ome.toml`) are created by `everos init`.
@@ -116,14 +114,14 @@ index catches up asynchronously.
                       │                             │
                       │              ┌──────────────┴───────────────┐
                       │              ▼                              ▼
-                      │   UserMemoryPipeline (sync)      AgentMemoryPipeline (fire-and-forget)
+                      │   UserMemoryPipeline (sync)      AgentMemoryPipeline (events only)
                       │   writes episode .md NOW          emits AgentPipelineStarted
                       ▼              │                              │
    (response returns once md is on disk)                           │
                                      ▼                              ▼
                           ┌───────────────────  Offline Memory Engine (OME)  ───────────────────┐
                           │  async strategies write derived .md:                                 │
-                          │  atomic_facts · foresight · user profile · agent cases · agent skills │
+                          │  atomic_facts · summary · profile · agent cases · skills             │
                           └───────────────────────────────┬──────────────────────────────────────┘
                                                            ▼
                                             cascade daemon watches the .md tree
@@ -138,13 +136,46 @@ index catches up asynchronously.
   on this call). See [api.md](api.md).
 - **`/flush`** forces the boundary now (one extraction LLM call), used at
   the end of a chat/agent run.
+- **Boundary detection** (`memory/extract/boundary/BoundaryDetection`)
+  asks the model, in one call over the buffered window, where finished
+  episodes end. It also judges whether the trailing segment is already a
+  complete episode: if so, that segment is closed and extracted on the same
+  `/add`; if it is still open (the conversation may go on), it stays
+  buffered until a later `/add` cuts it or `/flush` closes it. An unusable
+  reply is tried three times; a session whose calls keep failing three
+  times in a row has its buffer moved to a `quarantine` track so the
+  session can continue.
+- Deployments can append requirements to the boundary, episode, profile
+  and reflection prompts with
+  [custom instructions](custom_instructions.md).
 - Episode markdown is written **synchronously** — when `/flush` returns
-  `extracted`, the episode file is already on disk.
-- Everything else (atomic facts, foresight, profile, agent cases/skills)
+  `extracted`, the episode file is already on disk. A memcell costs two
+  calls: a short one names the language of its conversation, then the
+  episode is extracted in that language and copied into the files of every
+  user sender of the memcell, each copy with a placeholder summary (the
+  episode's opening, cut and closed with `…`) that the OME replaces with
+  a model-written preview shortly after.
+- **Language.** The language call answers Chinese, Japanese or English (any
+  other language is written in English), judging the sentences the
+  participants write to each other rather than pasted code or documents,
+  names, or a few words of another language mixed in. The episode
+  stores that language, and its summary and atomic facts are written in it;
+  the profile takes the language of the first episode it is built from and
+  keeps it, and a Reflection merge follows the profile's language (else the
+  language most of the merged episodes share). When the language call fails
+  or times out, a clearly Chinese or Japanese source still uses its source
+  script; otherwise the episode model picks the language and the episode stores
+  the one its text is written in.
+- Everything else (atomic facts, profile, agent cases/skills)
   is produced **asynchronously** by the OME — see
   [the OME section](#the-offline-memory-engine-ome).
 - The **cascade daemon** turns every `.md` write into LanceDB rows so the
-  content becomes searchable.
+  content becomes searchable. Known limitation on the pinned LanceDB 0.34: a
+  row written in the last minute (one cascade optimize interval) can be
+  missing from **keyword** results -- and from the keyword leg of hybrid --
+  when the query term occurs in it more than once, until the optimize merges
+  it into the full-text index. Vector search is unaffected; LanceDB 0.36
+  fixes it.
 
 ## Memory types & storage strategies
 
@@ -155,7 +186,6 @@ each picking one of three on-disk patterns:
 |---|---|---|---|---|
 | **episode** | user | `episodes/episode-<date>.md` | daily-log | extraction (sync) |
 | **atomic_fact** | user | `.atomic_facts/atomic_fact-<date>.md` (hidden) | daily-log | OME |
-| **foresight** | user | `.foresights/foresight-<date>.md` (hidden) | daily-log | OME |
 | **profile** | user | `user.md` | single-file rewrite | OME |
 | **agent_case** | agent | `.cases/agent_case-<date>.md` (hidden) | daily-log | OME |
 | **agent_skill** | agent | `skills/skill_<name>/SKILL.md` | skill-named dir | OME (clustering) |
@@ -200,16 +230,27 @@ with `everos cascade` ([Operating it](#operating-it)); deeper runbook in
 
 Most memory kinds are **not** extracted on the request path — they are
 derived later by the OME, an in-process async strategy engine. When
-extraction carves a MemCell, it emits an event; OME strategies pick it up
-and write their markdown when ready:
+extraction carves a MemCell, it emits events; OME strategies pick them up
+and write their markdown when ready. Each memcell's episode is announced
+once (`EpisodeExtracted`, listing every owner's copy), so work done on the
+episode runs once and is shared by its owners:
 
-- `extract_atomic_facts` — single-sentence facts from an episode
-- `extract_foresight` — anticipatory notes
-- `extract_user_profile` — the aggregated `user.md`
+- `extract_atomic_facts` — single-sentence facts from an episode, extracted
+  once and written under every owner of the episode
+- `summarize_episode` — the episode's display summary, written in the
+  episode's language over the placeholder it was stored with
+- `split_episode_by_owner` — hands each owner's copy of an episode to the
+  profile as an event of its own (no model call)
+- `extract_user_profile` — the aggregated `user.md`, one run per owner
 - `extract_agent_case` — a reusable agent trajectory (only when the cell is
-  substantive enough; thin trajectories are skipped by design)
+  substantive enough; thin trajectories are skipped by design, and the
+  `agent_case_skipped` log line says which check skipped them). With
+  `[agent_memory] case_gate_enabled`, an LLM judgement of whether the work
+  was completed correctly decides instead
 - `extract_agent_skill` — clusters related cases into a named skill
-- `trigger_profile_clustering` — triggers user profile clustering
+- `trigger_profile_clustering` — groups a user's episodes into topic clusters,
+  which agentic search and Reflection read (the episode is embedded once
+  for all of its owners)
 - `trigger_skill_clustering` — triggers agent skill clustering
 - `reflect_episodes` (cron, default off) — offline memory consolidation.
   Merges fragmented episodes within a cluster into a single coherent
@@ -220,12 +261,15 @@ Strategies are configurable without a code change via **`ome.toml`** at the
 memory root (hot-reloaded within ~2 s). Example — turn two off:
 
 ```toml
-[strategies.extract_foresight]
+[strategies.summarize_episode]
 enabled = false
 
 [strategies.extract_user_profile]
 enabled = false
 ```
+
+Turning the profile off, also turn off `split_episode_by_owner`: it only
+feeds the profile.
 
 OME keeps its own state in `.index/sqlite/ome.db` (run records, counters)
 and its scheduler jobstore in `.index/sqlite/ome.aps.db` (split so the sync
@@ -249,8 +293,9 @@ enabled = true
 !!! tip "Implication for clients"
     After `/flush` returns `extracted`, the **episode** is queryable soon
     (once cascade indexes it), but **atomic facts / profile / agent cases**
-    appear only after their OME strategy runs — typically seconds later.
-    Poll / retry if you need them immediately.
+    appear only after their OME strategy runs — typically seconds later —
+    and the episode's `summary` is its placeholder until `summarize_episode`
+    replaces it. Poll / retry if you need them immediately.
 
 ## Consistency model
 
@@ -266,7 +311,8 @@ miss it. The markdown is durable regardless; index lag never loses data. If
 you need read-your-write, retry with backoff (the running server is the
 only index writer; `everos cascade sync` is for when no server is running).
 
-Integrity is anchored by a few invariants (details in
+Integrity is anchored by the invariants in
+[memory-lifecycle.md](memory-lifecycle.md) (storage layout details in
 [storage_layout.md](storage_layout.md)): the frontmatter `id` /
 `entry_id` is the immutable join key; `content_sha256` decides whether an
 entry needs re-embedding; an LSN watermark (in `system.db`) orders

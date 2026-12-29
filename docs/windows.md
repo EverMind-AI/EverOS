@@ -122,7 +122,7 @@ uv venv --python 3.12 /opt/everos
 uv pip install --python /opt/everos/bin/python everos
 '@
 
-Write-Host 'Done. Start with: wsl -d Ubuntu -- /opt/everos/bin/everos serve' -ForegroundColor Green
+Write-Host 'Done. Start with: wsl -d Ubuntu -- /opt/everos/bin/everos server start' -ForegroundColor Green
 ```
 
 Detect WSL with `wsl --version`, not `wsl --status` — the latter's exit
@@ -131,9 +131,9 @@ code is not a reliable "is it installed" signal.
 ## Verify
 
 ```bash
-wsl -d Ubuntu -- /opt/everos/bin/everos --version
+wsl -d Ubuntu -- /opt/everos/bin/everos --help
 wsl -d Ubuntu -- /opt/everos/bin/everos init
-wsl -d Ubuntu -- /opt/everos/bin/everos serve
+wsl -d Ubuntu -- /opt/everos/bin/everos server start
 ```
 
 From there follow the [Quick Start](../README.md#quick-start) — inside the
@@ -179,11 +179,11 @@ Without it, office uploads return `503 CAPABILITY_UNAVAILABLE`; see
 
 Yes — WSL2 forwards `localhost` by default (`localhostForwarding`), so a
 server started inside the distro answers on the same port from Windows.
-`everos serve` binds `127.0.0.1` inside the distro; the forwarder relays
+`everos server start` binds `127.0.0.1` inside the distro; the forwarder relays
 to it, so the loopback default does not need changing:
 
 ```bash
-wsl -d Ubuntu -- /opt/everos/bin/everos serve   # listens inside the distro
+wsl -d Ubuntu -- /opt/everos/bin/everos server start   # listens inside the distro
 curl http://localhost:8000/health               # from Windows PowerShell
 ```
 

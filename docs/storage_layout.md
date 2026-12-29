@@ -29,10 +29,8 @@ the frontmatter (see [§3](#3-frontmatter-chassis-yaml)).
 │       │       ├── user.md                          single-file rewrite (profile)
 │       │       ├── episodes/                         daily-log append
 │       │       │   └── episode-<YYYY-MM-DD>.md
-│       │       ├── .atomic_facts/                    daily-log append (hidden)
-│       │       │   └── atomic_fact-<YYYY-MM-DD>.md
-│       │       └── .foresights/                      daily-log append (hidden)
-│       │           └── foresight-<YYYY-MM-DD>.md
+│       │       └── .atomic_facts/                    daily-log append (hidden)
+│       │           └── atomic_fact-<YYYY-MM-DD>.md
 │       ├── agents/
 │       │   └── <agent_id>/
 │       │       ├── .cases/                           daily-log append (hidden)
@@ -63,11 +61,52 @@ the frontmatter (see [§3](#3-frontmatter-chassis-yaml)).
 > `.lock` anchor for the `memory_root_lock` primitive; there is no
 > `.cascade.log` / `.manifest.json`.)
 
-The path manager is [`MemoryRoot`](../src/everos/core/persistence/memory_root.py),
+The path manager is [`MemoryRoot`](../src/everos/infra/persistence/memory_root.py),
 exposing every path as a property. `MemoryRoot.ensure()` creates the
 runtime-required dirs (`.index/{sqlite,lancedb}/`, `.tmp/`); the
 user-visible dirs are *not* pre-created — they appear on first write.
 Config files (`everos.toml`, `ome.toml`) are created by `everos init`.
+
+### Clearing all local data
+
+With the default local LanceDB backend, stop all EverOS processes using
+the memory root before removing the **entire root directory**, including
+hidden directories such as `.index/` and `.tmp/`. This removes both the
+memory files and the SQLite state, including messages awaiting extraction.
+It also removes configuration files; save any configuration you need
+outside the root first. Run `everos init --root <path>`, configure the new
+root, and restart the server to begin with empty local storage.
+
+Removing only an app, project, or user subdirectory does not clear the
+shared SQLite state or pending work in `.index/`; it is not a complete
+data reset. Removing a local root also does not remove data from a remote
+Milvus backend. For owner, session, or episode deletion while retaining
+the root, use the [memory deletion APIs](api.md#post-apiv2memorydelete).
+
+**Online clearing instead of removing the root.** With the server
+running, [`POST /api/v2/memory/purge`](api.md#post-apiv2memorypurge)
+clears the whole root (`space`), one app or one project without stopping
+anything: the range's markdown, SQLite rows, index rows and queued
+requests go; configuration files, `.taxonomy.md` and files you put in a
+project directory yourself stay. It differs from removing the root in
+what it keeps:
+
+- **Entry ids keep counting.** Today's daily-log files are put back empty
+  with their id counter, so a memory written later the same day never
+  reuses a purged id. A fresh root starts every counter at 1.
+- **OME run history stays, emptied.** `ome.db` keeps its rows; the stored
+  event of a failed or dead-lettered run of the range is replaced by a
+  `{"purged_by": …}` marker.
+- **Bytes can linger.** Older LanceDB table versions keep deleted rows
+  until the next prune, and SQLite keeps them in free pages until vacuum.
+- **Milvus is cleared by prefix.** With the Milvus backend, the root's
+  collections (`[milvus] collection_prefix`) are cleared, by range for an
+  app or a project. Two roots that share a prefix share those collections,
+  so a purge in one deletes the other's rows too; give every root its own
+  prefix.
+
+For a deterministic reset between test runs, use a fresh temporary root
+per run rather than purging a shared one.
 
 > The single-file writer also supports `agent.md` / `soul.md` / `tools.md`
 > / `behaviors.md`, but no shipped strategy produces those today — only
@@ -80,14 +119,14 @@ Each business memory kind picks one of three on-disk patterns:
 
 | Strategy | Filename | Mutation | Examples |
 |---|---|---|---|
-| **Daily-log append** | `<FILE_PREFIX>-<YYYY-MM-DD>.md` under `<DIR_NAME>/` | append entries | episode / atomic_fact / foresight / agent_case |
+| **Daily-log append** | `<FILE_PREFIX>-<YYYY-MM-DD>.md` under `<DIR_NAME>/` | append entries | episode / atomic_fact / agent_case |
 | **Skill-named dir** | `skills/skill_<name>/SKILL.md` (+ `references/` `scripts/`) | overwrite the file | agent skills (procedural memory) |
 | **Single-file rewrite** | `user.md` (writer also supports `agent.md` / `soul.md` / `tools.md` / `behaviors.md`, not yet produced) | overwrite the file | user profile |
 
 Markdown IO primitives live in
-[`core/persistence/markdown/`](../src/everos/core/persistence/markdown/);
+[`infra/persistence/markdown/_base/`](../src/everos/infra/persistence/markdown/_base/);
 business-aware writers live in
-[`infra/persistence/markdown/writers/`](../src/everos/infra/persistence/markdown/writers/)
+[`infra/persistence/markdown/_writers/`](../src/everos/infra/persistence/markdown/_writers/)
 and pick the right strategy via a base class.
 
 For a step-by-step recipe to add a new memory kind, see the
@@ -119,7 +158,7 @@ carried by the `<app>/<project>` path segments and recovered by the
 cascade path parser. The frontmatter only holds the file-level owner
 (`user_id` / `agent_id`) and `track`.
 
-The chassis lives in [`core/persistence/markdown/frontmatter.py`](../src/everos/core/persistence/markdown/frontmatter.py)
+The chassis lives in [`infra/persistence/markdown/_base/frontmatter.py`](../src/everos/infra/persistence/markdown/_base/frontmatter.py)
 (Pydantic v2):
 
 ```
@@ -143,6 +182,32 @@ class EpisodeDailyFrontmatter(DailyLogPathMixin, UserScopedFrontmatter):
     last_appended_at: dt.datetime | None = None
 ```
 
+### `user.md` fields
+
+`users/<user_id>/user.md` carries the whole profile in its frontmatter
+([`UserProfileFrontmatter`](../src/everos/infra/persistence/markdown/_mds/profile.py));
+the body repeats `summary` for human readers.
+
+| Field | Holds | Indexed and returned by `/get` / `/search` |
+|---|---|---|
+| `summary` | free-form summary of the user | yes |
+| `explicit_info` | facts the user stated, each `{description, category, evidence, observed_at}` | yes |
+| `implicit_traits` | inferred patterns, each `{description, trait, basis, observed_at}`; new profiles add none, stored ones are kept | yes |
+| `profile_timestamp_ms` | the newest observation folded into the profile (ms epoch) | yes |
+| `primary_language` | the language the profile is frozen to; absent while unknown | no |
+| `do_not_record` | the matters the user asked not to be recorded, each `{topic, observed_at}` plus an optional `except` list of parts allowed again | no |
+| `pending` | pattern items waiting for a later conversation to repeat them: the item's fields plus `bucket` and `observed_at` | no |
+
+`do_not_record` and `pending` are the extractor's own state
+(`everalgo-user-memory` returns them as extras of its `Profile`). EverOS
+stores them verbatim, passes them back on the next extraction, and replaces
+them with the lists that extraction returns, so an empty `pending` clears
+the stored one. They are written only when non-empty, so a profile without
+them keeps the file shape it had before the fields existed, and they never
+reach the derived index or the API. They live in `user.md` because they
+belong to the profile: kept there, they need no table of their own and are
+removed with the file when the owner is deleted.
+
 ## 4. Entry-id encoding
 
 Inside daily-log files each entry is bracketed by HTML-comment markers
@@ -163,7 +228,7 @@ e.g. `ep_20260601_00000001`:
 | `<YYYYMMDD>` | The daily-log file's date bucket |
 | `NNNNNNNN` | Per-file sequence, 8-digit zero-padded, restarts at `00000001` each day per scope |
 
-Implementation: [`core/persistence/markdown/entries.py`](../src/everos/core/persistence/markdown/entries.py)
+Implementation: [`infra/persistence/markdown/_base/entries.py`](../src/everos/infra/persistence/markdown/_base/entries.py)
 (`EntryId.parse / format / next_for`).
 
 > **File-level seq, not global**: the same `ep_20260601_00000001` may
@@ -178,15 +243,19 @@ Implementation: [`core/persistence/markdown/entries.py`](../src/everos/core/pers
 ├── sqlite/
 │   └── system.db          state / audit / cascade queue + buffer / LSN
 │                           (system tables: md_change_state, memcell,
-│                            unprocessed_buffer, conversation_status, cluster)
+│                            unprocessed_buffer, conversation_status, cluster, memorize_inbox,
+│                            sender_name, purge_job)
 ├── lancedb/
 │   └── <kind>.lance/      default derived index backend
 ```
 
-- **SQLite** ([`infra/persistence/sqlite/tables/`](../src/everos/infra/persistence/sqlite/tables/))
+- **SQLite** ([`infra/persistence/sqlite/_tables/`](../src/everos/infra/persistence/sqlite/_tables/))
   holds only system / coordination tables — `md_change_state` (cascade
   queue), `memcell` (boundary ledger), `unprocessed_buffer`,
-  `conversation_status`, `cluster`, `knowledge`, `reflection_report` — **not**
+  `conversation_status`, `cluster`, `knowledge`, `reflection_report`, `memorize_inbox` (the `async_mode` queue),
+  `sender_name` (the latest display name of each sender), `purge_job` (purge
+  jobs; each row's scope and confirm time is the tombstone stale background work
+  is checked against, so it is kept) — **not**
   per-kind business rows. `reflection_report` is the audit trail for
   Reflection merges (cluster_id, mode, source_members, merged_entry_id,
   status).
@@ -222,13 +291,13 @@ appends an entry block → atomic write back. The caller passes a full
 this primitive is **schema-agnostic** — field-level semantics
 (`entry_count` / `last_appended_at`) are a business writer's job
 (see `BaseDailyWriter._frontmatter_updates` in
-[`infra/persistence/markdown/writers/base.py`](../src/everos/infra/persistence/markdown/writers/base.py)).
+[`infra/persistence/markdown/_writers/base.py`](../src/everos/infra/persistence/markdown/_writers/base.py)).
 
 ## 7. References
 
 - Skill: [`/add-memory-kind`](../.claude/skills/add-memory-kind/SKILL.md)
 - Code:
-  - [`core/persistence/memory_root.py`](../src/everos/core/persistence/memory_root.py)
-  - [`core/persistence/markdown/`](../src/everos/core/persistence/markdown/)
+  - [`infra/persistence/memory_root.py`](../src/everos/infra/persistence/memory_root.py)
+  - [`infra/persistence/markdown/_base/`](../src/everos/infra/persistence/markdown/_base/)
   - [`infra/persistence/{markdown,sqlite,lancedb,milvus,index}/`](../src/everos/infra/persistence/)
-  - [`memory/cascade/`](../src/everos/memory/cascade/) (md → derived index sync)
+  - [`infra/cascade/`](../src/everos/infra/cascade/) (md → derived index sync)

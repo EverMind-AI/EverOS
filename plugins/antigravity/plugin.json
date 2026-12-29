@@ -1,0 +1,27 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "everos",
+  "displayName": "EverOS",
+  "description": "Connect Antigravity to EverOS, the context and memory layer for your organization's AI agents: search, save and delete memories in one space.",
+  "version": "0.1.0",
+  "logo": "assets/everos-logo.png",
+  "suggestedPrompts": [
+    "What does EverOS remember about this project?",
+    "Save to EverOS: we deploy to staging every Friday.",
+    "Search EverOS for how we handled the last database migration."
+  ],
+  "author": {
+    "name": "Evermind AI, Inc.",
+    "email": "contact@evermind.ai",
+    "url": "https://evermind.ai/everos"
+  },
+  "homepage": "https://evermind.ai/everos",
+  "repository": "https://github.com/EverMind-AI/EverOS",
+  "license": "Apache-2.0",
+  "keywords": [
+    "memory",
+    "agents",
+    "mcp",
+    "everos"
+  ]
+}

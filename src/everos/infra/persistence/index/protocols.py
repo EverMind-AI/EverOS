@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Sequence
-from typing import Any, Protocol, TypeVar, overload, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar, overload, runtime_checkable
 
 from pydantic import BaseModel
 
-from .predicate import Predicate
+from everos.memory.ports.query import Filter
+
+if TYPE_CHECKING:
+    from .repositories import IndexRepositories
 
 T_co = TypeVar("T_co", bound=BaseModel, covariant=True)
 T = TypeVar("T", bound=BaseModel)
@@ -39,15 +42,13 @@ class IndexRepository(Protocol[T]):
 
     async def count(self) -> int: ...
 
-    async def count_where(self, where: Predicate | None = None) -> int: ...
+    async def count_where(self, where: Filter | None = None) -> int: ...
 
     async def find_where(
-        self, where: Predicate, *, limit: int = 100, skip_vectors: bool = False
+        self, where: Filter, *, limit: int = 100, skip_vectors: bool = False
     ) -> list[T]: ...
 
-    async def find_one_where(self, where: Predicate) -> T | None: ...
-
-    async def find_by_owner(self, owner_id: str, *, limit: int = 100) -> list[T]: ...
+    async def find_one_where(self, where: Filter) -> T | None: ...
 
     async def find_by_md_path(self, md_path: str) -> T | None: ...
 
@@ -105,7 +106,7 @@ class IndexRepository(Protocol[T]):
 
     async def find_where_paginated(
         self,
-        where: Predicate,
+        where: Filter,
         *,
         sort_by: str,
         descending: bool = True,
@@ -118,33 +119,54 @@ class IndexRepository(Protocol[T]):
         self,
         *,
         vector: Sequence[float] | None = None,
-        where: Predicate | None = None,
+        where: Filter | None = None,
         limit: int = 10,
+        with_vectors: bool = False,
     ) -> list[dict[str, Any]]: ...
 
     async def sparse_search(
         self,
         query_terms: Sequence[str],
-        where: Predicate | None,
+        where: Filter | None,
         *,
         columns: Sequence[str] | None = None,
         limit: int,
+        with_vectors: bool = False,
     ) -> list[dict[str, Any]]: ...
 
     async def dense_search(
         self,
         vector: Sequence[float],
-        where: Predicate | None,
+        where: Filter | None,
         *,
         limit: int,
-        vector_field: str = "vector",
+        with_vectors: bool = False,
     ) -> list[dict[str, Any]]: ...
 
-    async def scan(self, where: Predicate | None = None) -> list[T]: ...
+    async def scan(
+        self, where: Filter | None = None, *, with_vectors: bool = False
+    ) -> list[T]:
+        """Every matching record; vector fields are ``None`` unless
+        ``with_vectors`` (backends may still fill them)."""
+        ...
 
-    async def update(self, updates: dict[str, Any], *, where: Predicate) -> None: ...
+    async def count_duplicate_keys(self) -> int:
+        """Extra rows sharing one declared ``PRIMARY_KEY`` tuple.
 
-    async def delete(self, predicate: Predicate) -> None: ...
+        A key-only read: implementations must not materialise the full row
+        (vectors included), because the check runs on roots where that is
+        the whole index in memory. ``upsert`` cannot create a duplicate, so
+        a non-zero answer means a write bypassed it.
+        """
+        ...
+
+    async def update(self, updates: dict[str, Any], *, where: Filter) -> None: ...
+
+    async def delete(self, predicate: Filter) -> None: ...
+
+    async def delete_all(self) -> None:
+        """Delete every row; the table and its schema and indexes stay."""
+        ...
 
     async def delete_by_md_path(self, md_path: str) -> int: ...
 
@@ -160,15 +182,6 @@ class IndexRepository(Protocol[T]):
 @runtime_checkable
 class EpisodeIndexRepository(IndexRepository[T], Protocol[T]):
     """Episode-only reads every backend must also provide."""
-
-    async def count_by_owner(
-        self,
-        owner_id: str,
-        *,
-        app_id: str = "default",
-        project_id: str = "default",
-        parent_type: str | None = None,
-    ) -> int: ...
 
     async def list_by_owner_after_ts(
         self,
@@ -208,7 +221,7 @@ class IndexBackend(Protocol):
     """Lifecycle contract for one configured derived-index backend."""
 
     name: str
-    repositories: tuple[IndexRepository[Any], ...]
+    repositories: IndexRepositories
 
     async def connect(self) -> object: ...
 
@@ -219,6 +232,11 @@ class IndexBackend(Protocol):
     async def verify_business_schemas(self) -> None: ...
 
     async def drop_business_tables(self) -> list[str]: ...
+
+    async def drop_retired_tables(self, names: Sequence[str]) -> list[str]:
+        """Drop the named tables of kinds a release removed, where present;
+        return the names dropped."""
+        ...
 
     async def read_embedding_model(self) -> str | None:
         """Model this index's vectors were built with, ``None`` if unattested.
@@ -241,6 +259,16 @@ class IndexBackend(Protocol):
         Must not rewrite stored data: an existing deployment adopting this
         field keeps its rows and column types untouched.
         """
+        ...
+
+    async def read_embedding_endpoint(self) -> str | None:
+        """Read the stored endpoint digest, or None for a legacy index."""
+        ...
+
+    async def write_embedding_attestation(
+        self, model: str, endpoint: str | None
+    ) -> None:
+        """Replace the model and endpoint together after verification or rebuild."""
         ...
 
 

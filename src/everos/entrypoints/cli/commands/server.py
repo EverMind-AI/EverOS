@@ -8,14 +8,17 @@ factory.
 
 from __future__ import annotations
 
-import logging
 import os
 import sys
 
 import typer
 import uvicorn
 
+from everos.config import load_settings
 from everos.config.settings import resolve_root
+from everos.core.observability.logging import get_logger
+from everos.core.utils.open_files import low_limit_warning, raise_open_file_limit
+from everos.service import configure_process
 
 app = typer.Typer(
     name="server",
@@ -26,19 +29,17 @@ app = typer.Typer(
 # The wheel ships only ``src/everos``, so the guide has to be linked, not pathed.
 MCP_GUIDE_URL = "https://github.com/EverMind-AI/EverOS/blob/main/docs/mcp.md"
 
-_WILDCARD_BINDS = {"0.0.0.0", "::", ""}
+_WILDCARD_LOOPBACKS = {"0.0.0.0": "127.0.0.1", "": "127.0.0.1", "::": "::1"}
 
 
 def mcp_base_url(host: str, port: int) -> str:
     """The ``EVEROS_BASE_URL`` a client on this machine should use.
 
-    ``host`` is the bind address: a wildcard bind (``0.0.0.0`` / ``::``) is
-    not something a client can connect to, so it becomes loopback; IPv6
+    A wildcard bind becomes loopback in the same address family. IPv6
     literals are bracketed so the result is a valid URL.
     """
-    if host in _WILDCARD_BINDS:
-        host = "127.0.0.1"
-    elif ":" in host and not host.startswith("["):
+    host = _WILDCARD_LOOPBACKS.get(host, host)
+    if ":" in host and not host.startswith("["):
         host = f"[{host}]"
     return f"http://{host}:{port}"
 
@@ -68,7 +69,7 @@ def start(
     log_level: str | None = typer.Option(
         None,
         "--log-level",
-        help="Log level (env: EVEROS_LOG_LEVEL, default: INFO)",
+        help="Log level (env: EVEROS_LOG_LEVEL; default: logging.level, INFO)",
     ),
 ) -> None:
     """Start the HTTP API server."""
@@ -86,24 +87,31 @@ def start(
         )
         raise typer.Exit(code=1)
 
-    from everos.config import load_settings
+    level_override = log_level or os.getenv("EVEROS_LOG_LEVEL")
+    if level_override:
+        # The app factory loads its own settings (in a fresh process under
+        # --reload), so the override travels the way --root does: as env.
+        os.environ["EVEROS_LOGGING__LEVEL"] = level_override.upper()
 
     settings = load_settings()
+    configure_process(settings)
 
     host_resolved = host or settings.api.host
     port_resolved = port if port is not None else settings.api.port
-    log_level_resolved = (log_level or os.getenv("EVEROS_LOG_LEVEL", "INFO")).upper()
 
-    from everos.core.observability.logging import configure_logging
-
-    configure_logging(level=log_level_resolved)
-
-    bootstrap_logger = logging.getLogger("everos.cli.server")
+    bootstrap_logger = get_logger("everos.cli.server")
     bootstrap_logger.info("starting everos on %s:%d", host_resolved, port_resolved)
+    limits = raise_open_file_limit()
+    if limits is not None:
+        bootstrap_logger.info("open-file soft limit %d -> %d", *limits)
+    if warning := low_limit_warning(limits):
+        bootstrap_logger.warning(warning)
+    client_url = mcp_base_url(host_resolved, port_resolved)
     bootstrap_logger.info(
-        "once up, MCP clients connect with: uvx everos-mcp, "
-        "EVEROS_BASE_URL=%s (guide: %s)",
-        mcp_base_url(host_resolved, port_resolved),
+        "once up, connect MCP clients directly to %s/mcp or via stdio: "
+        "uvx everos-mcp, EVEROS_BASE_URL=%s (guide: %s)",
+        client_url,
+        client_url,
         MCP_GUIDE_URL,
     )
     if host_resolved == "0.0.0.0":
@@ -119,7 +127,7 @@ def start(
             port=port_resolved,
             reload=reload,
             factory=True,
-            log_level=log_level_resolved.lower(),
+            log_level=settings.logging.level.lower(),
             log_config=None,
         )
     except KeyboardInterrupt:

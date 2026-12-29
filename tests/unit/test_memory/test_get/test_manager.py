@@ -21,6 +21,12 @@ from typing import Any
 
 import pytest
 
+from everos.infra.persistence.index.adapters import (
+    AgentCaseIndexAdapter,
+    AgentSkillIndexAdapter,
+    EpisodeIndexAdapter,
+    ProfileIndexAdapter,
+)
 from everos.infra.persistence.lancedb import (
     AgentCase,
     AgentSkill,
@@ -32,7 +38,10 @@ from everos.memory.get import (
     GetMemoryType,
     GetRequest,
 )
-from everos.memory.search import FilterNode
+from everos.memory.models import Profile
+from everos.memory.ports import MemoryRef, Scope, Stored
+from everos.memory.search import FilterError, FilterNode
+from tests.fakes import InMemoryProfileIndex
 
 # ── Stub repos ──────────────────────────────────────────────────────────
 
@@ -73,10 +82,20 @@ class _StubRepo:
         )
         return list(self.rows), self.total
 
+    async def count_where(self, where: Any = None) -> int:
+        self.last = _CallRecord(where=where)
+        return self.total
+
+    async def find_where(
+        self, where: Any, *, limit: int = 100, skip_vectors: bool = False
+    ) -> list[Any]:
+        self.last = _CallRecord(where=where, page_size=limit)
+        return list(self.rows)[:limit]
+
 
 @dataclass
 class _ProfileStubRepo:
-    """Stub ``user_profile_repo`` — returns its configured row by id."""
+    """Stub ``storage.repos.user_profile`` — returns its configured row by id."""
 
     row: Any = None
     last_key: tuple[str, str, str] | None = None
@@ -170,7 +189,7 @@ def _user_profile_row(owner: str = "u1") -> UserProfile:
         project_id="default",
         summary=f"{owner} loves climbing in Yosemite",
         explicit_info_json='[{"category": "Hobby", "description": "climbing"}]',
-        implicit_traits_json='[{"trait": "Outdoorsy"}]',
+        implicit_traits_json='[{"trait": "Outdoorsy", "description": "outdoorsy"}]',
         profile_timestamp_ms=1780304400000,
         md_path=f"users/{owner}/user.md",
         content_sha256="abc",
@@ -190,10 +209,10 @@ def manager(
     ac = _StubRepo()
     sk = _StubRepo()
     mgr = GetManager(
-        episode_repo=ep,  # type: ignore[arg-type]
-        agent_case_repo=ac,  # type: ignore[arg-type]
-        agent_skill_repo=sk,  # type: ignore[arg-type]
-        user_profile_repo=profile_repo,  # type: ignore[arg-type]
+        episode_index=EpisodeIndexAdapter(ep),  # type: ignore[arg-type]
+        agent_case_index=AgentCaseIndexAdapter(ac),  # type: ignore[arg-type]
+        agent_skill_index=AgentSkillIndexAdapter(sk),  # type: ignore[arg-type]
+        profile_index=ProfileIndexAdapter(profile_repo),  # type: ignore[arg-type]
     )
     return mgr, ep, ac, sk
 
@@ -315,10 +334,75 @@ async def test_profile_hit_shapes_row_into_item(
     # json buckets are decoded back into structured profile_data.
     assert item.profile_data["summary"] == "u1 loves climbing in Yosemite"
     assert item.profile_data["explicit_info"] == [
-        {"category": "Hobby", "description": "climbing"}
+        {
+            "category": "Hobby",
+            "description": "climbing",
+            "evidence": None,
+            "observed_at": None,
+        }
     ]
-    assert item.profile_data["implicit_traits"] == [{"trait": "Outdoorsy"}]
+    assert item.profile_data["implicit_traits"] == [
+        {
+            "trait": "Outdoorsy",
+            "description": "outdoorsy",
+            "basis": None,
+            "observed_at": None,
+        }
+    ]
     assert item.profile_data["profile_timestamp_ms"] == 1780304400000
+
+
+async def test_profile_item_without_description_is_dropped_not_fatal(
+    manager: tuple[GetManager, _StubRepo, _StubRepo, _StubRepo],
+    profile_repo: _ProfileStubRepo,
+) -> None:
+    mgr, *_ = manager
+    row = _user_profile_row("u1")
+    row.implicit_traits_json = '[{"trait": "Outdoorsy"}, "patient"]'
+    profile_repo.row = row
+
+    resp = await mgr.get(GetRequest(user_id="u1", memory_type=GetMemoryType.PROFILE))
+
+    (item,) = resp.data.profiles
+    assert [i["description"] for i in item.profile_data["implicit_traits"]] == [
+        "patient"
+    ]
+
+
+async def test_everalgos_lists_never_reach_profile_data() -> None:
+    """``do_not_record`` / ``pending`` are program state: even a profile that
+    carries them is shaped into the four public keys only."""
+    scope = Scope(
+        app_id="default", project_id="default", owner_id="u1", owner_type="user"
+    )
+    profiles = InMemoryProfileIndex()
+    profiles.rows[scope] = Stored(
+        ref=MemoryRef(id="u1", entry_id="u1", md_path="users/u1/user.md"),
+        scope=scope,
+        item=Profile(
+            owner_id="u1",
+            summary="s",
+            timestamp=1,
+            do_not_record=[{"topic": "budget", "evidence": "e", "observed_at": 1}],
+            pending=[{"description": "d", "bucket": "explicit_info", "observed_at": 1}],
+        ),
+    )
+    mgr = GetManager(
+        episode_index=EpisodeIndexAdapter(_StubRepo()),  # type: ignore[arg-type]
+        agent_case_index=AgentCaseIndexAdapter(_StubRepo()),  # type: ignore[arg-type]
+        agent_skill_index=AgentSkillIndexAdapter(_StubRepo()),  # type: ignore[arg-type]
+        profile_index=profiles,
+    )
+
+    resp = await mgr.get(GetRequest(user_id="u1", memory_type=GetMemoryType.PROFILE))
+
+    (item,) = resp.data.profiles
+    assert set(item.profile_data) == {
+        "summary",
+        "explicit_info",
+        "implicit_traits",
+        "profile_timestamp_ms",
+    }
 
 
 # ── Agent case dispatch ─────────────────────────────────────────────────
@@ -386,3 +470,83 @@ async def test_profile_missing_in_scope_is_empty(manager, profile_repo) -> None:
     resp = await mgr.get(req)
     assert resp.data.profiles == []
     assert profile_repo.last_key == ("default", "beta", "u1")
+
+
+async def test_merged_episode_serialises_null_session_id(
+    manager: tuple[GetManager, _StubRepo, _StubRepo, _StubRepo],
+) -> None:
+    """B10: a Reflection-merged episode has no session; /get lists it with
+    ``"session_id": null`` instead of failing the whole page."""
+    mgr, ep, _, _ = manager
+    merged = _episode_row("ep_m").model_copy(
+        update={"session_id": None, "parent_type": "cluster", "parent_id": "cl_1"}
+    )
+    ep.rows, ep.total = [merged, _episode_row("ep_1")], 2
+
+    resp = await mgr.get(GetRequest(user_id="u1", memory_type=GetMemoryType.EPISODE))
+
+    assert [item.session_id for item in resp.data.episodes] == [None, "sess_a"]
+    assert '"session_id":null' in resp.model_dump_json()
+
+
+# ── Agent filters: per table, skills through case lineage ──────────────
+
+
+async def test_agent_skill_filter_resolves_through_source_cases(
+    manager: tuple[GetManager, _StubRepo, _StubRepo, _StubRepo],
+) -> None:
+    """``agent_skill`` has no ``session_id``: the filter runs on cases and
+    reaches skills as ``source_case_ids`` membership."""
+    mgr, _, ac, sk = manager
+    ac.rows = [_agent_case_row("ac_1"), _agent_case_row("ac_2")]
+    ac.total = 2
+    sk.rows = [_agent_skill_row("planner")]
+    sk.total = 1
+    resp = await mgr.get(
+        GetRequest(
+            agent_id="a1",
+            memory_type=GetMemoryType.AGENT_SKILL,
+            filters=FilterNode.model_validate({"session_id": "sess_x"}),
+        )
+    )
+    from everos.infra.persistence.lancedb import render_predicate
+
+    assert "session_id = 'sess_x'" in render_predicate(ac.last.where)
+    skill_where = render_predicate(sk.last.where)
+    assert "session_id" not in skill_where
+    assert "array_has_any(source_case_ids, ['ac_1', 'ac_2'])" in skill_where
+    assert sk.last.sort_by == "updated_at"
+    assert [s.name for s in resp.data.agent_skills] == ["planner"]
+
+
+async def test_agent_skill_filter_without_a_matching_case_is_empty(
+    manager: tuple[GetManager, _StubRepo, _StubRepo, _StubRepo],
+) -> None:
+    mgr, _, _, sk = manager
+    sk.rows = [_agent_skill_row("planner")]
+    sk.total = 1
+    resp = await mgr.get(
+        GetRequest(
+            agent_id="a1",
+            memory_type=GetMemoryType.AGENT_SKILL,
+            filters=FilterNode.model_validate({"session_id": "sess_none"}),
+        )
+    )
+    assert sk.last.where == ""
+    assert resp.data.agent_skills == []
+    assert resp.data.total_count == 0
+
+
+async def test_agent_case_sender_filter_is_invalid_input(
+    manager: tuple[GetManager, _StubRepo, _StubRepo, _StubRepo],
+) -> None:
+    mgr, _, ac, _ = manager
+    with pytest.raises(FilterError, match="sender_id"):
+        await mgr.get(
+            GetRequest(
+                agent_id="a1",
+                memory_type=GetMemoryType.AGENT_CASE,
+                filters=FilterNode.model_validate({"sender_id": "u1"}),
+            )
+        )
+    assert ac.last.where == ""

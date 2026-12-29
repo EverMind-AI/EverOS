@@ -52,6 +52,11 @@ lsn:
 - `failed (retryable=FALSE)` is always user-actionable. Cascade will
   never auto-clear these — they represent malformed md the user must
   edit.
+- `status --duplicates` additionally scans every business table and
+  reports duplicate `(app_id, project_id, id)` rows. LanceDB has no
+  unique constraint, so a write path that bypasses the merge helper can
+  leave two rows for one logical key; searches then silently see only
+  one of them. The scan is O(N) per table, which is why it is opt-in.
 
 ### Machine-readable: the `cascade` block on `GET /health`
 
@@ -134,7 +139,7 @@ upgrading from a release before 1.4.2 (a server start, or an unscoped
 `.index/.index_reconcile_version`, so no upgrade step is needed and later
 starts are ordinary. Delete the marker to make the next start repeat it,
 or run `--force-all` for an explicit pass. Two roots need the explicit
-pass: a server started with `EVEROS_DISABLE_CASCADE=1` never runs it
+pass: a server started with `[cascade] enabled = false` never runs it
 (stop the server, run `--force-all` once), and a multi-project root where
 reflection ran before 1.4.2 needs `cascade rebuild` once -- the pass does
 not clear the `deprecated_by` stamps one project's reflection left on
@@ -151,8 +156,15 @@ next to a server). The same rule applies to `cascade fix --apply` and
 `cascade rebuild`; `cascade status` and `cascade fix` (listing) are
 read-only and work alongside a server. A running server projects every
 markdown change itself, so nothing is lost by waiting for it — unless it
-was started with `EVEROS_DISABLE_CASCADE=1` or has been quiesced, in
+was started with `[cascade] enabled = false` or has been quiesced, in
 which case stop it before syncing.
+
+`cascade sync` exits **4** unless the queue is clean when the drain ends:
+pending rows, permanently failed rows and retryable failures are printed
+with their counts and the command does not print "sync complete". Inspect
+`everos cascade status`; edit permanently failed markdown, or run
+`cascade fix --apply` for retryable rows, then sync again. A clean drain
+still exits 0.
 
 ## Rebuild the index: `everos cascade rebuild`
 
@@ -247,7 +259,7 @@ deleting it does not clear this record.
 
 ### LanceDB schema drift on startup
 
-`LanceDBLifespanProvider.startup` calls `verify_business_schemas`. If
+The server startup (`Application.start`) calls `verify_business_schemas`. If
 an on-disk table has columns the current Pydantic schema does not
 declare (or vice versa), the boot fails with:
 
@@ -319,7 +331,7 @@ Workarounds:
 process dies before `mark_done` / `mark_failed`, those rows stay in
 `processing` until the next boot. **The orchestrator auto-recovers**
 on startup: `CascadeOrchestrator.start` calls
-`md_change_state_repo.recover_orphan_processing()` before launching
+its ledger's `recover_orphan_processing()` before launching
 the watcher / scanner / worker, which resets every `processing` row
 back to `pending`. Single-process cascade means no race — at boot
 time no other worker could legitimately own a `processing` row.
@@ -368,8 +380,8 @@ place.
 
 ### Cascade scheduler knobs
 
-All defaults live in `everos.memory.cascade.orchestrator.CascadeConfig`
-and `everos.memory.cascade.worker.CascadeWorker`:
+All defaults live in `everos.infra.cascade.orchestrator.CascadeConfig`
+and `everos.infra.cascade._worker.CascadeWorker`:
 
 | Knob | Default | Effect |
 |---|---|---|
@@ -400,9 +412,19 @@ on the real `Episode` schema):
 | `2 MB` | ~45 | ~5 ms | macOS default 256 (5× headroom) |
 | `4 MB` | ~52 | ~3 ms | macOS default 256 |
 | `8 MB` | ~140 | ~2.4 ms | macOS default 256 (1.8× headroom) |
-| **`16 MB`** (default) | **~290** | **~2.3 ms** | **Linux default 1024 (3.5× headroom); macOS needs `ulimit -n 1024`** |
+| **`16 MB`** (default, soft limit < 8192) | **~290** | **~2.3 ms** | **Linux default 1024 (3.5× headroom); macOS needs `ulimit -n 1024`** |
 | `32 MB` | ~630 | ~1.4 ms | Linux default 1024 (1.6× headroom) |
+| **`64 MB`** (default, soft limit ≥ 8192) | ~1,200 extrapolated | — | 8192 (≥ 6× headroom); 32768 after `everos server start` |
 | `unbounded` | grows forever | ~1.3 ms | NEVER use in a daemon |
+
+Unset, the cap is chosen when the connection opens from the process's
+open-file soft limit: 64 MB at 8192 or above, else 16 MB (the session
+logs `lancedb_session_caches`). 64 MB holds a 161k-row IVF_RQ vector
+index (24 MB) and its BM25 readers, so hybrid search stops re-reading them
+(three lanes 30.5 → 20.3 ms; 128 MB was no faster). Its row above is a
+linear extrapolation of this table; a separate churn of 200 write +
+optimize + retrain rounds on two 161k-row tables peaked at 75 descriptors
+at 64 MB, 65 at 16 MB, and climbed to 696 unbounded (2026-11).
 
 EverOS's measured steady-state working set after a `rebuild_indexes`
 cycle is roughly **50-100 readers / 3-6 MB resident** (5 tables × ~7

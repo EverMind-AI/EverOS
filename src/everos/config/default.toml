@@ -11,8 +11,9 @@
 # `null` (omitted in TOML) means "use the Pydantic default declared in code".
 
 [memory]
-# Effective timezone for date buckets and timestamps. Drives
-# component.utils.datetime; this is the SOLE source — OS `TZ` is not
+# Effective timezone for date buckets and timestamps, and the zone message
+# times are shown to the model in (extraction and agentic search). Drives
+# core.utils.datetime; this is the SOLE source — OS `TZ` is not
 # read. Override via `EVEROS_MEMORY__TIMEZONE` env var if needed.
 timezone = "UTC"
 
@@ -24,6 +25,14 @@ timezone = "UTC"
 # Override via EVEROS_API__HOST and EVEROS_API__PORT.
 host = "127.0.0.1"
 port = 8000
+# Browsers on this machine can reach a loopback server too, so requests are
+# refused when a browser page of another site sends them (its ``Origin``) or
+# when they arrive under a public domain name (``Host``; DNS rebinding).
+# IP addresses, single-label names and the localhost / internal / test /
+# invalid domains are always accepted. List a reverse proxy's domain here:
+# allowed_hosts = ["memory.example.com"]       # EVEROS_API__ALLOWED_HOSTS
+# and the origin of a web UI that calls the API from the browser:
+# cors_origins = ["http://localhost:3000"]     # EVEROS_API__CORS_ORIGINS
 
 [sqlite]
 # PRAGMA journal_mode  — WAL is the recommended high-concurrency mode.
@@ -50,12 +59,21 @@ cache_size_kb = 2048
 # Uncomment to override:
 # read_consistency_seconds = 5.0
 # Rows (with a non-null vector) before a table's vector columns get an
-# IVF_FLAT index. Below it every vector query scans the whole column.
+# IVF_RQ index. Below it every vector query scans the whole column.
 # vector_index_min_rows = 2000
+# Search queries one process runs on LanceDB at once; the rest wait.
+# max_concurrent_queries = 32
 
 [index]
 # Rebuildable vector/BM25 index. Markdown remains the source of truth.
 backend = "lancedb"
+
+[tokenizer]
+# Keyword (BM25) tokenizer shared by indexing and search; changing it requires
+# rebuilding the index (`everos cascade rebuild`). "jieba" handles mixed Chinese /
+# English text. "nltk" reproduces the EverAlgo LoCoMo harness, is English only and
+# needs `pip install "everos[nltk]"` plus `python -m nltk.downloader punkt_tab stopwords`.
+name = "jieba"
 
 [milvus]
 # Remote Milvus Server or Zilliz Cloud only; Milvus Lite paths are unsupported.
@@ -66,35 +84,80 @@ consistency_level = "Session"
 collection_prefix = "everos"
 
 [llm]
+# The LLM every task uses; configuring this section alone runs everything.
 # Provider-agnostic OpenAI-protocol client config. Override via env:
 #   EVEROS_LLM__MODEL, EVEROS_LLM__API_KEY, EVEROS_LLM__BASE_URL
 # Or set the field directly in this file (<root>/everos.toml).
 model = "openai/gpt-4.1-mini"
 api_key = ""
 base_url = "https://openrouter.ai/api/v1"
+# How the reply format is requested: "json_schema" (strict schema, default),
+# "json_object" (JSON mode) or "prompt_only" (prompt alone). Not every endpoint
+# accepts a strict schema -- on OpenRouter, sending one can reroute the request.
+# response_format_mode = "json_schema"
+# Extra attempts of the identical request after a reply that fails validation.
+# invalid_reply_retries = 1
+# Extra attempts after a reply that reached the output cap (max_tokens), counted
+# apart from invalid_reply_retries: a runaway generation usually finishes when sent
+# again. A reply long by nature needs a larger max_tokens, which no retry raises.
+# truncated_reply_retries = 1
+# Deadline of one request in seconds. Raise it for slow self-hosted endpoints; one
+# extraction call may take up to
+# (invalid_reply_retries + truncated_reply_retries + 1) x this.
+# timeout_seconds = 60.0
+# Sent only when a call names none (agentic search keeps its own temperatures);
+# left unset, the request carries neither.
+# temperature = 0.3
+# max_tokens = 16384
+# Transport retries inside the OpenAI SDK; unset keeps the SDK default.
+# sdk_max_retries = 2
 
-# LLM for the multi-round retrieval decider. Separate from [llm] because the jobs
-# differ: [llm] extracts memories during ingestion, this one decides -- inside the search
-# request, round by round -- which episodes are core and what to query next. An empty
-# model falls back to [llm], which is how every store built before this section existed
-# was scored. api_key / base_url are also inherited from [llm] when left blank, so
-# pointing the decider at another hosted model needs only `model`; set base_url to run it
-# on a local vLLM / SGLang endpoint instead.
-[decider]
-# LLM for the multi-round retrieval decider, when it differs from [llm]. Left
-# empty the decider runs [llm]'s model, which is what a single-model deployment
-# wants. Override via env: EVEROS_DECIDER__MODEL / __API_KEY / __BASE_URL /
-# __TIMEOUT_SECONDS / __EXTRA.
+# Per-task overrides. Each [llm.<task>] takes any [llm] field for that task only;
+# every field it leaves unset comes from [llm] (extra is replaced whole, never
+# merged). Tasks: boundary, language, episode, summary, atomic_fact, profile,
+# reflection, agent_case, agent_skill, knowledge, search, decider. An unknown task
+# or field fails startup. Env: EVEROS_LLM__<TASK>__<FIELD>, e.g.
+# EVEROS_LLM__BOUNDARY__MODEL. `everos config show` prints what each task resolves to.
 #
+# [llm.boundary]
+# model = "openai/gpt-4.1-nano"
+#
+# The language task names each memcell's language before its episode is written,
+# so the episode and everything extracted after it come out in that language. The
+# fields it leaves unset among temperature (0), max_tokens (64), timeout_seconds (3),
+# sdk_max_retries (0) and invalid_reply_retries (0) take these values of its own
+# instead of [llm]'s. A failed or slow call falls back to the source script for a
+# clearly Chinese or Japanese conversation, and otherwise leaves the language to
+# the episode model. 64 tokens leave no room to think first.
+# [llm.language]
+# model = "<a fast model, thinking off>"
+#
+# [llm.profile]                  # recommended: a reasoning model, thinking on
+# model = "<a reasoning model>"
+# timeout_seconds = 240.0
+# The everalgo profile evaluation ran claude-haiku-5-5 with thinking on at its
+# default effort: about 28s median and 41s p90 per call, against about 3s for a
+# flash-lite model, so it needs a longer deadline than [llm]'s 60s. How thinking
+# is switched on depends on the gateway; nest its field under extra_body in extra.
+#
+# The multi-round retrieval decider runs inside a search request, so the fields it
+# leaves unset among timeout_seconds (60), sdk_max_retries (0) and
+# invalid_reply_retries (1) take these values of its own instead of [llm]'s.
 # ⚠ model and base_url must move together. Renaming the model while leaving the
 # endpoint pointed at a server that does not host it returns 404 on every call,
 # and the retrieval loop does NOT fail on that -- it falls back to a fixed
 # top-ranked core and reports a complete result. See the fallback note in
 # everos.memory.search.llm_multiround.
-model = ""
-api_key = ""
-base_url = ""
+# [llm.decider]
+# model = "openai/gpt-4.1-mini"
 
+[decider]
+# The decider's LLM is [llm.decider]. The model / api_key / base_url /
+# timeout_seconds / extra / max_tokens / sdk_max_retries / response_format_mode /
+# invalid_reply_retries keys this section used to take (and EVEROS_DECIDER__<KEY>)
+# are still read but deprecated: [llm.decider] wins when both set a field, and
+# startup logs a warning.
+#
 # Multi-round loop tuning. Every one of these is a real field, so `everos config`
 # prints it and a TOML can set it; the legacy EVEROS_LLMMR_* env names still take
 # precedence when exported, so launch scripts keep working unchanged.
@@ -111,6 +174,14 @@ core_overflow = false          # true = let core exceed top_k (pre-2026-08-06)
 full_text = false              # true = decider reads full episode text, not summary
 fallback_core = 3              # core size when every decider attempt fails
 
+[profile]
+# User-profile extraction; its LLM is [llm.profile].
+# Most episodes one extraction call folds, the triggering one included. A run
+# also folds the owner's newer episodes still waiting, so a backlog drains in
+# about 1/N of the calls. 1 = one per call.
+# Override via EVEROS_PROFILE__MAX_EPISODES_PER_CALL.
+max_episodes_per_call = 10
+
 [multimodal]
 # Independent LLM for multimodal parsing (everalgo-parser); must accept
 # image / pdf / audio image_url parts. Override via env:
@@ -119,11 +190,24 @@ model = "google/gemini-3.8-flash"
 api_key = ""
 base_url = "https://openrouter.ai/api/v1"
 max_concurrency = 4
+# See [llm].
+# response_format_mode = "json_schema"
+# invalid_reply_retries = 1
+# truncated_reply_retries = 1
 # file:// content-item support (read locally by EverOS, not everalgo).
-# file_uri_allow_dirs: empty = allow any readable file (local-first default);
-# list base dirs to confine reads when the API is exposed.
+# file_uri_allow_dirs: empty (default) = file:// uris are refused; list the
+# base dirs EverOS may read from to opt in. ["/"] lets any caller read every
+# file the server can (your own risk); never pair it with host = "0.0.0.0".
 # file_uri_allow_dirs = ["/srv/uploads"]
 # file_uri_max_bytes = 52428800   # 50 MiB cap per file:// asset
+# http(s) content items: fetched by EverOS from public addresses only.
+# uri_allow_hosts lists names / CIDR networks that may be private.
+# uri_allow_hosts = ["docs.corp", "10.0.0.0/8"]
+# uri_max_bytes = 52428800        # 50 MiB cap per fetched body
+# HTTP_PROXY / HTTPS_PROXY are ignored. With no direct way out, fetch through
+# a proxy; it then decides what a uri can reach (prefer the env var: it may
+# carry a password): EVEROS_MULTIMODAL__URI_PROXY
+# uri_proxy = "http://proxy.corp:3128"
 
 [embedding]
 # OpenAI-compatible embedding endpoint. Override via env:
@@ -142,16 +226,20 @@ max_retries     = 3
 batch_size      = 10
 max_concurrent  = 10
 # Reserved budget for interactive query embeds, so a search is not queued
-# behind the cascade's background writes (issue #473).
-query_max_concurrent = 4
+# behind the cascade's background writes (issue #473). Searches per second
+# the endpoint can serve is about this value / per-call latency.
+query_max_concurrent = 16
 
 [rerank]
 # Rerank provider. Override via env:
 #   EVEROS_RERANK__PROVIDER, EVEROS_RERANK__MODEL, EVEROS_RERANK__API_KEY,
 #   EVEROS_RERANK__BASE_URL
-# `provider` picks the request-shape:
+# Rerank endpoints share no request format, so `provider` picks the one
+# base_url speaks:
 #   - "deepinfra" -> POST {base_url}/{model} (DeepInfra inference API)
 #   - "vllm"      -> POST {base_url}/rerank (OpenAI-compat rerank endpoint)
+#   - "dashscope" -> POST {base_url}/api/v1/services/rerank/text-rerank/text-rerank
+#                    (DashScope native API, gte-rerank-v2; base_url is the host)
 provider = "deepinfra"
 model     = "Qwen/Qwen3-Reranker-4B"
 api_key   = ""
@@ -162,17 +250,91 @@ batch_size      = 10
 max_concurrent  = 5
 
 [boundary_detection]
-# Passed through to ``everalgo.BoundaryDetector.adetect``.
+# "batch": one model call per add cuts the whole buffer.
+# "step":  one model call per message decides whether it starts a new episode
+#          (the EverAlgo LoCoMo reference). Chat messages only; use it with
+#          [memorize] mode = "chat".
+strategy = "batch"
+# batch only: leading cells are cut without the model until the rest fits under
+# both limits. step keeps everalgo's own step limits.
 hard_token_limit = 65536
 hard_msg_limit = 500
 
 [memorize]
-# Conversation mode. Selects the boundary detector and which pipelines run:
-#   "chat"  -> BoundaryDetector       + user_memory only
-#   "agent" -> AgentBoundaryDetector  + user_memory + agent_memory
+# Conversation mode. Selects what boundary detection sees and which pipelines run:
+#   "chat"  -> tool rows dropped               + user_memory only
+#   "agent" -> tool rows kept in the cells     + user_memory + agent_memory
 # A single service process serves one mode at a time; switching mode
 # requires a restart. Override via EVEROS_MEMORIZE__MODE.
 mode = "agent"
+# Maximum wall-clock for one add() / flush() invocation while holding the
+# per-session lock. On timeout the outer asyncio.timeout cancels the call
+# and the lock auto-releases so subsequent concurrent /add on the same
+# session aren't deadlocked. Covers boundary LLM + memcell writes +
+# synchronous portion of pipeline dispatch.
+# Override via EVEROS_MEMORIZE__SESSION_LOCK_TIMEOUT_SECONDS.
+session_lock_timeout_seconds = 360.0
+# How long a memory deletion of one session (POST /memory/delete with only
+# session_id) waits for an add() in progress on that session; past it the
+# deletion returns 503 SESSION_BUSY and deletes nothing.
+delete_wait_seconds = 10.0
+# Whole-startup budget for replaying unfinished memcells. When it expires,
+# the remaining sessions stay eligible for the next start.
+# Override via EVEROS_MEMORIZE__RESUME_TOTAL_BUDGET_SECONDS.
+resume_total_budget_seconds = 30.0
+# Per-session slice of that budget. A timeout leaves the session's rows
+# eligible for the next start.
+# Override via EVEROS_MEMORIZE__RESUME_SESSION_TIMEOUT_SECONDS.
+resume_session_timeout_seconds = 5.0
+
+[memorize.async_queue]
+# Queue behind ``async_mode=true`` on /add (a /flush joins it only behind its
+# session's backlog). Off -> such requests run synchronously; rows accepted
+# while it was on are still delivered.
+enabled = true
+# Batches delivered at once, never two from one session: a session's batches
+# run in arrival order, sessions run side by side. 1 serialises everything.
+max_concurrency = 4
+# Unfinished rows per session; beyond this /add and /flush answer 429.
+max_pending_per_session = 50
+# Unfinished rows across all sessions; beyond this the answer is 429.
+max_pending_total = 200
+# One request body (serialised); beyond this the answer is 413.
+max_payload_bytes = 4194304
+# Request bodies kept on failed rows (for re-sending), newest first; older
+# failed rows past this total lose their body, the row itself stays. 0 keeps none.
+max_failed_payload_bytes = 67108864
+# Sweep interval (retention purge, failed-body trim), busy or idle. Enqueue
+# wakes the worker immediately.
+scan_interval_seconds = 5.0
+# Delivery attempts per row before it is marked failed and skipped. Keep 1
+# unless duplicate memcells after a partial failure are acceptable: the
+# memorize pipeline is not atomic, so a re-run is not a clean retry.
+max_attempts = 1
+retry_backoff_seconds = 2.0
+# A row in flight when the process died is replayed on the next start; after
+# this many replays without finishing it is marked failed (poison-pill guard).
+max_replays = 3
+# Rows (any status) are deleted this many hours after they were created.
+row_retention_hours = 168.0
+
+[memorize.input_log]
+# Attempts to log validated /add and /device/add requests after the purge
+# check and before queue admission. A request that gets 429 can still be logged.
+# Disable to stop new lines. Session deletion and purge remove existing ones.
+enabled = true
+retention_days = 30
+# A line larger than this keeps text verbatim but replaces each base64
+# attachment with its length and SHA-256.
+max_inline_bytes = 1048576
+
+[agent_memory]
+# Put everalgo's correctness gate in front of agent-case extraction: the
+# extraction LLM judges whether the work in a conversation was completed
+# correctly (one extra call per conversation), and only admitted ones become
+# cases. Off -> cases are admitted by the complexity and value filters.
+# Needs a restart. Override via EVEROS_AGENT_MEMORY__CASE_GATE_ENABLED.
+case_gate_enabled = false
 
 [knowledge]
 # Max bytes for an uploaded knowledge document (default 50 MiB). Oversized
@@ -190,14 +352,6 @@ lambda = 0.1
 mass_top_m = 50
 top_k_cap = 100
 
-# Maximum wall-clock for one memorize() invocation while holding the
-# per-session lock. On timeout the outer asyncio.timeout cancels the call
-# and the lock auto-releases so subsequent concurrent /add on the same
-# session aren't deadlocked. Covers boundary LLM + memcell writes +
-# synchronous portion of pipeline dispatch.
-# Override via EVEROS_MEMORIZE__SESSION_LOCK_TIMEOUT_SECONDS.
-session_lock_timeout_seconds = 360.0
-
 [clustering]
 # Geometry-clustering: cosine similarity threshold and time window.
 # Episodes older than ``time_window_days`` from the newest cluster
@@ -208,6 +362,15 @@ time_window_days = 7.0
 
 
 [cascade]
+# Run the cascade (watcher + scanner + worker) that projects md into the index.
+# Off -> md edits never become searchable; only for runs that never search or
+# that drive `everos cascade sync` themselves.
+enabled = true
+# Run the filesystem watcher. Off -> the scanner alone picks up md edits, one
+# scan_interval_seconds later. Use it on a host whose inotify watch limit is
+# exhausted (the server would otherwise die at startup with Errno 28); unlike
+# enabled = false, md still reaches the index.
+watcher_enabled = true
 # Maintenance cadences (seconds). Deadlines that bound a hung call are not
 # here on purpose — they live next to the code they guard and are sized from
 # measurement, not preference.
@@ -223,6 +386,39 @@ optimize_rebuild_interval_seconds = 43200.0
 # WSL2 or a container) this is the edit-to-searchable latency. Every sweep also
 # stats every md file, which over a slow mount is the cost of a short interval.
 scan_interval_seconds = 30.0
+# A memory deletion fences the index rows it removed until the cascade runs
+# that started before it end; above this many entries it logs
+# memory_delete_fence_large (some run is not ending).
+delete_fence_warn_entries = 100000
+
+[ome]
+# Offline memory engine tunables. Not to be confused with <memory-root>/ome.toml,
+# which overrides individual strategies (enabled / gate / cron).
+# Engine-wide cap on concurrent strategy runs. Each slot mostly waits on a
+# remote extraction call, so a bulk ingest can afford far more than this.
+max_concurrent_runs = 20
+# Wall-clock ceiling (seconds) on one strategy attempt: a deadlock backstop,
+# not a latency target -- too low kills slow-but-healthy extractions. 0 disables.
+run_timeout_seconds = 1800.0
+
+[purge]
+# Online clearing (POST /api/v2/memory/purge). Reads and writes are never
+# blocked; a purge deletes, waits for the work that was in flight when it was
+# confirmed to end, and deletes again.
+# Total running time of one purge across retries, the wait included; past it
+# the job ends `failed`. Time the server is stopped is not counted.
+run_budget_seconds = 7200.0
+# How long the nonce returned by POST /memory/purge can be confirmed.
+nonce_ttl_seconds = 300.0
+# Per-store limit on counting the summary; a store that takes longer reads
+# null and the summary says complete=false.
+count_timeout_seconds = 30.0
+
+[logging]
+# Console log level: DEBUG | INFO | WARNING | ERROR. `everos server start
+# --log-level` (or EVEROS_LOG_LEVEL) overrides it for the server; interactive
+# commands (cascade / init / config / demo) log WARNING, INFO with --verbose.
+level = "INFO"
 
 [observability]
 # OpenTelemetry tracing export. Off by default; pure OTLP/HTTP, vendor-neutral

@@ -32,6 +32,7 @@ boundary decisions deterministically so we own exact slicing.
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import json
 from collections.abc import AsyncIterator, Callable
@@ -41,85 +42,50 @@ from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
-from everalgo.llm.types import ChatMessage as LLMChatMessage
-from everalgo.llm.types import ChatResponse
-from everalgo.testing.fake_llm import FakeLLMClient
+from everalgo.testing import FakeLLMClient
 from sqlalchemy import text
-from sqlmodel import SQLModel
 
-from everos.core.persistence import MemoryRoot
-from everos.service.memorize import memorize
+from everos.infra.persistence import MemoryRoot
+from everos.memory.extract.ingest import message_ids
+from everos.service import (
+    MemorizeResult,
+    MemoryService,
+    build_application,
+)
+from tests.fakes import make_providers, memorize_llm
+from tests.fakes.storage import Storage
 
 # ---------------------------------------------------------------------------
 # FakeLLM with scripted boundary responses (FIFO queue, one pop per call)
 # ---------------------------------------------------------------------------
 
+_under_test: dict[str, MemoryService] = {}
+"""The memory facade of the application the ``memorize_env`` fixture built."""
 
-def _boundary_response(boundaries: list[int]) -> str:
-    return json.dumps(
-        {"reasoning": "test", "boundaries": boundaries, "should_wait": False}
+
+async def memorize(payload: dict[str, Any]) -> MemorizeResult:
+    """One inline ``MemoryService.add`` of the application under test."""
+    result = await _under_test["memory"].add(
+        payload, request_id="test", async_mode=False, defer_extraction=False
     )
-
-
-def _episode_response(title: str = "T", content: str = "B") -> str:
-    return json.dumps({"title": title, "content": content})
-
-
-def _make_scripted_llm(
-    boundary_responses: list[list[int]],
-) -> FakeLLMClient:
-    """Boundary calls FIFO-pop from ``boundary_responses``.
-
-    Episode calls (for downstream pipeline) get a canned response.
-    """
-    queue: list[list[int]] = list(boundary_responses)
-
-    def handler(messages: list[LLMChatMessage], **_: Any) -> ChatResponse:
-        prompt = messages[0].content
-        if "boundaries" in prompt.lower() or "memcell" in prompt.lower():
-            cuts = queue.pop(0) if queue else []
-            return ChatResponse(content=_boundary_response(cuts), model="fake")
-        return ChatResponse(content=_episode_response(), model="fake")
-
-    return FakeLLMClient(handler=handler)
-
-
-# ---------------------------------------------------------------------------
-# Fixture — mirrors the locked-env fixture in the concurrent test
-# ---------------------------------------------------------------------------
+    assert isinstance(result, MemorizeResult), result
+    return result
 
 
 @pytest_asyncio.fixture
 async def memorize_env_scripted(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, storage: Storage
 ) -> AsyncIterator[Callable[..., AsyncMock]]:
     monkeypatch.setattr(
         MemoryRoot, "resolve", classmethod(lambda cls: MemoryRoot(root=tmp_path))
     )
+    monkeypatch.setenv("EVEROS_ROOT", str(tmp_path))
     (tmp_path / ".index" / "sqlite").mkdir(parents=True, exist_ok=True)
     (tmp_path / "ome.toml").write_text("# test\n")
 
-    svc = importlib.import_module("everos.service.memorize")
     af_mod = importlib.import_module("everos.memory.strategies.extract_atomic_facts")
-    fs_mod = importlib.import_module("everos.memory.strategies.extract_foresight")
-    client_mod = importlib.import_module("everos.component.llm.client")
-    lock_mod = importlib.import_module("everos.service._session_lock")
 
-    for attr in (
-        "_episode_writer",
-        "_prompt_loader",
-        "_user_pipeline",
-        "_agent_pipeline",
-        "_ome_engine",
-    ):
-        monkeypatch.setattr(svc, attr, None, raising=False)
-    monkeypatch.setattr(client_mod, "_llm_client", None, raising=False)
-    monkeypatch.setattr(af_mod, "_writer", None, raising=False)
-    monkeypatch.setattr(fs_mod, "_writer", None, raising=False)
-    lock_mod._reset_for_tests()
-
-    started: dict[str, Any] = {"engine": None}
+    started: dict[str, Any] = {"application": None}
 
     async def _setup(*, fake_llm: FakeLLMClient) -> None:
         monkeypatch.setenv("EVEROS_MEMORIZE__MODE", "chat")
@@ -129,39 +95,29 @@ async def memorize_env_scripted(
 
         load_settings.cache_clear()
 
-        monkeypatch.setattr(client_mod, "_llm_client", fake_llm)
-
-        from everos.infra.persistence.sqlite import get_engine
-
-        db_engine = get_engine()
-        async with db_engine.begin() as conn:
-            await conn.run_sync(SQLModel.metadata.create_all)
+        await storage.create_schema()
 
         # Silence OME strategies — orthogonal to boundary segmentation.
         mock_af = AsyncMock(return_value=[])
-        mock_fs = AsyncMock(return_value=[])
         monkeypatch.setattr(
             af_mod,
             "AtomicFactExtractor",
             lambda *a, **k: type("M", (), {"aextract": mock_af})(),
         )
-        monkeypatch.setattr(
-            fs_mod,
-            "ForesightExtractor",
-            lambda *a, **k: type("M", (), {"aextract": mock_fs})(),
-        )
 
-        engine = svc._get_engine()
-        await engine.start()
-        started["engine"] = engine
+        settings = load_settings()
+        application = build_application(
+            settings,
+            providers=make_providers(llm=fake_llm),
+        )
+        _under_test["memory"] = application.memory
+        await application.start()
+        started["application"] = application
 
     yield _setup
 
-    if started["engine"] is not None:
-        await started["engine"].stop()
-    from everos.infra.persistence.sqlite import dispose_engine
-
-    await dispose_engine()
+    if started["application"] is not None:
+        await started["application"].aclose()
 
 
 # ---------------------------------------------------------------------------
@@ -182,12 +138,11 @@ def _msg(idx: int, sender: str = "alice") -> dict[str, Any]:
     }
 
 
-async def _buffer_rows(session_id: str) -> list[tuple[str, int]]:
+async def _buffer_rows(storage: Storage, session_id: str) -> list[tuple[str, int]]:
     """Return ``[(message_id, timestamp_ms)]`` for buffer rows, time-ordered."""
-    from everos.component.utils.datetime import from_iso_format, to_timestamp_ms
-    from everos.infra.persistence.sqlite import get_engine
+    from everos.core.utils.datetime import from_iso_format, to_timestamp_ms
 
-    eng = get_engine()
+    eng = storage.database.engine
     async with eng.connect() as conn:
         result = await conn.execute(
             text(
@@ -204,11 +159,12 @@ async def _buffer_rows(session_id: str) -> list[tuple[str, int]]:
         return rows
 
 
-async def _memcell_rows(session_id: str) -> list[tuple[str, list[str]]]:
+async def _memcell_rows(
+    storage: Storage, session_id: str
+) -> list[tuple[str, list[str]]]:
     """Return ``[(memcell_id, message_ids[])]`` in insertion order."""
-    from everos.infra.persistence.sqlite import get_engine
 
-    eng = get_engine()
+    eng = storage.database.engine
     async with eng.connect() as conn:
         result = await conn.execute(
             text(
@@ -226,17 +182,17 @@ async def _memcell_rows(session_id: str) -> list[tuple[str, list[str]]]:
 
 
 async def test_single_add_no_cut_accumulates_full_batch_in_buffer(
-    memorize_env_scripted: Callable[..., AsyncMock],
+    memorize_env_scripted: Callable[..., AsyncMock], storage: Storage
 ) -> None:
     """boundaries=[] → no memcell, entire batch sits in buffer."""
-    await memorize_env_scripted(fake_llm=_make_scripted_llm([[]]))
+    await memorize_env_scripted(fake_llm=memorize_llm([[]]))
 
     session = "s_no_cut"
     inputs = [_msg(i) for i in range(3)]
     await memorize({"session_id": session, "messages": inputs})
 
-    cells = await _memcell_rows(session)
-    buffer = await _buffer_rows(session)
+    cells = await _memcell_rows(storage, session)
+    buffer = await _buffer_rows(storage, session)
 
     assert cells == [], f"expected no memcell, got {cells}"
     assert len(buffer) == 3, f"expected 3 buffer rows, got {len(buffer)}"
@@ -246,17 +202,17 @@ async def test_single_add_no_cut_accumulates_full_batch_in_buffer(
 
 
 async def test_single_add_with_cut_splits_prefix_to_cell_suffix_to_buffer(
-    memorize_env_scripted: Callable[..., AsyncMock],
+    memorize_env_scripted: Callable[..., AsyncMock], storage: Storage
 ) -> None:
     """boundaries=[2] on a 3-msg batch → cell=[m0,m1], buffer=[m2]."""
-    await memorize_env_scripted(fake_llm=_make_scripted_llm([[2]]))
+    await memorize_env_scripted(fake_llm=memorize_llm([[2]]))
 
     session = "s_cut"
     inputs = [_msg(i) for i in range(3)]
     await memorize({"session_id": session, "messages": inputs})
 
-    cells = await _memcell_rows(session)
-    buffer = await _buffer_rows(session)
+    cells = await _memcell_rows(storage, session)
+    buffer = await _buffer_rows(storage, session)
 
     # Exactly one memcell carved.
     assert len(cells) == 1, cells
@@ -286,14 +242,14 @@ async def test_single_add_with_cut_splits_prefix_to_cell_suffix_to_buffer(
 
 
 async def test_second_add_consumes_prior_buffer_and_replaces_tail(
-    memorize_env_scripted: Callable[..., AsyncMock],
+    memorize_env_scripted: Callable[..., AsyncMock], storage: Storage
 ) -> None:
     """Core test: prior tail must end up in next memcell, NOT remain in buffer."""
     # Round 1: cut after 2 of 3 → cell=[m0,m1], buffer=[m2]
     # Round 2: merged input = [m2,m3,m4,m5]; cut after 3 → cell=[m2,m3,m4],
     #          buffer=[m5]
     await memorize_env_scripted(
-        fake_llm=_make_scripted_llm([[2], [3]]),
+        fake_llm=memorize_llm([[2], [3]]),
     )
 
     session = "s_replace"
@@ -302,8 +258,8 @@ async def test_second_add_consumes_prior_buffer_and_replaces_tail(
     r1_inputs = [_msg(i) for i in range(3)]
     await memorize({"session_id": session, "messages": r1_inputs})
 
-    r1_cells = await _memcell_rows(session)
-    r1_buffer = await _buffer_rows(session)
+    r1_cells = await _memcell_rows(storage, session)
+    r1_buffer = await _buffer_rows(storage, session)
     assert len(r1_cells) == 1
     assert len(r1_buffer) == 1
     prior_tail_msg_id = r1_buffer[0][0]
@@ -312,8 +268,8 @@ async def test_second_add_consumes_prior_buffer_and_replaces_tail(
     r2_inputs = [_msg(i) for i in range(3, 6)]
     await memorize({"session_id": session, "messages": r2_inputs})
 
-    r2_cells = await _memcell_rows(session)
-    r2_buffer = await _buffer_rows(session)
+    r2_cells = await _memcell_rows(storage, session)
+    r2_buffer = await _buffer_rows(storage, session)
 
     # Two memcells total: one from round 1, one from round 2.
     assert len(r2_cells) == 2, r2_cells
@@ -347,8 +303,7 @@ async def test_second_add_consumes_prior_buffer_and_replaces_tail(
     assert new_tail_id not in all_cell_msgs
 
     # Conservation: 6 distinct message ids covered across cells + buffer.
-    # (We avoid hard-coding id format here — gen_message_id encodes the
-    # per-batch index, not a global one.)
+    # (We avoid hard-coding the id format here; see ingest.message_ids.)
     covered = all_cell_msgs | {new_tail_id}
     assert len(covered) == 6, (
         f"expected 6 distinct ids covered, got {len(covered)}: {covered}"
@@ -361,13 +316,13 @@ async def test_second_add_consumes_prior_buffer_and_replaces_tail(
 
 
 async def test_flush_after_accumulation_drains_buffer_into_memcell(
-    memorize_env_scripted: Callable[..., AsyncMock],
+    memorize_env_scripted: Callable[..., AsyncMock], storage: Storage
 ) -> None:
     """add(boundaries=[]) → buffer accumulates → flush → cell=all, buffer=[]."""
     # Round 1 add: boundaries=[] → no cut, all into buffer.
     # Flush: is_final=True passes empty boundaries → algo closes tail into cell.
     await memorize_env_scripted(
-        fake_llm=_make_scripted_llm([[], []]),
+        fake_llm=memorize_llm([[], []]),
     )
 
     session = "s_flush"
@@ -375,16 +330,16 @@ async def test_flush_after_accumulation_drains_buffer_into_memcell(
     await memorize({"session_id": session, "messages": inputs})
 
     # Post-add: nothing in memcell yet.
-    cells = await _memcell_rows(session)
-    buffer = await _buffer_rows(session)
+    cells = await _memcell_rows(storage, session)
+    buffer = await _buffer_rows(storage, session)
     assert cells == []
     assert len(buffer) == 3
 
     # Flush
-    await memorize({"session_id": session, "messages": []}, is_final=True)
+    await _under_test["memory"].flush(session_id=session, request_id="test")
 
-    cells = await _memcell_rows(session)
-    buffer = await _buffer_rows(session)
+    cells = await _memcell_rows(storage, session)
+    buffer = await _buffer_rows(storage, session)
 
     assert len(cells) == 1, cells
     assert len(cells[0][1]) == 3
@@ -397,14 +352,14 @@ async def test_flush_after_accumulation_drains_buffer_into_memcell(
 
 
 async def test_three_sequential_adds_conservation_no_loss(
-    memorize_env_scripted: Callable[..., AsyncMock],
+    memorize_env_scripted: Callable[..., AsyncMock], storage: Storage
 ) -> None:
     """3 sequential adds with mixed cuts: every input id covered exactly once."""
     # add 1: 3 msgs, no cut → buffer holds [m0,m1,m2]
     # add 2: 3 msgs, cut after 4 of merged [m0..m5] → cell=[m0..m3], buffer=[m4,m5]
     # add 3: 3 msgs, cut after 3 of merged [m4..m8] → cell=[m4,m5,m6], buffer=[m7,m8]
     await memorize_env_scripted(
-        fake_llm=_make_scripted_llm([[], [4], [3]]),
+        fake_llm=memorize_llm([[], [4], [3]]),
     )
 
     session = "s_seq"
@@ -418,8 +373,8 @@ async def test_three_sequential_adds_conservation_no_loss(
         )
         total_inputs += 3
 
-    cells = await _memcell_rows(session)
-    buffer = await _buffer_rows(session)
+    cells = await _memcell_rows(storage, session)
+    buffer = await _buffer_rows(storage, session)
 
     in_cells: set[str] = set()
     for _, msg_ids in cells:
@@ -432,3 +387,152 @@ async def test_three_sequential_adds_conservation_no_loss(
     )
     # Disjoint
     assert not (in_cells & in_buffer)
+
+
+# ---------------------------------------------------------------------------
+# Resends (#274): a client that retries after a timeout resends messages the
+# first call may already have cut; they must not be cut a second time.
+# ---------------------------------------------------------------------------
+
+
+async def test_resent_batch_is_not_cut_twice(
+    memorize_env_scripted: Callable[..., AsyncMock], storage: Storage
+) -> None:
+    """[m0,m1,m2] cut after 2, then the identical request again."""
+    await memorize_env_scripted(fake_llm=memorize_llm([[2], []]))
+    session = "s_resend"
+    batch = {"session_id": session, "messages": [_msg(i) for i in range(3)]}
+
+    await memorize(batch)
+    await memorize(batch)
+
+    cells = await _memcell_rows(storage, session)
+    assert [len(ids) for _, ids in cells] == [2], cells
+    assert [mid for mid, _ in await _buffer_rows(storage, session)] == [
+        message_ids(session, [_msg(2)])[0]
+    ]
+
+
+async def test_regrouped_resend_keeps_ids_and_drops_what_was_cut(
+    memorize_env_scripted: Callable[..., AsyncMock], storage: Storage
+) -> None:
+    """The retry carries m1 at another position and one new message, m3."""
+    await memorize_env_scripted(fake_llm=memorize_llm([[2], []]))
+    session = "s_regroup"
+
+    await memorize({"session_id": session, "messages": [_msg(i) for i in range(3)]})
+    await memorize({"session_id": session, "messages": [_msg(i) for i in (1, 2, 3)]})
+
+    cells = await _memcell_rows(storage, session)
+    assert len(cells) == 1, cells
+    buffered = [mid for mid, _ in await _buffer_rows(storage, session)]
+    assert buffered == [message_ids(session, [_msg(i)])[0] for i in (2, 3)]
+
+
+async def test_one_millisecond_resent_in_parts_is_not_cut_twice(
+    memorize_env_scripted: Callable[..., AsyncMock], storage: Storage
+) -> None:
+    """[A, B, C] share one millisecond and are cut after B; the retry carries B
+    alone. B keeps its id though its place in the request changed."""
+    await memorize_env_scripted(fake_llm=memorize_llm([[2], []]))
+    session = "s_same_ms_parts"
+    batch = [_msg(0) | {"content": f"part-{i}"} for i in range(3)]
+
+    await memorize({"session_id": session, "messages": batch})
+    await memorize({"session_id": session, "messages": [batch[1]]})
+
+    cells = await _memcell_rows(storage, session)
+    assert [len(ids) for _, ids in cells] == [2], cells
+    assert [mid for mid, _ in await _buffer_rows(storage, session)] == message_ids(
+        session, [batch[2]]
+    )
+
+
+async def test_two_messages_with_one_millisecond_in_two_requests_both_stay(
+    memorize_env_scripted: Callable[..., AsyncMock], storage: Storage
+) -> None:
+    """Different messages, same timestamp, each first in its request."""
+    await memorize_env_scripted(fake_llm=memorize_llm([[], []]))
+    session = "s_same_ms"
+    first = _msg(0)
+    second = _msg(0) | {"content": "a different message"}
+
+    await memorize({"session_id": session, "messages": [first]})
+    await memorize({"session_id": session, "messages": [second]})
+
+    assert len(await _buffer_rows(storage, session)) == 2
+
+
+def _episodes(root: Path) -> int:
+    """Episode entries written under ``root``, across users and days."""
+    return sum(
+        path.read_text(encoding="utf-8").count("<!-- entry:")
+        for path in root.glob("**/episodes/*.md")
+    )
+
+
+async def test_resend_cuts_again_a_memcell_whose_extraction_was_lost(
+    memorize_env_scripted: Callable[..., AsyncMock], storage: Storage, tmp_path: Path
+) -> None:
+    """[m0,m1,m2] cut after 2; the memcell's extraction is lost (it fails here,
+    as a crash or an abandoned shutdown leaves it: not running, no episode).
+    The identical resend, a client retry or a queue replay, must cut m0, m1
+    again so they get an episode, not be dropped as already cut."""
+    base = memorize_llm([[2], [2], []])
+    lost = {"extraction": True}
+
+    def answer(messages: Any, **kwargs: Any) -> str:
+        if kwargs["response_format"].__name__ == "_EpisodeReply" and lost["extraction"]:
+            raise RuntimeError("extraction lost")
+        return base._handler(messages, **kwargs)  # type: ignore[misc]
+
+    await memorize_env_scripted(fake_llm=FakeLLMClient(handler=answer))
+    session = "s_lost"
+    batch = {"session_id": session, "messages": [_msg(i) for i in range(3)]}
+
+    with pytest.raises(RuntimeError, match="extraction lost"):
+        await memorize(batch)
+    assert _episodes(tmp_path) == 0
+    lost["extraction"] = False
+    await memorize(batch)
+
+    cells = await _memcell_rows(storage, session)
+    assert [len(ids) for _, ids in cells] == [2, 2], cells
+    assert cells[0][1] == cells[1][1]
+    assert _episodes(tmp_path) == 1
+
+
+async def test_resend_while_the_extraction_runs_is_dropped(
+    memorize_env_scripted: Callable[..., AsyncMock], storage: Storage, tmp_path: Path
+) -> None:
+    """The retry of #274 lands while the first call's extraction still runs:
+    that memcell will get its episode, so the resend is dropped. Had it not
+    been, the second boundary call would cut m0, m1 into a second memcell."""
+    base = memorize_llm([[2], [2], []])
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def answer(messages: Any, **kwargs: Any) -> str:
+        if (
+            kwargs["response_format"].__name__ == "_EpisodeReply"
+            and not started.is_set()
+        ):
+            started.set()  # only the first call's extraction is held
+            await release.wait()
+        return base._handler(messages, **kwargs)  # type: ignore[misc]
+
+    await memorize_env_scripted(fake_llm=FakeLLMClient(handler=answer))
+    session = "s_running"
+    batch = {"session_id": session, "messages": [_msg(i) for i in range(3)]}
+
+    first = asyncio.create_task(memorize(batch))
+    await asyncio.wait_for(started.wait(), timeout=30)
+    await asyncio.wait_for(memorize(batch), timeout=30)
+    release.set()
+    await asyncio.wait_for(first, timeout=30)
+
+    cells = await _memcell_rows(storage, session)
+    assert [len(ids) for _, ids in cells] == [2], cells
+    assert [mid for mid, _ in await _buffer_rows(storage, session)] == message_ids(
+        session, [_msg(2)]
+    )
+    assert _episodes(tmp_path) == 1

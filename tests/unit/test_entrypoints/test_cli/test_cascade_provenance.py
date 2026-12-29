@@ -24,6 +24,7 @@ from typer.testing import CliRunner
 
 from everos.core.errors import EmbeddingProvenanceError
 from everos.entrypoints.cli.main import app
+from everos.infra.persistence.index import DerivedIndex
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -43,7 +44,9 @@ def _isolated_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[
 def rejecting_index(monkeypatch: pytest.MonkeyPatch) -> None:
     """Make the shared verification refuse, the way a changed model would."""
 
-    async def _refuse(*, may_attest: bool = True) -> None:
+    async def _refuse(
+        _index: object, provenance: object, *, may_attest: bool = True
+    ) -> None:
         raise EmbeddingProvenanceError(
             "embedding configuration does not match this index:\n"
             "  - model: index built with 'nomic-embed-text', config uses "
@@ -51,9 +54,7 @@ def rejecting_index(monkeypatch: pytest.MonkeyPatch) -> None:
             "    Recover with: everos cascade rebuild"
         )
 
-    import everos.entrypoints.cli.commands.cascade as cascade_cmd
-
-    monkeypatch.setattr(cascade_cmd, "verify_configuration", _refuse)
+    monkeypatch.setattr(DerivedIndex, "verify_configuration", _refuse)
 
 
 @pytest.mark.parametrize("command", ["status", "sync"])
@@ -73,3 +74,24 @@ def test_read_and_write_phases_are_both_refused(
 def test_refusal_is_not_exit_one(rejecting_index: None) -> None:
     """1 is taken: it is what a missing everos.toml exits with."""
     assert runner.invoke(app, ["cascade", "status"]).exit_code != 1
+
+
+def test_rebuild_incomplete_exits_three(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A rebuild with queued failures is a precondition failure, not success."""
+    from everos.core.errors import IndexRebuildIncompleteError
+    from everos.service import OpsService
+
+    async def _refuse(self: OpsService) -> object:
+        raise IndexRebuildIncompleteError(
+            "Index rebuild incomplete: 1 pending, 0 permanently failed, "
+            "0 retryable. Inspect `everos cascade status`."
+        )
+
+    monkeypatch.setattr(OpsService, "cascade_rebuild", _refuse)
+    result = runner.invoke(app, ["cascade", "rebuild", "--yes"], catch_exceptions=False)
+    assert result.exit_code == 3, result.output
+    assert "Index rebuild incomplete" in result.output
+    assert "cascade status" in result.output
+    assert "Traceback" not in result.output

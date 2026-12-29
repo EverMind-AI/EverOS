@@ -1,4 +1,4 @@
-"""Tests for :class:`_MdChangeStateRepo` — cascade work-queue persistence.
+"""Tests for :class:`MdChangeStateRepo` — cascade work-queue persistence.
 
 Builds a fresh tmp-file SQLite engine per test (the in-memory ``sqlite``
 driver can't share schema across concurrent connections), wires a
@@ -13,31 +13,29 @@ Covers the unit-test matrix from
 - ``claim_one`` — atomic; concurrent racers split 1 winner / N losers.
 - ``reset_retryable_to_pending`` — only ``retryable=TRUE`` rows move.
 
-Plus the rest of the repo surface (mark_done / mark_failed /
+Plus the rest of the repo surface (mark_done / mark_failed / record_attempt /
 queue_summary / list_failed / force_enqueue / claim_pending_batch).
 """
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
 from sqlmodel import SQLModel
 
 from everos.config import SqliteSettings
-from everos.core.persistence import (
-    MemoryRoot,
-    create_session_factory,
-    create_system_engine,
-)
-from everos.infra.persistence.sqlite.repos.md_change_state import (
-    _MdChangeStateRepo,
+from everos.infra.persistence import MemoryRoot
+from everos.infra.persistence.sqlite import create_session_factory, create_system_engine
+from everos.infra.persistence.sqlite._repos.md_change_state import (
+    MdChangeStateRepo,
 )
 
 
 @pytest.fixture
-async def repo(tmp_path: Path) -> _MdChangeStateRepo:
+async def repo(tmp_path: Path) -> AsyncIterator[MdChangeStateRepo]:
     """Per-test repo wired to a fresh tmp SQLite DB with schema applied."""
     mr = MemoryRoot(tmp_path)
     mr.ensure()
@@ -45,13 +43,14 @@ async def repo(tmp_path: Path) -> _MdChangeStateRepo:
     factory = create_session_factory(engine)
     async with engine.begin() as conn:
         await conn.run_sync(SQLModel.metadata.create_all)
-    return _MdChangeStateRepo(session_factory=factory)
+    yield MdChangeStateRepo(session_factory=factory)
+    await engine.dispose()
 
 
 # ── upsert ──────────────────────────────────────────────────────────────
 
 
-async def test_upsert_assigns_monotonic_lsn(repo: _MdChangeStateRepo) -> None:
+async def test_upsert_assigns_monotonic_lsn(repo: MdChangeStateRepo) -> None:
     """Two distinct paths get strictly increasing LSNs."""
     lsn_a = await repo.upsert(
         "users/u/episodes/episode-2026-05-12.md",
@@ -70,7 +69,7 @@ async def test_upsert_assigns_monotonic_lsn(repo: _MdChangeStateRepo) -> None:
 
 
 async def test_upsert_same_path_bumps_lsn_and_resets_retry(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """Re-enqueueing the same path bumps LSN and clears prior failure state."""
     path = "users/u/episodes/episode-2026-05-12.md"
@@ -97,7 +96,7 @@ async def test_upsert_same_path_bumps_lsn_and_resets_retry(
 
 
 async def test_upsert_preserves_retry_count_for_failed_stable_mtime(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """Scanner re-enqueue of a failed row with unchanged mtime keeps retry_count."""
     path = "users/u/episodes/ep.md"
@@ -116,7 +115,7 @@ async def test_upsert_preserves_retry_count_for_failed_stable_mtime(
 
 
 async def test_upsert_resets_retry_count_on_mtime_change(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """User edited the md (mtime changed) — start fresh."""
     path = "users/u/episodes/ep.md"
@@ -136,7 +135,7 @@ async def test_upsert_resets_retry_count_on_mtime_change(
 
 
 async def test_force_enqueue_resurrects_done_row(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """`cascade sync --path` re-enqueues even a row that already landed."""
     path = "users/u/episodes/episode-2026-05-12.md"
@@ -153,7 +152,7 @@ async def test_force_enqueue_resurrects_done_row(
 
 
 async def test_force_enqueue_all_requeues_every_row_and_keeps_its_mtime(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """Every row comes back pending with its recorded mtime, so the scanner
     does not queue each file a second time for a changed mtime — and with a
@@ -187,7 +186,7 @@ async def test_force_enqueue_all_requeues_every_row_and_keeps_its_mtime(
 
 
 async def test_list_all_returns_every_status_in_lsn_order(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """`cascade sync --force-all` must see done, failed and pending rows alike."""
     done = "users/u/episodes/episode-2026-05-12.md"
@@ -211,7 +210,7 @@ async def test_list_all_returns_every_status_in_lsn_order(
 
 
 async def test_claim_one_returns_row_when_pending(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     path = "users/u/episodes/episode-2026-05-12.md"
     await repo.upsert(path, kind="episode", change_type="added", mtime=1.0)
@@ -223,7 +222,7 @@ async def test_claim_one_returns_row_when_pending(
 
 
 async def test_claim_one_returns_none_when_already_processing(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """Second claim of the same row returns None — claim is one-shot."""
     path = "users/u/episodes/episode-2026-05-12.md"
@@ -235,7 +234,7 @@ async def test_claim_one_returns_none_when_already_processing(
 
 
 async def test_claim_one_race_only_one_winner(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """Three concurrent claims on the same row: exactly one wins."""
     path = "users/u/episodes/episode-2026-05-12.md"
@@ -253,7 +252,7 @@ async def test_claim_one_race_only_one_winner(
 
 
 async def test_claim_pending_batch_returns_in_lsn_order(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     paths = [f"users/u/episodes/e-{i}.md" for i in range(3)]
     for p in paths:
@@ -265,7 +264,7 @@ async def test_claim_pending_batch_returns_in_lsn_order(
 
 
 async def test_claim_pending_batch_skips_already_claimed(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """Already-processing rows are not re-claimed."""
     await repo.upsert("a.md", kind="episode", change_type="added", mtime=0.0)
@@ -277,7 +276,7 @@ async def test_claim_pending_batch_skips_already_claimed(
 
 
 async def test_claim_pending_batch_zero_limit_returns_empty(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     await repo.upsert("a.md", kind="episode", change_type="added", mtime=0.0)
     assert await repo.claim_pending_batch(limit=0) == []
@@ -287,7 +286,7 @@ async def test_claim_pending_batch_zero_limit_returns_empty(
 
 
 async def test_mark_done_transitions_processing_to_done(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """``processing → done`` lands a clean terminal row (no error fields)."""
     path = "users/u/episodes/episode-2026-05-12.md"
@@ -303,7 +302,7 @@ async def test_mark_done_transitions_processing_to_done(
 
 
 async def test_mark_failed_records_retryable_flag(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     path = "users/u/episodes/episode-2026-05-12.md"
     await repo.upsert(path, kind="episode", change_type="added", mtime=1.0)
@@ -317,6 +316,47 @@ async def test_mark_failed_records_retryable_flag(
     assert row.status == "failed"
     assert row.retryable is False
     assert row.error == "YAML parse: line 5"
+    assert row.retry_count == 0
+
+
+# ── record_attempt ───────────────────────────────────────────────────────
+
+
+async def test_record_attempt_persists_retry_count_on_processing_row(
+    repo: MdChangeStateRepo,
+) -> None:
+    """The inline ladder's count lands on the row while it is still processing."""
+    path = "users/u/episodes/episode-2026-05-12.md"
+    await repo.upsert(path, kind="episode", change_type="added", mtime=1.0)
+    await repo.claim_one(path)
+
+    await repo.record_attempt(path, new_retry_count=1)
+    row = await repo.get_by_id(path)
+    assert row is not None
+    assert row.status == "processing"
+    assert row.retry_count == 1
+
+    await repo.record_attempt(path, new_retry_count=2)
+    row = await repo.get_by_id(path)
+    assert row is not None
+    assert row.retry_count == 2
+
+
+async def test_record_attempt_noop_when_row_reverted_to_pending(
+    repo: MdChangeStateRepo,
+) -> None:
+    """A concurrent re-enqueue owns the row; a stale claim must not stamp it."""
+    path = "users/u/episodes/episode-2026-05-12.md"
+    await repo.upsert(path, kind="episode", change_type="added", mtime=1.0)
+    await repo.claim_one(path)
+    # The file changed while the handler ran: fresh row, fresh retry budget.
+    await repo.upsert(path, kind="episode", change_type="modified", mtime=2.0)
+
+    await repo.record_attempt(path, new_retry_count=5)
+
+    row = await repo.get_by_id(path)
+    assert row is not None
+    assert row.status == "pending", "the re-enqueue wins over the stale attempt"
     assert row.retry_count == 0
 
 
@@ -334,7 +374,7 @@ async def test_mark_failed_records_retryable_flag(
 
 
 async def test_mark_done_noop_when_row_reverted_to_pending(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """Concurrent upsert during processing → mark_done must not overwrite it."""
     path = "users/u/episodes/episode-2026-05-12.md"
@@ -358,7 +398,7 @@ async def test_mark_done_noop_when_row_reverted_to_pending(
 
 
 async def test_mark_failed_noop_when_row_reverted_to_pending(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """Concurrent upsert during processing → mark_failed must not overwrite it."""
     path = "users/u/episodes/episode-2026-05-12.md"
@@ -379,7 +419,7 @@ async def test_mark_failed_noop_when_row_reverted_to_pending(
 
 
 async def test_mark_done_concurrent_with_upsert_preserves_reenqueue(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """asyncio.gather(upsert, mark_done): final state never loses the upsert.
 
@@ -414,7 +454,7 @@ async def test_mark_done_concurrent_with_upsert_preserves_reenqueue(
 
 
 async def test_reset_retryable_to_pending_moves_only_retryable(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """`cascade fix --apply` semantics: only retryable=TRUE rows move."""
     await repo.upsert("a.md", kind="episode", change_type="added", mtime=0.0)
@@ -441,7 +481,7 @@ async def test_reset_retryable_to_pending_moves_only_retryable(
 
 
 async def test_reset_retryable_to_pending_zero_when_none_eligible(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     await repo.upsert("a.md", kind="episode", change_type="added", mtime=0.0)
     await repo.claim_one("a.md")
@@ -452,7 +492,7 @@ async def test_reset_retryable_to_pending_zero_when_none_eligible(
 # ── reset_all ───────────────────────────────────────────────────────────
 
 
-async def test_reset_all_clears_every_row(repo: _MdChangeStateRepo) -> None:
+async def test_reset_all_clears_every_row(repo: MdChangeStateRepo) -> None:
     """`cascade rebuild` engine: every row is deleted regardless of status."""
     await repo.upsert("a.md", kind="episode", change_type="added", mtime=0.0)
     await repo.claim_one("a.md")
@@ -472,14 +512,14 @@ async def test_reset_all_clears_every_row(repo: _MdChangeStateRepo) -> None:
     assert summary.pending == 0 and summary.done == 0
 
 
-async def test_reset_all_zero_on_empty_table(repo: _MdChangeStateRepo) -> None:
+async def test_reset_all_zero_on_empty_table(repo: MdChangeStateRepo) -> None:
     assert await repo.reset_all() == 0
 
 
 # ── list_failed ─────────────────────────────────────────────────────────
 
 
-async def test_list_failed_orders_by_lsn(repo: _MdChangeStateRepo) -> None:
+async def test_list_failed_orders_by_lsn(repo: MdChangeStateRepo) -> None:
     for path in ("a.md", "b.md", "c.md"):
         await repo.upsert(path, kind="episode", change_type="added", mtime=0.0)
     await repo.claim_one("a.md")
@@ -495,7 +535,7 @@ async def test_list_failed_orders_by_lsn(repo: _MdChangeStateRepo) -> None:
 
 
 async def test_queue_summary_aggregates_all_states(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     # Pending: 2 (one rolled through processing)
     await repo.upsert("p1.md", kind="episode", change_type="added", mtime=0.0)
@@ -524,7 +564,7 @@ async def test_queue_summary_aggregates_all_states(
     assert summary.last_processed_lsn == 5
 
 
-async def test_queue_summary_empty_table(repo: _MdChangeStateRepo) -> None:
+async def test_queue_summary_empty_table(repo: MdChangeStateRepo) -> None:
     summary = await repo.queue_summary()
     assert summary == _empty_summary()
 
@@ -546,7 +586,7 @@ def _empty_summary() -> object:
 
 
 async def test_recover_orphan_processing_resets_stale_rows(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """Crash recovery: every ``processing`` row goes back to ``pending``."""
     await repo.upsert("a.md", kind="episode", change_type="added", mtime=0.0)
@@ -566,8 +606,30 @@ async def test_recover_orphan_processing_resets_stale_rows(
     assert b.last_attempt_at is None
 
 
+async def test_recover_orphan_processing_keeps_persisted_retry_count(
+    repo: MdChangeStateRepo,
+) -> None:
+    """Crash recovery rolls the claim back but must not forget the budget.
+
+    The poisoned interaction behind #549: ``record_attempt`` persists the inline
+    count on the ``processing`` row; if recovery reset it, the restart would
+    resume the ladder at attempt 0 and a row could retry forever.
+    """
+    await repo.upsert("a.md", kind="episode", change_type="added", mtime=0.0)
+    await repo.claim_one("a.md")
+    await repo.record_attempt("a.md", new_retry_count=4)
+
+    moved = await repo.recover_orphan_processing()
+
+    assert moved == 1
+    row = await repo.get_by_id("a.md")
+    assert row is not None
+    assert row.status == "pending"
+    assert row.retry_count == 4, "recovery must keep the attempts already spent"
+
+
 async def test_recover_orphan_processing_zero_when_clean(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """No rows in ``processing`` → returns 0, leaves the rest alone."""
     await repo.upsert("a.md", kind="episode", change_type="added", mtime=0.0)
@@ -580,7 +642,7 @@ async def test_recover_orphan_processing_zero_when_clean(
 
 
 async def test_recover_orphan_processing_only_touches_processing_rows(
-    repo: _MdChangeStateRepo,
+    repo: MdChangeStateRepo,
 ) -> None:
     """Pending / done / failed rows are untouched."""
     await repo.upsert("p.md", kind="episode", change_type="added", mtime=0.0)
@@ -608,7 +670,7 @@ async def test_recover_orphan_processing_only_touches_processing_rows(
 # ── Partial indexes (smoke) ─────────────────────────────────────────────
 
 
-async def test_partial_indexes_are_created(repo: _MdChangeStateRepo) -> None:
+async def test_partial_indexes_are_created(repo: MdChangeStateRepo) -> None:
     """The three partial / mtime indexes from the schema land in sqlite_master."""
     async with repo.session_factory() as s:
         from sqlalchemy import text
@@ -624,3 +686,46 @@ async def test_partial_indexes_are_created(repo: _MdChangeStateRepo) -> None:
         "idx_md_change_kind",
     ):
         assert expected in names, f"missing index {expected!r}; got {names!r}"
+
+
+async def test_count_done_live_sources_excludes_completed_deletes(
+    repo: MdChangeStateRepo,
+) -> None:
+    """A finished delete is ``done`` but left nothing indexable behind.
+
+    The reconciler keeps completed deletions as ``status='done'`` with
+    ``change_type='deleted'`` so the scanner stops re-enqueueing a file that
+    is gone. ``queue_summary().done`` therefore cannot answer "how many
+    sources should be in the index" -- and reading it that way made a user
+    who deleted their last markdown file look exactly like a wiped index
+    (#501). This is the number that tells the two apart, so it is pinned
+    against the real table rather than through the caller that uses it.
+    """
+    for index, change_type in enumerate(["added", "modified", "deleted"]):
+        await repo.upsert(
+            f"users/u/episodes/episode-2026-05-1{index}.md",
+            kind="episode",
+            change_type=change_type,
+            mtime=float(index),
+        )
+        # `mark_done` is guarded by WHERE status='processing', so a row has
+        # to be claimed first -- the same path the worker takes.
+        await repo.claim_one(f"users/u/episodes/episode-2026-05-1{index}.md")
+        await repo.mark_done(f"users/u/episodes/episode-2026-05-1{index}.md")
+
+    summary = await repo.queue_summary()
+    assert summary.done == 3, "all three completed"
+    assert await repo.count_done_live_sources() == 2, "the delete is excluded"
+
+
+async def test_count_done_live_sources_ignores_unfinished_work(
+    repo: MdChangeStateRepo,
+) -> None:
+    """Only completed rows count: a pending add has not produced a row yet."""
+    await repo.upsert(
+        "users/u/episodes/episode-2026-05-20.md",
+        kind="episode",
+        change_type="added",
+        mtime=1.0,
+    )
+    assert await repo.count_done_live_sources() == 0

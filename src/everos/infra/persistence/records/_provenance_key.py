@@ -13,3 +13,5 @@ property), the port only says the model travels with the index.
 from __future__ import annotations
 
 EMBEDDING_MODEL_KEY = "everos.embedding_model"
+
+EMBEDDING_ENDPOINT_KEY = "everos.embedding_endpoint"

@@ -5,10 +5,10 @@ machine (``RUNNING → SUCCESS / FAILED / DEAD_LETTER``), and fires
 ``on_dead_letter`` after exhausted retries or contract violations.
 
 Per attempt, binds ``strategy_name`` / ``run_id`` / ``attempt`` into
-``structlog.contextvars`` (so every log record carries those fields
+the log context (so every log record carries those fields
 automatically) and sets ``_CURRENT_STRATEGY`` ContextVar around
 ``meta.func`` (so ``engine.emit`` can refuse direct calls from inside
-a strategy — strategies emit via ``ctx.emit``).
+a strategy — strategies return their follow-up events instead).
 
 **Idempotency contract**: if ``mark_success`` / ``mark_failed`` /
 ``mark_dead_letter`` fails after the strategy body returned, the
@@ -23,72 +23,23 @@ import asyncio
 import random
 import traceback
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING
+from contextlib import nullcontext
 from uuid import uuid4
 
-from structlog.contextvars import bound_contextvars
-
-from everos.component.utils.datetime import get_utc_now
-from everos.core.observability.logging import get_logger
+from everos.core.concurrency import ConcurrencySlot
+from everos.core.observability.logging import bound_log_context, get_logger
 from everos.core.observability.tracing import memory_span, use_traceparent
+from everos.core.utils.datetime import get_utc_now
 from everos.infra.ome._dispatch._state import _CURRENT_STRATEGY
+from everos.infra.ome._dispatch.strategy import RunContext, StrategyMeta
 from everos.infra.ome._stores.run_record import RunRecordStore
 from everos.infra.ome.config import OMEConfig
-from everos.infra.ome.decorator import StrategyMeta
-from everos.infra.ome.events import BaseEvent
-from everos.infra.ome.exceptions import EmitNotDeclaredError, StrategyContractError
+from everos.infra.ome.exceptions import RunRecordStartError, StrategyContractError
+from everos.infra.ome.gate import RunGate
 from everos.infra.ome.records import RunRecord
-
-if TYPE_CHECKING:
-    from everos.infra.ome.engine import OfflineEngine
+from everos.memory.ports import Event
 
 logger = get_logger(__name__)
-
-
-class _RunCtx:
-    """Implements :class:`~everos.infra.ome.context.StrategyContext` Protocol.
-
-    Carries ``run_id``, a strategy-scoped logger, the ``emit``
-    callback that enforces the declared ``emits=[...]`` contract,
-    and engine-delegated helpers for event/run queries.
-    """
-
-    def __init__(
-        self,
-        *,
-        run_id: str,
-        strategy_name: str,
-        emit_hook: Callable[[BaseEvent], Awaitable[None]],
-        declared_emits: frozenset[type[BaseEvent]],
-        engine: OfflineEngine,
-    ) -> None:
-        self.run_id = run_id
-        self.logger = get_logger("ome.strategy")
-        self._emit_hook = emit_hook
-        self._declared = declared_emits
-        self._strategy_name = strategy_name
-        self._engine = engine
-
-    async def emit(self, event: BaseEvent) -> None:
-        if type(event) not in self._declared:
-            raise EmitNotDeclaredError(
-                strategy=self._strategy_name,
-                event=event,
-            )
-        await self._emit_hook(event)
-
-    async def wait_for_event(
-        self,
-        event_id: str,
-        *,
-        timeout: float = 120.0,  # noqa: ASYNC109
-    ) -> list[RunRecord]:
-        """Poll until all runs for ``event_id`` reach a terminal status."""
-        return await self._engine.wait_for_event(event_id, timeout=timeout)
-
-    async def list_runs_by_event_id(self, event_id: str) -> list[RunRecord]:
-        """Return all run records triggered by ``event_id``."""
-        return await self._engine.list_runs_by_event_id(event_id)
 
 
 class Runner:
@@ -99,31 +50,34 @@ class Runner:
         *,
         run_record_store: RunRecordStore,
         engine_sem: asyncio.Semaphore,
-        emit_hook: Callable[[BaseEvent], Awaitable[None]],
+        emit_hook: Callable[[Event], Awaitable[None]],
         config: OMEConfig,
         on_dead_letter: Callable[[RunRecord], None] | None = None,
-        engine: OfflineEngine,
+        gate: RunGate | None = None,
     ) -> None:
         self._rec = run_record_store
         self._sem = engine_sem
         self._emit_hook = emit_hook
         self._config = config
         self._on_dead_letter = on_dead_letter
-        self._engine = engine
+        self._gate = gate
 
     async def run(
         self,
         meta: StrategyMeta,
-        event: BaseEvent,
+        event: Event,
         *,
         run_id: str,
         max_retries_snapshot: int,
         traceparent: str | None = None,
+        park: Callable[[str], Callable[[], None] | None] | None = None,
     ) -> None:
         """Execute ``meta.func(event, ctx)`` with the attempt retry loop.
 
         ``engine_sem`` is held per *attempt*, not across the whole retry
-        chain: the backoff sleep happens outside it. The cap exists to
+        chain: backoff and cooperative partition-lock waits return their
+        capacity. A partition waiter reclaims capacity before its critical
+        section. The cap exists to
         bound concurrent strategy work — LLM calls, embeddings, storage
         IO — and a coroutine sleeping between attempts consumes none of
         that. Holding the slot across the sleep turned a partial outage
@@ -147,9 +101,17 @@ class Runner:
 
         for attempt in range(max_retries_snapshot + 1):
             if attempt > 0:
-                await self._sleep_backoff(attempt)
                 current_run_id = uuid4().hex
-            async with self._sem:
+            # APS removed the one-shot at submission. Keep a recovery copy
+            # only across an actual wait. Cancellation leaves it on disk.
+            unpark = None
+            if park is not None and (attempt > 0 or self._sem.locked()):
+                unpark = park(current_run_id)
+            if attempt > 0:
+                await self._sleep_backoff(attempt)
+            async with ConcurrencySlot(self._sem) as slot:
+                if unpark is not None:
+                    unpark()
                 terminated = await self._run_one_attempt(
                     meta=meta,
                     event=event,
@@ -159,6 +121,7 @@ class Runner:
                     event_payload=event_payload,
                     max_retries_snapshot=max_retries_snapshot,
                     traceparent=traceparent,
+                    slot=slot,
                 )
             if terminated:
                 return
@@ -184,31 +147,30 @@ class Runner:
         self,
         *,
         meta: StrategyMeta,
-        event: BaseEvent,
+        event: Event,
         current_run_id: str,
         attempt: int,
         event_topic: str,
         event_payload: str,
         max_retries_snapshot: int,
         traceparent: str | None = None,
+        slot: ConcurrencySlot,
     ) -> bool:
         """Run one attempt; return ``True`` if a terminal state was
         written (success / dead-letter or persistence failure), ``False``
         if FAILED and the caller should loop into the next attempt.
         """
-        ctx = _RunCtx(
-            run_id=current_run_id,
+        ctx = RunContext(
             strategy_name=meta.name,
-            emit_hook=self._emit_hook,
             declared_emits=meta.emits,
-            engine=self._engine,
+            emit_hook=self._emit_hook,
         )
-        with bound_contextvars(  # type: ignore[arg-type]  # structlog typed as Generator; @contextmanager wraps at runtime (structlog/contextvars.py:170)
+        with bound_log_context(
             strategy_name=meta.name,
             run_id=current_run_id,
             attempt=attempt,
         ):
-            if not await self._record_start(
+            await self._record_start(
                 run_id=current_run_id,
                 strategy_name=meta.name,
                 attempt=attempt,
@@ -216,8 +178,10 @@ class Runner:
                 event_payload=event_payload,
                 max_retries_snapshot=max_retries_snapshot,
                 event_id=event.event_id,
-            ):
-                return True  # mark_running failed; abort run, no DB row exists
+            )
+            if not await self._pass_gate(event, current_run_id):
+                return True
+            deadline: asyncio.Timeout | None = None
             try:
                 token = _CURRENT_STRATEGY.set(meta)
                 try:
@@ -225,6 +189,7 @@ class Runner:
                     # was carried across the APScheduler boundary; otherwise the
                     # agent span roots its own trace (e.g. cron / recovery).
                     with (
+                        self._gate.bind(event) if self._gate else nullcontext(),
                         use_traceparent(traceparent),
                         memory_span(
                             f"everos.ome.{meta.name}",
@@ -247,15 +212,32 @@ class Runner:
                         if timeout is None:
                             await meta.func(event, ctx)
                         else:
-                            async with asyncio.timeout(timeout):
+                            async with asyncio.timeout(timeout) as deadline:
                                 await meta.func(event, ctx)
                 finally:
                     _CURRENT_STRATEGY.reset(token)
             except StrategyContractError as e:
+                await slot.acquire()
                 await self._terminate_dead_letter(current_run_id, _format_error(e))
                 return True
             except Exception as e:
+                # A timeout can cancel a partition wait while its execution
+                # slot is returned. Reclaim capacity after all strategy locks
+                # have unwound, before opening a connection for failure state.
+                await slot.acquire()
                 err = _format_error(e)
+                if (
+                    isinstance(e, TimeoutError)
+                    and deadline is not None
+                    and deadline.expired()
+                ):
+                    # A bare ``TimeoutError`` says nothing about why the run
+                    # stopped; name the budget it ran out of.
+                    logger.warning("ome_run_timed_out", run_timeout_seconds=timeout)
+                    err = (
+                        f"run exceeded run_timeout_seconds={timeout:g} and was "
+                        f"cancelled\n{err}"
+                    )
                 if attempt < max_retries_snapshot:
                     await self._rec.mark_failed(
                         run_id=current_run_id,
@@ -272,6 +254,16 @@ class Runner:
                 )
                 return True
 
+    async def _pass_gate(self, event: Event, run_id: str) -> bool:
+        """``False`` once the gate drops the event (recorded as done)."""
+        if self._gate is None:
+            return True
+        if self._gate.verdict(event) == "discard":
+            await self._rec.mark_success(run_id=run_id, finished_at=get_utc_now())
+            logger.info("ome_run_discarded_by_gate", event_id=event.event_id)
+            return False
+        return True
+
     async def _record_start(
         self,
         *,
@@ -282,13 +274,12 @@ class Runner:
         event_payload: str,
         max_retries_snapshot: int,
         event_id: str,
-    ) -> bool:
-        """Persist this attempt as RUNNING; return ``False`` on write failure.
+    ) -> None:
+        """Persist this attempt as RUNNING before executing the strategy.
 
-        When the write fails (DB lock, disk full, ...) the caller
-        aborts the retry loop — without a RUNNING row crash recovery
-        cannot rediscover the run, and it is silently lost. The
-        exception log emitted here is the only audit trail.
+        A write failure escapes as :class:`RunRecordStartError` so the engine
+        can put the still-unrecorded event back in the durable scheduler
+        instead of dropping the job that APS has already handed to it.
         """
         try:
             await self._rec.mark_running(
@@ -300,15 +291,14 @@ class Runner:
                 max_retries_snapshot=max_retries_snapshot,
                 event_id=event_id,
             )
-        except Exception:
+        except Exception as exc:
             logger.exception(
                 "mark_running_failed",
                 run_id=run_id,
                 strategy_name=strategy_name,
                 attempt=attempt,
             )
-            return False
-        return True
+            raise RunRecordStartError(run_id, strategy_name) from exc
 
     async def _terminate_dead_letter(self, run_id: str, error: str) -> None:
         """Mark DEAD_LETTER and fire ``on_dead_letter`` callback if set."""

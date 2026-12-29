@@ -102,8 +102,11 @@ base_url = "https://openrouter.ai/api/v1"
 api_key  = "<your key>"
 ```
 
-See [Configuration reference](#configuration-reference) for the full
-field list.
+Use [per-scenario routing](configuration.md#multimodal) to select different
+models for images, PDFs and audio in memory attachments and knowledge uploads.
+Audio is sent as a data URI in an `image_url` part. Check that the selected
+endpoint supports this encoding. The [configuration reference](#configuration-reference)
+covers the shared file and URL access controls.
 
 ## Supported modalities
 
@@ -147,6 +150,28 @@ Carry the payload in exactly **one** of `text` / `uri` / `base64`.
 | Where the bytes live | Fetched transiently at parse time | Held verbatim in the SQLite session buffer until flush |
 | Wire size | URL only | ~4/3× the raw size (base64 inflation) |
 | Best for | Large assets, S3/OSS presigned URLs | Small assets, or when no reachable URL exists |
+
+An `http(s)` uri must resolve to a public address. Loopback, private,
+link-local (cloud metadata such as `169.254.169.254`) and reserved
+addresses are refused with `415`, on each of up to 5 redirects, and a
+fetch that takes over 120 s in all or answers an empty body is refused; the server
+connects to the address it checked and ignores proxy environment
+variables (`SSL_CERT_FILE` / `SSL_CERT_DIR` still apply, so a private CA
+keeps working). To fetch from an intranet host, list its name or network in
+`EVEROS_MULTIMODAL__URI_ALLOW_HOSTS` (e.g. `["docs.corp", "10.0.0.0/8"]`).
+
+On a network with no direct way out, set `EVEROS_MULTIMODAL__URI_PROXY`
+(`http://[user:pass@]proxy.corp:3128`). The proxy then resolves and
+connects, so the server can no longer pin the address: a host that
+resolves locally is still checked, one that does not is left to the proxy,
+and what the proxy can reach decides what a uri can reach. Use an egress
+proxy that refuses private addresses.
+
+A proxy tool in fake-ip mode (Clash, Surge and the like with TUN enabled)
+answers every name with an address in `198.18.0.0/15`, a reserved range, so
+every uri is refused. Listing `198.18.0.0/15` in `uri_allow_hosts` lets the
+fetches through and hands the address check to that tool; keep it to a
+machine only you can call.
 
 **Prefer `uri` for anything large.** A multi-MB base64 blob becomes
 multi-MB of SQLite buffer text for the buffer's lifetime and slows
@@ -228,12 +253,11 @@ optional allowlist:
 
 Guardrails (a violation surfaces as `415`):
 
-- the resolved path (symlinks followed) must be an existing regular file;
-- size ≤ `EVEROS_MULTIMODAL__FILE_URI_MAX_BYTES` (default 50 MiB);
-- if `EVEROS_MULTIMODAL__FILE_URI_ALLOW_DIRS` is set, the path must lie
-  within one of the listed roots (unset = any readable file, the
-  local-first default — confine this when exposing the API beyond
-  loopback).
+- `file://` is off until `EVEROS_MULTIMODAL__FILE_URI_ALLOW_DIRS` lists at
+  least one directory, and the resolved path (symlinks followed) must lie
+  within one of them;
+- the path must be an existing regular file;
+- size ≤ `EVEROS_MULTIMODAL__FILE_URI_MAX_BYTES` (default 50 MiB).
 
 ### Calling from Python (plain HTTP)
 
@@ -275,7 +299,10 @@ containers and CI).
 | `api_key` | — (required) | API key for the endpoint above |
 | `max_concurrency` | `4` | Cap on parallel multimodal calls within one extraction |
 | `file_uri_max_bytes` | `52428800` (50 MiB) | Max size of a `file://` asset |
-| `file_uri_allow_dirs` | `[]` (any) | Allowlisted base dirs for `file://` URIs |
+| `file_uri_allow_dirs` | `[]` (off) | Base dirs `file://` URIs may be read from; empty refuses them |
+| `uri_allow_hosts` | `[]` | Host names and CIDR networks an `http(s)` URI may reach although private; empty fetches public addresses only |
+| `uri_max_bytes` | `52428800` (50 MiB) | Max size of a fetched `http(s)` body |
+| `uri_proxy` | unset | HTTP proxy `http(s)` URIs are fetched through; unset connects directly and ignores `HTTP_PROXY` / `HTTPS_PROXY` |
 
 ## Errors and limits
 

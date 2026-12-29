@@ -8,15 +8,16 @@ import re
 from collections.abc import Collection
 from typing import Final
 
-from everos.component.utils.datetime import ensure_utc, to_timestamp_ms
-from everos.infra.persistence.predicate import (
+from everos.core.utils.datetime import ensure_utc, to_timestamp_ms
+from everos.memory.ports.query import (
     All,
     AnyOf,
+    ArrayHasAny,
     Comparison,
     Contains,
+    Filter,
     In,
     IsNull,
-    Predicate,
     Scalar,
 )
 
@@ -32,7 +33,7 @@ _OPERATORS: Final[dict[str, str]] = {
 
 
 def render_predicate(
-    predicate: Predicate | None,
+    predicate: Filter | None,
     *,
     datetime_fields: Collection[str] = (),
     vector_fields: Collection[str] = (),
@@ -53,6 +54,12 @@ def render_predicate(
             f"array_contains({_field(predicate.field, datetime_fields)}, "
             f"{_literal(predicate.value)})"
         )
+    if isinstance(predicate, ArrayHasAny):
+        values = ", ".join(_literal(value) for value in predicate.values)
+        return (
+            f"array_contains_any({_field(predicate.field, datetime_fields)}, "
+            f"[{values}])"
+        )
     if isinstance(predicate, IsNull):
         if predicate.field in vector_fields:
             return f"{_field(predicate.field, ())}__present == false"
@@ -65,7 +72,7 @@ def render_predicate(
 
 
 def _render_group(
-    children: tuple[Predicate, ...],
+    children: tuple[Filter, ...],
     operator: str,
     datetime_fields: Collection[str],
     vector_fields: Collection[str],

@@ -1,0 +1,95 @@
+# Publishes `everos-mcp` (from `plugins/mcp`) to PyPI via Trusted Publishing
+# (OIDC) and drafts a matching GitHub Release.
+#
+# Uses namespaced tags (`mcp-vX.Y.Z`, plus PEP 440 pre-releases such as
+# `mcp-vX.Y.Zrc1`) so releases never collide with core EverOS (`vX.Y.Z`) and
+# passes `--latest=false` so GitHub `/releases/latest` stays pinned to EverOS.
+#
+# One-time setup on PyPI (project owner, cannot be done from CI):
+#   pypi.org -> everos-mcp -> Settings -> Publishing -> add a trusted publisher:
+#   owner=EverMind-AI, repo=EverOS, workflow=release-mcp.yml,
+#   environment=release.
+name: Release — everos-mcp
+
+on:
+  push:
+    tags:
+      - "mcp-v[0-9]+.[0-9]+.[0-9]+*"
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: build + publish everos-mcp to PyPI
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write # OIDC token for PyPI Trusted Publishing
+      contents: read
+    defaults:
+      run:
+        working-directory: plugins/mcp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: plugins/mcp/uv.lock
+
+      # Guard: the tag must match both pyproject.toml and __version__.
+      - name: Verify tag matches package version
+        run: |
+          version="${GITHUB_REF_NAME#mcp-v}"
+          pkg="$(grep -m1 -E '^version = ' pyproject.toml | sed -E 's/^version = "(.+)"/\1/')"
+          mod="$(sed -nE 's/^__version__ = "(.+)"/\1/p' src/everos_mcp/__init__.py)"
+          if [ "$version" != "$pkg" ] || [ "$version" != "$mod" ]; then
+            echo "::error::tag $GITHUB_REF_NAME ($version), pyproject $pkg and __version__ $mod must all match"
+            exit 1
+          fi
+
+      - name: Test
+        run: |
+          uv sync --dev --locked
+          uv run ruff check .
+          uv run pytest -q
+
+      - name: Build
+        run: uv build --out-dir dist
+
+      - name: Smoke-test the wheel
+        run: |
+          uv run --isolated --no-project --with dist/*.whl everos-mcp --help
+          uv run --isolated --no-project --with dist/*.whl \
+            python -c "import everos_mcp.server, everos_mcp.oauth"
+
+      - name: Publish to PyPI (Trusted Publishing)
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: plugins/mcp/dist/
+
+  github-release:
+    name: draft the GitHub Release
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#mcp-v}"
+          # Always keep `--latest=false` so plugin releases never replace core
+          # EverOS (`vX.Y.Z`) as the repository's `/releases/latest`.
+          flags="--latest=false"
+          if ! echo "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            flags="--prerelease --latest=false"
+          fi
+          # $flags is deliberately unquoted — it can carry two words.
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft $flags \
+            --title "everos-mcp $version" --generate-notes

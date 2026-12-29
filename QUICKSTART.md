@@ -44,28 +44,7 @@ source .venv/bin/activate
 You can also prefix source-checkout commands with `uv run` instead of
 activating the virtual environment.
 
-## 2. Try the standalone demo — no key required
-
-Before initialization or provider setup, run:
-
-```bash
-everos demo
-```
-
-The command asks for one memory and one recall question, then opens a local
-terminal visualizer. It is hardcoded and completely decoupled from the real
-workflow: it needs no API key, does not start or call the EverOS server, and
-does not write to your real memory root.
-
-Press `r` to replay and `q` to quit. For a copyable non-interactive preview:
-
-```bash
-everos demo --plain
-```
-
-See [docs/everos-demo.md](docs/everos-demo.md) for the visualizer's scope.
-
-## 3. Initialize EverOS
+## 2. Initialize EverOS
 
 ```bash
 everos init
@@ -82,7 +61,7 @@ This creates two files under the default memory root:
 To use another root, run `everos init --root <path>` and pass the same
 `--root <path>` to subsequent commands.
 
-## 4. Add your OpenRouter key
+## 3. Add your OpenRouter key
 
 Open `~/.everos/everos.toml`. The generated
 `[llm]` section already contains the recommended model and base URL; replace
@@ -99,7 +78,7 @@ Leave `[embedding]`, `[rerank]`, and `[multimodal]` unchanged for this
 walkthrough. Their empty keys do not prevent the server from starting; this
 setup uses keyword search.
 
-## 5. Start the server
+## 4. Start the server
 
 ```bash
 everos server start
@@ -119,7 +98,6 @@ the important fields look like this:
 {
   "status": "ok",
   "capabilities": {
-    "llm": true,
     "embed": false,
     "rerank": false
   },
@@ -142,7 +120,46 @@ cascade readiness.
 > encounter file-descriptor errors, run `ulimit -n 4096` in the same shell
 > before starting the server.
 
-## 6. Add a conversation
+## 5. Use the CLI or Python SDK (fastest path)
+
+With the server running, you can inspect status, save memories, and search directly
+from the CLI (pass `--root <path>` if you initialized a non-default root):
+
+```bash
+everos status
+everos add "I love climbing in Yosemite every spring." --user alice --flush
+# Allow a brief moment for the background cascade worker to index the new Markdown file
+everos search "Where does Alice like to climb?" --user alice --method keyword
+```
+
+Or use the built-in Python SDK (`EverOS` / `AsyncEverOS`) — including drop-in
+OpenAI wrapping for OpenRouter, OpenAI, Ollama, DeepSeek, or any compatible SDK:
+
+```python
+import os
+import time
+from everos import EverOS
+from openai import OpenAI
+
+with EverOS(user_id="alice") as mem:
+    mem.add("I love climbing in Yosemite every spring.", flush=True)
+    time.sleep(1)  # wait briefly for cascade to index the extracted Markdown
+    hits = mem.search("climbing", method="keyword")
+    print(hits.format_context())
+
+    # Automatic recall + capture on any OpenAI-compatible client (e.g. OpenRouter):
+    llm = OpenAI(
+        base_url="https://openrouter.ai/api/v1",
+        api_key=os.environ["OPENROUTER_API_KEY"],
+    )
+    client = mem.wrap_openai(llm, method="keyword")
+    reply = client.chat.completions.create(
+        model="openai/gpt-4.1-mini",
+        messages=[{"role": "user", "content": "Where should I climb this spring?"}],
+    )
+```
+
+## 6. Or call the HTTP API directly
 
 Business endpoints live under `/api/v2`. The `/api/v1` prefix remains a legacy
 compatibility alias, but new integrations should use `/api/v2`.
@@ -221,8 +238,7 @@ Your extracted memory is a normal Markdown file under the memory root:
 │       ├── users/alice/
 │       │   ├── user.md
 │       │   ├── episodes/
-│       │   ├── .atomic_facts/
-│       │   └── .foresights/
+│       │   └── .atomic_facts/
 │       ├── agents/<agent_id>/
 │       │   ├── agent.md
 │       │   ├── .cases/
@@ -267,9 +283,6 @@ Press `Ctrl+C` in the server terminal.
 - Partition memory with `app_id` and `project_id`.
 - Explore the full API contract in [docs/openapi.json](docs/openapi.json).
 - Configure advanced retrieval in the generated `everos.toml`.
-- Run `everos demo --live` after starting a server with embedding configured;
-  unlike the standalone demo in step 2, live mode calls the real API and uses
-  hybrid search.
 - Read [docs/architecture.md](docs/architecture.md) and
   [docs/storage_layout.md](docs/storage_layout.md).
 - Set up multimodal ingestion with [docs/multimodal.md](docs/multimodal.md).

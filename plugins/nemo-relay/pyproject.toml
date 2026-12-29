@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "everos-nemo-relay"
+version = "0.1.0"
+description = "Official EverOS long-term memory plugin for NVIDIA NeMo Relay (gRPC worker + Python SDK)"
+readme = "README.md"
+license = "Apache-2.0"
+authors = [{ name = "EverMind AI", email = "service@evermind.ai" }]
+requires-python = ">=3.11"
+dependencies = [
+    "nemo-relay-plugin>=1.0.0,<2",
+    "httpx>=0.27.0,<1",
+]
+keywords = [
+    "everos",
+    "evermind",
+    "nemo-relay",
+    "nvidia",
+    "agent-memory",
+    "long-term-memory",
+    "ai-agents",
+    "middleware",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries",
+]
+
+[project.optional-dependencies]
+sdk = [
+    "nemo-relay>=1.0.0,<2",
+]
+
+[project.urls]
+Homepage = "https://evermind.ai"
+Documentation = "https://docs.evermind.ai"
+Repository = "https://github.com/EverMind-AI/EverOS"
+Issues = "https://github.com/EverMind-AI/EverOS/issues"
+Source = "https://github.com/EverMind-AI/EverOS/tree/main/plugins/nemo-relay"
+
+[project.scripts]
+everos-nemo-relay-worker = "everos_nemo_relay.worker:cli_main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["everos_nemo_relay"]
+
+[dependency-groups]
+dev = [
+    "nemo-relay>=1.0.0,<2",
+    "pytest>=8",
+    "pytest-asyncio>=0.26",
+    "ruff>=0.6",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

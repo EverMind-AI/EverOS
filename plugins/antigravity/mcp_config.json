@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "everos": {
+      "serverUrl": "https://everos-mcp.evermind.ai/mcp"
+    }
+  }
+}

@@ -128,6 +128,22 @@ async def test_batching_offsets_indices(monkeypatch: pytest.MonkeyPatch) -> None
     assert sorted(r.index for r in results) == [0, 1, 2]
 
 
+async def test_negative_index_cannot_reach_the_previous_batch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        docs = json.loads(req.content)["input"]["documents"]
+        indices = [1, 0] if len(docs) == 2 else [-1]
+        return _ok_response([{"index": i, "relevance_score": 0.5} for i in indices])
+
+    _patch_httpx(monkeypatch, handler)
+    p = DashScopeRerankProvider(
+        model="gte-rerank-v2", api_key="k", base_url="https://x.test", batch_size=2
+    )
+    with pytest.raises(RerankError, match="indices"):
+        await p.rerank("q", ["a", "b", "c"])
+
+
 async def test_4xx_raises_immediately(monkeypatch: pytest.MonkeyPatch) -> None:
     state = {"calls": 0}
 

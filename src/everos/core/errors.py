@@ -15,7 +15,27 @@ them and maps them to aligned HTTP responses.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import StrEnum
+from typing import Literal
+
+from everos.config import missing_config_error
+
+
+@dataclass(frozen=True, slots=True)
+class UpstreamErrorDetail:
+    """Diagnostic detail, masked by the provider before construction.
+
+    HTTP translation may use the status without changing exception classes or
+    internal retry policy. Mask the complete message before this class caps it.
+    """
+
+    service: Literal["llm", "embedding", "rerank"]
+    status: int | None
+    message: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "message", self.message[:500])
 
 
 class ErrorCode(StrEnum):
@@ -37,6 +57,12 @@ class ErrorCode(StrEnum):
     CONFIGURATION_ERROR = "CONFIGURATION_ERROR"
     INTERNAL_ERROR = "INTERNAL_ERROR"
     PROVIDER_NOT_CONFIGURED = "PROVIDER_NOT_CONFIGURED"
+    PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE"
+    QUEUE_SATURATED = "QUEUE_SATURATED"
+    SESSION_BUSY = "SESSION_BUSY"
+    PURGE_IN_PROGRESS = "PURGE_IN_PROGRESS"
+    CROSS_SITE_REFUSED = "CROSS_SITE_REFUSED"
+    PURGE_NONCE_INVALID = "PURGE_NONCE_INVALID"
 
 
 # ---------------------------------------------------------------------------
@@ -77,8 +103,20 @@ class DuplicateDocumentError(ConflictError):
     """A document with the same identifier already exists."""
 
 
+class ArchiveConflictError(ConflictError):
+    """An archive export or import conflicts with existing filesystem state."""
+
+
 class InvalidInputError(DomainError):
     """Input does not meet domain rules."""
+
+
+class ArchiveIntegrityError(InvalidInputError):
+    """A portable memory archive failed format, layout, checksum, or count checks."""
+
+
+class ArchiveRebuildError(ArchiveIntegrityError):
+    """Restored Markdown is in place, but rebuilding the derived index failed."""
 
 
 class ExtractionEmptyError(InvalidInputError):
@@ -87,6 +125,19 @@ class ExtractionEmptyError(InvalidInputError):
 
 class FilterError(InvalidInputError):
     """A caller-supplied filter expression is invalid or malformed."""
+
+
+class SessionBufferQuarantinedError(InvalidInputError):
+    """The session's buffered messages were set aside after repeated failures.
+
+    Boundary detection answered, but with an unusable reply, on several
+    consecutive calls for one session: the buffer holds something the model
+    cannot segment. Rather than fail every later call on that session for
+    good, the stage moves the buffer (and this call's messages) to the
+    ``quarantine`` track and lets the session continue. Infrastructure
+    failures (no quota, network) are not counted: those are transient and
+    propagate as :class:`ExternalServiceError` instead.
+    """
 
 
 class EmbeddingInputError(InvalidInputError):
@@ -105,6 +156,12 @@ class EmbeddingInputError(InvalidInputError):
     before the embedding can ever succeed.
     """
 
+    def __init__(
+        self, *args: object, upstream: UpstreamErrorDetail | None = None
+    ) -> None:
+        super().__init__(*args)
+        self.upstream = upstream
+
 
 class PathTraversalError(DomainError):
     """A write target resolved outside the configured memory root.
@@ -122,6 +179,55 @@ class UnsupportedModalityError(DomainError):
 
     Wraps everalgo's ``NotImplementedError`` / dispatch ``ValueError`` so
     the caller gets a stable 415 instead of a raw 500.
+    """
+
+
+class PayloadTooLargeError(DomainError):
+    """An ``async_mode`` memorize request exceeds ``max_payload_bytes``.
+
+    The batch was **not** accepted. The API layer maps it to HTTP 413; the
+    caller should split the batch or send it synchronously.
+    """
+
+
+class QueueSaturatedError(DomainError):
+    """The async memorize queue is at its per-session or global cap.
+
+    The batch was **not** accepted. The API layer maps it to HTTP 429; the
+    caller must retry later or buffer the batch itself -- never drop it.
+    """
+
+
+class SessionBusyError(DomainError):
+    """A memory deletion found its session still being memorized.
+
+    Nothing was deleted. The API layer maps it to HTTP 503 ``SESSION_BUSY``;
+    the caller retries later.
+    """
+
+
+class PurgeInProgressError(DomainError):
+    """A write named the app / project a running purge is clearing.
+
+    Nothing was written. The API layer maps it to HTTP 409
+    ``PURGE_IN_PROGRESS``; the message names the job to poll, and the caller
+    resends once that job has ended.
+    """
+
+
+class PurgeNonceInvalidError(DomainError):
+    """A purge confirmation named an unknown, expired or already-used nonce.
+
+    Nothing was deleted. The API layer maps it to HTTP 404
+    ``PURGE_NONCE_INVALID``; the caller requests a new nonce.
+    """
+
+
+class DeletionIncompleteError(AppError):
+    """A memory deletion failed after it had started removing things.
+
+    Part of the scope may be gone. Sending the same request again finishes
+    it. The API layer maps it to HTTP 500.
     """
 
 
@@ -145,6 +251,12 @@ class VectorStoreError(InfrastructureError):
 class ExternalServiceError(InfrastructureError):
     """An external service (LLM, embedding, rerank) returned an error or timed out."""
 
+    def __init__(
+        self, *args: object, upstream: UpstreamErrorDetail | None = None
+    ) -> None:
+        super().__init__(*args)
+        self.upstream = upstream
+
 
 class VectorStoreBusyError(ExternalServiceError):
     """A LanceDB table's write lock could not be taken, or the critical
@@ -155,6 +267,14 @@ class VectorStoreBusyError(ExternalServiceError):
     contended or slow table is exactly the transient condition retrying is
     for. Under :class:`VectorStoreError` the row would be marked permanently
     failed and need a manual ``cascade fix``.
+    """
+
+
+class MemoryRootLockedError(InfrastructureError):
+    """Another process holds this memory root's exclusive lock.
+
+    A running ``everos server`` (or an exclusive CLI command) holds it; the
+    caller stops that process first or tries again later.
     """
 
 
@@ -192,6 +312,15 @@ class MultimodalNotEnabledError(CapabilityError):
     """
 
 
+class TokenizerAssetError(CapabilityError):
+    """The token-counting encoding the algorithm library needs is unavailable.
+
+    Raised at startup when tiktoken's ``o200k_base`` encoding can neither be
+    read from its cache nor downloaded (offline host, TLS interception).
+    Admin action: allow the one-time download, or ship the cached file.
+    """
+
+
 # ---------------------------------------------------------------------------
 # Configuration branch — misconfiguration detected at runtime
 # ---------------------------------------------------------------------------
@@ -205,6 +334,15 @@ class ConfigurationError(AppError):
     """
 
 
+class SchemaMigrationIncompleteError(AppError):
+    """A schema migration was started but never marked applied.
+
+    The ledger is the authority for migration progress. The startup error names
+    the migration and its previous failure so an operator can inspect the
+    database instead of guessing from a raw SQLite exception.
+    """
+
+
 class IndexSchemaMismatchError(ConfigurationError):
     """Base for "the stored index does not match the current configuration".
 
@@ -213,6 +351,15 @@ class IndexSchemaMismatchError(ConfigurationError):
     because there is no online migration. The common base exists so the CLI
     can render the message without importing a concrete backend -- importing
     the Milvus one would drag in an optional extra.
+    """
+
+
+class IndexRebuildIncompleteError(ConfigurationError):
+    """The rebuilt index still has pending or failed rows.
+
+    The command must not report success: the index does not yet reflect every
+    markdown source, and the operator needs the queue summary to decide
+    whether to retry or inspect the failing files.
     """
 
 
@@ -260,11 +407,6 @@ class ProviderNotConfiguredError(ConfigurationError):
         feature: str | None = None,
         alternative_hint: str | None = None,
     ) -> None:
-        # Lazy import: `config_hints` -> `core.persistence` -> `core.persistence
-        # .markdown.writer` imports `PathTraversalError` from this module, so a
-        # module-level import here would be circular.
-        from everos.component.utils.config_hints import missing_config_error
-
         self.provider = provider
         self.feature = feature
         self.alternative_hint = alternative_hint
@@ -285,3 +427,14 @@ class ProviderNotConfiguredError(ConfigurationError):
 # Renamed in v0.2 — old names kept for external consumers.
 DocumentAlreadyExistsError = DuplicateDocumentError
 ValidationError = InvalidInputError
+
+
+class LLMNotConfiguredError(RuntimeError):
+    """Raised when an LLM section is missing ``api_key`` or ``base_url``.
+
+    A ``RuntimeError`` rather than an ``AppError``: it is raised while the
+    application is assembled and by use cases that need a model. The HTTP
+    API answers it with 422 ``PROVIDER_NOT_CONFIGURED``, like
+    :class:`ProviderNotConfiguredError`. It lives here so a use case can
+    raise it without depending on the LLM provider package.
+    """

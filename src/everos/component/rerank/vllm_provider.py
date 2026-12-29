@@ -36,18 +36,26 @@ the :class:`RerankProvider` contract regardless of server behaviour.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from contextlib import AsyncExitStack
 from typing import Any
 
 import httpx
 
+from everos.core.utils.redact import mask_secrets, safe_exception_cause
+
+from ._connection import (
+    append_rerank_path,
+    post_rerank_request,
+    prepare_rerank_headers,
+)
 from ._errors import (
     backoff_sleep,
     retries_exhausted_error,
     transport_error,
     upstream_http_error,
 )
-from .protocol import RerankResult, RerankServiceError
+from .protocol import RerankResult, RerankServiceError, offset_chunk
 
 
 class VllmRerankProvider:
@@ -65,6 +73,9 @@ class VllmRerankProvider:
         max_retries: Soft retry count on transport errors / 5xx.
         batch_size: Cap on documents per request.
         max_concurrent: Cap on in-flight requests across all batches.
+        http_client: Optional borrowed HTTP client, left open after each request.
+        headers: Custom headers for a named endpoint. Named requests use
+            their selected credentials even when borrowing an HTTP client.
     """
 
     def __init__(
@@ -77,11 +88,21 @@ class VllmRerankProvider:
         max_retries: int = 3,
         batch_size: int = 10,
         max_concurrent: int = 5,
+        http_client: httpx.AsyncClient | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> None:
+        self._headers, self._secrets = prepare_rerank_headers(
+            api_key=api_key,
+            base_url=base_url,
+            provider_headers=headers,
+            http_client=http_client,
+            legacy_bearer=False,
+        )
         self._model = model
-        self._api_key = api_key
-        self._url = f"{base_url.rstrip('/')}/rerank"
+        self._named = headers is not None
+        self._url = append_rerank_path(base_url, "/rerank", named=self._named)
         self._timeout = timeout
+        self._http_client = http_client
         self._max_retries = max_retries
         self._batch_size = batch_size
         self._semaphore = asyncio.Semaphore(max_concurrent)
@@ -111,10 +132,8 @@ class VllmRerankProvider:
             *(self._score_chunk(query, docs) for _, docs in chunks)
         )
         scored: list[RerankResult] = []
-        for (offset, _), partial in zip(chunks, chunk_results, strict=True):
-            scored.extend(
-                RerankResult(index=offset + r.index, score=r.score) for r in partial
-            )
+        for (offset, docs), partial in zip(chunks, chunk_results, strict=True):
+            scored.extend(offset_chunk(partial, offset=offset, size=len(docs)))
         scored.sort(key=lambda r: r.score, reverse=True)
         return scored
 
@@ -126,39 +145,51 @@ class VllmRerankProvider:
             "query": query,
             "documents": documents,
         }
-        headers: dict[str, str] = {"Content-Type": "application/json"}
-        if self._api_key:
-            headers["Authorization"] = f"Bearer {self._api_key}"
-
         async with self._semaphore:
+            response: httpx.Response | None = None
             for attempt in range(self._max_retries + 1):
                 try:
-                    async with httpx.AsyncClient(timeout=self._timeout) as client:
-                        response = await client.post(
-                            self._url, json=payload, headers=headers
+                    async with AsyncExitStack() as stack:
+                        client = self._http_client or await stack.enter_async_context(
+                            httpx.AsyncClient(timeout=self._timeout)
+                        )
+                        response = await post_rerank_request(
+                            client,
+                            self._url,
+                            payload=payload,
+                            headers=self._headers,
+                            named=self._named,
                         )
                 except httpx.HTTPError as exc:
                     if attempt == self._max_retries:
-                        raise transport_error("vLLM", exc) from exc
+                        raise transport_error(
+                            "vLLM", exc, self._secrets
+                        ) from safe_exception_cause(exc, self._secrets)
                     continue
 
                 if response.status_code == 200:
-                    return _parse_rerank_results(response.json())
+                    return _parse_rerank_results(response.json(), self._secrets)
 
                 if response.status_code >= 500 or response.status_code == 429:
                     if attempt == self._max_retries:
-                        raise upstream_http_error("vLLM", response)
+                        raise upstream_http_error("vLLM", response, self._secrets)
                     await backoff_sleep(attempt)
                     continue
-                raise upstream_http_error("vLLM", response)
+                raise upstream_http_error("vLLM", response, self._secrets)
 
-            raise retries_exhausted_error("vLLM", self._max_retries)
+            raise retries_exhausted_error(
+                "vLLM", self._max_retries, response=response, secrets=self._secrets
+            )
 
 
-def _parse_rerank_results(body: dict[str, Any]) -> list[RerankResult]:
+def _parse_rerank_results(
+    body: dict[str, Any], secrets: Sequence[str] = ()
+) -> list[RerankResult]:
     items = body.get("results")
     if not isinstance(items, list):
-        raise RerankServiceError(f"vLLM rerank response missing results: {body!r}")
+        raise RerankServiceError(
+            f"vLLM rerank response missing results: {mask_secrets(repr(body), secrets)}"
+        )
     parsed: list[RerankResult] = []
     for item in items:
         try:
@@ -170,6 +201,6 @@ def _parse_rerank_results(body: dict[str, Any]) -> list[RerankResult]:
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise RerankServiceError(
-                f"malformed rerank result entry: {item!r}"
-            ) from exc
+                f"malformed rerank result entry: {mask_secrets(repr(item), secrets)}"
+            ) from safe_exception_cause(exc, secrets, text=repr(item))
     return parsed

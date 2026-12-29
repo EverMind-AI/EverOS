@@ -115,6 +115,24 @@ async def test_batching_offsets_indices(monkeypatch: pytest.MonkeyPatch) -> None
     assert sorted(r.index for r in results) == [0, 1, 2]
 
 
+@pytest.mark.parametrize("indices", [[0, 2], [0, 0], [0], [0, 1, 1]])
+async def test_invalid_chunk_indices(
+    monkeypatch: pytest.MonkeyPatch, indices: list[int]
+) -> None:
+    """A bad first batch must not assign a score to the next batch."""
+    import json
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        docs = json.loads(req.content)["documents"]
+        local = indices if len(docs) == 2 else [0]
+        return _ok_response([{"index": i, "relevance_score": 0.5} for i in local])
+
+    _patch_httpx(monkeypatch, handler)
+    p = VllmRerankProvider(model="m", api_key="", base_url="http://x/v1", batch_size=2)
+    with pytest.raises(RerankServiceError, match="indices"):
+        await p.rerank("q", ["a", "b", "c"])
+
+
 async def test_4xx_raises_immediately(monkeypatch: pytest.MonkeyPatch) -> None:
     state = {"calls": 0}
 

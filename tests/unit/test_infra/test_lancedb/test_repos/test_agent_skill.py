@@ -9,17 +9,19 @@ across these methods is covered separately in
 
 from __future__ import annotations
 
+import random
 from pathlib import Path
 
+import lancedb
 import pytest
 
 from everos.infra.persistence.lancedb import (
     AgentSkill as LanceAgentSkill,
 )
-from everos.infra.persistence.lancedb import (
-    agent_skill_repo,
-    lancedb_manager,
-)
+from everos.infra.persistence.lancedb._base.indexes import ensure_vector_indexes
+from everos.infra.persistence.lancedb._repos.agent_skill import _AgentSkillRepo
+from tests.fakes import arrow_schema
+from tests.fakes.storage import Storage
 
 
 def _skill_row(
@@ -50,20 +52,20 @@ def _skill_row(
 
 
 @pytest.fixture
-async def _real_lancedb(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+async def _real_lancedb(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, storage: Storage
+):
     """Spin up a clean LanceDB rooted under ``tmp_path`` for one test."""
     monkeypatch.setenv("EVEROS_ROOT", str(tmp_path))
-    lancedb_manager._conn = None
-    lancedb_manager._tables.clear()
     yield
-    await lancedb_manager.dispose_connection()
+    await storage.lance.close()
 
 
 async def test_count_in_cluster_isolates_owner_and_cluster(
-    _real_lancedb: None,
+    _real_lancedb: None, storage: Storage
 ) -> None:
     """``count_in_cluster`` returns only rows matching both filters."""
-    await agent_skill_repo.upsert(
+    await storage.repos.agent_skill.upsert(
         [
             _skill_row(name="s1", owner_id="a", cluster_id="cl_x", vector=[0.1] * 1024),
             _skill_row(name="s2", owner_id="a", cluster_id="cl_x", vector=[0.2] * 1024),
@@ -83,15 +85,17 @@ async def test_count_in_cluster_isolates_owner_and_cluster(
     )
 
     assert (
-        await agent_skill_repo.count_in_cluster(owner_id="a", cluster_id="cl_x")
+        await storage.repos.agent_skill.count_in_cluster(
+            owner_id="a", cluster_id="cl_x"
+        )
     ) == 2
 
 
 async def test_find_in_cluster_returns_typed_rows_no_ranking(
-    _real_lancedb: None,
+    _real_lancedb: None, storage: Storage
 ) -> None:
     """Scalar fetch within one cluster; capped at ``limit`` regardless of order."""
-    await agent_skill_repo.upsert(
+    await storage.repos.agent_skill.upsert(
         [
             _skill_row(name="s1", owner_id="a", cluster_id="cl_x", vector=[0.1] * 1024),
             _skill_row(name="s2", owner_id="a", cluster_id="cl_x", vector=[0.2] * 1024),
@@ -105,7 +109,7 @@ async def test_find_in_cluster_returns_typed_rows_no_ranking(
         ]
     )
 
-    got = await agent_skill_repo.find_in_cluster(
+    got = await storage.repos.agent_skill.find_in_cluster(
         owner_id="a", cluster_id="cl_x", limit=2
     )
     assert len(got) == 2
@@ -114,13 +118,13 @@ async def test_find_in_cluster_returns_typed_rows_no_ranking(
 
 
 async def test_find_topk_relevant_in_cluster_ranks_by_cosine(
-    _real_lancedb: None,
+    _real_lancedb: None, storage: Storage
 ) -> None:
     """LanceDB native ``nearest_to + distance_type('cosine')`` ordering."""
     near = [1.0] + [0.0] * 1023
     far = [0.0] * 1023 + [1.0]
     medium = [0.7, 0.7] + [0.0] * 1022
-    await agent_skill_repo.upsert(
+    await storage.repos.agent_skill.upsert(
         [
             _skill_row(name="near", owner_id="a", cluster_id="cl_x", vector=near),
             _skill_row(name="far", owner_id="a", cluster_id="cl_x", vector=far),
@@ -132,22 +136,70 @@ async def test_find_topk_relevant_in_cluster_ranks_by_cosine(
         ]
     )
 
-    got = await agent_skill_repo.find_topk_relevant_in_cluster(
+    got = await storage.repos.agent_skill.find_topk_relevant_in_cluster(
         owner_id="a", cluster_id="cl_x", query_vector=near, top_k=2
     )
     assert [s.name for s in got] == ["near", "medium"]
 
 
 async def test_find_topk_relevant_in_cluster_raises_on_empty_vector(
-    _real_lancedb: None,
+    _real_lancedb: None, storage: Storage
 ) -> None:
     """Empty ``query_vector`` is a caller-side error — the repo refuses."""
-    await agent_skill_repo.upsert(
+    await storage.repos.agent_skill.upsert(
         [
             _skill_row(name="s1", owner_id="a", cluster_id="cl_x", vector=[0.1] * 1024),
         ]
     )
     with pytest.raises(ValueError, match="query_vector must be non-empty"):
-        await agent_skill_repo.find_topk_relevant_in_cluster(
+        await storage.repos.agent_skill.find_topk_relevant_in_cluster(
             owner_id="a", cluster_id="cl_x", query_vector=[], top_k=2
         )
+
+
+async def test_find_topk_relevant_in_cluster_matches_the_scan_on_an_index(
+    tmp_path: Path,
+) -> None:
+    """On an IVF_RQ index the query re-ranks its candidates on the stored
+    vectors (``VECTOR_QUERY_REFINE_FACTOR``), so its top 5 match the
+    brute-force answer. Ranked on one bit of an 8-dim vector alone they do
+    not, and dropping the re-rank fails this test. ``top_k`` 50 re-ranks 250
+    of the 300 rows."""
+    dim = 8
+    conn = await lancedb.connect_async(str(tmp_path / "lancedb"))
+    table = await conn.create_table(
+        LanceAgentSkill.TABLE_NAME, schema=arrow_schema(LanceAgentSkill, dim=dim)
+    )
+    repo = _AgentSkillRepo(table, dim=dim)
+    rng = random.Random(7)
+    rows = [
+        _skill_row(
+            name=f"s{i}",
+            owner_id="a",
+            cluster_id="cl_x",
+            vector=[rng.random() for _ in range(dim)],
+        )
+        for i in range(300)
+    ]
+    await repo.upsert(rows)
+    await ensure_vector_indexes(table, repo.index_schema, min_rows=50)
+    assert [
+        i.index_type for i in await table.list_indices() if i.columns == ["vector"]
+    ] == ["IvfRq"]
+
+    exact, got = [], []
+    for row in rows[::30]:
+        scan = await (
+            table.query()
+            .nearest_to(row.vector)
+            .distance_type("cosine")
+            .bypass_vector_index()
+            .limit(5)
+            .to_list()
+        )
+        exact.append({r["name"] for r in scan})
+        top = await repo.find_topk_relevant_in_cluster(
+            owner_id="a", cluster_id="cl_x", query_vector=row.vector, top_k=50
+        )
+        got.append({s.name for s in top[:5]})
+    assert got == exact

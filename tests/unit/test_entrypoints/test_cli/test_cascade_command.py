@@ -7,22 +7,20 @@ are exercised by integration tests. Here we cover:
 - ``--help`` exit codes
 - ``_resolve_relative`` (path arithmetic vs. memory root)
 - ``_print_failed_table`` (formatting of failed rows)
-- ``_build_orchestrator`` soft-build (embedding optional)
 """
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 import typer
-from sqlmodel import SQLModel
 from typer.testing import CliRunner
 
 from everos.entrypoints.cli.commands import cascade as cascade_mod
-from everos.infra.persistence.sqlite import dispose_engine, get_engine
+from everos.service import build_application
 
 
 def test_app_registers_expected_commands() -> None:
@@ -39,6 +37,13 @@ def test_help_exits_zero() -> None:
     assert "rebuild" in result.stdout
 
 
+def test_status_help_lists_duplicates_flag() -> None:
+    result = CliRunner().invoke(cascade_mod.app, ["status", "--help"])
+    assert result.exit_code == 0
+    # rich may colour the help and split `--duplicates` around escapes.
+    assert "--duplicates" in re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+
+
 def test_resolve_relative_under_root(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -47,7 +52,8 @@ def test_resolve_relative_under_root(
 
     load_settings.cache_clear()
 
-    rel = cascade_mod._resolve_relative(tmp_path / "users" / "u1" / "x.md")
+    ops = build_application(load_settings()).ops
+    rel = cascade_mod._resolve_relative(ops, tmp_path / "users" / "u1" / "x.md")
     assert rel == "users/u1/x.md"
 
 
@@ -61,7 +67,7 @@ def test_resolve_relative_outside_root_raises(
 
     other = tmp_path / "somewhere-else.md"
     with pytest.raises(typer.BadParameter, match="not under memory root"):
-        cascade_mod._resolve_relative(other)
+        cascade_mod._resolve_relative(build_application(load_settings()).ops, other)
 
 
 @dataclass
@@ -103,40 +109,54 @@ def test_print_failed_table_formats_rows(capsys: pytest.CaptureFixture[str]) -> 
     assert "md_path" in out and "retries" in out
 
 
-# ── _build_orchestrator soft-build (embedding optional) ─────────────────────
+def _forbid_index_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    from everos.service import OpsService
+
+    async def forbidden(*args: object, **kwargs: object) -> None:
+        raise AssertionError("index_session must not run for a half-imported root")
+
+    monkeypatch.setattr(OpsService, "index_session", forbidden)
 
 
-@pytest.fixture(autouse=True)
-def _clear_capability_singleton(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ensure each test starts with a fresh capability lookup."""
-    import everos.component.embedding.accessor as acc
-
-    monkeypatch.setattr(acc, "_capability", None)
-
-
-@pytest.fixture
-async def sqlite_schema_cli(
+def test_status_refuses_an_interrupted_archive_root(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> AsyncIterator[None]:
-    """Create the SQLite schema for _build_orchestrator tests."""
-    monkeypatch.setenv("EVEROS_ROOT", str(tmp_path))
-    await dispose_engine()
-    engine = get_engine()
-    async with engine.begin() as conn:
-        await conn.run_sync(SQLModel.metadata.create_all)
-    yield
-    await dispose_engine()
-
-
-async def test_build_orchestrator_without_embedding(
-    sqlite_schema_cli: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """_build_orchestrator succeeds when embedding is unconfigured (soft-build)."""
-    monkeypatch.setenv("EVEROS_EMBEDDING__MODEL", "")  # simulate missing
-    from everos.entrypoints.cli.commands.cascade import _build_orchestrator
-    from everos.memory.cascade import CascadeOrchestrator
+    """The real CLI path must check the marker before opening storage."""
+    from everos.config import load_settings
 
-    # Should NOT raise TypeError about missing embedder kwarg
-    orchestrator = _build_orchestrator()
-    assert orchestrator is not None
-    assert isinstance(orchestrator, CascadeOrchestrator)
+    root = tmp_path / "root"
+    (root / ".tmp").mkdir(parents=True)
+    (root / ".tmp" / ".archive-import-in-progress").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("EVEROS_ROOT", str(root))
+    monkeypatch.setenv("EVEROS_LLM__API_KEY", "test-key")
+    for section in ("DECIDER", "MULTIMODAL", "EMBEDDING", "RERANK"):
+        monkeypatch.setenv(f"EVEROS_{section}__API_KEY", "")
+    load_settings.cache_clear()
+    _forbid_index_session(monkeypatch)
+
+    result = CliRunner().invoke(cascade_mod.app, ["status"])
+
+    assert result.exit_code == 3
+    assert "did not finish" in result.output
+
+
+def test_rebuild_refuses_an_interrupted_archive_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`rebuild` checks the marker before its lock probe, so map it to exit 3."""
+    from everos.config import load_settings
+
+    root = tmp_path / "root"
+    (root / ".tmp").mkdir(parents=True)
+    (root / ".tmp" / ".archive-import-in-progress").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("EVEROS_ROOT", str(root))
+    monkeypatch.setenv("EVEROS_LLM__API_KEY", "test-key")
+    for section in ("DECIDER", "MULTIMODAL", "EMBEDDING", "RERANK"):
+        monkeypatch.setenv(f"EVEROS_{section}__API_KEY", "")
+    load_settings.cache_clear()
+    _forbid_index_session(monkeypatch)
+
+    result = CliRunner().invoke(cascade_mod.app, ["rebuild", "--yes"])
+
+    assert result.exit_code == 3
+    assert "did not finish" in result.output

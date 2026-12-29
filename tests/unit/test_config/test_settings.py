@@ -144,6 +144,21 @@ def test_index_milvus_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.milvus.consistency_level == "Strong"
 
 
+def test_tokenizer_defaults_to_jieba() -> None:
+    assert load_settings().tokenizer.name == "jieba"
+
+
+def test_tokenizer_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EVEROS_TOKENIZER__NAME", "nltk")
+    assert Settings().tokenizer.name == "nltk"
+
+
+def test_unknown_tokenizer_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EVEROS_TOKENIZER__NAME", "spacy")
+    with pytest.raises(ValueError, match="tokenizer"):
+        Settings()
+
+
 def test_resolve_root_default(monkeypatch: pytest.MonkeyPatch) -> None:
     """No --root, no EVEROS_ROOT → ~/.everos."""
     monkeypatch.delenv("EVEROS_ROOT", raising=False)
@@ -157,3 +172,157 @@ def test_resolve_root_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_resolve_root_explicit() -> None:
     assert resolve_root("/custom/root") == Path("/custom/root").resolve()
+
+
+def test_memorize_async_queue_defaults_and_env_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``[memorize.async_queue]`` ships bounded defaults; two-level env wins."""
+    q = load_settings().memorize.async_queue
+    assert q.enabled is True
+    assert q.max_concurrency == 4
+    assert q.max_pending_per_session == 50
+    assert q.max_pending_total == 200
+    assert q.max_payload_bytes == 4 * 1024 * 1024
+    assert q.max_attempts == 1
+    assert q.retry_backoff_seconds == 2.0
+    assert q.max_replays == 3
+    assert q.row_retention_hours == 168.0
+
+    monkeypatch.setenv("EVEROS_MEMORIZE__ASYNC_QUEUE__MAX_PENDING_PER_SESSION", "7")
+    load_settings.cache_clear()
+    assert load_settings().memorize.async_queue.max_pending_per_session == 7
+
+
+def test_cors_origins_are_normalised_to_match_the_origin_header() -> None:
+    from everos.config.settings import ApiSettings
+
+    api = ApiSettings(
+        cors_origins=[
+            " HTTP://localhost:3000/ ",
+            "http://localhost:80",  # browsers drop the default port
+            "https://ui.example:443",
+            "https://ui.example:8443",
+        ]
+    )
+    assert api.cors_origins == [
+        "http://localhost:3000",
+        "http://localhost",
+        "https://ui.example",
+        "https://ui.example:8443",
+    ]
+
+
+def test_a_star_cors_origin_fails_at_load() -> None:
+    """``"*"`` would let every site read, write and purge: no authentication."""
+    from pydantic import ValidationError
+
+    from everos.config.settings import ApiSettings
+
+    with pytest.raises(ValidationError, match="is not allowed"):
+        ApiSettings(cors_origins=["*"])
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "localhost:3000",
+        "http://localhost:3000/app",
+        "http://x?y=1",
+        "",
+        "http://x#frag",
+        "http://user@x",
+        "ftp://x",
+    ],
+)
+def test_a_cors_origins_entry_that_is_not_an_origin_fails_at_load(
+    entry: str,
+) -> None:
+    from pydantic import ValidationError
+
+    from everos.config.settings import ApiSettings
+
+    with pytest.raises(ValidationError, match="is not an origin"):
+        ApiSettings(cors_origins=[entry])
+
+
+def test_allowed_hosts_are_lower_cased() -> None:
+    from everos.config.settings import ApiSettings
+
+    api = ApiSettings(allowed_hosts=[" Memory.Example.com ", "*"])
+    assert api.allowed_hosts == ["memory.example.com", "*"]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "memory.example.com:8443",  # the guard compares the name without port
+        "https://memory.example.com",
+        "memory.example.com/api",
+        "user@memory.example.com",
+        "",
+    ],
+)
+def test_an_allowed_hosts_entry_that_never_matches_fails_at_load(
+    entry: str,
+) -> None:
+    from pydantic import ValidationError
+
+    from everos.config.settings import ApiSettings
+
+    with pytest.raises(ValidationError, match="is not a host name"):
+        ApiSettings(allowed_hosts=[entry])
+
+
+def test_uri_proxy_is_kept_secret_and_blank_means_unset() -> None:
+    """A proxy URL can carry a password: it is masked like an API key."""
+    from everos.config.settings import MultimodalSettings
+
+    cfg = MultimodalSettings(uri_proxy=" http://u:pw@proxy.corp:3128 ")
+    assert cfg.uri_proxy is not None
+    assert cfg.uri_proxy.get_secret_value() == "http://u:pw@proxy.corp:3128"
+    assert "pw" not in repr(cfg)
+    assert MultimodalSettings(uri_proxy="").uri_proxy is None
+    assert MultimodalSettings().uri_proxy is None
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "u:s3cret@proxy.corp:3128",
+        "ftp://u:s3cret@proxy.corp:21",
+        "http://u:s3cret@proxy.corp/path",
+        "http://",
+    ],
+)
+def test_a_uri_proxy_that_is_not_a_proxy_url_fails_without_echoing_it(
+    entry: str,
+) -> None:
+    from pydantic import ValidationError
+
+    from everos.config.settings import MultimodalSettings
+
+    with pytest.raises(ValidationError, match="is not a proxy URL") as caught:
+        MultimodalSettings(uri_proxy=entry)
+    assert "s3cret" not in str(caught.value)
+
+
+def test_uri_allow_hosts_are_normalised() -> None:
+    from everos.config.settings import MultimodalSettings
+
+    cfg = MultimodalSettings(uri_allow_hosts=[" Docs.Corp ", "10.1.2.3/8", "::1"])
+    assert cfg.uri_allow_hosts == ["docs.corp", "10.0.0.0/8", "::1/128"]
+
+
+@pytest.mark.parametrize(
+    "entry", ["http://docs.corp", "docs.corp:8080", "10.0.0.0/33", "", "a b"]
+)
+def test_a_uri_allow_hosts_entry_that_would_never_match_fails_at_load(
+    entry: str,
+) -> None:
+    from pydantic import ValidationError
+
+    from everos.config.settings import MultimodalSettings
+
+    with pytest.raises(ValidationError, match="neither a host name nor a CIDR"):
+        MultimodalSettings(uri_allow_hosts=[entry])

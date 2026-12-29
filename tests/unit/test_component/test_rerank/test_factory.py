@@ -65,3 +65,14 @@ def test_vllm_with_api_key() -> None:
     )
     p = build_rerank_provider(s)
     assert isinstance(p, VllmRerankProvider)
+
+
+def test_named_route_must_be_resolved_before_constructing_client() -> None:
+    settings = RerankSettings(
+        provider_ref="lab",
+        model="ranker",
+        api_key=SecretStr("inline-key"),
+        base_url="https://rank.test",
+    )
+    with pytest.raises(ValueError, match="resolve_rerank_settings"):
+        build_rerank_provider(settings)

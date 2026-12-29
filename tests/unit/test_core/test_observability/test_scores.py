@@ -9,8 +9,13 @@ touches the search request path: ``enqueue`` is O(1) and never blocks / raises
 from __future__ import annotations
 
 import asyncio
+import base64
+from collections.abc import Awaitable, Callable
 
+import httpx
+import pytest
 from pydantic import SecretStr
+from structlog.testing import capture_logs
 
 from everos.config.settings import ObservabilitySettings
 from everos.core.observability.tracing.scores import (
@@ -24,31 +29,98 @@ from everos.core.observability.tracing.scores import (
     shutdown_score_sink,
 )
 
+_ENABLED = ObservabilitySettings(
+    enabled=True,
+    emit_recall_scores=True,
+    langfuse_public_key="pk",
+    langfuse_secret_key=SecretStr("sk"),
+    langfuse_host="https://us.cloud.langfuse.com",
+)
+
+
+@pytest.mark.parametrize("userinfo", [True, False])
+async def test_score_http_failure_logs_status_and_redacted_endpoint(
+    userinfo: bool,
+) -> None:
+    authority = "username:synthetic-password@" if userinfo else ""
+    host = f"https://{authority}example.invalid?token=synthetic-query"
+    settings = ObservabilitySettings(
+        enabled=True,
+        langfuse_host=host,
+        langfuse_public_key="public-key",
+        langfuse_secret_key=SecretStr("synthetic-secret-key"),
+    )
+    requests = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        assert request.url.password == ("synthetic-password" if userinfo else "")
+        assert "synthetic-query" in str(request.url)
+        # HTTPX uses URL userinfo for Basic auth when present, as before.
+        credentials = (
+            b"username:synthetic-password"
+            if userinfo
+            else b"public-key:synthetic-secret-key"
+        )
+        auth = base64.b64encode(credentials).decode()
+        assert request.headers["Authorization"] == f"Basic {auth}"
+        return httpx.Response(401, text="synthetic-secret-key")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        with capture_logs() as logs:
+            try:
+                assert await init_score_sink(settings, http_client=client)
+                emit_recall_scores(
+                    trace_id="tid",
+                    observation_id="oid",
+                    top_score=1.0,
+                    hit=None,
+                    method="test",
+                )
+            finally:
+                await shutdown_score_sink()
+        assert not client.is_closed
+    assert len(requests) == 1
+    assert "synthetic-" not in repr(logs)
+    started = next(log for log in logs if log["event"] == "recall_score_sink_started")
+    failed = next(log for log in logs if log["event"] == "recall_score_send_failed")
+    assert failed["status"] == 401
+    assert failed["error"] == "HTTPStatusError"
+    assert "example.invalid" in failed["endpoint"]
+    assert "example.invalid" in started["endpoint"]
+    assert not failed.get("exc_info")
+
+
+def _capture(into: list[dict]) -> Callable[[dict], Awaitable[None]]:
+    async def sender(payload: dict) -> None:
+        into.append(payload)
+
+    return sender
+
+
+def _emit_one() -> None:
+    emit_recall_scores(
+        trace_id="tid", observation_id="oid", top_score=1.0, hit=None, method="m"
+    )
+
 
 async def test_init_score_sink_tears_down_previous() -> None:
     """Re-init without an intervening shutdown must not leak the previous
-    sink's worker task + httpx client: the old sink is stopped first."""
-    settings = ObservabilitySettings(
-        enabled=True,
-        emit_recall_scores=True,
-        langfuse_public_key="pk",
-        langfuse_secret_key=SecretStr("sk"),
-        langfuse_host="https://us.cloud.langfuse.com",
-    )
-    from everos.core.observability.tracing import scores as scores_mod
-
+    sink: the old sink is stopped -- its queue drained -- before the new one
+    takes over."""
+    first: list[dict] = []
+    second: list[dict] = []
     try:
-        assert await init_score_sink(settings) is True
-        first = scores_mod._sink
-        assert first is not None and first._task is not None
+        assert await init_score_sink(_ENABLED, sender=_capture(first)) is True
+        _emit_one()
 
-        assert await init_score_sink(settings) is True
-        # The previous sink was torn down (stop() nulls its task) and a new
-        # sink installed in its place.
-        assert first._task is None
-        assert scores_mod._sink is not first
+        assert await init_score_sink(_ENABLED, sender=_capture(second)) is True
+        assert len(first) == 1
+        _emit_one()
     finally:
         await shutdown_score_sink()
+    assert len(first) == 1
+    assert len(second) == 1
 
 
 async def test_worker_sends_payload_in_langfuse_shape() -> None:
@@ -106,21 +178,12 @@ async def test_worker_forwards_score_metadata() -> None:
 
 async def _emitted(**kwargs: object) -> list[dict]:
     """Install a capturing sink, run ``emit_recall_scores``, return the payloads."""
-    from everos.core.observability.tracing import scores as scores_mod
-
     sent: list[dict] = []
-
-    async def sender(payload: dict) -> None:
-        sent.append(payload)
-
-    sink = RecallScoreSink(sender=sender, max_queue=10)
-    sink.start()
-    previous, scores_mod._sink = scores_mod._sink, sink
+    await init_score_sink(_ENABLED, sender=_capture(sent))
     try:
         emit_recall_scores(**kwargs)  # type: ignore[arg-type]
-        await sink.stop()  # drains before returning
     finally:
-        scores_mod._sink = previous
+        await shutdown_score_sink()  # drains before returning
     return sent
 
 
@@ -155,19 +218,19 @@ async def test_uncalibrated_method_reports_raw_name_and_no_hit() -> None:
 
 
 async def test_emit_is_a_noop_without_a_sink() -> None:
-    from everos.core.observability.tracing import scores as scores_mod
+    await shutdown_score_sink()
+    _emit_one()
 
-    previous, scores_mod._sink = scores_mod._sink, None
-    try:
-        emit_recall_scores(
-            trace_id="tid",
-            observation_id="oid",
-            top_score=1.0,
-            hit=True,
-            method="hybrid",
-        )
-    finally:
-        scores_mod._sink = previous
+
+async def test_disabled_scores_install_no_sink() -> None:
+    sent: list[dict] = []
+    disabled = ObservabilitySettings(enabled=True, emit_recall_scores=False)
+
+    assert await init_score_sink(disabled, sender=_capture(sent)) is False
+    _emit_one()
+    await shutdown_score_sink()
+
+    assert sent == []
 
 
 async def test_enqueue_never_blocks_or_raises_when_full() -> None:

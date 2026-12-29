@@ -53,6 +53,20 @@ VIDEO_EXTENSIONS = frozenset(
 )
 
 
+# Manifest-required plugin icons bundled by host packagers (Dify `.difypkg`,
+# Claude Code, OpenAI Codex directory, Antigravity). Keep this list exact and
+# limited to small icon files; documentation media still belongs in releases.
+ALLOWED_PLUGIN_ICONS = frozenset(
+    {
+        "plugins/antigravity/assets/everos-logo.png",
+        "plugins/claude-code/.claude-plugin/icon.png",
+        "plugins/codex-directory/assets/everos-icon-512-square.png",
+        "plugins/dify/_assets/icon.svg",
+        "plugins/dify_cloud/_assets/icon.svg",
+    }
+)
+
+
 @dataclass(frozen=True)
 class Violation:
     path: str
@@ -65,6 +79,8 @@ def _normalise_path(path: str) -> PurePosixPath:
 
 def _violation_reason(path: str) -> str | None:
     posix_path = _normalise_path(path)
+    if posix_path.as_posix() in ALLOWED_PLUGIN_ICONS:
+        return None
     lower_parts = tuple(part.lower() for part in posix_path.parts)
     if any(part in BLOCKED_DIR_NAMES for part in lower_parts):
         return "asset/media directory"

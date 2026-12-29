@@ -7,13 +7,15 @@ render the resulting predicate in their own persistence packages.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, Final, Literal
 
-from everos.component.utils.datetime import ensure_utc, from_iso_format, from_timestamp
 from everos.core.errors import FilterError as FilterError
-from everos.infra.persistence.index import (
-    Predicate,
+from everos.core.utils.datetime import ensure_utc, from_iso_format, from_timestamp
+from everos.memory.ports import (
+    Filter,
     Scalar,
     all_of,
     any_of,
@@ -47,6 +49,23 @@ RESERVED_FIELDS: Final[frozenset[str]] = frozenset(
     {"owner_id", "owner_type", "app_id", "project_id"}
 )
 
+FILTERABLE_FIELDS: Final[Mapping[str, frozenset[str]]] = MappingProxyType(
+    {
+        "episode": frozenset(ALLOWED_FIELDS),
+        "atomic_fact": frozenset(ALLOWED_FIELDS),
+        "agent_case": frozenset(ALLOWED_FIELDS) - {"sender_id"},
+        "agent_skill": frozenset(),
+    }
+)
+"""The public filter fields each derived-index table has a column for.
+
+A field outside its table's set reaches the store as an unknown column, and
+the store fails the whole request, so :func:`require_filterable` rejects it as
+invalid input first. ``agent_skill`` has none of them: a skill is learned from
+cases across sessions, so a skill filter resolves through the cases the skill
+was learned from (:mod:`everos.memory.search.lineage`).
+"""
+
 
 def compile_filters(
     node: FilterNode | None,
@@ -55,9 +74,9 @@ def compile_filters(
     owner_type: str,
     app_id: str = "default",
     project_id: str = "default",
-) -> Predicate:
+) -> Filter:
     """Validate request filters and return one normalized predicate tree."""
-    base: list[Predicate] = [
+    base: list[Filter] = [
         eq("owner_id", owner_id),
         eq("owner_type", owner_type),
         eq("app_id", app_id),
@@ -72,9 +91,41 @@ def compile_filters(
     return all_of(*base)
 
 
-def _compile_node(raw: dict[str, Any]) -> Predicate | None:
+def filter_fields(node: FilterNode | None) -> frozenset[str]:
+    """Every public field ``node`` names, at any combinator depth."""
+    if node is None:
+        return frozenset()
+    return _fields_in(node.model_dump(exclude_none=True))
+
+
+def _fields_in(raw: Mapping[str, Any]) -> frozenset[str]:
+    names: set[str] = set()
+    for key, value in raw.items():
+        if key not in ("AND", "OR"):
+            names.add(key)
+            continue
+        for child in value if isinstance(value, list) else ():
+            if isinstance(child, dict):
+                names |= _fields_in(child)
+    return frozenset(names)
+
+
+def require_filterable(node: FilterNode | None, *, table: str) -> None:
+    """Reject a filter that names a field ``table`` has no column for.
+
+    Raises:
+        FilterError: ``node`` names a field outside ``FILTERABLE_FIELDS[table]``.
+    """
+    unsupported = sorted(filter_fields(node) - FILTERABLE_FIELDS[table])
+    if unsupported:
+        raise FilterError(
+            f"filter field {unsupported[0]!r} is not supported for {table} memories"
+        )
+
+
+def _compile_node(raw: dict[str, Any]) -> Filter | None:
     raw = dict(raw)
-    parts: list[Predicate] = []
+    parts: list[Filter] = []
 
     if (and_list := raw.pop("AND", None)) is not None:
         combinator = _compile_combinator(and_list, "AND")
@@ -99,10 +150,10 @@ def _compile_node(raw: dict[str, Any]) -> Predicate | None:
 
 def _compile_combinator(
     children: list[dict[str, Any]], op: Literal["AND", "OR"]
-) -> Predicate | None:
+) -> Filter | None:
     if not isinstance(children, list):
         raise FilterError(f"{op} expects an array of nodes")
-    fragments: list[Predicate] = []
+    fragments: list[Filter] = []
     for child in children:
         if not isinstance(child, dict):
             raise FilterError(f"{op} children must be objects")
@@ -114,7 +165,7 @@ def _compile_combinator(
     return all_of(*fragments) if op == "AND" else any_of(*fragments)
 
 
-def compile_predicate(field: str, value: Any) -> Predicate:
+def compile_predicate(field: str, value: Any) -> Filter:
     """Validate and normalize one field clause into the neutral AST."""
     spec = ALLOWED_FIELDS[field]
     if isinstance(value, dict):
@@ -129,7 +180,7 @@ def compile_predicate(field: str, value: Any) -> Predicate:
     return _compile_op_clause(spec, field, "eq", value)
 
 
-def _compile_op_clause(spec: _FieldSpec, field: str, op: str, value: Any) -> Predicate:
+def _compile_op_clause(spec: _FieldSpec, field: str, op: str, value: Any) -> Filter:
     if op not in {"eq", "ne", "gt", "gte", "lt", "lte", "in"}:
         raise FilterError(f"unsupported operator {op!r} on field {field!r}")
 
@@ -201,7 +252,10 @@ def _require_list(value: Any, field: str) -> list[Any]:
 
 __all__ = [
     "ALLOWED_FIELDS",
+    "FILTERABLE_FIELDS",
     "RESERVED_FIELDS",
     "compile_filters",
     "compile_predicate",
+    "filter_fields",
+    "require_filterable",
 ]

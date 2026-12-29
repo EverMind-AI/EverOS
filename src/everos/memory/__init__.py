@@ -5,46 +5,48 @@ prompt management capabilities.
 
 External usage:
     from everos.memory import (
-        CanonicalMessage, IngestResult, PipelineOutcome,
-        ToolCall, MemCell, Episode, AlgoMessage,
+        CanonicalMessage, IngestResult,
+        ToolCall, MemCell, Episode,
     )
 
-Path resolution and addressing of markdown records live with the infra
-writer/reader pair (``BaseDailyWriter`` / ``BaseDailyReader`` /
-``SkillWriter`` / ``SkillReader`` / ``ProfileWriter`` /
-``ProfileReader``) — see :mod:`everos.infra.persistence.markdown`. The
-domain layer here is reserved for actual business logic (extract /
-cascade / search / prompt_slots / evolution).
+everalgo's own models are not re-exported: the domain converts to and
+from them in :mod:`everos.memory.mappers`, and code that calls an
+everalgo operator imports its types from ``everalgo`` directly.
+
+Storage is reached only through the protocols in :mod:`everos.memory.ports`;
+path resolution and addressing of markdown records live with the storage
+adapters that implement them. The domain layer here is reserved for actual
+business logic (extract / search / reflection / custom_instructions).
 """
 
+from ._partition_locks import user_cluster_lock as user_cluster_lock
+from .device import DEVICE_OWNER_SEPARATOR as DEVICE_OWNER_SEPARATOR
+from .device import MAX_OWNER_ID_LENGTH as MAX_OWNER_ID_LENGTH
+from .device import DeviceBatch as DeviceBatch
+from .device import DeviceLine as DeviceLine
+from .device import project_device_batch as project_device_batch
+from .device import speaker_owner_id as speaker_owner_id
 from .models import AgentCase as AgentCase
-from .models import AlgoAgentCase as AlgoAgentCase
-from .models import AlgoAtomicFact as AlgoAtomicFact
-from .models import AlgoEpisode as AlgoEpisode
-from .models import AlgoForesight as AlgoForesight
-from .models import AlgoMessage as AlgoMessage
 from .models import AtomicFact as AtomicFact
 from .models import CanonicalMessage as CanonicalMessage
 from .models import Episode as Episode
-from .models import Foresight as Foresight
 from .models import IngestResult as IngestResult
 from .models import MemCell as MemCell
-from .models import PipelineOutcome as PipelineOutcome
 from .models import ToolCall as ToolCall
 
 __all__ = [
+    "DEVICE_OWNER_SEPARATOR",
+    "MAX_OWNER_ID_LENGTH",
     "AgentCase",
-    "AlgoAgentCase",
-    "AlgoAtomicFact",
-    "AlgoEpisode",
-    "AlgoForesight",
-    "AlgoMessage",
     "AtomicFact",
     "CanonicalMessage",
+    "DeviceBatch",
+    "DeviceLine",
     "Episode",
-    "Foresight",
     "IngestResult",
     "MemCell",
-    "PipelineOutcome",
     "ToolCall",
+    "project_device_batch",
+    "speaker_owner_id",
+    "user_cluster_lock",
 ]

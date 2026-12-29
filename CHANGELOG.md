@@ -9,11 +9,1808 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Multimodal routing by file type and scenario** (#666). Reuse named
+  OpenAI-compatible providers in `[multimodal]` and override image, PDF
+  and audio clients for memory attachments and knowledge uploads.
+  `everos config show` reports each route and its field sources.
+
+- **Optional LiteLLM chat and embedding routes** (#666). Install
+  `everos[litellm]` and select a named endpoint with `api_type = "litellm"`.
+  The SDK loads only for selected routes and uses its bundled model map.
+  Chat reply validation, token reporting, embedding concurrency and index
+  checks use the same paths as the native clients.
+
+- **Named providers support capabilities and presets** (#666). Select
+  `deepinfra`, `dashscope` or `openrouter` with `preset`, or restrict custom
+  endpoints with `capabilities`. Named rerank routes infer their request
+  format from the selected endpoint and reject explicit conflicts.
+
+- **Agent search can select one memory kind.** Set `agent_memory_type` to
+  `agent_case` or `agent_skill` on `/api/v2/memory/search`. Omit it to
+  search both.
+
+- **Rerank can use named providers** (#666). Set `[rerank].provider_ref` to
+  share a connection using the existing DeepInfra, vLLM, or DashScope
+  protocol. The endpoint type is validated at startup, and
+  `everos config show` reports the effective connection without credentials.
+
+- **Embedding can use named providers** (#666). For example, set
+  `[embedding] provider_ref = "acme"` and define an `openai` endpoint under
+  `[providers.acme.endpoints.vectors]`, with the credential supplied by
+  `EVEROS_PROVIDERS__ACME__API_KEY`. Query, write, probe and rebuild paths use
+  the same resolved connection. An endpoint-only move warns at startup and
+  in read-only `everos config show`; model or index-width changes still
+  require a rebuild. Config display exposes only safe connection details.
+
+- **Chat tasks can share a named provider** (#666). Set its key and URL once
+  under `[providers.<name>]` and select it with `provider_ref` in `[llm]`
+  or a specific `[llm.<task>]`. Providers with several URLs can name their
+  endpoints. Existing inline chat settings keep their meaning.
+
+- **Portable memory archive CLI (`everos export`, `everos verify`, `everos import`).**
+  `everos export <out>` packages a memory root's source-of-truth Markdown,
+  root config (`everos.toml`, `ome.toml`), and a `manifest.json` with per-file
+  SHA-256 digests and per-kind entry counts into a `.tar.gz` archive (excluding
+  `.index/`, `.tmp/`, `.lock`, and—unless `--include-input-log` is passed—raw
+  `.input_log/` transcripts). `everos verify` stream-checks archive bounds,
+  checksums, and entry counts offline. `everos import` stages and verifies the
+  archive inside `<root>/.tmp/` before swapping, rebuilds the SQLite and
+  derived index offline without requiring LLM credentials (or skips rebuild
+  with `--no-rebuild`), and verifies restored entry and index row counts
+  against the manifest (#642).
+
+### Changed
+
+- **Upstream errors say whether to fix configuration or retry.** When an
+  LLM, embedding or rerank provider answers 401, 403 or 404 (bad key,
+  missing permission, wrong model or URL), the API now returns
+  `500 CONFIGURATION_ERROR` instead of a retryable `503` (LLM, rerank) or
+  `422 INVALID_INPUT` (embedding). Provider failures also carry an optional
+  `error.upstream` object with the service, the upstream HTTP status and the
+  upstream's own message, with configured credentials masked. Other error
+  responses are unchanged.
+
+### Fixed
+
+- **An archive export no longer silently omits an unreadable Markdown
+  directory.** The source walk ignored directory enumeration errors and
+  treated a failed entry type check as a non-directory, so a permission error
+  on `episodes/` could produce a backup that verified successfully while
+  missing the episodes. Enumeration and classification failures now abort the
+  export with `ArchiveIntegrityError`, preserving any previous archive.
+
+- **A Chinese or Japanese conversation is no longer extracted as English just
+  because it carries many English identifiers.** The language task can answer
+  English for a mixed CJK conversation, and a failed or slow call previously
+  left the episode model to choose English. A clear Chinese or Japanese source
+  now guards the answer and survives a failed task, so the episode, summary,
+  atomic facts and profile keep the source language and the BM25 channel still
+  indexes the user's words. See issue #747.
+
+- **Cascade honors the application's scan and maintenance intervals.**
+  `build_application(settings)` previously read these intervals from the
+  process configuration even when passed different settings. Archive
+  imports now use the settings selected for the restored root as well.
+
+- **A throttled embedding batch is retried instead of failed permanently.**
+  SiliconFlow reports its per-minute token budget as HTTP 400 with
+  `{"code":20015,"message":"...the number of tokens in your batch exceeds the
+  TPM limit..."}` rather than 429, so the batch was classified as an input
+  rejection: the whole markdown file's projection aborted, and the cascade
+  reported itself healthy with zero rows for that kind. A 400 whose body names
+  the limit now stays on the retryable branch, while the same code carrying a
+  malformed-parameter message is still permanent.
+
+- **Owner deletion now waits for an in-progress memcell resume.** An
+  owner-only deletion could land between resume loading a pending memcell's
+  payload and writing it, recreating the deleted owner's episode. The delete
+  now holds the session lock of every unfinished memcell that names the
+  owner, so resume finishes before the owner's memories are removed.
+
+- **An undrained backfill replay is no longer reported as complete.**
+  `everos cascade backfill` phases 2 and 3 returned success when their replay
+  engine did not drain within the wait and still printed "phase complete".
+  They now stop with `INCOMPLETE` and exit code 5; the phase and summary mark
+  the incomplete replay, and the next phase does not run on partial output.
+
+- **A run stopped by `run_timeout_seconds` says so** (#727). The stored
+  run error used to be a bare `TimeoutError` with no hint at its cause. It
+  now starts with `run exceeded run_timeout_seconds=<n> and was cancelled`,
+  and the runner logs `ome_run_timed_out`. `extract_user_profile` logs
+  `user_profile_fold_started` with the episode entry ids of its batch before
+  the LLM call, so a profile fold that times out can be traced by its
+  `run_id` to the episodes it was folding.
+
+- **`everos cascade sync` no longer reports success when the queue still has
+  rows.** A permanently failed projection left the CLI printing
+  "sync complete" and exiting 0 even though the index was missing that row.
+  The command now exits 4 with the pending, permanently failed and retryable
+  counts; a clean drain still prints "sync complete" and exits 0.
+
+- **Keyword search no longer drops Japanese kana.** The jieba tokenizer
+  segmented hiragana and katakana into single characters, and the
+  minimum-length filter dropped every one of them, so only kanji compounds
+  reached the BM25 token columns and `method="keyword"` could not find
+  words written in kana at all. Each maximal run of kana is now appended
+  to jieba's own tokens as overlapping character bigrams. A run starts at
+  a kana letter; the long-vowel mark and voiced / iteration marks only
+  extend a run, so `・` in a Chinese transliterated name or a lone mark
+  never becomes a token, and kana-free Chinese and English token streams
+  are unchanged. Runs are NFKC-normalized, so half-width katakana and a
+  base kana plus a combining voiced mark fold to the same full-width
+  form. Known limits: one-kana particles (`の`, `を`) become tokens;
+  bigrams cross word boundaries and can match unrelated words that share
+  two kana (`アプリ` / `プリンター` share `プリ`), which BM25 ranks below
+  the real match; single-kanji words such as `猫` stay unsearchable by
+  keyword, as in Chinese. Rows written before this change keep their old
+  tokens — run `everos cascade rebuild` to index existing Japanese text. The rebuild
+  re-reads every memory from its markdown source and re-embeds every row,
+  so expect it to take a while on a large store.
+- **Keyword search no longer drops Korean Hangul.** jieba segmented Hangul
+  syllables into single characters, and the minimum-length filter dropped
+  every one, so Korean words never reached the BM25 token columns. Each
+  maximal run of precomposed Hangul syllables is now appended to jieba's own
+  tokens as overlapping character bigrams; one-syllable words are kept even
+  below `min_token_length`, and Jamo is not special-cased. Bigrams honor
+  `min_token_length`, so a floor above 2 drops them; a one-syllable query
+  does not match a longer word that only indexes the bigram, and
+  compatibility jamo (`ㅋㅋ`) or NFD Hangul are not indexed. Chinese and
+  English token streams are unchanged. Rows written before this change keep
+  their old tokens — run `everos cascade rebuild` to index existing Korean
+  text. The rebuild re-reads every memory from its markdown source and
+  re-embeds every row, so expect it to take a while on a large store.
+- **Agent filters no longer fail with a server error.** `agent_skill` has
+  none of the filter columns and `agent_case` has no `sender_ids`, but
+  `/search` and `/get` sent every filter to both tables, so an agent request
+  filtered by `session_id`, `parent_type`, `parent_id`, `timestamp` or
+  `sender_id` failed with `500`. Agent-skill filters now match the skills
+  learned from a matching agent case, and `sender_id` on an agent request
+  returns `422`. A skill filter may match at most 10,000 agent cases; the
+  lookup intersects `source_case_ids` in one condition, so the bound is a
+  resource cap rather than a per-case condition limit.
+- **A purge's running time now counts the whole attempt.** `run_seconds` added
+  up only the step bodies, so the counts before step 1, each step's progress
+  write and the time between steps were missed; a purge that retried could
+  run past `[purge].run_budget_seconds`. The time is now measured from the
+  attempt's start and saved with each retry.
+- **An archive export no longer publishes a backup whose source changed while
+  it was being written.** The export reads each source file once for the
+  manifest and again for the tar payload; a same-size edit between the two
+  passes used to produce an archive that failed its own checksum only at
+  restore time. The tar pass now hashes the bytes it actually writes and
+  aborts before replacing an existing archive when the size or SHA-256 no
+  longer matches the manifest.
+
+- Archive commands print each portability warning once. Windows imports list
+  all file paths with incompatible names before staging file contents.
+- **Knowledge search reports its real duration on Windows.** `took_ms` was
+  measured with `time.monotonic()`, which on Windows before Python 3.13
+  advances in ticks of about 15 ms, so a fast search reported `0.0`. It now
+  uses `time.perf_counter()`.
+- **MemTrace deletion no longer reports success when its export directory
+  cannot be read.** `forget()` discovered persisted graphs with `Path.glob`,
+  which silently skipped an unreadable output directory after a restart and
+  left the deleted owner's raw history on disk. It now enumerates the export
+  directory strictly, propagates PermissionError/I/O errors, and allows the
+  cleanup to be retried once access returns; a genuinely absent directory
+  stays idempotent.
+
+- **An owner-only deletion now removes the owner's raw input-log lines.**
+  `/memory/delete` with `user_id` or `agent_id` previously left those lines
+  behind, including assistant replies that can quote the deleted user. A line
+  containing the owner is removed whole; a pure session deletion keeps its
+  existing whole-line behavior. The rewrite streams each daily file and locks
+  per scope, so it does not read the file into memory or block `/add` in
+  another project. The owner's messages remain in memcells and the boundary
+  buffer; a session deletion is what removes the conversation's raw text
+  everywhere.
+- **`/memory/device/add` is now part of the input log.** The route previously
+  wrote raw input only for `/add`, so a device batch was missing from the
+  audit trail and from owner/session deletion. The normalized device messages
+  (one sender per person) are logged before the write path.
+
+### Security
+
+- **Configured credentials no longer reach output in plain text.**
+  `everos config show` printed values under `extra` (such as
+  `extra.extra_headers`) and credentials inside URLs as written; every printed
+  value is now masked by its key and every header value hidden, while numbers
+  such as `max_tokens` still print. When an upstream LLM, embedding or rerank
+  error echoes the provider's key, header values or URL credentials, they are
+  masked (raw, URL-encoded and base64 forms) before the error reaches logs,
+  API responses, traces, stored task errors or MemTrace files; the error type,
+  HTTP status and request ID are kept. The OpenAI SDK's DEBUG request dumps,
+  which included custom headers and request bodies, no longer appear (its INFO
+  retry messages still do). Milvus and Langfuse logs drop URL credentials, OME
+  reload errors no longer echo the rejected input, and an archive export now
+  names every credential setting in `everos.toml` rather than only `api_key`.
+  Benchmark `run_spec.json` files no longer contain the API keys.
+
+- **`http(s)` content items no longer reach private addresses.** The
+  parser fetched any `uri` a caller sent, followed redirects anywhere, and
+  returned the page through search, so a caller could make the server read
+  loopback services, the local network or cloud metadata
+  (`169.254.169.254`). EverOS now fetches the uri itself: a host that
+  resolves to a loopback, private, link-local, site-local or reserved
+  address is refused with `415` (an IPv6 address that embeds an IPv4 one,
+  such as NAT64 `64:ff9b::/96` or 6to4, is judged by the IPv4 address), on
+  each of at most 5 redirects, and the request goes to the address that was
+  checked, so DNS rebinding cannot swap it. Bodies are capped by
+  `[multimodal] uri_max_bytes` (default 50 MiB), an empty body is refused
+  and a fetch is given up after 120 s. Reported by Teycir.
+- **Knowledge documents and topics stay inside their app and project.**
+  `GET`, `PUT`, `PATCH` and `DELETE /knowledge/documents/{doc_id}` and
+  `GET /knowledge/topics/{topic_id}` acted on the id whatever `app_id` /
+  `project_id` the request named, while the listings were scoped. They now
+  answer a record of another app or project as not found, and a delete
+  removes nothing. Reported by Teycir.
+
+### Upgrade
+
+- A client that sends `http(s)` content items pointing at an intranet host
+  needs that host name or its network in `[multimodal] uri_allow_hosts`
+  (`EVEROS_MULTIMODAL__URI_ALLOW_HOSTS`, e.g. `'["docs.corp",
+  "10.0.0.0/8"]'`); until then `/memory/add` answers `415`.
+- The fetch ignores `HTTP_PROXY` / `HTTPS_PROXY` (`SSL_CERT_FILE` /
+  `SSL_CERT_DIR` still apply, so a private CA keeps working). A network
+  with no direct way out sets `[multimodal] uri_proxy`
+  (`EVEROS_MULTIMODAL__URI_PROXY`, e.g. `http://proxy.corp:3128`); the
+  proxy then decides what a uri can reach. A proxy tool in fake-ip mode
+  (Clash, Surge with TUN) answers every name from `198.18.0.0/15` and gets
+  every uri refused; see
+  [multimodal.md](docs/multimodal.md) for the workaround.
+
+## [1.8.0] - 2026-11-25
+
+EverOS 1.8.0 closes the API to other sites' browser pages and makes searching
+a large store cheap. Every route now refuses a request that carries another
+site's `Origin` or arrives under a public domain name, and `file://` content
+items are refused until a directory is allowed. Keyword search reads its
+table once per query instead of once per word, vector search uses a 1-bit
+index re-ranked on the stored vectors, and a search waits for open-file
+headroom instead of failing, so concurrent searches no longer run the server
+out of file descriptors. On a 4-core, 8 GB server holding 169k memories,
+`hybrid` search sustains 14 to 16 requests per second against under 4 in
+1.7.1, and `keyword` 120 to 140 against 70
+([`benchmarks/throughput.md`](benchmarks/throughput.md)). Every accepted
+`/memory/add` is kept in a raw input log, a resent `/memory/add` no longer
+cuts its messages twice, and an LLM reply cut off at the output cap, ending
+in a trailing comma or wrapped in a code fence no longer fails its call.
+MemTrace execution tracing is available as an optional extra.
+
+What changes for an existing setup: a web UI on another origin, a reverse
+proxy that forwards its own domain and a client that sends `file://` items
+each need a setting; the vector index is rebuilt once after the upgrade; the
+raw input log is on by default; and a store indexed with the `nltk`
+tokenizer should be rebuilt. See Upgrade below.
+
+### Added
+
+- **Search throughput results and the harness that measures them.**
+  [`benchmarks/throughput.md`](benchmarks/throughput.md) gives the sustained
+  `hybrid` and `keyword` search rates, with latency, CPU and memory, of 1.7.1
+  and 1.8.0 on a 4-core, 8 GB server holding 169k memories: `hybrid` under 4
+  against 14 to 16 requests per second, `keyword` 70 against 120 to 140.
+  `benchmarks/throughput/` reproduces them: a store built from LoCoMo10 and
+  LongMemEval-S by EverOS's own extraction, stub model providers that replay
+  recorded query-embedding latency, and open-loop load with a kept-up verdict
+  per step.
+- **Every accepted `/memory/add` is kept in a raw input log** (#537). One
+  JSON line per request, written before extraction starts, in
+  `<root>/<app>/<project>/.input_log/YYYY-MM-DD.jsonl`, so the original input
+  survives whatever extraction makes of it. `[memorize.input_log]` sets it:
+  `enabled` (default `true`), `retention_days` (default 30) and
+  `max_inline_bytes` (default 1 MiB; a larger line keeps its text but
+  replaces each base64 attachment with its length and SHA-256). A failed log
+  write is logged and never fails the request. `/memory/delete` with a
+  `session_id` removes that session's lines, and a purge removes the log of
+  the scope it covers. The log has no read API.
+- **Optional MemTrace execution tracing** (`pip install 'everos[memtrace]'`).
+  With `EVEROS_MEMTRACE_ENABLED=1`, `/memory/add`, `/memory/flush` and
+  `/memory/search` record an execution graph -- boundary decisions,
+  extraction evidence, buffer changes and each retrieval stage's candidates
+  -- exported as MemTraceBench-compatible JSON under `<root>/memtrace/`
+  (`EVEROS_MEMTRACE_DIR` overrides). Off by default, and without the extra
+  the hooks do nothing. Built on `smartcomment` (`>=0.1.2,<0.2`); examples
+  are in `examples/memtrace/`.
+
+### Changed
+
+- **The LanceDB index cache is 64 MB where the open-file limit allows.**
+  `[lancedb] index_cache_size_bytes` is now unset by default and chosen when
+  the connection opens: 64 MB when the process's open-file soft limit is at
+  least 8192 (`everos server start` raises it to 32768 where the hard limit
+  allows), else the previous 16 MB. 64 MB holds a 161k-row vector index and
+  its BM25 readers, so a hybrid search's three lanes stop re-reading them
+  (30.5 -> 20.3 ms); 200 rounds of writes, optimize and index retrains kept
+  open descriptors flat (peak 75, against 65 at 16 MB and 696 and climbing
+  with no cap). The cap still bounds the stale index readers LanceDB keeps
+  after optimize, so it never goes above 64 MB. A configured value is used
+  as before; the choice is logged as `lancedb_session_caches`.
+- **An installed EverOS starts without downloading the token-counting
+  encoding.** The agent track counts prompt tokens with tiktoken's
+  `o200k_base` encoding, which tiktoken downloads (3.6 MB) the first time a
+  process uses it and caches in the temp dir: a host without internet access
+  could not start, and a cleaned temp dir meant downloading again. The wheel
+  now carries the encoding (fetched at build time by `hatch_build.py` and
+  checked against tiktoken's sha256; the wheel grows from 0.9 to 2.6 MB), and
+  the start-up warm-up copies it to where tiktoken looks. An existing
+  `TIKTOKEN_CACHE_DIR` is still honoured. A source checkout (`uv sync`) has
+  no copy and downloads as before; building a wheel needs the network.
+- **The CLI preloads jemalloc on Linux where it is installed.** With
+  `libjemalloc2` present, `everos` re-executes with
+  `LD_PRELOAD=libjemalloc.so.2` and
+  `MALLOC_CONF=oversize_threshold:0,dirty_decay_ms:1000,narenas:4` beside the
+  existing `MALLOC_ARENA_MAX=2`. On a 4-core, 8 GB server, before this
+  release's search fixes, keyword search went from 80 to 161 QPS and hybrid
+  search at 5 QPS from 4.3 to 2.4 s median, while the last hour of an 8-hour
+  write-and-search soak averaged 1125 MB against 1221 MB with glibc. With
+  those fixes the gap is smaller: keyword sustains 140 against 120 requests/s
+  and hybrid 16 against 14 (`benchmarks/throughput.md`), and the soak's last
+  hour averaged 1033 against 1036 MB. Without jemalloc nothing changes. An explicit
+  `MALLOC_ARENA_MAX` (or the glibc tunable) keeps glibc; an explicit
+  `LD_PRELOAD` or `MALLOC_CONF` keeps the operator's choice.
+
+### Fixed
+
+- **The system SQLite database is private to its OS user on POSIX.** The
+  database directory, `system.db`, and its `-wal` / `-shm` sidecars are now
+  created (or tightened) as `0700` / `0600`, matching the memory-root and
+  input-log hardening. Windows keeps its default ACL behavior.
+- **A crash after a memcell is written no longer loses its extraction.**
+  Each memcell now carries `pending` / `done` / `failed`; startup replays
+  only the unfinished rows, under the session lock. A memcell whose episode
+  or agent case already names it as `parent_id` is skipped, so a crash after
+  the write but before `done` does not duplicate it.
+- **The input log now states that it records validated, not admitted,
+  requests.** Validation and purge refusal happen before queue admission, so
+  a request later rejected with `429 QUEUE_SATURATED` can still have a raw
+  line. The docs previously said "accepted" without defining it; the write
+  order is unchanged.
+- **Two intermittently red tests now fail only on a real regression.** The
+  real-SIGINT backfill test sent its Ctrl-C from a fixed 0.3s timer; on a
+  loaded host the timer fired after the 5s mocked phase had finished, the
+  run exited 0 and the test failed. The signal now waits for the phase to
+  report itself parked, and the test runs in the default suite (it was
+  `slow` only because of that race). The full-pipeline timezone e2e searched
+  the instant the pipeline drained and failed two runs in three on a
+  LanceDB limitation, now written up in
+  [how memory works](docs/how-memory-works.md): on the pinned LanceDB 0.34 a
+  memory written since the cascade's last optimize (60s by default) is
+  missing from `keyword` results, and from hybrid's keyword leg, when it
+  repeats the query term. Vector search is unaffected and LanceDB 0.36 fixes
+  it; raising the `<0.35` pin is a separate, validated upgrade. The test now
+  waits up to one optimize interval for the hit.
+- **Extracted memory is private to its OS user on POSIX.** Markdown writes now
+  create scope directories as `0700` and files as `0600`, and tighten an
+  existing path on its next write. This extends the input-log hardening to
+  profiles, episodes, facts, cases, skills, and knowledge. Windows keeps its
+  default ACL behaviour.
+- **An LLM reply cut off at the output cap is sent once more instead of
+  failing its call.** A generation that runs away until `max_tokens`
+  (`finish_reason` `length`) usually finishes when the identical request is
+  sent again, so every LLM call -- the episode extraction inside
+  `/memory/add` included -- now resends it once before giving up, rather than
+  losing the memcell's episode or failing the background extraction.
+  `[llm] truncated_reply_retries` (default `1`; settable per task in
+  `[llm.<task>]` and in `[multimodal]`) sets how many times. It is counted
+  apart from `invalid_reply_retries`, and a retry never raises `max_tokens`:
+  a reply that is long by nature reaches the cap again and still fails, which
+  a larger `max_tokens` for that task fixes. A reply blocked by
+  `content_filter` is not resent.
+- **A resent `/memory/add` no longer cuts the same messages twice** (#274).
+  Messages were deduplicated only against the session buffer, so a client
+  retrying after a timeout re-sent messages the first call had already cut
+  into a memory cell, and they became a second memcell and episode. The
+  boundary stage now drops fresh messages a memcell of the session already
+  holds, when that memcell's memories were written or are still being
+  written. A memcell whose extraction never finished -- the server crashed
+  or stopped in the middle, or the extraction failed -- does not hold them:
+  the retry, or the async queue's replay after a restart, cuts them again,
+  so they are memorized rather than dropped for good (one memcell is left
+  without memories). Message ids no longer depend on where a message sits in its request:
+  `m_<session>_<timestamp>_<digest>`, `digest` covering who said what (a
+  message repeated verbatim in one request is told apart by its repeat
+  count), so a resend -- whole, split or regrouped, within one millisecond
+  too -- keeps its ids, and two different messages sent in separate requests
+  with one timestamp are no longer merged into one. Messages sharing a
+  timestamp keep arrival order in the buffer rather than sorting by id.
+  The internal helper `everos.memory.extract.ingest.gen_message_id` is
+  replaced by `message_ids`. Buffered messages from an earlier version keep
+  their old ids; a batch sent before the upgrade and resent after it is not
+  recognized as a resend.
+- **Failed `async_mode` batches no longer keep their bodies without bound.**
+  A `failed` queue row kept its request body for the seven-day retention,
+  uncapped, so an outage that failed every batch could hold every body
+  accepted during it on disk. Now only the newest failed bodies up to
+  `memorize.async_queue.max_failed_payload_bytes` (default 64 MiB) are kept;
+  older ones are emptied by the queue's sweep while the row and its
+  `last_error` stay. The sweep (this trim and the retention purge) now runs
+  every `scan_interval_seconds` while the worker is busy too, not only
+  between drains.
+- **A keyword search no longer reads its table once per query word.** The
+  BM25 leg (keyword, hybrid and agentic search) sent LanceDB one clause per
+  token, and LanceDB plans each clause on its own, its filter reading every
+  data file of the table; a six-word question opened each file six times.
+  Concurrent searches on a table split into many data files drove the server
+  to its 8192 open-file limit in an 8-hour soak, failing searches with "Too
+  many open files". Each search is now one OR query over all its words (a
+  repeated word adds one more clause, keeping its weight): scores and ranks
+  are unchanged, and in a 40-minute side-by-side soak the open files peaked
+  at 106 instead of 1,238 while keyword search's median latency fell from 21
+  to 13 ms.
+- **A search waits for open-file headroom instead of failing with "Too many
+  open files".** A LanceDB query holding one of the
+  `[lancedb] max_concurrent_queries` slots now waits, up to 10 s, while the
+  process holds 75% of its open-file soft limit; the searches already
+  running release their files within seconds. Counted by
+  `everos_lancedb_fd_headroom_waits_total`; a wait that runs out is logged
+  (`lancedb_fd_headroom_wait_expired`) and the query runs anyway. `everos
+  server start` raises the soft limit to 32768 instead of 8192 (still capped
+  at the hard limit), and where macOS refuses that it steps down rather than
+  staying at 256.
+- **A vector search no longer reads its whole index each time.** The vector
+  index was IVF_FLAT, which stores every vector whole (0.66 GB for 161k
+  atomic facts); the 16 MB index cache could not hold it, so each vector,
+  hybrid or agentic search read about half a gigabyte of it again: about
+  1.1 GB of transient memory and 449 ms per query. It is now IVF_RQ (one bit
+  per dimension, 24 MB for the same facts) with each query's best
+  candidates re-ranked on their stored vectors (`refine_factor` 5): 35-130 MB
+  and 20-50 ms per query. A query now probes 64 partitions instead of 32,
+  which costs nothing measurable on 1-bit codes, so results match exact search
+  up to ~260k rows per table (top 200 identical for 300 real facts at 161k
+  rows; 32 probes matched 99.3% of the top 10). An existing IVF_FLAT index
+  is rebuilt as IVF_RQ once by the cascade worker's next index upkeep
+  (seconds at 161k rows); searches keep using the old index until the new
+  one is in place.
+- **An LLM reply ending in a trailing comma is repaired instead of failing**
+  (#564). In `json_object` / `prompt_only` mode some models (DeepSeek, for
+  one) end an object or array with `,`; such a reply is validated once more
+  with those commas removed before it is resent. A request whose extraction
+  got no usable reply from any attempt now answers `503`, a model fault a
+  later retry may clear, instead of `500`.
+- **An LLM reply wrapped in a markdown code fence is accepted** (#627).
+  Without a schema enforced on the wire, some OpenAI-compatible models wrap
+  the JSON in a `` ```json `` fence; the outer fence is now stripped before
+  validation, together with the trailing-comma repair and before any resend.
+- **Deleting memories no longer races clustering** (#597). Deleting an
+  episode looked up its clusters before taking the owner's clustering lock,
+  so a clustering pass could commit a cluster that still listed the deleted
+  episode. The lookup and the membership rewrite now both run under that
+  lock.
+- **A memory file deleted while it is being read counts as absent** (#597).
+  A read that checked a file and then opened it could meet a deletion in
+  between and fail with `FileNotFoundError`: a `500` for a lookup, or a
+  failed extraction. Profiles, daily memory files, knowledge document indexes
+  and the knowledge taxonomy now treat the vanished file as absent; parse and
+  permission errors still surface.
+- **Episodes dated before September 2001 render again** (#622). The markdown
+  store read episode timestamps through a seconds-or-milliseconds guess that
+  took any value below 10^12 as seconds, so an episode from 2000 raised
+  instead of rendering. Stored timestamps are always milliseconds and are now
+  read as such.
+
+### Security
+
+- **Browser pages of other sites can no longer call the API.** CORS used to
+  allow every origin, so any page open in a browser on the same machine could
+  read, write and delete memories through a loopback server, and a page that
+  rebinds its own domain to `127.0.0.1` could do the same. Every route now
+  answers `403 CROSS_SITE_REFUSED` to a request carrying another site's
+  `Origin` or arriving under a public domain name in `Host`. Before only the
+  purge routes refused cross-site requests. CORS no longer allows
+  credentials, and `[api] cors_origins = ["*"]` is refused at startup: with
+  no authentication it would open every route, purge included, to every
+  site.
+- **`file://` content items are refused unless you opt in.** With
+  `[multimodal] file_uri_allow_dirs` empty (the default), a `file://` item
+  could make the server read any file its process can see, and the parsed text
+  came back through search. Such items are now refused until that list names a
+  directory. The allowlist is checked before the file is looked at and again
+  on the path that is read, and refusals name only the uri that was sent, so
+  a refused path no longer reveals whether it exists or where a symlink
+  points.
+- **The `[nltk]` extra now pins NLTK 3.10.4** (was 3.9.4). 3.9.4's
+  `PorterStemmer.stem()` can be driven into a slow path by a crafted word
+  (PYSEC-2026-3738, fixed in 3.10.3), and the `nltk` tokenizer stems every
+  token of ingested text. The two releases tokenize alike except for a word
+  right after an opening quote (`'cause`), which 3.9.4 dropped: 449 of
+  83,484 LoCoMo and LongMemEval texts change. Turn-level BM25 over the 1,977
+  LoCoMo questions with evidence is unchanged (Hit@5 60.09% -> 60.04%, MRR
+  0.4600 -> 0.4600).
+
+### Upgrade
+
+- curl, SDKs, MCP, the plugins and a compose service name are unaffected. A
+  web UI on another origin that calls the API from the browser needs its
+  origin in `[api] cors_origins`; a reverse proxy that forwards its own domain
+  in `Host` needs that domain in `[api] allowed_hosts`.
+- Some private host names are refused until listed in `[api] allowed_hosts`,
+  `/health` and `/metrics` included: a k8s service reached with its namespace
+  (`everos.ns`, `everos.ns.svc.cluster.local`) and mDNS names
+  (`mybox.local`), which any machine on the LAN can answer for. IP
+  addresses, single-label names and names under `localhost`, `internal`,
+  `test`, `invalid` and `home.arpa` need nothing.
+- `[api] cors_origins = ["*"]` now fails at startup; list the origins of the
+  web UIs that need access.
+- A client that sends `file://` content items needs the directories it reads
+  from in `[multimodal] file_uri_allow_dirs`
+  (`EVEROS_MULTIMODAL__FILE_URI_ALLOW_DIRS`); until then `/memory/add` answers
+  `415` naming that setting. `cors_origins` entries that are not an origin
+  (no scheme, a path, a fragment or userinfo) and `allowed_hosts` entries
+  that are not a bare host name (a scheme, path or port) now fail at
+  startup.
+- `everos.core.errors.CrossSiteRefusedError` (shipped in 1.7.1) is removed:
+  the refusal now happens in the HTTP middleware, which still answers
+  `403 CROSS_SITE_REFUSED`. Code that caught the exception has nothing to
+  catch.
+- A store indexed with `[tokenizer] name = "nltk"` should run
+  `everos cascade rebuild` after upgrading, so stored tokens and query
+  tokens come from the same NLTK release. On Linux and macOS, NLTK 3.10 also
+  refuses data another account could write: if the `nltk` tokenizer now
+  reports its data missing, run `chmod -R go-w` on the data directory the
+  error names. The default `jieba` tokenizer is unaffected.
+- The raw input log is on by default: every accepted `/memory/add` adds a
+  line under `<root>/<app>/<project>/.input_log/`, kept for 30 days. Plain
+  text takes a few hundred bytes per message (about 0.2-0.4 GB per million
+  messages), but an attachment smaller than `max_inline_bytes` is stored
+  whole, so a store that receives many images should lower
+  `[memorize.input_log] max_inline_bytes`, or set `enabled = false` to keep
+  no log.
+- Each table's vector index is rebuilt once as IVF_RQ by the cascade worker's
+  next index upkeep after the first start (seconds at 161k rows); searches
+  use the old index until the new one is in place. Nothing needs to be run.
+- Message ids changed: a batch that 1.7.1 already accepted and a client
+  resends after the upgrade is stored a second time. Do not resend, after
+  upgrading, requests the old version answered.
+
+## [1.7.1] - 2026-11-20
+
+EverOS 1.7.1 writes each conversation's memory in its own language: a short
+call names the language of every memcell before its episode is written, and
+the episode, its summary, its atomic facts and a first profile follow it.
+Episode summaries are now written offline from the stored episode, a
+memcell's atomic facts and clustering embedding are computed once for all of
+its owners, and episode `hybrid` search ranks over three recall lanes, with
+bounded recall pools for `agentic` and `vector` search. A new
+`POST /memory/device/add` route lets one hardware device keep separate memory
+for each person it hears. Foresight, off by default since 1.2.3, is removed.
+
+What changes for an existing setup: `hybrid` search's `top_k` now counts
+episodes, each carrying at most one atomic fact; a store that ran foresight
+has its foresight data removed on first start; and the Python API for
+building `UserMemoryPipeline` and `ReflectionOrchestrator`, and for
+implementing `EpisodeStore`, changed. HTTP request bodies and the CLI are
+unchanged apart from additions. See Upgrade below.
+
+### Added
+
+- **An episode's language is named before it is written.** Each memcell with
+  a user sender first gets one short call on the new `language` LLM task
+  (everalgo `LanguageDetector`), which names the language of its
+  conversation -- Chinese, Japanese or English, any other language as English
+  -- from the sentences the participants write to each other, not from
+  pasted code or documents, names, or a few words of another language mixed
+  in. The episode is extracted in that language and stores
+  it, and its summary, atomic facts and (on first build) profile follow it.
+  A failed or slow call leaves the language to the episode model, as before,
+  and the episode stores the language its text is written in; a memcell with
+  no chat text makes no call. `[llm.language]` defaults to temperature 0,
+  64 output tokens, a 3-second timeout and no retries, so the call adds at
+  most 3 seconds per memcell to a synchronous `/add`. See
+  `docs/how-memory-works.md` and `docs/configuration.md`.
+- **OME strategies `summarize_episode` and `split_episode_by_owner`**, both on
+  by default and named so in `ome.toml`. `summarize_episode` writes each
+  episode's display summary (below); `split_episode_by_owner` hands each
+  owner's copy of an episode to the profile as an `EpisodeExtractedForOwner`
+  event of its own, with no model call.
+- **`POST /memory/device/add`: one hardware device, many speakers.** Each
+  utterance names the speaker the device recognized; the route builds the
+  `/memory/add` request with the sender `<device_id>@<slot>`, so every person
+  gets their own episodes and profile, read, searched and deleted by that id
+  as `user_id` on the existing routes. Utterances nobody was identified for
+  are filed under the device id; a speaker with `consented: false` is not
+  written at all (one decline in a batch drops all of that slot's lines); a
+  speaker sent without `display_name` keeps the name last stored for them,
+  and only one never named is labelled by the slot (which starts with a
+  letter, holds a digit or `_`, and has no `.`). The ownership rules live in
+  `everos.memory.device`, run by `MemoryService.add_device`. `async_mode` queues the batch as on `/memory/add` (`202`,
+  with the same `owners`). Existing request bodies are unchanged. See
+  `docs/device-assistant.md` and `docs/api.md`.
+
+### Changed
+
+- **Reflection merges in the owner's profile language.** Without one, the
+  merged episodes vote with their stored languages and a language held by
+  more than 60% of them is used; a closer split leaves it to the reflector
+  and the language is read off the merged text. The merged episode stores
+  that language and its atomic facts are written in it; before, the merge
+  chose its own language and stored none.
+- **Log lines name the language each step writes in.**
+  `episode_language_decided` / `episode_language_undecided` (`reason`
+  `no_chat` or `failed`) per memcell; `episode_written` with `language` and
+  `language_from` (`decided` or `text`); `atomic_facts_extracted` gains
+  `language`; `user_profile_extracted` gains `language` and `language_from`
+  (`frozen` or `event`); `reflection_merged` gains `language` and
+  `language_from` (`profile`, `vote` or `text`).
+- **`everalgo-user-memory` 0.9.0 -> 0.10.1**, which only adds
+  `LanguageDetector`.
+- **Episode `hybrid` search ranks three recall lanes.** BM25 and the episode
+  vector are fused with an atomic-fact lane (200 facts max-pooled onto at most
+  50 episodes) by two RRF passes, and each kept episode is scored on the
+  better of its own vector and its best atomic fact, LR-calibrated with BM25.
+  `top_k` now counts episodes, and an episode carries at most one atomic fact,
+  the one its score came from, when that fact matched the query better than
+  the episode. `radius` floors the atomic-fact lane, and the facts an episode
+  is scored on, as it floors the episode vector lane. This replaces the
+  heap-expand ranking, whose `top_k` counted episodes and facts together.
+- **Episode `agentic` search reads at most 500 atomic facts per MaxSim lane**,
+  however many facts an owner has, and recalls each episode by its own body
+  vector and BM25 alongside its facts. The cluster scope holds clustered
+  episodes only, and at most 100 of them: the base hits first, then the
+  members closest to the query by body vector. This replaces the un-scoped
+  hybrid fallback for scopes over 1,000 episodes. When the cluster scope comes
+  back empty (no cluster yet, or no base hit in one), Round 1 runs on the
+  un-scoped hybrid instead of returning nothing.
+- **Episodes embed their body only.** Indexing and `everos backfill` no
+  longer embed an episode's subject, one embedding call fewer per episode,
+  and nothing searches the subject vector. The `subject_vector` column stays
+  in the index schema, left empty, so existing stores open with no migration
+  or rebuild.
+- **Episode `vector` search reads 200 atomic facts** whatever the `top_k`, and
+  returns at most 50 episodes when `top_k` is `-1`.
+- **Agent case and skill `hybrid` search recall `top_k * 2` per lane**, and 50
+  when `top_k` is `-1`, so the rerank picks the 10 it returns from a wider
+  pool. The skill cross-encoder scores the best of the fused skills, as many
+  as one lane holds. Agent case `agentic` search returns at most 10 cases when
+  `top_k` is `-1`, as skill search does.
+- **One `EpisodeExtracted` per memcell.** The event announces a memcell's
+  episode once and lists every owner's copy in `copies` (each with its
+  `owner_id`, `entry_id` and `owner_name`), instead of one event per copy.
+  Work on the episode runs once and is shared by its owners; work on one
+  owner's state runs on `EpisodeExtractedForOwner`. Payloads persisted by
+  1.7.0 still load, as one-copy events.
+- **Atomic facts are extracted once per memcell.** `extract_atomic_facts`
+  makes one model call per episode and writes the facts under every owner of
+  the memcell, each owner's facts parented to that owner's copy, so a memcell
+  with several user senders no longer pays one call per sender.
+  `trigger_profile_clustering` likewise embeds the episode once for all of its
+  owners.
+- **Episode summaries are written offline, from the episode.** Adding a
+  memcell now makes one model call, the episode. Every copy is stored with a
+  placeholder summary: the episode's opening, cut at a word boundary to a
+  width of 120 (a CJK character counts as two) and closed with `…`, or the
+  whole episode when it is shorter. `summarize_episode` then writes the
+  model's preview from the stored episode text, in the episode's language,
+  with `[llm.summary]`, and replaces only the copies still showing the
+  placeholder, so a summary edited in the meantime is kept. Until it has run,
+  `/get` and `/search` return the placeholder; if its retries are spent, the
+  placeholder stays. The summary still costs one model call per memcell, now
+  made offline and reading the episode rather than the conversation.
+  Replacing a summary re-indexes the episode, which re-embeds it.
+- **The profile runs once per owner.** `extract_user_profile` runs on
+  `EpisodeExtractedForOwner`, so each owner's profile update is a run of its
+  own, with its own retries.
+- `UserMemoryPipeline` no longer takes `summary_llm`, and `EpisodeStore` has a
+  new method, `replace_summary`, a compare-and-set of one entry's summary.
+- The `locomo` and `locomo-step` benchmark configs, which turn the profile off,
+  also turn `split_episode_by_owner` off. The OME strategy switches are part
+  of the ingest identity, so a store ingested with an earlier config is not
+  reused.
+
+### Removed
+
+- **Foresight.** The `extract_foresight` strategy (off by default since
+  1.2.3; no route ever returned its output), the `foresight` daily log,
+  index table and cascade kind, `[llm.foresight]`, and the
+  `UserPipelineStarted` event it was the only subscriber of. A queued
+  foresight run left by an earlier release is dropped with an
+  `ome_run_dropped_unknown_strategy` warning. On its first start, a store that ran
+  foresight has its `foresight` index table / collection and every
+  `.foresights/` folder removed (logged as `retired_kind_data_removed`):
+  nothing reads them, and purge and deletion no longer reach them.
+
+### Fixed
+
+- **`everos demo` keeps the conversation on its newest line.** The conversation
+  panel follows every new line, also after the reader scrolled up; on a slow
+  machine it could stay at the top.
+- **Agent-skill extraction no longer fails when the agent is deleted
+  mid-run.** A `SKILL.md` (or a skill's reference or script) removed between
+  being found and being read now reads as absent instead of raising
+  `FileNotFoundError`, which failed the `extract_agent_skill` run.
+
+### Upgrade
+
+| If you | Then |
+|---|---|
+| enabled `extract_foresight` in `ome.toml` | remove the block; it is ignored with a `config_override_unknown_strategy` warning |
+| set `[llm.foresight]` or `EVEROS_LLM__FORESIGHT__*` | remove it: it is ignored, and startup logs an `llm.task.retired` warning |
+| ran foresight and want to keep its output | copy every `users/*/.foresights/` folder out before upgrading: the first start removes them and the `foresight` index table |
+| subscribe to `UserPipelineStarted` in your own strategy | subscribe to `EpisodeExtracted` (one per memcell, after the episode is written; it carries `memcell_id`, not the `MemCell`) |
+| disabled `extract_user_profile` in `ome.toml` | also disable `split_episode_by_owner`: it only feeds the profile |
+| want no summary call at all | disable `summarize_episode`; episodes keep their placeholder summary |
+| read `owner_id`, `episode_entry_id` or `owner_name` from `EpisodeExtracted` in your own strategy | read `copies` (one entry per owner), or subscribe to `EpisodeExtractedForOwner` |
+| build `UserMemoryPipeline` or implement `EpisodeStore` in Python | drop `summary_llm`; add `replace_summary` |
+| build `UserMemoryPipeline` or `ReflectionOrchestrator` in Python | pass `language_llm`, or `profile_store` |
+| point `[llm]` at a model that thinks before it answers | set `[llm.language]` to a model with thinking off: thinking runs out of its 64 tokens, and every episode falls back to the model's own language choice (`episode_language_undecided`, `reason="failed"`) |
+
+Stop the old server normally so it finishes its queued background runs. A
+profile run still pending under the 1.7.0 event when the old server stopped
+fails on the new server (`AttributeError`) and is dead-lettered after its
+retries; that owner's profile catches up on their next episode, which also
+folds their newer episodes still waiting, up to `[profile]
+max_episodes_per_call`. Pending atomic-fact, clustering and Reflection runs
+resume as they are.
+
+## [1.7.0] - 2026-11-13
+
+EverOS 1.7.0 moves onto the everalgo 2026-11 line, all final releases. The
+user profile is now built from episode narratives, every LLM task can have its
+own model and settings under `[llm.<task>]`, boundary detection can run batch
+or step, and a memory root, app or project can be purged while the server keeps
+serving. LoCoMo is published on this release at 94.61% (re-judged), with every
+retrieval method in `benchmarks/README.md`.
+
+Two changes can stop an existing setup: unknown keys under `[llm]` (or an
+`EVEROS_LLM__*` variable naming none) now fail startup, and the Python API for
+building providers changed. HTTP and CLI are unchanged apart from additions.
+See Upgrade below.
+
+### Added
+
+- **`POST /api/v2/memory/purge`**, **`/purge/confirm`** and
+  **`GET /api/v2/memory/purge/{job_id}`**: clear the whole memory root, one
+  app or one project while the server keeps serving, aligned with the Cloud
+  API. Reads, other apps and projects and background work all proceed while
+  a purge runs; only writes into the purged range answer `409`
+  `PURGE_IN_PROGRESS` until it ends; a browser page of another site cannot
+  purge (`403` `CROSS_SITE_REFUSED`). Background work on input taken in
+  before the purge is dropped, and the purge waits for work in flight before
+  it deletes a second time. New `[purge]` settings bound a job's running
+  time. See `docs/api.md`.
+- **`[boundary_detection] strategy`**: `batch` (the default) cuts the whole
+  buffer in one model call per add; `step` asks once per message whether it
+  starts a new episode, as the EverAlgo LoCoMo reference run does (chat
+  messages only, so use it with `[memorize] mode = "chat"`).
+- **`[tokenizer] name`**: choose the keyword (BM25) tokenizer. `jieba` stays
+  the default; `nltk` reproduces the EverAlgo LoCoMo harness pipeline token for
+  token (English only; install with `pip install "everos[nltk]"` plus
+  `python -m nltk.downloader punkt_tab stopwords`). The LoCoMo benchmark config
+  selects `nltk`, and the benchmark's ingest identity now records the tokenizer,
+  so a store indexed with another one is not resumed. Changing `name` on an
+  existing store requires `everos cascade rebuild`.
+- **Per-task LLM sections, `[llm.<task>]`.** `[llm]` alone still runs
+  everything; any of eleven tasks -- `boundary`, `episode`, `summary`,
+  `atomic_fact`, `profile`, `reflection`, `agent_case`,
+  `agent_skill`, `knowledge`, `search`, `decider` -- can override any `[llm]`
+  field for itself (`EVEROS_LLM__<TASK>__<FIELD>` in the environment). Each
+  field is inherited from `[llm]` on its own; `extra` is replaced whole, never
+  merged. Tasks that resolve to the same settings share one client; the decider
+  always has its own. `everos config show` prints what each task resolves to and
+  where each field came from, and the server logs the same at startup
+  (`llm.task.resolved`). See `docs/configuration.md`.
+- **`[llm] temperature`, `max_tokens` and `sdk_max_retries`** (also per task).
+  `temperature` and `max_tokens` are sent only when a call names none -- agentic
+  search keeps its own temperatures -- and, unset, the request carries neither,
+  as before.
+- **A sender keeps the name it was last given.** Ingestion records the latest
+  non-blank `sender_name` of every `(app_id, project_id, sender_id)` in a new
+  `sender_name` table of `system.db`, and gives it to that sender's later
+  messages that arrive without one (blank names count as absent; names are
+  stripped). One person is then labelled the same way in every memcell,
+  episode narrative and profile. Deleting a whole user or agent forgets its
+  name; deleting a session does not.
+- **`[profile] max_episodes_per_call`** (default 10): how many episodes one
+  profile extraction call folds; see the profile entry under Changed. The
+  profile's LLM is `[llm.profile]`; a reasoning model with thinking on, at its
+  default effort, and a longer `timeout_seconds` (240) are recommended there;
+  see `docs/configuration.md`.
+- **Benchmark reports give a `Re-judged` score beside `Accuracy`.** With a gold
+  audit, JUDGE grades the answers to the questions it disputes once more, against
+  the audit's corrected answers, with the same judge model, number of runs and
+  majority vote; nothing is searched or answered again, and the rows go to
+  `conv<N>/rejudge_<method>.jsonl` (resumable, so `--stages judge` fills them in
+  for a run judged earlier). `report.txt`, `report.json` and the terminal summary
+  show both scores, overall and per category; until every disputed question is
+  re-judged the report gives no `Re-judged` number and says how many are missing.
+  LoCoMo reads [dial481/locomo-audit](https://github.com/dial481/locomo-audit)
+  `errors.json` (99 of 1,540 questions; `WRONG_CITATION` entries keep their gold)
+  through the new `gold_audit_path` setting; a missing file leaves the run going
+  and the report saying it was not re-judged, and the benchmarks without an audit
+  say so on the `Re-judged` line.
+- **`bash benchmarks/download_data.sh <benchmark>`** fetches exactly the files each
+  adapter reads to the path its config expects -- including LoCoMo's gold audit,
+  pinned to a commit, LongMemEval's extension-less upstream file and SubtleMemory's
+  nested personas -- and runs the EverMemBench conversion. Running it again
+  finishes an interrupted download.
+- **A preflight in `benchmarks/run.py`** lists every missing dataset and key before
+  any server starts, and refuses to start ADD when a started server's `/health`
+  lacks a provider the retrieval method needs. Requirements follow the method, as
+  EverOS's own search does: `keyword` runs on the LLM key alone, the vector-based
+  methods need embedding, and `agentic` (LoCoMo's) needs rerank too. A missing
+  provider is reported before ADD pays for extraction. The decider keeps its own
+  startup probe.
+- **Benchmark `flush_scope`**: `"session"` (the default, unchanged in every shipped
+  config) flushes each dataset session apart; `"conversation"` sends a whole
+  conversation as one EverOS session flushed once at its end, as the EverAlgo
+  reference harness did. Refused for datasets whose sessions carry their own ids.
+- **`benchmarks/configs/locomo-step.toml`** (`DATASET=locomo-step`): LoCoMo with
+  step boundary detection and prompt-only replies on every EverOS call, the
+  configuration behind LoCoMo's published number. It is `locomo.toml` with
+  those two server settings changed. The reply
+  format (`EVEROS_LLM__RESPONSE_FORMAT_MODE`) is now part of the ingest
+  identity, so a store built under one format is not reused under another.
+
+### Changed
+
+- **everalgo moves to the 2026-11 line, all final releases**: `everalgo-core
+  0.7.0`, `everalgo-boundary 0.5.0`, `everalgo-user-memory 0.9.0`,
+  `everalgo-agent-memory 0.6.0`, `everalgo-rank 0.5.0`, and `0.3.0` of
+  `everalgo-knowledge`, `everalgo-clustering` and `everalgo-parser`. The pins
+  stay exact (`==`). No everalgo release candidate is pinned any more, so pip
+  and uv both upgrade without a pre-release flag.
+  `everalgo-user-memory` is the 2026-11-12 `0.9.0rc8`, which checks every
+  profile item against the episode narratives and keeps a do-not-record list
+  (the next two entries). `0.9.0rc6` and `0.9.0rc7` are skipped: under the
+  default strict reply format, rc6's profile reply schemas were refused by
+  OpenAI, and rc7's profile calls now and then stalled until `max_tokens`.
+- **Boundary detection replies are short.** Each boundary call's `reasoning`
+  is one sentence of at most 25 words, on both strategies, so a call returns
+  much sooner: on qwen3-4b-instruct-2507 the median batch reply fell from 299
+  to 38–78 output tokens, and on gpt-4.1-mini from 108 to 31–39. The prompts
+  now ask whether a message starts a new episode, and the batch reply names
+  the start labels, which keeps where a small model cuts. On LoCoMo
+  (gpt-4.1-mini, three runs each) the batch score did not change measurably
+  (−0.15 points re-judged, 95% CI [−0.87, +0.52]), with about a quarter fewer,
+  longer memcells; `strategy = "step"` with prompt-only boundary replies
+  scored 94.03% re-judged.
+- **Profile items must be grounded in what was said, and new profiles add no
+  `implicit_traits`.** Every item the model writes carries a quote that has to
+  be found in that batch's episode narratives, or the item is dropped. An
+  item claiming a habit, preference or other standing pattern is written only
+  when its quote shows it is regular; otherwise it waits until a later
+  conversation shows it again. No new `implicit_traits` item is created --
+  what a person says about their own values and habits becomes an
+  `explicit_info` item -- while traits already stored are kept and can still
+  be updated or removed. A matter the user asks not to be recorded stays out
+  of the profile from then on, and an item carrying an identification or
+  account number (12 or more digits) is dropped. A do-not-record request is
+  kept only with a quote found in the narratives, and the user can withdraw
+  it, whole or in part.
+- **`user.md` keeps the extractor's `do_not_record` and `pending` lists** in
+  its frontmatter: the matters the user asked not to be recorded, and the
+  patterns waiting for a second occurrence. They are the extractor's own
+  state: each profile update passes them back to everalgo and stores the
+  lists it returns. They are written only when non-empty, so existing files
+  read and write unchanged; they are not indexed, are never returned by
+  `/get` or `/search`, and go with `user.md` when the user is deleted.
+- **Episode summaries are written by the model.** Each cell's summary comes
+  from a second call made at the same time as the episode call
+  (`EpisodeSummarizer.asummarize_memcell`, reading the same conversation),
+  instead of the episode's first 200 characters. The summary is display-only:
+  when its call fails, the episode keeps the first 200 characters and is
+  written as before. A cell now costs two extraction calls instead of one.
+- **`[memory] timezone` now also sets the zone the model sees message times
+  in.** Boundary detection, episode and summary extraction, atomic facts,
+  the profile and agentic search show every time in that zone with
+  its offset (`2024-03-11 00:00 UTC+08:00 (Monday)`), so relative dates resolve
+  against the user's own calendar. With the default `UTC` the requests are
+  unchanged.
+- Boundary detection runs on everalgo's `BoundaryDetector`, whose two paths
+  return `Cuts`. `hard_token_limit` / `hard_msg_limit` keep their defaults and
+  apply to `batch` only; `step` uses everalgo's own step limits. A tail the
+  model judged complete is no longer closed early: the uncut tail waits for
+  the next batch or the flush.
+- **The decider's LLM is `[llm.decider]`; the LLM keys of `[decider]` are
+  deprecated.** `[decider]` keeps the multi-round loop tuning. Its `model`,
+  `api_key`, `base_url`, `timeout_seconds`, `extra`, `max_tokens`,
+  `sdk_max_retries`, `response_format_mode` and `invalid_reply_retries` (and
+  `EVEROS_DECIDER__*`) still apply, with a startup warning; `[llm.decider]` wins
+  when both set a field. Unset, `timeout_seconds` (60), `sdk_max_retries` (0)
+  and `invalid_reply_retries` (1) keep the decider's own defaults rather than
+  `[llm]`'s.
+- **The decider has no output cap of its own.** Its replies used to stop at 512
+  tokens; it now inherits `[llm].max_tokens` like every task, so a decider that
+  thinks before it answers has room to. Set `[llm.decider] max_tokens` to cap it.
+- **The decider inherits `extra` and `response_format_mode` from `[llm]` field by
+  field.** They used to follow whichever section named the model, so pointing
+  the decider at another model dropped `[llm].extra` -- re-enabling thinking on a
+  Qwen gateway configured to turn it off. A decider on a gateway that rejects
+  `[llm].extra` now sets its own `extra` (even `{}`), which replaces it. A
+  `[decider].extra` that only added keys to `[llm].extra` now replaces it too.
+- **`[llm]` rejects unknown keys.** A mistyped field or task name under `[llm]`
+  or `[llm.<task>]` -- including an `EVEROS_LLM__*` variable -- fails startup
+  with the valid names, where it used to be ignored. Other sections are
+  unchanged. Settings validation errors no longer echo the offending input, so a
+  mistyped `api_key` line is not printed with its key.
+- **`MemoryDeps.llm` is now `MemoryDeps.llms`** (one client per task, an
+  `LLMClients`), `UserMemoryPipeline` takes `episode_llm` and `summary_llm`,
+  and `Providers.llm` / `Providers.decider` became `Providers.llms`. In
+  `everos.component.llm`, `resolve_llm_config`, `resolve_decider_config` and
+  `DeciderClientConfig` gave way to `resolve_llm_task(s)`, `llm_client_config`
+  and `build_llm_task_providers`.
+- **The user profile is built from episodes.** Every pipeline
+  `EpisodeExtracted` now folds its episode's narrative into its owner's
+  `user.md` through everalgo's `ProfileExtractor.aextract_from_episodes`,
+  instead of re-reading raw memcells selected through the owner's clusters
+  (with an embedding provider) or through the episode index (without one).
+  The same call folds that owner's newer episodes still waiting in the
+  episode index, up to `[profile] max_episodes_per_call`, and their own runs
+  then end without a call, so a burst for one owner (a bulk import) drains in
+  a fraction of the calls instead of queueing one slow call per episode past
+  the OME run timeout. The profile no longer depends on clustering, and an
+  episode is no longer sent to the profile again on a later run (a crash can
+  still repeat one). The event now carries
+  `owner_name` — the label the owner's chat lines had (`sender_name`, else
+  `sender_id`) — and the profile finds the owner in the narrative by it; an
+  episode whose narrative does not name them is skipped with a
+  `profile_episode_skipped` warning. `ProfileClusterUpdated` is removed:
+  `trigger_profile_clustering` still clusters episodes for agentic search and
+  Reflection, and no longer emits an event.
+- **The benchmark's decider probe and run record follow `[llm.decider]`.**
+  `benchmarks/run.py` starts its servers with `EVEROS_LLM__DECIDER__MODEL` /
+  `__BASE_URL` / `__API_KEY` instead of the deprecated `EVEROS_DECIDER__*`, and
+  `evermembench.toml` sets `EVEROS_LLM__DECIDER__TIMEOUT_SECONDS`. Before the
+  first question of an `llm_multiround` run, the decider is resolved by EverOS's
+  own `resolve_llm_task`, in a child process under the servers' environment,
+  and asked once through the provider built from it -- the decider's own model,
+  endpoint, `extra`, output cap, temperature, timeout and SDK retries, with a
+  strict `json_schema` reply format -- where the harness used to rebuild the
+  precedence itself and send a request of its own. `run_spec.json` records the
+  decider that resolution names, with every effective field (output cap,
+  timeout, `extra` and the rest; `extra`'s header and query values masked) and
+  the section each came from, and the backbone entry no longer picks up
+  `EVEROS_LLM__<TASK>__*` variables.
+
+- **The LoCoMo benchmark runs the EverAlgo reference setup, and its docs work
+  as written.** `benchmarks/configs/locomo.toml` searches with `agentic` at
+  `top_k = 10`, judges every answer 3 times (majority vote), ingests in `chat`
+  mode, extracts at temperature 0.3 / `max_tokens` 16384 with 1024-dimensional
+  embeddings and a 0.7 clustering threshold, and files every message under the
+  queried speaker (`message_owner = "eval_owner"`, new, part of the ingest
+  identity). It also turns off the user-profile strategy its answers never read:
+  the new `[ome_strategies]` table is written as each started server's
+  `ome.toml`, the one place EverOS reads strategy switches from (also part of
+  the ingest identity). A LoCoMo turn that shares an image now reaches the
+  extractor with the image's caption in front of its text, worded as the
+  EverAlgo loader writes it (910 of 5,882 turns; the text alone was sent
+  before), and the ingest identity carries a `message_format` version so a
+  store built from the old text is not reused. `benchmarks/.env.example` no longer points embedding at a local
+  server and asks for the reranker key agentic search cannot run without.
+- **The benchmark ingest identity covers more of what shapes a store.** It now
+  records the messages ingested per conversation (a `--smoke` or `--max-messages`
+  cap), `flush_scope`, and the server settings that change what is stored --
+  `EVEROS_BOUNDARY_DETECTION__STRATEGY`, `EVEROS_CLUSTERING__THRESHOLD`,
+  `EVEROS_CLUSTERING__TIME_WINDOW_DAYS`, `EVEROS_EMBEDDING__DIM`,
+  `EVEROS_EMBEDDING__DIMENSIONS`, `EVEROS_MEMORIZE__MODE`,
+  `EVEROS_LLM__TEMPERATURE` and `EVEROS_LLM__MAX_TOKENS`, read like the keyword
+  tokenizer (the config's `[retrieval_env]` first, then the environment). A
+  results directory built under other values refuses to resume, so a 50-message
+  smoke store is no longer scored as a full one. `run_spec.json` records `smoke`
+  and `max_messages`.
+- **`--smoke` means conversation 0**, both through `run.py` (it took 0 and 1) and
+  through `reproduce.sh` (it passed `--conv all`, so `--smoke` alone trimmed and
+  ingested every conversation); `reproduce.sh` now leaves the default to `run.py`,
+  names smoke runs `<dataset>_smoke`, and says so when `.venv` is missing.
+- **`report.txt` flags what it measured**: a `Scope:` line marks a smoke or trimmed
+  run as not comparable to published results, and `Decider model:` names the
+  decider `run_spec.json` records (model, endpoint and the section the model came
+  from), or that the run's methods use none.
+- **LoCoMo's published results are measured on this release and re-judged.**
+  `benchmarks/README.md` gives every LoCoMo figure graded against the gold
+  audit's corrected answers for the 99 questions it disputes (marked \*), best
+  of three full runs per config: 94.61% with `locomo-step` (step, prompt-only
+  replies) and 94.35% with the default `locomo` (batch, strict), both `agentic`.
+  `llm_multiround`, `hybrid`, `vector` and `keyword` are scored on those runs'
+  stores; both LoCoMo configs run the `llm_multiround` decider with thinking off. A "Batch or step" section, and its counterpart under
+  `[boundary_detection]` in `docs/configuration.md`, set out the choice: the
+  defaults (batch, strict) ingest about five times faster with every reply held
+  to its schema; step with prompt-only replies scores higher, within LoCoMo's
+  run-to-run spread, and handles chat messages only. The guide also shows how to
+  score another retrieval method on stores a run already built. These figures
+  replace 94.42%.
+- **Benchmark docs**: `benchmarks/README.md` (and its Chinese mirror) is a
+  step-by-step guide with a quick start, a check per step, which keys each
+  retrieval method needs, a troubleshooting table and the two scores;
+  `benchmarks/.env.example` opens with a `REQUIRED` block. The root READMEs gain a
+  "Recommended models" table (`[llm.decider]` for the decider) and link the guide,
+  as do `docs/index.md` and `CLAUDE.md`.
+
+### Removed
+
+- **`EpisodeIndex.count`** and the repositories' `count_by_owner` (LanceDB
+  and Milvus): only the old profile throttle used it.
+
+### Fixed
+
+- **Benchmark runs started together no longer share servers.** `GET /health`
+  now reports `pid`, and `run.py` uses a server only when the answer comes from
+  the process it started; a start that loses a port race moves to another port
+  block and starts clean.
+- **`llm_multiround` runs stop at a decider fallback.** A conversation with a
+  round where every decider attempt failed is stopped right after SEARCH, before
+  its answers are paid for, since such a round measures a different method. The configs'
+  decider comments say which method uses the decider and where to serve it, and
+  `reproduce.sh` no longer names a decider that has no endpoint.
+
+- Deleting a session also removes its episodes from their clusters' members,
+  and a retry after a partial deletion finishes that cleanup (#591). The
+  profile-source guards of #591 are superseded here: the profile is built
+  from episodes read back from markdown, not from cluster members.
+
+- **A benchmark ADD no longer dies waiting for extraction.** OME empties a
+  succeeded run's `event_payload` (since #555), and `run.py`'s readiness check
+  raised `malformed JSON` on it, failing every conversation once one
+  extraction had finished. Emptied rows now skip the payload filter and still
+  count as finished. The "no decider endpoint" notice, which called an agentic
+  run "not comparable", is printed only for runs that use `llm_multiround`.
+- `benchmarks/run.py` run directly (without `reproduce.sh`) loaded
+  `benchmarks/.env` only after expanding the config, so `BENCH_DECIDER_*`,
+  `BENCH_DATA_*` and `BENCH_EVAL_ROOT` set there were ignored; a `--methods` value
+  was applied after the method check, so a misspelt one was never refused.
+- A stage-only rerun (no ADD) after a multi-server ADD failed with
+  "--everos-root is required": it looked for `store/`, while a fleet builds
+  `store_s0` .. `store_s<N-1>`. The run now prints the stores it actually uses.
+- A SubtleMemory data path one level above the personas failed every conversation
+  with `conv_index 0 out of range (have 0)`; it now names the expected layout and
+  the download command.
+- `python -m benchmarks.adapters.evermembench` ran its conversion twice and wrote
+  its output file twice.
+
+- The language an episode is detected in, which its atomic facts and a new
+  user's profile are then written in, is Chinese, Japanese or English. Every
+  other script and every Latin text read as English: an English episode that
+  used words such as "die", "Los Angeles" or "café" twice was read as German
+  or Spanish, and its atomic facts were written in that language.
+
+### Upgrade
+
+```bash
+pip install --upgrade everos
+# or, with uv:
+uv pip install --upgrade everos
+```
+
+(`'everos[multimodal]'` or `'everos[milvus]'` if you installed those extras.)
+Check the version afterwards with `pip show everos` or the `version` field of
+`GET /health`.
+
+Stop the old server normally (not `kill -9`) so it finishes its queued
+background runs, and check that its log has no `ome_stop_drain_timeout`. Then
+start the new version on the same memory root. Nothing has to be migrated or
+rebuilt: the first start adds the `sender_name` table to `system.db`, and
+Markdown (including `user.md`), the index, the OME jobstore, the memorize queue
+and conversations left open are used as they are. The keyword tokenizer stays
+`jieba`; `everos cascade rebuild` is needed only if you later change
+`[tokenizer] name`.
+
+| If you | Then |
+|---|---|
+| have a key under `[llm]` that EverOS does not define, or an `EVEROS_LLM__*` variable that names none (such as `EVEROS_LLM__SEARCH_TIMEOUT_SECONDS`) | remove or correct it: startup now fails and lists the valid fields and tasks |
+| set the decider's LLM under `[decider]` (`model`, `api_key`, `base_url`, `timeout_seconds`, `extra`, `max_tokens`, `sdk_max_retries`, `response_format_mode`, `invalid_reply_retries`) or through `EVEROS_DECIDER__*` | move those keys to `[llm.decider]` (`EVEROS_LLM__DECIDER__*`); until then they still apply, with the startup warning `llm.decider.deprecated_section` |
+| run the decider on another model or gateway | it now takes `extra` and `response_format_mode` from `[llm]` unless `[llm.decider]` sets them; if that gateway rejects `[llm].extra`, set `extra = {}` under `[llm.decider]` |
+| want the decider's replies capped as before | set `[llm.decider] max_tokens = 512`; the decider has no cap of its own any more |
+| turned the user profile off by disabling `trigger_profile_clustering` | disable `extract_user_profile` in `ome.toml` instead; the profile no longer depends on clustering |
+| build `Providers` or `MemoryDeps` in Python, or import `resolve_llm_config`, `resolve_decider_config`, `DeciderClientConfig` or `ProfileClusterUpdated` | pass `llms` (an `LLMClients`) and use `resolve_llm_task`, `llm_client_config` and `build_llm_task_providers` |
+
+Profile updates now start from `EpisodeExtracted`. A profile run still queued
+under `ProfileClusterUpdated` when the old server stopped is not resumed; after
+a forced stop the new server logs one `TypeError` (`did not resolve to an Event
+subclass`) for each such run and carries on. An owner's profile catches up on
+their next episode: that run also folds the episodes newer than the stored
+profile, oldest first, up to `[profile] max_episodes_per_call` episodes in all
+(default 10, the new one included). Older episodes beyond that are not folded
+later, so if profile extraction was off or behind before the upgrade, raise
+`max_episodes_per_call` before those owners' next conversations arrive.
+
+Extraction output changes with this release, with no action needed: each
+memcell costs two extraction calls (the episode and its summary); a new profile
+item must quote the conversation and no new `implicit_traits` are added
+(stored ones are kept); `user.md` carries `do_not_record` and `pending` only
+when they are non-empty; text in a language other than Chinese, Japanese or
+English is read as English, so its atomic facts and new profiles are written in
+English (a stored profile keeps its language); and with a non-UTC
+`[memory] timezone` the model sees message times in that zone.
+
+Upgrading from 1.5.x: apply the 1.6.0 upgrade notes as well; the steps above
+come after them unchanged.
+
+## [1.6.0] - 2026-11-11
+
+EverOS 1.6.0 adds memory deletion aligned with the Cloud API, including
+owner-scoped deletion by ID, and improves recovery when writes, background
+tasks, and file updates overlap. It also unifies application assembly across
+the server and CLI through `MemoryService`, `KnowledgeService`, and
+`OpsService`.
+
+This release adds safeguards for large search workloads and keeps unused
+vectors out of returned query results. See the upgrade notes below for
+configuration and Python API changes.
+
+### Added
+
+- **`POST /api/v2/memory/delete`** ([#483](https://github.com/EverMind-AI/EverOS/issues/483)):
+  delete by `user_id` / `agent_id`, by `session_id`, or one owner's session;
+  answers `{"filters": [...], "count": N}`. A session still being memorized
+  answers `503 SESSION_BUSY` and nothing is deleted. everos-mcp's
+  `forget_session` now works against a self-hosted server.
+- **`POST /api/v2/memory/delete_by_ids`**: delete episodes by memory id, with
+  what Reflection merged into them, their atomic facts and their cluster
+  membership. The optional `user_id` restricts deletion to that owner;
+  `deleted` reports the number actually removed, excluding missing,
+  duplicate, or other-owner ids.
+- Configuration: `[memorize] delete_wait_seconds` (default `10`),
+  `[cascade] delete_fence_warn_entries` (default `100000`).
+- Metrics: `everos_lock_wait_seconds` / `everos_lock_hold_seconds` (by lock
+  kind), `everos_lock_table_entries`, `everos_memory_delete_fence_entries` /
+  `_runs`.
+
+- **An optional correctness gate for agent cases** (`[agent_memory]
+  case_gate_enabled`, default `false`). On, the extraction LLM judges
+  whether the work in an agent conversation was completed correctly (one
+  extra call per conversation up to 50k tokens; longer ones are admitted
+  without a call), and only admitted conversations become cases, instead of
+  the complexity and value filters deciding. An admitted case drives skill
+  extraction whatever its quality score. The judge is
+  `everos.component.llm.LLMCaseJudge`.
+- **The log level is configuration** (`[logging] level`, default `"INFO"`).
+  `everos.service.configure_process(settings)` sets up logging, tracing and
+  metrics once per process; `build_application` calls it, and the CLI no
+  longer configures logging itself. `server start --log-level` and
+  `EVEROS_LOG_LEVEL` still override the level for the server, and
+  interactive commands still log `WARNING` (`INFO` with `--verbose`).
+- **One language decision per cell, pinned downstream.** The episode is
+  still written in whatever language the model picks from the conversation;
+  that language is then detected from the episode text by Unicode script
+  (`everos.core.utils.language.detect_output_language`, one of everalgo's
+  `OutputLanguage` values) and carried on the episode and its
+  `EpisodeExtracted` / `ProfileClusterUpdated` events. Atomic facts are
+  extracted in it, and a profile is written in it and then frozen: the
+  first profile extraction that knows the language stores it as
+  `primary_language` in `user.md`, and later extractions keep that value
+  even when an episode arrives in another language (changing it is a manual
+  edit). Episode entries gain an inline `language` field. Both are left out
+  while unknown, so episode logs and `user.md` written before this release
+  read back with no language and extraction falls back to everalgo's own
+  inference. The search index, the API and `/get` are unchanged.
+
+### Changed
+
+- Every markdown write of a memory owner holds that owner's lock and first
+  checks that what it was derived from still exists; a write whose source was
+  deleted is skipped and logged as `memory_write_skipped_source_gone`.
+- User clustering and the Reflection finish embed before taking their locks.
+- A succeeded OME run no longer keeps the triggering event (the conversation
+  text) in `ome.db`; failed and dead-letter runs keep it for diagnosis.
+- `/get` lists an episode Reflection merged from several sessions with
+  `"session_id": null` instead of failing the page.
+- `/add`, `/flush` and `/memory/delete` refuse a `session_id` with leading or
+  trailing whitespace or a control character (`422`). A daily-log file
+  stores it as one trimmed line, so such an id was read back as another one
+  and could not be matched by a session filter or deleted.
+- A SQLite write that waited out `[sqlite] busy_timeout_ms` on another
+  writer's lock answers `503 EXTERNAL_SERVICE_UNAVAILABLE` with the fixed
+  message `"database is busy"` (retryable) instead of an unhandled `500`; the
+  failed statement, without its values, is logged as
+  `sqlite_lock_wait_timed_out`. A queued `/add` failing that way records
+  `last_error` `"StorageError: database is busy"`.
+- Server log tracebacks are plain text (innermost 15 frames, no locals)
+  instead of rich's syntax-highlighted rendering, which blocked the event
+  loop for seconds per exception on a loaded host. CLI and TUI logs share
+  the same configuration.
+
+- **Internal module layout: one convention across `infra` and `service`.**
+  Every `infra` subpackage now keeps its implementation in private
+  directories behind its `__init__` facade (`cascade/_projections`,
+  `cascade/_worker`, `markdown/_base|_mds|_readers|_writers`,
+  `sqlite/_base|_repos|_tables`, `lancedb/_base|_repos`, matching `ome`);
+  the backfill steps live in `service/ops/backfill/`; the index port
+  package no longer re-exports the record tables, which are imported from
+  `everos.infra.persistence.records`. Public facades are unchanged, and
+  `import-linter` now forbids the outer layers from reaching into
+  `everos.infra.cascade.**` as it already did for `persistence`. Logger
+  names follow module paths, so a log filter on a renamed module (for
+  example `everos.infra.persistence.sqlite.repos.*`) needs the `_repos`
+  spelling.
+- **`IndexRepository.find_by_owner` is removed.** It read rows by
+  `owner_id` across every `(app_id, project_id)` scope; nothing called it
+  (#480). Scoped reads go through `find_where` with an explicit filter or
+  `find_by_owner_entries`.
+- **The cascade and OME engine switches are settings.** `[cascade]
+  enabled` and `[cascade] watcher_enabled` replace the
+  `EVEROS_DISABLE_CASCADE` and `EVEROS_DISABLE_CASCADE_WATCHER` environment
+  variables, and the new `[ome]` section's `max_concurrent_runs` and
+  `run_timeout_seconds` (`0` disables the ceiling) replace
+  `EVEROS_OME_MAX_CONCURRENT_RUNS` and `EVEROS_OME_RUN_TIMEOUT_SECONDS`.
+  The old variables are no longer read; set the keys in `everos.toml`
+  instead.
+- **Building the application requires `[llm]`.** `build_providers` (and so
+  `build_application`) raises `LLMNotConfiguredError` when `[llm]` has no
+  `api_key` or `base_url`, instead of building without an extraction LLM
+  and leaving the server's start to refuse. The server still refuses to
+  start, now at assembly; every `everos cascade …` command builds the same
+  application, so those commands also need a configured `[llm]` and exit
+  with code 3 and the toml section to edit when it is missing. Python
+  callers that passed `Providers(llm=None, …)` must pass a client.
+- **`GET /health` no longer reports `capabilities.llm`.** It was always
+  `true` -- a server without an extraction LLM does not start -- so it is
+  removed; clients that read it should drop the check. `Capabilities.llm` /
+  `.decider` and `ProviderStatus.llm` are removed from `everos.service` for
+  the same reason.
+- **`everos.component.config` is renamed to `everos.component.yaml_loader`.**
+  The package name no longer collides with `everos.config`. Update imports to
+  `from everos.component.yaml_loader import YamlConfigLoader`; the class name
+  is unchanged.
+- **`MemoryService` write use cases are `add` and `flush`.**
+  `MemoryService.submit_add` / `submit_flush` are now `add` / `flush`, the
+  names the HTTP API uses; the inline `memorize()` / `flush()` steps are
+  private. Python callers of the facade update the two names; HTTP clients
+  are unaffected.
+- **Local parser input handling lives in the parser component.** Application
+  assembly supplies the raw-file builder to ingestion, and ingestion no longer
+  falls back to a built-in one. `everos.memory.extract.parser.mapping` is
+  removed; import `build_raw_file`, `read_file_uri` and `to_raw_file` from
+  `everos.component.parser`; `build_raw_file` and `read_file_uri` now require
+  a `settings_source` instead of falling back to `load_settings`. URI checks,
+  allowlist rules, size checks and error behavior are preserved. The `file_uri_hydrated` log event is now emitted by
+  the `everos.component.parser.input` logger; update log filters that matched
+  the old module name.
+- **Multi-round search receives explicit configuration readers.** Application
+  assembly supplies tuning and trace-path readers, and `SearchManager`,
+  `LLMRoundDecider` and `search_episodes_llm_multiround` now require them
+  instead of falling back to a built-in reader. The existing settings cache,
+  legacy environment overrides and per-call read timing are preserved. Retry
+  defaults and execution rules are unchanged by this refactor. The
+  `llm_multiround_bad_env_override` log event is now emitted by the
+  `everos.config.search_runtime` logger; update log filters that matched the
+  old module name.
+- **Reflection delegates file grouping to the Markdown stores.** Retirement
+  keeps the existing file order, partial-write failure behavior and report
+  counts. The unreleased `EpisodeStore.deprecate` and
+  `AtomicFactStore.deprecate` contracts now accept ordered `entries` and a
+  `replaced_by` ID instead of a per-file replacement mapping.
+- **Index synchronization and vector backfill share embedding rules.**
+  Episode, atomic fact, foresight, agent case, agent skill and knowledge topic
+  projections now use the same source-text and vector-column declarations.
+  Backfill keeps its existing partial-failure recovery and historical text
+  normalization behavior; no data migration is required.
+- **An agent memcell that produces no case now records why.** everalgo
+  0.6 extracts an agent case only from a closed trajectory (a user request
+  through to the assistant's final answer); when boundary detection leaves
+  an unclosed slice -- typically by cutting just before the final answer --
+  that slice yields no case. The extraction outcome is now persisted on the
+  `memcell` row: `case_extracted_at`, `case_skip_reason` (`NULL` exactly
+  when a case was produced; otherwise everalgo's skip reason, or
+  `no_agent_sender`) and `case_skip_detail_json`. Existing `system.db`
+  files gain the three columns automatically at startup.
+- **`everos.service.memorize_queue` is gone.** The `async_mode` queue now
+  lives in the `MemoryService` package; `TaskItem`, `TaskPage`,
+  `QueueHealth` and `TASK_STATUSES` are imported from `everos.service` (or
+  `everos.service.memory`).
+- **Entry points import only the service.** A new import-linter contract
+  (`entrypoints-forbidden`) keeps `everos.entrypoints` off `everos.memory`,
+  `everos.infra`, `everos.component` and `everalgo`; request / response
+  DTOs (`GetRequest`, `SearchRequest`, ...) are re-exported by
+  `everos.service`.
+- **`everos.memory.ports.ClusterStore` speaks in cluster operations.** The
+  port shrinks from eleven methods to seven: `add_member`, `remove_members`
+  and `update_metadata` become one `replace_members(cluster_id, *, removed,
+  added, member_type, centroid, count, last_ts, preview)`, which swaps the
+  members and restamps the cluster in a single SQLite transaction (before,
+  a crash between the three calls could leave the membership and the
+  snapshot disagreeing). `list_ids_and_member_counts` and `count` are gone:
+  read `len(cluster.members)` from `list_for_owner`. Custom `ClusterStore`
+  implementations need the same change.
+- **`everos.entrypoints.api.utils` is now `everos.entrypoints.api.dependencies`**
+  (internal): it holds the FastAPI request dependencies (`application`,
+  `extract_request_id`), named as FastAPI's project layout names them.
+- **`session_lock_timeout_seconds` sits under `[memorize]` in the shipped
+  `default.toml`** (it had landed under `[knowledge.search]`, where it was
+  ignored). The value, and so the behaviour, is unchanged.
+- **Timings are constructor arguments instead of module constants to patch.**
+  `LanceRepoBase` takes `timeouts=LanceTimeouts(...)` (and `sweep_husks=`),
+  `LanceIndexBackend` takes `schemas=`, `CascadeWorker` takes
+  `maintenance_task_timeout_seconds` / `rebuild_conflict_backoffs_seconds` /
+  `loop_restart_backoffs_seconds` / `on_unrecoverable`, `CascadeConfig` gains
+  `drain_idle_limit_seconds`, `memory_root_lock` takes `poll_interval_seconds`,
+  and `MemorizeQueueWorker` takes `stop_grace_seconds` / `mark_retry_seconds`.
+  Every default is the previous constant. The lance husk sweep is public as
+  `remove_empty_index_dirs`.
+- **`everos.service.memory` is a package** (the facade stays importable from
+  the same path). The process-wide session-lock registry
+  (`everos.service._session_lock`) is gone: each `MemoryService` owns its
+  per-session locks.
+- **The operator, upload and queueing rules moved from the HTTP routes and
+  the CLI into the service facades.** `OpsService.health()` assembles the
+  `/health` payload (a failed probe still reads as an unhealthy block, never
+  a 500); `OpsService.list_tasks` validates `status` and caps `page_size` at
+  100; `MemoryService.submit_add` / `submit_flush` decide between running
+  inline and queueing (`Queued` when queued); `KnowledgeService.create_from_upload`
+  / `replace_from_upload` check the size, pick UTF-8 or the parser and
+  extract, and `KnowledgeService.require_search_providers` is the
+  embedding + rerank gate. HTTP status codes and bodies are unchanged.
+  `everos.component.capabilities` is removed; `compute_disabled_features` is
+  exported from `everos.service`.
+- **Backfill is part of `OpsService`.** `everos.service.backfill` is removed.
+  `OpsService.backfill(phase, auto_yes=, presenter=, summary=)` runs one
+  phase or `"all"`, stops on a missing provider, a running server or a
+  declined prompt, and returns a `BackfillOutcome`; each phase's result
+  lands in the caller's `BackfillSummary`. Its collaborators are injected as
+  one `BackfillDeps`, so the service layer no longer imports `infra`.
+  `BackfillPresenter` gains `phase_started(phase)`; `BackfillPhase` is gone
+  (the CLI keeps its own phase copy). The public result types are
+  `VectorsPhaseResult`, `ClustersPhaseResult` and `SkillsPhaseResult`.
+- **`Application` closes its storage whether or not it was started**, and
+  `aclose()` is idempotent; `async with build_application(settings) as app:`
+  closes on exit. The CLI uses it for every command.
+- **`MemoryRootLockedError` (`everos.core.errors`) is what callers catch
+  when another process holds the memory root.** The OME engine's
+  `EngineLockHeldError` is a subclass; `everos.infra.ome.OmeLock` takes the
+  same lock from outside a running engine.
+- **The datetime helpers moved to `everos.core.utils.datetime`.**
+  `everos.component.utils` is removed; import `get_utc_now`,
+  `to_display_tz`, `UtcDatetime` and the other two-zone helpers from
+  `everos.core.utils.datetime` instead. They are stateless tools every layer
+  uses, the HTTP and CLI entry points included, so they live with the other
+  cross-cutting runtime code.
+- **The service layer's module-level functions are gone.** `everos.service`
+  no longer exports `memorize`, `search`, `get`, `get_task`, `list_tasks` or
+  the knowledge functions (`create_document`, `search_knowledge`, ...); build
+  an `Application` and call `application.memory.*`, `application.knowledge.*`
+  or `application.ops.*`. `everos.service.memorize`, `.search`, `.get` and
+  the `everos.core.lifespan` / `everos.entrypoints.api.lifespans` packages
+  are removed. `create_app()` takes `settings` or a pre-built `application`
+  instead of `lifespan_providers`.
+- **The process-wide provider accessors are gone.**
+  `everos.component.llm.get_llm_client` / `get_decider_llm_client` /
+  `get_multimodal_llm_client`, `everos.component.embedding.get_embedding_capability`
+  and `EmbeddingCapability`, `everos.component.rerank.get_rerank_capability` and
+  `RerankCapability`, and the `everos.component.multimodal` package are removed.
+  Take providers from `everos.service.build_providers(settings)` (a provider
+  that is not configured is `None`) or build one with the component factories;
+  `resolve_decider_config` now requires its `settings` argument.
+  `everos.component.parser.aparse_file` takes the multimodal LLM as `llm=`.
+  `missing_config_error` moved from `everos.component.utils.config_hints` to
+  `everos.config`. `set_metrics_registry` / `reset_metrics_registry` are
+  replaced by `configure_metrics(registry)`.
+- **The storage singletons are gone.** The module-level repository
+  instances (`episode_repo`, `atomic_fact_repo`, ..., `md_change_state_repo`,
+  `cluster_repo`, `knowledge_document_repo`, ...), the engine / connection
+  accessors (`everos.infra.persistence.sqlite.get_engine` /
+  `get_session_factory` / `dispose_engine`,
+  `everos.infra.persistence.lancedb.get_table` / `get_connection` /
+  `dispose_connection`, the Milvus `get_client` / `dispose_connection`) and the
+  index facade functions (`startup`, `shutdown`, `ensure_business_indexes`,
+  `drop_business_tables`, `read_embedding_model`, ...) are removed, together
+  with `everos.infra.persistence.index.router` and the `lancedb.indexes` /
+  `milvus.indexes` modules. Storage is now a set of objects built over one
+  memory root: `SqliteDatabase` + `SqliteRepos.over(database)`,
+  `LanceDbConnection` / `MilvusConnection`, and the `DerivedIndex` returned by
+  `everos.infra.persistence.factories.build_derived_index(settings, root)`,
+  whose `repositories` replace the old index instances. The SQLite repository
+  classes are public (`ClusterRepo`, `MdChangeStateRepo`, ...; the knowledge
+  topic row repository is `KnowledgeTopicRowRepo`) and take their session
+  factory in the constructor. `CascadeOrchestrator`, `CascadeAdmin`,
+  `CascadeScanner`, `CascadeWatcher`, `CascadeWorker`, `HandlerDeps` and
+  `KnowledgeService` take the storage they use as constructor arguments, and
+  `KindSpec.index_repo` is removed (a handler's repository comes from
+  `HandlerDeps.index`).
+- **One embedding provider per process.** The cascade handlers and the startup
+  provenance check use the application's embedding provider instead of
+  building a second one, so `[embedding] max_concurrent` is no longer doubled
+  in practice.
+- **`OMEConfig.jobstore_path` is required.** The engine no longer resolves the
+  memory root on its own; the application passes `<root>/.index/sqlite/ome.db`.
+- **Backfill logs under `everos.service.backfill`** (was
+  `everos.memory.cascade._backfill`); update log filters keyed on the old name.
+- **A merged episode with an empty subject no longer writes an empty
+  `### Subject` section** to its markdown.
+- **A profile JSON column that does not decode to a list reads as empty**
+  instead of being passed through as-is.
+- **Reflection runs in two steps.** `reflect_episodes` writes the merged
+  episode; the new `finish_reflection` strategy deprecates the source episodes
+  once the merged episode's atomic facts exist. If fact extraction for the
+  merged episode dead-letters, the sources now stay searchable (they used to
+  be deprecated anyway), and the old 120 s wait is gone.
+- **`UserPipelineStarted` is published after its cell's episode is extracted**
+  (it used to be published before any cell ran). Its only subscriber,
+  `extract_foresight`, ships disabled.
+- **Prompt slots are replaced by custom instructions.**
+  `config/prompt_slots/*.yaml` (`enabled` + `template`, a whole replacement
+  prompt) and `everos.memory.prompt_slots.PromptLoader` are removed. The
+  user-memory operators now take `custom_instructions=`, appended after
+  their bundled rules: configure them in
+  `config/custom_instructions/<operator>.yaml` (`enabled` + `instructions`)
+  for `boundary_detection`, `episode_extract`, `profile_extract` and
+  `reflect`, read by `everos.memory.custom_instructions.CustomInstructions`.
+  See [docs/custom_instructions.md](docs/custom_instructions.md).
+- **Boundary detection is a domain object.** `everos.service._boundary` is
+  replaced by `everos.memory.extract.boundary.BoundaryDetection`, which
+  `MemoryService` receives instead of `llm` / `prompt_loader`. Both modes now
+  run `everalgo.boundary.adetect_boundaries` (agent mode keeps tool rows in
+  the cells and now honours `[boundary_detection]` hard limits too). When
+  the model judges the trailing segment of a non-final call complete
+  (`tail_complete`), that segment is closed into a last cell and extracted
+  at once; a segment it judges open, or one no model judged, waits in the
+  buffer for the next batch or `/flush`.
+- **An unusable model reply is `everalgo.llm.LLMOutputError`**, no longer a
+  `ValueError`. Boundary detection and episode extraction try it three times
+  (`everos.memory.extract.llm_retry`, the one host-side retry), with no
+  backoff (episode extraction used to sleep 1 s and 2 s between attempts).
+  The session quarantine counts calls that end in `LLMOutputError` (after
+  its retries) or in a `ValueError` -- a message everalgo refuses
+  (`InvalidInputError`) or a row that maps to no conversation item, such as
+  an orphan tool result -- which is never retried; other errors propagate
+  uncounted.
+- **`Episode.summary` is required** (everalgo 0.9 writes one for every
+  episode and every merge) and `Episode.subject` defaults to `""`; episodes
+  indexed before either existed read back as `""`. `AtomicFact.fact` is
+  renamed `AtomicFact.content`. `Profile.explicit_info` /
+  `implicit_traits` hold `ExplicitInfoItem` / `ImplicitTraitItem` (same
+  shape as everalgo's); a profile item stored as a bare sentence reads back
+  as an item with only its `description`. A stored item with no
+  `description` is dropped when the profile is read (`/get`, `/search`'s
+  profile, the next profile update), with a `profile_entry_dropped`
+  warning; writing a profile stays strict. `/get` and `/search` return every
+  profile item with all four keys (`description`, `category` / `trait`,
+  `evidence` / `basis`, `observed_at`), the ones a stored item lacks as
+  `null` -- an additive change.
+- **Agent memory says why it stayed empty.** A memcell that yields no agent
+  case logs `agent_case_skipped` with everalgo's `reason` (for example
+  `too_few_tool_rounds`, `filter_rejected`) and its `detail`; a skill run
+  logs `agent_skill_skipped` for a case below the quality floor and
+  `agent_skill_op_dropped` for each operation the model proposed that was
+  dropped. The case quality floor before skill clustering is everalgo's
+  `should_extract_skill` instead of a copy of its threshold.
+  `AgentCase.from_algo` moved to `everos.memory.mappers.agent_case`.
+- **The multi-round retrieval decider speaks the everalgo LLM contract.**
+  `method="llm_multiround"` asks its decider with
+  `achat(..., response_format=...)`, so a reply must be the
+  `{"core": [<int>...], "next_queries": [<str>...]}` object exactly (the
+  provider retries an invalid one); a reply with prose around the JSON or
+  string indices is no longer accepted, and fails the attempt instead. The
+  trace field `decider.tokens` is `null` for the prompted decider (token
+  usage is reported by the LLM call observer).
+- **Index searches return domain records.** `memory.ports.IndexHit` (a row
+  read by column name) is replaced by `SearchHit[T]` (its `stored` record and `score`), and
+  knowledge-topic searches return `ScoredKnowledgeTopic`. Recall hands the
+  rank algorithms everalgo `Candidate`s whose `metadata` holds only the
+  fields an algorithm reads, with the stored records alongside
+  (`RecallResult.stored_by_id`); responses are built from those records.
+  An LLM rerank (`enable_llm_rerank=true`) no longer sees index-only columns
+  such as `md_path`, `content_sha256` or the `*_tokens` columns in its
+  candidate JSON. `everos.memory` no longer re-exports the `Algo*` aliases
+  of everalgo's types.
+- **The knowledge service works through two ports.** `KnowledgeService`
+  takes a `KnowledgeStore` (markdown documents, taxonomy, uploaded
+  originals; `MarkdownKnowledgeStore`) and a `KnowledgeCatalog` (the
+  document / topic records; `SqliteKnowledgeCatalog`) instead of a memory
+  root and two repositories. Replacing a document now extracts its topics
+  before touching the old files. `LLMNotConfiguredError` lives in
+  `everos.core.errors` (still importable from `everos.component.llm`).
+- **`everos.service.knowledge` is a package** (the facade and its result
+  types stay importable from the same path). The unused
+  `KnowledgeService.parse_file` method is removed. Error types are no longer
+  reachable through the module: import them from `everos.core.errors`.
+- **`KnowledgeDocument` carries no storage path.** The `md_path` field is
+  removed; the knowledge store finds a document by its id.
+  `KnowledgeStore.delete_document` no longer takes `md_path`,
+  `KnowledgeStore.update_document` returns a `WrittenDocument` (which now
+  also carries `md_path`, the document's `index.md` relative to the memory
+  root), and `KnowledgeCatalog.record_document` takes that `md_path` as a
+  keyword. API responses are unchanged.
+- **A request that needs a model while `[llm]` (or `[multimodal]`) is not
+  configured answers 422 `PROVIDER_NOT_CONFIGURED`** instead of 500
+  `INTERNAL_ERROR`.
+- **Vector backfill's row work moved into the index package.** The vectors
+  phase's row-level events (`cascade_backfill_row_*`,
+  `cascade_backfill_batch_*`, `cascade_backfill_table_*`, ...) are now emitted
+  by the `everos.infra.persistence.index.vector_backfill` logger instead of
+  `everos.service.backfill`; update log filters that matched the old name.
+  `BackfillDeps` takes a `vectors` backfill object in place of its
+  `tokenizer` and `prune_retention` fields.
+- **The vector width is read from `[embedding] dim` once, by the
+  application, and nowhere else.** The index record classes no longer read
+  the configuration while they are imported; they mark their embedding
+  columns (`DenseVector`) without a width, and each backend builds its tables
+  at the width the application hands it (`schema_for(model, dim=...)`,
+  `LanceIndexBackend(connection, dim=...)`, `MilvusIndexBackend(connection,
+  dim=...)`). The startup error "the index record classes were built for
+  dim=... but configuration reports dim=..." can no longer occur, and the CLI
+  no longer pre-scans `--root` before parsing its arguments. A table built at
+  another width is still refused at startup, as schema drift. For code that
+  imports the persistence package: `everos.infra.persistence.records` no
+  longer exports `LanceModel` / `Vector`, `BaseLanceTable` is now
+  `IndexRecord` (a plain pydantic model with no `to_arrow_schema`), and the
+  LanceDB Arrow schema comes from
+  `everos.infra.persistence.lancedb.base.arrow_schema_for`.
+
+- On Linux with glibc, the CLI defaults to two malloc arenas to reduce
+  retained allocator memory. Explicit `MALLOC_ARENA_MAX` or
+  `GLIBC_TUNABLES=glibc.malloc.arena_max=...` settings take precedence;
+  importing EverOS as a library does not change the host's allocation policy.
+- Agentic search falls back to relevance-ranked hybrid recall of 50
+  candidates when its first-round cluster expansion exceeds 1,000 episodes.
+  Smaller expansions keep their existing behavior, and the second round
+  retains its 40-candidate cap. The guard bounds reranking work for unusually
+  large groups; it can change recall in that case and does not cap the
+  initial owner-wide corpus snapshot.
+
+### Removed
+
+- **`everos.infra.ome.testing` is no longer shipped.** `StrategyTestHarness`
+  was a test fixture; it now lives in the repository's own test helpers.
+
+### Fixed
+
+- Keep fresh installs on `watchdog>=4.0.2,<7`, matching the tested event
+  semantics. The lower bound includes the macOS fix required for filtered
+  notifications; watchdog 7.1 can stop recursive Linux notifications under
+  `PYTHONWARNINGS=error` when nested directories are created concurrently.
+- The filesystem watcher subscribes only to changes it handles, excluding
+  file-open/close notifications that could overflow Linux's inotify queue
+  during read-heavy searches and delay markdown indexing.
+- A fresh `uv pip install everos` now resolves the parser dependency without
+  requiring a global prerelease override. The base install pins the same
+  parser version as the tested algorithm packages and the multimodal extra.
+- `/add` and `/flush` no longer leave half-written state when a SQLite write
+  lock times out: boundary detection records the memcells, the session's
+  status and the remaining buffer in one transaction. Before, a timeout at
+  the second or third write left memcells that were never extracted, or
+  buffered messages behind a `500` the caller could not act on.
+- A burst of searches no longer fails with `Too many open files`: LanceDB
+  search queries are capped per process (`[lancedb] max_concurrent_queries`,
+  default `32`; metrics `everos_lancedb_query_wait_seconds`,
+  `everos_lancedb_queries_in_flight`), where one agentic search fanned out to
+  about 28 queries that each opened every data file of a table. The server
+  also raises its open-file soft limit to 8192 at start (capped at the hard
+  limit, never lowered; logged), from Linux's 1024 and macOS's 256.
+- Searches that do not request vectors now omit unused vector columns in
+  the database query, before allocating result buffers or Python objects.
+  Vector search still uses vectors internally, and requests that explicitly
+  need vectors retain them. This reduces temporary allocations and work on
+  the event loop that can delay other requests' SQLite transactions.
+- A second server using the same memory root now refuses startup before
+  opening shared storage or resetting active cascade claims (#545). The
+  existing exclusive lock stays held through storage shutdown.
+
+- **On Windows, reading a memory file no longer fails while another write
+  replaces it.** An `open` that races `os.replace` of the same file can be
+  refused for a moment (`PermissionError`, errno 13). Writes already waited
+  that out; reads did not, so a deletion could fail with
+  `DeletionIncompleteError` (`500`) and a cascade projection could fail
+  permanently. Every markdown read now goes through
+  `MarkdownReader.read_text`, which retries with the writer's budget
+  (about 2.5 s). Other platforms are unaffected.
+
+- **A cluster's `count`, centroid and `last_ts` now include an episode that
+  joined it while Reflection was merging it**
+  ([#563](https://github.com/EverMind-AI/EverOS/issues/563)). Reflection
+  wrote them from the members it read before its LLM call, so the new
+  member stayed in the cluster but was not counted, and the user-profile
+  gate, which sums `count`, undercounted.
+
+- **One empty section no longer fails a daily-log file's whole batch.** The
+  four daily-log handlers send every changed entry's text in one
+  `embed_batch` call, and embedding endpoints reject an empty string inside
+  the input array — text-embeddings-inference answers
+  `400 Input validation error: inputs cannot be empty`. An entry whose
+  embedded section is blank (an `atomic_fact` scaffold the extractor left
+  behind before its sentence was written, a `foresight` with an empty
+  `Foresight`, …) therefore failed the call for the *entire file*, so its
+  other entries — already extracted, already on disk — never reached the
+  index, and the projection failed permanently over content the user never
+  sees. Blank texts are now left out of the request and written with
+  `vector = None`, the same soft-degrade a missing provider produces;
+  `vector_backfill` re-embeds the row once the md carries content.
+
+- **The agentic episode search reranks on the episode text.** Its
+  cross-encoder read `metadata["episode"]`, which the bridge to everalgo's
+  prompt format had already turned into a `{"subject", "content"}` dict, so
+  every passage was that dict's Python repr; it now reads the plain body.
+  `method="agentic"` scores change accordingly (a fix, not a regression).
+- **Agent skill clustering failed on the 2026-10-13 everalgo line.**
+  `trigger_skill_clustering` awaited `cluster_by_llm`, which is now a
+  blocking bridge that refuses to run inside the event loop, so no case was
+  clustered and no skill extracted; it now awaits `acluster_by_llm`.
+
+- **The case→skill bridge matches again.** On HYBRID + LLM-rerank agent
+  searches the bridge looked up skills by the matched cases' index row ids
+  (`<agent_id>_ac_…`), while a skill's `source_case_ids` holds the md-side
+  entry ids (`ac_…`), so no skill was ever bridged in (#478). The bridge is
+  now keyed by entry id, and `SearchAgentCaseItem` exposes `entry_id` so a
+  client can join cases to skills the same way.
+- **The first agent `/add` no longer downloads tiktoken's encoding.** The
+  algorithm library counts tokens with `o200k_base`, which tiktoken fetches
+  on first use; a fresh deployment paid for that download inside the first
+  agent write and answered a generic 500 when it failed (#277). The server
+  now warms the encoding at startup, before any storage is opened, and a
+  host that cannot load it fails to start with `TokenizerAssetError` naming
+  the cause and the `TIKTOKEN_CACHE_DIR` pre-cache option.
+- **OME crash recovery resumes every run of the previous process.** It
+  used to skip RUNNING rows younger than 30 minutes on the theory that
+  APScheduler might still own them; it never does (a one-shot job leaves
+  the jobstore when it is submitted), so a run cut short by a restart
+  inside that window was lost for good (#540). The engine holds the
+  jobstore lock before it recovers, so every RUNNING row is a crash:
+  all of them are marked CRASHED and re-enqueued.
+  `OMEConfig.crash_recovery_timeout_seconds` is gone; it was not a
+  user-facing setting.
+- **`radius` is a pre-fusion cosine floor on every vector route.** It was
+  applied to the dense pool of `vector` and `hybrid` searches but also
+  passed into the ranker's input, which never read it, and the `agentic`
+  routes ignored it entirely (#394). The dead ranker field is gone and
+  the agentic dense recalls (cases, skills, episode facts) now apply the
+  same floor; the API reference states the semantics.
+- **A file restored with its old mtime is indexed again.** When the
+  cascade worker found an enqueued file gone it folded the row into a
+  deletion but left it saying `done / added`, so a scan that later saw
+  the file back with the same mtime took it for indexed (#541). The
+  worker now records the applied change (`deleted`), and the reconciler
+  re-emits a present file whose row says `deleted` whatever its mtime.
+
+- Background tasks waiting for a partition lock release their OME
+  execution slot and reclaim it before entering the protected work. A
+  backlog for one owner therefore no longer consumes every execution slot
+  while other owners wait. Active run records remain recoverable even when
+  the bounded completed-run history is full.
+
+### Known limitations
+
+- Profile extraction can miss a newly saved conversation if it runs before the
+  asynchronous episode index catches up. The conversation and extracted memories
+  remain searchable; a later conversation may refresh the profile. This also
+  exists in 1.5.1 and is deferred to 1.6.1.
+- Agent case and skill extraction can overstate an unverified outcome as
+  successful. One smoke-test trajectory exhibited this with the default
+  correctness gate disabled. Review generated procedural memories against their
+  source evidence.
+
+### Upgrade
+
+One command, then a restart:
+
+```bash
+pip install --upgrade everos
+# With uv, allow the pinned pre-release algorithm dependencies:
+uv pip install --upgrade --prerelease=allow everos
+```
+
+(`'everos[multimodal]'` if that extra was installed.) The everalgo packages
+are pinned exactly, so they move to the new contract line with it. Pip resolves
+these exact pins without `--pre`; uv needs `--prerelease=allow`. The first start
+after upgrading migrates `system.db` on its own (see below); Markdown, the index and the OME jobstore are untouched.
+
+Four things a running deployment may have to change by hand; each is also
+described under *Changed* above:
+
+| If you | Then |
+|---|---|
+| set `EVEROS_DISABLE_CASCADE`, `EVEROS_DISABLE_CASCADE_WATCHER`, `EVEROS_OME_MAX_CONCURRENT_RUNS` or `EVEROS_OME_RUN_TIMEOUT_SECONDS` | move the values to `[cascade] enabled` / `watcher_enabled` and `[ome] max_concurrent_runs` / `run_timeout_seconds` in `everos.toml`; the variables are no longer read, so an unmoved `EVEROS_DISABLE_CASCADE` silently turns the cascade back on |
+| run `everos cascade …` on a root with no `[llm]` section | add `[llm]`; building the application now requires it, and the command exits 3 with the file to edit |
+| read `capabilities.llm` from `GET /health` | read `status` or `cascade.healthy` instead; the field is gone |
+| replaced a prompt template through the old prompt slots | move the requirements your template added to `config/custom_instructions/<operator>.yaml` (details below); the template itself is no longer loaded |
+
+Extraction output changes with the everalgo line: episodes, facts and
+profiles are produced by the new prompts, and a profile's language is
+frozen from its first extraction after the upgrade. No action is needed;
+a different style in new entries is expected, not a fault.
+
+Code that imports `everos.service.memorize` / `search` / `get` or calls
+`create_app(lifespan_providers=...)` must switch to `build_application` and
+the facades.
+
+A deployment that customised a prompt slot must move it: keep only the
+requirements the custom template added on top of the default prompt and put
+them in `config/custom_instructions/<operator>.yaml` as `instructions:`
+(the bundled prompt itself can no longer be replaced). Markdown and the
+index schema are unchanged. The SQLite `memcell` table gains three nullable
+columns (`case_extracted_at`, `case_skip_reason`, `case_skip_detail_json`);
+the first start after upgrading adds them to an existing `system.db` on its
+own (logged as `sqlite_column_added`), so there is nothing to run by hand.
+
+This release pins the everalgo packages to one contract line, six of them
+release candidates: `everalgo-core 0.6.0`, `everalgo-boundary 0.4.1`,
+`everalgo-user-memory 0.9.0rc4`, `everalgo-agent-memory 0.6.0rc3`,
+`everalgo-rank 0.5.0rc3`, `everalgo-knowledge 0.3.0rc2`,
+`everalgo-clustering 0.3.0rc2` and `everalgo-parser 0.3.0rc2` (also required
+by knowledge ingestion in a base installation). The pins are exact (`==`), so `pip install
+everos` resolves them without any pre-release flag; upgrade them together,
+never one at a time.
+
+## [1.5.1] - 2026-10-22
+
+**Hybrid and vector search keep up with 10 requests a second out of the box.**
+Each of those searches embeds its query first, and the slots reserved for
+those calls were the limit: with 4 of them and a remote embedding endpoint
+answering in about 0.45 s, search topped out near 9 requests a second and a
+steady 10 queued without bound. The default is now 16, which held the same
+load at a p50 of 0.42 s and a p95 of 1.45 s.
+
+### Changed
+
+- **`[embedding].query_max_concurrent` defaults to 16 instead of 4.** Every
+  hybrid or vector search makes one query embedding call, and the budget
+  reserved for those calls bounded search throughput: with a remote
+  endpoint answering in about 0.45 s, 4 slots capped hybrid search near 9
+  requests/s, so a steady 10 requests/s queued without bound (10,020
+  indexed entries, 5 minutes: p50 64 s, p95 101 s). At 16 the same load
+  held p50 0.42 s, p95 1.45 s, p99 2.11 s, all 3,000 requests served at
+  9.99/s. In-flight requests to the endpoint can now reach
+  `max_concurrent + 16`; set it lower if the endpoint is rate-limited.
+
+### Upgrade
+
+Nothing to migrate. One thing to check: requests in flight to the embedding
+endpoint can now reach `max_concurrent + 16` (26 with the shipped values)
+instead of 14. If your endpoint is rate-limited or a small self-hosted model,
+set `[embedding] query_max_concurrent` (or `EVEROS_EMBEDDING__QUERY_MAX_CONCURRENT`)
+back to what it can take. Roughly, the searches per second it can serve is
+this value divided by the endpoint's per-call latency.
+
+## [1.5.0] - 2026-10-21
+
+**`/add` no longer has to wait for extraction, and an index can no longer be
+wrong without saying so.** A client can hand a batch to `/add` with
+`async_mode` and get a `202` back in milliseconds, while a durable in-process
+queue runs extraction in session order; the field, the response body and the
+task-status paths match EverOS Cloud, so one client works against both. Vector
+columns now follow `[embedding] dim` instead of a hardcoded 1024, startup
+refuses an index the configured model cannot have produced instead of
+accepting writes that are truncated or searches that quietly return nothing,
+and an emptied index is reported instead of looking healthy. The rest is
+reliability: OME writes no longer starve one another on Windows, a session
+lock timeout no longer strands a memcell without its episode, a message the
+model can never segment no longer blocks its session, resolving a cluster's
+members no longer reads two embedding vectors per member, and a dozen smaller
+faults found by property-based tests are fixed.
+
+### Added
+
+- **`async_mode` on `/add`: accept now, extract in the background.** A request with `async_mode: true` is written to a durable
+  SQLite queue (`memorize_inbox`) and answered with `202 Accepted`; an
+  in-process worker then runs the unchanged memorize pipeline for each
+  batch, per session in arrival order and several sessions at a time
+  (`max_concurrency`, default 4), so a session's batches and its flush
+  never overtake each other and one slow session does not hold up the
+  others. A synchronous call on a session that still has
+  queued batches is queued too, for the same reason; `/flush` has no
+  `async_mode` of its own and queues only behind such a backlog. The queue is bounded
+  (`413 PAYLOAD_TOO_LARGE`, `429 QUEUE_SATURATED`), a batch whose delivery
+  fails is marked `failed` and skipped (no automatic retry by default: the
+  pipeline is not atomic, so a re-run is not a clean retry), and every
+  row is deleted seven days after it was accepted. `GET /api/v2/tasks/{task_id}`
+  reports one request's outcome and `GET /api/v2/tasks` lists them (filter by
+  `session_id` / `status`, paged). The field name, the `202` body, the task
+  paths and the status vocabulary match the EverOS Cloud gateway. Replays
+  after a crash are bounded (`max_replays`, default 3), the delivery loop
+  relaunches itself if it ever dies, and `GET /health` reports the queue
+  (`memorize_queue` block: loop alive, backlog, failed, restarts). Configured under
+  `[memorize.async_queue]`; `enabled = false` stops accepting new async
+  work while rows accepted earlier are still delivered. Synchronous calls
+  without a backlog are unchanged.
+
 - **`[embedding] dim` sets the width of every vector column.** It used to be
   hardcoded at 1024, so a model of any other width could not be used: a
   narrower one failed every write, a wider one was truncated without saying
   so. `dim` now drives the schema, and startup checks the configured model
   against it. (#434)
+
+- **`cascade status` and `/health` tell an emptied index apart from a healthy
+  one.** Deleting `.index/lancedb` used to leave a store that reported perfect
+  health: the ledger lives in `.index/sqlite` and survives the delete, so every
+  file stayed `done`, the scanner enqueued nothing, `cascade status` showed
+  `done: 106` with `lag: 0`, and `/health` reported zero failures — while
+  search returned nothing. Startup now counts rows per business table and
+  compares them against the ledger. `cascade status` prints a live count per
+  table and warns when every one of them is empty; `/health` carries the
+  startup snapshot in `cascade.index_rows` and `cascade.index_emptied`.
+  Reported, not enforced: `healthy` does not flip, because these are startup
+  counts and a signal that cannot clear until the next restart is worse than a
+  number an operator can read. A fresh root, a queue still draining, and a root
+  whose markdown was all deleted are each quiet. Recovery is `everos cascade
+  rebuild`; markdown is the source of truth and is never touched. (#501, #522)
 
 ### Changed
 
@@ -47,6 +1844,121 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **OME: concurrent run-record writes could starve one another until the
+  busy timeout.** Every store write opened its own connection and left the
+  waiting to SQLite's busy handler, which sleeps and retries, so under
+  several writers a late arrival could keep taking the write lock ahead of
+  an early one. On Windows, where a commit costs 30-80 ms, a writer starved
+  that way hit the 5 s timeout and failed with `database is locked`
+  (measured on CI: 16 writers, p99 3.8 s, one failure in 30 s), which
+  silently drops the run when it lands on the RUNNING insert and leaves the
+  row RUNNING until a restart when it lands on a status update. Writers now
+  queue on an in-process lock that nobody overtakes before touching the
+  file. The engine also keeps one connection open for its lifetime: with
+  a connection per statement, every close used to be the last close, which
+  checkpoints and deletes the WAL files under an exclusive lock and on
+  Windows held a fresh connection's first statement past the same timeout. Found by the OME run state-machine test, which failed on Windows CI.
+- **A message the model can never segment no longer blocks its session.**
+  Boundary detection retries an unusable reply three times per call; a
+  message that always produced one stayed in the session's buffer, every
+  later `/add` or `/flush` merged it back in and failed the same way, and the
+  session was stuck until someone cleared the buffer by hand (the async queue
+  marked that session's batches `failed` one after another). The third
+  consecutive call that ends this way now moves the session's buffer and the
+  call's own messages to the `quarantine` track of `unprocessed_buffer`,
+  answers `422 INVALID_INPUT` naming the session and the count, and the next
+  call starts from an empty buffer. Infrastructure failures (no quota,
+  network) are not counted and still propagate as `EXTERNAL_SERVICE_UNAVAILABLE`,
+  so a buffer waits out an outage.
+- **A session-lock timeout could cancel extraction after the memcell was
+  written.** `memorize()` wrapped the whole call in
+  `session_lock_timeout_seconds`; a timeout that landed after the boundary
+  had written the memcell row and consumed the buffer cancelled the
+  extraction pipelines, and nothing retried them: the cell stayed without an
+  episode for good. The timeout now bounds the two places a call can hang
+  while another waits on the lock, the lock wait and the boundary LLM call,
+  both of which run before any write; once a cell is committed its
+  extraction runs to completion, after the lock is released and shielded
+  from a cancelled request. Found by a property test that lands random
+  concurrent calls under random timeouts.
+- **A replayed clustering run inflated the cluster's count.** OME delivers a
+  strategy run at least once; when `trigger_profile_clustering` or
+  `trigger_skill_clustering` ran again for an episode or case it had already
+  folded in (a crash after the upsert, a retry after the emit failed), it
+  folded it in a second time: the member row was deduplicated but `count`
+  rose and the centroid was re-weighted, and `extract_user_profile` gates on
+  that count. An entry already among the owner's members is now left where it
+  is; the downstream event is still emitted.
+- **OME `inspect` ignored the Counter gate's cooldown.** The dry run compared
+  the bucket's counter with the threshold only, so during a cooldown window
+  it reported `will_run: true` for an event `dispatch` would hold back. The
+  store now answers the dry run with the same rule `dispatch` applies
+  (threshold and cooldown, one clock).
+- **Knowledge: a failed `PUT /knowledge/{doc_id}` could leave two
+  directories for one document, or bury the old one inside the new.** The
+  replace path backs the document's directory up, writes the new one and
+  restores the backup on failure; when the failure came *after* the writer
+  had created the new directory (the original-file step, for one), the
+  restore moved the backup inside it if the name was unchanged, or left it
+  next to the restored one if the title or category had changed. The
+  half-written directory is now removed before the backup comes back.
+- **A hand-edited `entry_count` could make a daily-log writer reuse an entry
+  id.** The episode, atomic-fact, foresight and agent-case writers allocated
+  the next id from the frontmatter's `entry_count` alone, so lowering it by
+  hand made the next append produce an id the file already held (the index
+  keeps one of the two), and a non-numeric value raised a `TypeError`. The
+  next id is now allocated from the higher of `entry_count` and the highest
+  sequence number already in the file, and a frontmatter that disagrees is
+  logged.
+- **OME `wait_for_event` returned while a retry was still pending.** The
+  runner records a failed attempt as `FAILED` before its backoff sleep and
+  gives the retry a fresh run id, so during the backoff the event's only row
+  is `FAILED`; `wait_for_event` counted that as terminal and returned.
+  Reflection waits on it before deprecating what the extraction replaced, so
+  it could act on an outcome that was not final. `FAILED` now means "retry
+  pending"; a failure with no retry left is `DEAD_LETTER`, as before.
+- **`to_timestamp_ms` is now the exact inverse of `from_timestamp_ms`.** It
+  computed `int(timestamp() * 1000)`, and the float product sat just below
+  the integer for about 0.6 % of instants (1095954883735 came back as
+  1095954883734); integer arithmetic on the timedelta since the epoch
+  replaces it.
+- **The watcher classified md files the scanner never visits.** Its kind
+  matcher was anchored on the right only, so a path with extra leading
+  components (`x/app/project/users/u/episodes/episode-2026-01-01.md`) was
+  accepted and queued while the root-anchored scanner glob ignored it; the
+  match now requires the same number of path components.
+- **`default_app` / `default_project` are rejected as ids.** They are the
+  on-disk directory names of the default scope, so an app with that literal
+  id shared the default app's directory and its index rows were attributed
+  to `default`. The API now answers `422` for them.
+- **Search: a duplicate id inside the dense pool kept its last score, not
+  its highest**, and the multi-round decider's JSON parser gave up on a reply
+  with a stray `{` in the prose before the object (its docstring promised
+  otherwise); it now also decodes from every brace.
+- **Cascade worker: a bounded wait between optimize and rebuild cancelled the
+  task it waited on.** The optimize runner waits up to 180 s for an in-flight
+  index rebuild of the same kind, and the rebuild loop waits for an in-flight
+  optimize, so the two never commit on one LanceDB manifest at once. Both
+  waits used `asyncio.timeout` around `await task`, which cancels the awaited
+  task when the deadline fires: a rebuild longer than the wait, with a write
+  landing on that table meanwhile, was killed mid-flight, and the rebuild loop
+  ended with it, silently, so no periodic rebuild ran again until restart and
+  that table's index UUID / FTS segment count grew unbounded. The mirror wait
+  cancelled the optimize beat it was meant to stay clear of. Both waits now
+  only stop waiting. Present since 1.2.2.
+- **Cascade: the handler limit held per drain pass, not per worker.** A worker
+  runs at most four handlers of a batch at once, but the limit was created
+  inside each drain pass, so two passes running together each got their own:
+  `POST /cascade/quiesce` drains while the background loop is still draining,
+  and that overlap peaked at eight concurrent handlers. The limit is now
+  shared by the worker. (#492)
+- **Resolving a cluster's members read each member's full row, vectors
+  included.** The profile path maps a fresh cluster's episodes back to their
+  parents and needed two fields per member, yet fetched every member's whole
+  episode row with both embedding vectors; a cluster can hold thousands of
+  members, so that read dominated the path's memory. LanceDB now reads only
+  `parent_type` and `parent_id` (Milvus still loads full rows), and the
+  reflection path's bulk read skips the vector columns. (#490)
 - **`method="vector"` finds episodes when no atomic fact is in scope.**
   Vector search over episodes recalls through atomic facts, and it returned
   an empty list (HTTP 200, no log line) whenever none were in scope — fact
@@ -60,6 +1972,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 `pip install --upgrade everos` is enough for most roots, and nothing in this
 release rewrites or re-embeds anything on its own. The first start records
 which model built the index and logs one line saying so.
+
+The first start also creates the `memorize_inbox` table in `system.db` for the
+async queue. `async_mode` is opt-in: clients that never send it get the same
+synchronous responses as before.
 
 Two deployments need attention:
 
@@ -1423,7 +3339,11 @@ for AI agents.
 - **Decoupled algorithms** — memory extraction algorithms live in the standalone
   `everalgo-*` libraries published on PyPI.
 
-[Unreleased]: https://github.com/EverMind-AI/everos/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/EverMind-AI/EverOS/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/EverMind-AI/EverOS/compare/v1.7.1...v1.8.0
+[1.7.1]: https://github.com/EverMind-AI/EverOS/compare/v1.7.0...v1.7.1
+[1.7.0]: https://github.com/EverMind-AI/EverOS/compare/v1.6.0...v1.7.0
+[1.6.0]: https://github.com/EverMind-AI/EverOS/compare/v1.5.1...v1.6.0
 [1.3.1]: https://github.com/EverMind-AI/everos/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/EverMind-AI/everos/compare/v1.2.3...v1.3.0
 [1.1.4]: https://github.com/EverMind-AI/everos/compare/v1.1.3...v1.1.4

@@ -133,7 +133,8 @@ class GetEpisodeItem(BaseModel):
     user_id: str | None
     app_id: str = "default"
     project_id: str = "default"
-    session_id: str
+    session_id: str | None = None
+    """``None`` for an episode Reflection merged from several sessions."""
     timestamp: _dt.datetime
     sender_ids: list[str] = Field(default_factory=list)
     summary: str
@@ -160,6 +161,10 @@ class GetAgentCaseItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str
+    entry_id: str
+    """The case's id inside its owner's markdown (``ac_<YYYYMMDD>_<NNNN>``);
+    what a skill's ``source_case_ids`` refers to. ``id`` is the index row key,
+    ``<agent_id>_<entry_id>``."""
     agent_id: str
     app_id: str = "default"
     project_id: str = "default"

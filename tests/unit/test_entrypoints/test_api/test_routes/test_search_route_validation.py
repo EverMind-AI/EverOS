@@ -9,7 +9,6 @@ suite lives in ``tests/integration/test_search_endpoint_e2e.py``.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from importlib import import_module
 from pathlib import Path
 
 import pytest
@@ -17,42 +16,38 @@ from httpx import ASGITransport, AsyncClient
 
 from everos.config import load_settings
 from everos.entrypoints.api.app import create_app
-from everos.infra.persistence.lancedb import lancedb_manager
-
-search_service_mod = import_module("everos.service.search")
+from everos.service import build_application
+from tests.fakes import FakeEmbeddingProvider, make_providers
+from tests.fakes.storage import Storage
 
 
 @pytest.fixture
 async def client(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    storage: Storage,
+    request: pytest.FixtureRequest,
 ) -> AsyncIterator[AsyncClient]:
-    """FastAPI app with no lifespan; resets search singletons per test."""
+    """FastAPI app over a fresh, unstarted application per test."""
     monkeypatch.setenv("EVEROS_ROOT", str(tmp_path))
     load_settings.cache_clear()
 
-    lancedb_manager._conn = None
-    lancedb_manager._tables.clear()
-    for attr in ("_manager", "_llm_client"):
-        setattr(search_service_mod, attr, None)
-    for attr in ("_llm_resolved",):
-        setattr(search_service_mod, attr, False)
-
-    # Embedding / rerank route through the process-wide capability
-    # accessors now, not module-level singletons on this module — reset
-    # those directly (also covered by the autouse fixtures in
-    # ``tests/conftest.py``; kept explicit here for locality).
-    embedding_acc = import_module("everos.component.embedding.accessor")
-    rerank_acc = import_module("everos.component.rerank.accessor")
-    embedding_acc._capability = None
-    rerank_acc._capability = None
-
-    app = create_app(lifespan_providers=[])
-    transport = ASGITransport(app=app)
+    settings = load_settings()
+    embedding = (
+        FakeEmbeddingProvider(dim=settings.embedding.dim)
+        if getattr(request, "param", False)
+        else None
+    )
+    app = create_app(
+        application=build_application(
+            settings, providers=make_providers(embedding=embedding)
+        )
+    )
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
 
-    await lancedb_manager.dispose_connection()
+    await storage.lance.close()
     load_settings.cache_clear()
 
 
@@ -100,6 +95,38 @@ async def test_invalid_method_returns_422(client: AsyncClient) -> None:
     """``method`` outside the SearchMethod enum → 422."""
     resp = await client.post("/api/v1/memory/search", json=_body(method="bm42"))
     assert resp.status_code == 422
+
+
+async def test_agent_memory_type_requires_agent_id(client: AsyncClient) -> None:
+    resp = await client.post(
+        "/api/v2/memory/search",
+        json=_body(agent_memory_type="agent_case"),
+    )
+    assert resp.status_code == 422
+    assert "agent_memory_type requires agent_id" in resp.text
+
+
+async def test_unknown_agent_memory_type_returns_422(client: AsyncClient) -> None:
+    resp = await client.post(
+        "/api/v2/memory/search",
+        json=_body(user_id=None, agent_id="agent_x", agent_memory_type="episode"),
+    )
+    assert resp.status_code == 422
+
+
+@pytest.mark.parametrize("client", [False, True], indirect=True)
+@pytest.mark.parametrize("version", ["v1", "v2"])
+async def test_agent_multiround_returns_invalid_input(
+    client: AsyncClient, version: str
+) -> None:
+    resp = await client.post(
+        f"/api/{version}/memory/search",
+        json=_body(user_id=None, agent_id="agent_x", method="llm_multiround"),
+    )
+    assert resp.status_code == 422
+    error = resp.json()["error"]
+    assert error["code"] == "INVALID_INPUT"
+    assert "user_id" in error["message"]
 
 
 async def test_top_k_zero_returns_422(client: AsyncClient) -> None:

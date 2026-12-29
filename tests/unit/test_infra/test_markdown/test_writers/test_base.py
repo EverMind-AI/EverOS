@@ -13,14 +13,15 @@ from typing import ClassVar, Literal
 
 import pytest
 
-from everos.component.utils.datetime import today_with_timezone
-from everos.core.persistence import (
+from everos.core.utils.datetime import today_with_timezone
+from everos.infra.persistence import MemoryRoot
+from everos.infra.persistence.markdown import (
     AgentScopedFrontmatter,
     MarkdownReader,
-    MemoryRoot,
     UserScopedFrontmatter,
+    render_structured_entry,
 )
-from everos.infra.persistence.markdown.writers import BaseDailyWriter
+from everos.infra.persistence.markdown._writers import BaseDailyWriter
 
 
 class _UserDemoFrontmatter(UserScopedFrontmatter):
@@ -180,3 +181,22 @@ async def test_explicit_frontmatter_updates_skip_hook(root: MemoryRoot) -> None:
     path = root.users_dir() / "u_jason" / "demos" / "demo-2026-04-22.md"
     parsed = await MarkdownReader.read(path)
     assert parsed.frontmatter["marker"] == "explicit"
+
+
+async def test_replace_section_rewrites_the_value_not_a_fenced_example(
+    root: MemoryRoot,
+) -> None:
+    """A fenced ``### Summary`` example belongs to the value it illustrates."""
+    writer = _UserDemoWriter(root)
+    summary = "the real summary\n```md\n### Summary\nan example\n```"
+    eid = await writer.append(
+        "u_jason",
+        render_structured_entry(sections={"Summary": summary}),
+        date=dt.date(2026, 4, 22),
+    )
+    path = root.users_dir() / "u_jason" / "demos" / "demo-2026-04-22.md"
+    assert await writer.replace_section(
+        path, str(eid), "Summary", expected=summary, value="rewritten"
+    )
+    parsed = await MarkdownReader.read(path)
+    assert parsed.entries[0].as_structured().sections == {"Summary": "rewritten"}

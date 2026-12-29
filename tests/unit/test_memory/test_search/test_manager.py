@@ -17,20 +17,44 @@ candidate list; the manager's job is to:
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as _dt
-from collections.abc import Mapping, Sequence
-from typing import Any, ClassVar
+import json
+from collections.abc import Sequence
+from datetime import UTC, timedelta, timezone
+from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
-from everalgo.types import Candidate, FactCandidate
+from everalgo.rank.fusion import cosine_to_lr_score
+from everalgo.testing import FakeLLMClient
 
-import everos.component.embedding.accessor as embedding_accessor
-import everos.component.rerank.accessor as rerank_accessor
-from everos.component.embedding import EmbeddingCapability
-from everos.component.rerank import RerankCapability
+from everos.component.tokenizer import Tokenizer
+from everos.config import load_settings
 from everos.core.errors import ProviderNotConfiguredError
-from everos.memory.search.dto import SearchMethod, SearchRequest
+from everos.memory.models import CanonicalMessage, Cluster
+from everos.memory.ports import All, Scope, SearchHit, SessionKey, one_of
+from everos.memory.search import FilterError, FilterNode
+from everos.memory.search.dto import SearchMethod, SearchProfileItem, SearchRequest
 from everos.memory.search.manager import SearchManager
+from everos.memory.search.recall import (
+    AgentCaseRecaller,
+    AgentSkillRecaller,
+    AtomicFactRecaller,
+    EpisodeRecaller,
+)
+from everos.memory.search.recall.base import RecallerDeps
+from everos.memory.search.trace import collect_search_trace
+from tests.fakes import static_trace_path, static_tuning, unscripted_llm
+
+from ._records import (
+    ScriptedIndex,
+    hit,
+    stored_case,
+    stored_episode,
+    stored_fact,
+    stored_skill,
+)
 
 # ── Stubs ───────────────────────────────────────────────────────────────
 
@@ -39,179 +63,78 @@ def _ts() -> _dt.datetime:
     return _dt.datetime(2026, 1, 1, tzinfo=_dt.UTC)
 
 
+def _keyed(stored: Any, record_id: str) -> Any:
+    """Give a stored record the global id ``record_id``."""
+    return dataclasses.replace(
+        stored, ref=dataclasses.replace(stored.ref, id=record_id)
+    )
+
+
 def _episode_row(
     eid: str, score: float = 0.8, memcell_id: str | None = None
-) -> Candidate:
-    return Candidate(
-        id=eid,
-        score=score,
-        source="keyword",
-        metadata={
-            "owner_id": "alice",
-            "owner_type": "user",
-            "session_id": "sess_a",
-            "timestamp": _ts(),
-            "sender_ids": ["alice"],
-            "subject": f"subj {eid}",
-            "summary": f"summary {eid}",
-            "episode": f"body {eid}",
-            "entry_id": eid,
-            "parent_id": memcell_id if memcell_id is not None else f"mc_{eid}",
-        },
+) -> SearchHit[Any]:
+    """An episode match whose global id and entry id are both ``eid``."""
+    stored = stored_episode(
+        eid, parent_id=memcell_id if memcell_id is not None else f"mc_{eid}"
     )
+    return hit(_keyed(stored, eid), score)
 
 
-def _case_row(cid: str) -> Candidate:
-    return Candidate(
-        id=cid,
-        score=0.7,
-        source="keyword",
-        metadata={
-            "owner_id": "agent_a",
-            "owner_type": "agent",
-            "session_id": "sess_b",
-            "timestamp": _ts(),
-            "task_intent": f"intent {cid}",
-            "approach": f"approach {cid}",
-            "quality_score": 0.8,
-        },
+def _case_row(cid: str, score: float = 0.7) -> SearchHit[Any]:
+    stored = stored_case(
+        cid,
+        owner_id="agent_a",
+        task_intent=f"intent {cid}",
+        approach=f"approach {cid}",
     )
+    return hit(_keyed(stored, cid), score)
 
 
-def _skill_row(sid: str) -> Candidate:
-    return Candidate(
-        id=sid,
-        score=0.65,
-        source="keyword",
-        metadata={
-            "owner_id": "agent_a",
-            "owner_type": "agent",
-            "name": f"skill_{sid}",
-            "description": f"desc {sid}",
-            "content": f"content {sid}",
-            "confidence": 0.9,
-            "maturity_score": 0.6,
-            "source_case_ids": [],
-        },
+def _skill_row(
+    sid: str, source_case_ids: Sequence[str] = (), score: float = 0.65
+) -> SearchHit[Any]:
+    stored = stored_skill(
+        sid,
+        owner_id="agent_a",
+        name=f"skill_{sid}",
+        description=f"desc {sid}",
+        source_case_ids=source_case_ids,
     )
+    return hit(stored, score)
 
 
-class _StubEpisodeRecaller:
-    kind: ClassVar[str] = "episode"
-    everalgo_memory_type: ClassVar[str] = "episodic"
-    text_field: ClassVar[str] = "episode"
-
-    def __init__(self, sparse: list[Candidate], dense: list[Candidate]) -> None:
-        self._sparse = sparse
-        self._dense = dense
-        self.last_where: str | None = None
-
-    async def sparse_recall(
-        self, query: str, where: str, *, limit: int
-    ) -> list[Candidate]:
-        self.last_where = where
-        return list(self._sparse[:limit])
-
-    async def dense_recall(
-        self, vector: Sequence[float], where: str, *, limit: int
-    ) -> list[Candidate]:
-        self.last_where = where
-        return list(self._dense[:limit])
-
-    async def fetch_by_parent_ids(
-        self, parent_ids: Sequence[str], where: str
-    ) -> list[Candidate]:
-        by_parent = {str(c.metadata.get("parent_id", "")): c for c in self._dense}
-        return [by_parent[p] for p in parent_ids if p in by_parent]
-
-    async def fetch_by_entry_ids(
-        self, entry_ids: Sequence[str], where: str
-    ) -> list[Candidate]:
-        by_entry = {str(c.metadata.get("entry_id", "")): c for c in self._dense}
-        return [by_entry[e] for e in entry_ids if e in by_entry]
+def _atomic_fact_row(fid: str, *, parent_id: str, score: float) -> SearchHit[Any]:
+    """An atomic-fact match hanging off episode entry ``parent_id``."""
+    return hit(_keyed(stored_fact(fid, parent_id=parent_id), fid), score)
 
 
-class _StubAtomicFactRecaller:
-    kind: ClassVar[str] = "atomic_fact"
-    everalgo_memory_type: ClassVar[str] = "episodic"
-    text_field: ClassVar[str] = "fact"
-
-    def __init__(
-        self,
-        facts_map: dict[str, list[FactCandidate]] | None = None,
-        dense: list[Candidate] | None = None,
-    ) -> None:
-        self._facts_map = facts_map or {}
-        self._dense = dense or []
-
-    async def sparse_recall(self, *_: Any, **__: Any) -> list[Candidate]:
-        return []
-
-    async def dense_recall(self, *_: Any, **__: Any) -> list[Candidate]:
-        return list(self._dense)
-
-    async def facts_for_episodes(
-        self,
-        ep_to_parents: Mapping[str, Sequence[str]],
-        where: str,
-        *,
-        per_episode: int,
-        query_vector: Any = None,
-    ) -> dict[str, list[FactCandidate]]:
-        # Accepted to match the real recaller signature; stub doesn't use it.
-        return {
-            eid: self._facts_map.get(eid, [])[:per_episode] for eid in ep_to_parents
-        }
-
-
-class _StubAgentCaseRecaller:
-    kind: ClassVar[str] = "agent_case"
-    everalgo_memory_type: ClassVar[str] = "case"
-    text_field: ClassVar[str] = "task_intent"
-
-    def __init__(self, sparse: list[Candidate], dense: list[Candidate]) -> None:
-        self._sparse = sparse
-        self._dense = dense
-
-    async def sparse_recall(self, *_: Any, **__: Any) -> list[Candidate]:
-        return list(self._sparse)
-
-    async def dense_recall(self, *_: Any, **__: Any) -> list[Candidate]:
-        return list(self._dense)
-
-
-class _StubAgentSkillRecaller:
-    kind: ClassVar[str] = "agent_skill"
-    everalgo_memory_type: ClassVar[str] = "skill"
-    text_field: ClassVar[str] = "description"
-
-    def __init__(
-        self,
-        sparse: list[Candidate],
-        dense: list[Candidate],
-        by_case: list[Candidate] | None = None,
-    ) -> None:
-        self._sparse = sparse
-        self._dense = dense
-        # Bridge recall fixture: reverse-resolved skills (``fetch_by_case_ids``).
-        # Default empty — only the bridge tests populate this.
-        self._by_case = by_case or []
-
-    async def sparse_recall(self, *_: Any, **__: Any) -> list[Candidate]:
-        return list(self._sparse)
-
-    async def dense_recall(self, *_: Any, **__: Any) -> list[Candidate]:
-        return list(self._dense)
-
-    async def fetch_by_case_ids(
-        self, case_ids: Sequence[str], where: str, *, limit: int
-    ) -> list[Candidate]:
-        return list(self._by_case)
+def _tokenizer() -> Tokenizer:
+    tok = MagicMock(spec=Tokenizer)
+    tok.tokenize.return_value = ["hi"]
+    return tok
 
 
 class _StubProfileRecaller:
-    async def fetch(self, owner_id: str) -> list:
+    async def fetch(self, owner_id: str, **_: Any) -> list[Any]:
         return []
+
+
+class _EmptySessionBuffer:
+    """No session has buffered messages."""
+
+    async def list(self, session: SessionKey) -> list[CanonicalMessage]:
+        return []
+
+
+class _NoClusters:
+    """No owner has clusters."""
+
+    async def list_for_owner(self, scope: Scope, kind: str) -> list[Cluster]:
+        return []
+
+
+_NO_SESSION_BUFFER: Any = _EmptySessionBuffer()
+_NO_CLUSTERS: Any = _NoClusters()
 
 
 class _StubEmbedding:
@@ -233,31 +156,76 @@ class _StubEmbedding:
 
 def _build_manager(
     *,
-    episode_sparse: list[Candidate] | None = None,
-    episode_dense: list[Candidate] | None = None,
-    case_sparse: list[Candidate] | None = None,
-    case_dense: list[Candidate] | None = None,
-    skill_sparse: list[Candidate] | None = None,
-    skill_dense: list[Candidate] | None = None,
-    skill_by_case: list[Candidate] | None = None,
-    facts_map: dict[str, list[FactCandidate]] | None = None,
-    atomic_fact_dense: list[Candidate] | None = None,
+    episode_sparse: list[SearchHit[Any]] | None = None,
+    episode_dense: list[SearchHit[Any]] | None = None,
+    case_sparse: list[SearchHit[Any]] | None = None,
+    case_dense: list[SearchHit[Any]] | None = None,
+    case_entry_ids: list[str] | None = None,
+    skill_sparse: list[SearchHit[Any]] | None = None,
+    skill_dense: list[SearchHit[Any]] | None = None,
+    skill_by_case: list[SearchHit[Any]] | None = None,
+    atomic_fact_dense: list[SearchHit[Any]] | None = None,
     embedding: _StubEmbedding | None = None,
     reranker: Any = None,
     llm_client: Any = None,
+    tz: Any = UTC,
 ) -> SearchManager:
-    ep_recaller = _StubEpisodeRecaller(episode_sparse or [], episode_dense or [])
+    """A manager over the real recallers, each reading a scripted index.
+
+    ``llm_client`` (also the decider) defaults to one that fails the test if
+    called.
+
+    ``find`` on the episode index evaluates its filter (the MaxSim parent
+    fetch narrows by entry id), and so does the skill index (the case→skill
+    bridge narrows by ``source_case_ids`` membership); the fact index answers
+    both the fact ANN and the HYBRID fact expansion from ``atomic_fact_dense``.
+    """
+    deps = RecallerDeps(tokenizer=_tokenizer())
+    episodes = [*(episode_sparse or []), *(episode_dense or [])]
     return SearchManager(
-        episode_recaller=ep_recaller,
-        atomic_fact_recaller=_StubAtomicFactRecaller(facts_map, atomic_fact_dense),
-        agent_case_recaller=_StubAgentCaseRecaller(case_sparse or [], case_dense or []),
-        agent_skill_recaller=_StubAgentSkillRecaller(
-            skill_sparse or [], skill_dense or [], skill_by_case
+        episode_recaller=EpisodeRecaller(
+            deps,
+            ScriptedIndex(  # type: ignore[arg-type]
+                sparse=episode_sparse or [],
+                dense=episode_dense or [],
+                found=episodes,
+                filter_found=True,
+            ),
         ),
-        profile_recaller=_StubProfileRecaller(),
+        atomic_fact_recaller=AtomicFactRecaller(
+            deps,
+            ScriptedIndex(  # type: ignore[arg-type]
+                dense=atomic_fact_dense or [],
+                found=atomic_fact_dense or [],
+            ),
+        ),
+        agent_case_recaller=AgentCaseRecaller(
+            deps,
+            ScriptedIndex(  # type: ignore[arg-type]
+                sparse=case_sparse or [],
+                dense=case_dense or [],
+                entry_ids=case_entry_ids or [],
+            ),
+        ),
+        agent_skill_recaller=AgentSkillRecaller(
+            deps,
+            ScriptedIndex(  # type: ignore[arg-type]
+                sparse=skill_sparse or [],
+                dense=skill_dense or [],
+                found=skill_by_case or [],
+                filter_found=True,
+            ),
+        ),
+        profile_recaller=_StubProfileRecaller(),  # type: ignore[arg-type]
+        session_buffer=_NO_SESSION_BUFFER,
+        cluster_store=_NO_CLUSTERS,
         embedding=embedding,
         reranker=reranker,
-        llm_client=llm_client,
+        llm_client=llm_client or unscripted_llm(),
+        decider_client=llm_client or unscripted_llm(),
+        tuning_source=static_tuning(),
+        trace_path_source=static_trace_path(),
+        tz=tz,
     )
 
 
@@ -271,23 +239,6 @@ def _agent_req(
     method: SearchMethod = SearchMethod.KEYWORD, **kwargs: Any
 ) -> SearchRequest:
     return SearchRequest(agent_id="agent_a", query="hi", method=method, **kwargs)
-
-
-@pytest.fixture(autouse=True)
-def _capabilities_available_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``_validate_components`` gates on the process-wide capability
-    singletons, independent of whatever ``embedding=`` / ``reranker=``
-    this module's stub manager was built with. Default both to available
-    so dispatch tests (which drive availability through ``_StubEmbedding``
-    / ``_StubReranker`` instead) aren't skewed by real host settings; the
-    handful of component-guard tests below override this explicitly.
-    """
-    monkeypatch.setattr(
-        embedding_accessor, "_capability", EmbeddingCapability(provider=object())
-    )
-    monkeypatch.setattr(
-        rerank_accessor, "_capability", RerankCapability(provider=object())
-    )
 
 
 # ── KEYWORD: user owner ────────────────────────────────────────────────
@@ -362,15 +313,9 @@ async def test_user_keyword_leaves_atomic_facts_empty() -> None:
     the contract (mirrors enterprise where event_log is a separate
     memory_type, not auto-attached to episodic results).
     """
-    fact = FactCandidate(
-        id="f1",
-        parent_episode_id="ep_1",
-        score=0.0,
-        metadata={"fact": "Alice prefers oat milk"},
-    )
     mgr = _build_manager(
         episode_sparse=[_episode_row("ep_1")],
-        facts_map={"ep_1": [fact]},
+        atomic_fact_dense=[_atomic_fact_row("f1", parent_id="ep_1", score=0.9)],
     )
     resp = await mgr.search(_user_req())
     ep = resp.data.episodes[0]
@@ -384,42 +329,28 @@ async def test_user_keyword_no_results() -> None:
 
 async def test_user_keyword_filters_compile_pinned_owner() -> None:
     """``compile_filters`` should pin owner_id / owner_type on the where."""
-    recaller = _StubEpisodeRecaller([_episode_row("ep_1")], [])
+    index = ScriptedIndex(sparse=[_episode_row("ep_1")])
     mgr = SearchManager(
-        episode_recaller=recaller,
-        atomic_fact_recaller=_StubAtomicFactRecaller(),
-        agent_case_recaller=_StubAgentCaseRecaller([], []),
-        agent_skill_recaller=_StubAgentSkillRecaller([], []),
-        profile_recaller=_StubProfileRecaller(),
+        episode_recaller=EpisodeRecaller(RecallerDeps(tokenizer=_tokenizer()), index),  # type: ignore[arg-type]
+        atomic_fact_recaller=MagicMock(),
+        agent_case_recaller=MagicMock(),
+        agent_skill_recaller=MagicMock(),
+        profile_recaller=_StubProfileRecaller(),  # type: ignore[arg-type]
+        session_buffer=_NO_SESSION_BUFFER,
+        cluster_store=_NO_CLUSTERS,
         embedding=None,
         reranker=None,
-        llm_client=None,
+        llm_client=unscripted_llm(),
+        decider_client=unscripted_llm(),
+        tuning_source=static_tuning(),
+        trace_path_source=static_trace_path(),
     )
     await mgr.search(_user_req())
-    assert recaller.last_where is not None
     from everos.infra.persistence.lancedb import render_predicate
 
-    rendered = render_predicate(recaller.last_where)
+    rendered = render_predicate(index.calls[-1][2])
     assert "owner_id = 'alice'" in rendered
     assert "owner_type = 'user'" in rendered
-
-
-def _atomic_fact_row(fid: str, *, parent_id: str, score: float) -> Candidate:
-    """Atomic-fact candidate emitted by ``AtomicFactRecaller.dense_recall``."""
-    return Candidate(
-        id=fid,
-        score=score,
-        source="vector",
-        metadata={
-            "owner_id": "alice",
-            "owner_type": "user",
-            "session_id": "sess_a",
-            "timestamp": _ts(),
-            "sender_ids": ["alice"],
-            "parent_id": parent_id,
-            "fact": f"fact {fid}",
-        },
-    )
 
 
 # ── VECTOR (MaxSim atomic) ────────────────────────────────────────────
@@ -456,9 +387,6 @@ async def test_embed_query_rejects_a_width_that_disagrees_with_dim() -> None:
 async def test_vector_method_requires_embedding(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(
-        embedding_accessor, "_capability", EmbeddingCapability(provider=None)
-    )
     mgr = _build_manager()  # embedding=None by default
     with pytest.raises(ProviderNotConfiguredError) as excinfo:
         await mgr.search(_user_req(method=SearchMethod.VECTOR))
@@ -492,6 +420,17 @@ async def test_vector_radius_filter_drops_below_threshold() -> None:
         embedding=_StubEmbedding(),
     )
     resp = await mgr.search(_user_req(method=SearchMethod.VECTOR, radius=0.5))
+    assert [e.id for e in resp.data.episodes] == ["ep_high"]
+
+
+async def test_hybrid_radius_filters_the_dense_pool_before_fusion() -> None:
+    """``radius`` is a cosine floor on dense recall for every vector route,
+    HYBRID included (#394): a dense-only hit below it never reaches fusion."""
+    mgr = _build_manager(
+        episode_dense=[_episode_row("ep_low", score=0.3), _episode_row("ep_high", 0.9)],
+        embedding=_StubEmbedding(),
+    )
+    resp = await mgr.search(_user_req(method=SearchMethod.HYBRID, top_k=10, radius=0.5))
     assert [e.id for e in resp.data.episodes] == ["ep_high"]
 
 
@@ -596,13 +535,51 @@ async def test_vector_falls_back_to_episode_vector_when_no_facts() -> None:
     assert [e.id for e in resp.data.episodes] == ["ep_high"]
 
 
+@pytest.mark.parametrize(
+    ("top_k", "facts_before_b", "b_kept"), [(5, 150, True), (100, 200, False)]
+)
+async def test_vector_reads_200_atomic_facts_whatever_the_top_k(
+    top_k: int, facts_before_b: int, b_kept: bool
+) -> None:
+    """The fact pool is 200 facts: neither shrunk by a small nor grown by a
+    large ``top_k``."""
+    mgr = _build_manager(
+        episode_dense=[_episode_row("ep_A"), _episode_row("ep_B")],
+        atomic_fact_dense=[
+            *(
+                _atomic_fact_row(f"f_A{i}", parent_id="ep_A", score=0.99)
+                for i in range(facts_before_b)
+            ),
+            _atomic_fact_row("f_B", parent_id="ep_B", score=0.9),
+        ],
+        embedding=_StubEmbedding(),
+    )
+    resp = await mgr.search(_user_req(method=SearchMethod.VECTOR, top_k=top_k))
+    assert [e.id for e in resp.data.episodes] == (
+        ["ep_A", "ep_B"] if b_kept else ["ep_A"]
+    )
+
+
+@pytest.mark.parametrize(("top_k", "returned"), [(-1, 50), (60, 60)])
+async def test_vector_returns_top_k_episodes_and_50_when_unlimited(
+    top_k: int, returned: int
+) -> None:
+    mgr = _build_manager(
+        episode_dense=[_episode_row(f"ep_{i}") for i in range(60)],
+        atomic_fact_dense=[
+            _atomic_fact_row(f"f_{i}", parent_id=f"ep_{i}", score=0.9 - i / 1000)
+            for i in range(60)
+        ],
+        embedding=_StubEmbedding(),
+    )
+    resp = await mgr.search(_user_req(method=SearchMethod.VECTOR, top_k=top_k))
+    assert len(resp.data.episodes) == returned
+
+
 # ── HYBRID / AGENTIC: prerequisite errors ──────────────────────────────
 
 
 async def test_hybrid_requires_embedding(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        embedding_accessor, "_capability", EmbeddingCapability(provider=None)
-    )
     mgr = _build_manager()
     with pytest.raises(ProviderNotConfiguredError) as excinfo:
         await mgr.search(_user_req(method=SearchMethod.HYBRID))
@@ -610,61 +587,130 @@ async def test_hybrid_requires_embedding(monkeypatch: pytest.MonkeyPatch) -> Non
     assert excinfo.value.feature == "user_hybrid"
 
 
-async def test_hybrid_does_not_require_llm_by_default() -> None:
+async def test_hybrid_does_not_call_the_llm_by_default() -> None:
     """HYBRID no longer auto-pulls LLM. With enable_llm_rerank=False the
-    fusion-only path (RRF / LR) should run without an LLM client."""
+    fusion-only path (RRF / LR) runs without an LLM call."""
     mgr = _build_manager(embedding=_StubEmbedding())
-    # Should not raise: no LLM needed when caller opts out of Phase-5 rerank.
+    # The default LLM fails the test if called.
     resp = await mgr.search(_user_req(method=SearchMethod.HYBRID))
     assert resp.data.episodes == []  # empty stub recallers → empty result
 
 
-async def test_hybrid_requires_llm_when_enable_llm_rerank_true() -> None:
-    """Setting ``enable_llm_rerank=True`` makes the LLM mandatory. The
-    guard raises the same :class:`ProviderNotConfiguredError` -> 422 as
-    the embedding / rerank branches (unified provider-missing vocabulary)."""
-    mgr = _build_manager(embedding=_StubEmbedding())
-    with pytest.raises(ProviderNotConfiguredError) as excinfo:
-        await mgr.search(_user_req(method=SearchMethod.HYBRID, enable_llm_rerank=True))
-    assert excinfo.value.provider == "llm"
-    assert excinfo.value.feature == "user_hybrid"
-    assert excinfo.value.alternative_hint is not None
-    assert "enable_llm_rerank" in excinfo.value.alternative_hint
+async def test_user_hybrid_episode_attaches_the_fact_it_ranked_on() -> None:
+    """HYBRID episode path: three lanes fused, each episode scored.
 
-
-async def test_user_hybrid_episode_fuses_and_evicts_facts() -> None:
-    """HYBRID episode path: heap-expand pipeline (RRF -> LR -> expansion).
-
-    ep_1 has a fact scoring higher than its LR score -> fact evicts episode.
-    ep_2 has no facts -> episode emitted as-is.
+    ep_1's fact (0.95) beats its own vector (0.8) -> the fact is attached.
+    ep_2 has no facts -> the episode comes back on its own.
     """
     ep1 = _episode_row("ep_1", score=0.8, memcell_id="mc_1")
     ep2 = _episode_row("ep_2", score=0.7, memcell_id="mc_2")
-    fact1 = FactCandidate(
-        id="f1",
-        parent_episode_id="ep_1",
-        score=0.95,
-        metadata={"fact": "Alice prefers oat milk"},
-    )
     mgr = _build_manager(
         episode_sparse=[ep1, ep2],
         episode_dense=[ep1, ep2],
-        facts_map={"ep_1": [fact1]},
+        atomic_fact_dense=[_atomic_fact_row("f1", parent_id="ep_1", score=0.95)],
         embedding=_StubEmbedding(),
     )
     resp = await mgr.search(_user_req(method=SearchMethod.HYBRID, top_k=10))
-    eps = resp.data.episodes
-    assert len(eps) >= 1
-    ep1_result = next((e for e in eps if e.id == "ep_1"), None)
-    assert ep1_result is not None
-    assert len(ep1_result.atomic_facts) == 1
-    assert ep1_result.atomic_facts[0].id == "f1"
+    by_id = {e.id: e for e in resp.data.episodes}
+    assert [f.id for f in by_id["ep_1"].atomic_facts] == ["f1"]
+    assert by_id["ep_1"].atomic_facts[0].score == by_id["ep_1"].score
+    assert by_id["ep_2"].atomic_facts == []
 
 
-async def test_agentic_requires_reranker_and_llm(
+@pytest.mark.parametrize(
+    ("scoped_score", "expected_ids"), [(0.7, []), (0.95, ["f_best"])]
+)
+async def test_hybrid_attaches_only_a_fact_supporting_the_episode_score(
+    monkeypatch: pytest.MonkeyPatch, scoped_score: float, expected_ids: list[str]
+) -> None:
+    original_dense_search = ScriptedIndex.dense_search
+
+    async def dense_search(self, vector, where, *, limit):
+        if isinstance(where, All) and one_of("parent_id", ["ep_1"]) in where.children:
+            fact_id = "f_best" if scoped_score == 0.95 else "f_other"
+            return [_atomic_fact_row(fact_id, parent_id="ep_1", score=scoped_score)]
+        return await original_dense_search(self, vector, where, limit=limit)
+
+    monkeypatch.setattr(ScriptedIndex, "dense_search", dense_search)
+    mgr = _build_manager(
+        episode_dense=[_episode_row("ep_1", score=0.5, memcell_id="ep_1")],
+        atomic_fact_dense=[_atomic_fact_row("f_best", parent_id="ep_1", score=0.95)],
+        embedding=_StubEmbedding(),
+    )
+
+    response = await mgr.search(_user_req(method=SearchMethod.HYBRID, top_k=1))
+
+    [episode] = response.data.episodes
+    assert episode.score == pytest.approx(cosine_to_lr_score(0.95))
+    assert [fact.id for fact in episode.atomic_facts] == expected_ids
+
+
+async def test_hybrid_top_k_counts_episodes_each_with_one_fact() -> None:
+    """``top_k`` counts episodes; an episode nests at most its best fact.
+
+    ep_0's two facts outscore every other item, yet they take one slot, not
+    two: the second slot goes to another episode.
+    """
+    eps = [_episode_row(f"ep_{i}", score=0.5) for i in range(3)]
+    facts = [
+        _atomic_fact_row("f00", parent_id="ep_0", score=0.95),
+        _atomic_fact_row("f01", parent_id="ep_0", score=0.94),
+        _atomic_fact_row("f10", parent_id="ep_1", score=0.6),
+        _atomic_fact_row("f20", parent_id="ep_2", score=0.55),
+    ]
+    mgr = _build_manager(
+        episode_sparse=eps,
+        episode_dense=eps,
+        atomic_fact_dense=facts,
+        embedding=_StubEmbedding(),
+    )
+    resp = await mgr.search(_user_req(method=SearchMethod.HYBRID, top_k=2))
+    by_id = {e.id: [f.id for f in e.atomic_facts] for e in resp.data.episodes}
+    assert len(by_id) == 2
+    assert by_id["ep_0"] == ["f00"]
+    assert all(len(f) == 1 for f in by_id.values())
+
+
+@pytest.mark.parametrize(("fact_score", "kept"), [(0.6, True), (0.4, False)])
+async def test_hybrid_radius_floors_the_fact_lane(
+    fact_score: float, kept: bool
+) -> None:
+    """``radius`` floors the atomic-fact lane on its max-pooled cosine, as it
+    floors the episode-vector lane: ep_far's own vector is below it, so only
+    its fact can bring it in."""
+    mgr = _build_manager(
+        episode_dense=[_episode_row("ep_near", 0.9), _episode_row("ep_far", 0.3)],
+        atomic_fact_dense=[
+            _atomic_fact_row("f_far", parent_id="ep_far", score=fact_score)
+        ],
+        embedding=_StubEmbedding(),
+    )
+    resp = await mgr.search(_user_req(method=SearchMethod.HYBRID, top_k=10, radius=0.5))
+    assert ("ep_far" in [e.id for e in resp.data.episodes]) is kept
+
+
+async def test_hybrid_radius_floors_the_facts_an_episode_is_scored_on() -> None:
+    """A fact below ``radius`` neither lifts its episode's score nor is attached.
+
+    ep_1 comes in on BM25 alone (its own cosine, 0.3, is under the floor); its
+    fact, at 0.4, is under it too, so the episode is scored on BM25 only.
+    """
+    ep = _episode_row("ep_1", score=0.3)
+    mgr = _build_manager(
+        episode_sparse=[ep],
+        episode_dense=[ep],
+        atomic_fact_dense=[_atomic_fact_row("f1", parent_id="ep_1", score=0.4)],
+        embedding=_StubEmbedding(),
+    )
+    resp = await mgr.search(_user_req(method=SearchMethod.HYBRID, top_k=10, radius=0.5))
+    [episode] = resp.data.episodes
+    assert episode.atomic_facts == []
+    assert episode.score == pytest.approx(cosine_to_lr_score(0.0, 0.3))
+
+
+async def test_agentic_requires_reranker(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(rerank_accessor, "_capability", RerankCapability(provider=None))
     mgr = _build_manager(embedding=_StubEmbedding())
     with pytest.raises(ProviderNotConfiguredError) as excinfo:
         await mgr.search(_user_req(method=SearchMethod.AGENTIC))
@@ -680,7 +726,6 @@ async def test_agent_hybrid_requires_reranker_without_llm_rerank(
     so a missing rerank provider must fail-fast with a config hint rather
     than crash deep inside the rerank callback.
     """
-    monkeypatch.setattr(rerank_accessor, "_capability", RerankCapability(provider=None))
     mgr = _build_manager(embedding=_StubEmbedding())
     with pytest.raises(ProviderNotConfiguredError) as excinfo:
         await mgr.search(_agent_req(method=SearchMethod.HYBRID))
@@ -702,6 +747,26 @@ async def test_agent_hybrid_with_llm_rerank_does_not_need_reranker() -> None:
     )
     assert resp.data.agent_skills == []
     assert resp.data.agent_cases == []
+
+
+async def test_agent_hybrid_case_only_does_not_need_reranker() -> None:
+    """``agent_memory_type="agent_case"`` + HYBRID default lane + no rerank
+    provider -> search succeeds.
+
+    The case path fuses with rerank disabled (``arank(enable_rerank=False)``)
+    and never touches the rerank provider; only the skipped skill path
+    would need one, so the component guard must not refuse the request.
+    """
+    mgr = _build_manager(
+        embedding=_StubEmbedding(),
+        case_sparse=[_case_row("ac_1")],
+        case_dense=[_case_row("ac_1")],
+    )
+    resp = await mgr.search(
+        _agent_req(method=SearchMethod.HYBRID, agent_memory_type="agent_case")
+    )
+    assert [c.id for c in resp.data.agent_cases] == ["ac_1"]
+    assert resp.data.agent_skills == []
 
 
 class _StubReranker:
@@ -762,6 +827,30 @@ async def test_agentic_episode_delegates_to_search_episodes_agentic(
     assert resp.data.episodes == fake_result
 
 
+async def test_agentic_search_gets_the_managers_zone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The zone the manager was built with reaches the agentic search."""
+    seen: list[Any] = []
+
+    async def _fake_agentic(*args: Any, **kwargs: Any) -> list[Any]:
+        seen.append(kwargs["tz"])
+        return []
+
+    monkeypatch.setattr(
+        "everos.memory.search.manager.search_episodes_agentic", _fake_agentic
+    )
+    zone = timezone(timedelta(hours=8))
+    mgr = _build_manager(
+        embedding=_StubEmbedding(),
+        reranker=_StubReranker(),
+        llm_client=_StubLLM(),
+        tz=zone,
+    )
+    await mgr.search(_user_req(method=SearchMethod.AGENTIC))
+    assert seen == [zone]
+
+
 # ── AGENT owner hard partition ─────────────────────────────────────────
 
 
@@ -775,6 +864,19 @@ async def test_agent_keyword_returns_cases_and_skills_only() -> None:
     assert resp.data.profiles == []
     assert [c.id for c in resp.data.agent_cases] == ["c_1"]
     assert [s.id for s in resp.data.agent_skills] == ["s_1"]
+
+
+async def test_agent_keyword_ignores_radius() -> None:
+    """``radius`` floors cosine; KEYWORD has none, so BM25 hits never meet it,
+    neither the unlimited-mode default nor a caller-supplied value."""
+    mgr = _build_manager(
+        case_sparse=[_case_row("c_low", score=0.2)],
+        skill_sparse=[_skill_row("s_low", score=0.2)],
+    )
+    for req in (_agent_req(top_k=-1), _agent_req(top_k=5, radius=0.9)):
+        resp = await mgr.search(req)
+        assert [c.id for c in resp.data.agent_cases] == ["c_low"]
+        assert [s.id for s in resp.data.agent_skills] == ["s_low"]
 
 
 async def test_agent_owner_ignores_include_profile() -> None:
@@ -814,7 +916,8 @@ async def test_agentic_agent_cases_delegates_to_search_agent_cases_agentic(
 
     fake_cases = [
         SearchAgentCaseItem(
-            id="c_1",
+            id="agent_a_c_1",
+            entry_id="c_1",
             agent_id="agent_a",
             session_id="sess_b",
             timestamp=_dt.datetime(2026, 1, 1, tzinfo=_dt.UTC),
@@ -884,68 +987,28 @@ async def test_agentic_agent_skills_delegates_to_search_agent_skills_agentic(
     assert resp.data.agent_skills == fake_skills
 
 
-# ── _merge_by_id_max / _case_bridged_skills helpers ──────────────────────
+async def test_agentic_agent_kinds_cap_unlimited_top_k_at_10(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    top_ks: dict[str, int] = {}
 
+    def _capture(kind: str) -> Any:
+        async def _agentic(*args: Any, top_k: int, **kwargs: Any) -> list[Any]:
+            top_ks[kind] = top_k
+            return []
 
-def test_merge_by_id_max_keeps_higher_score_on_collision() -> None:
-    """Same-id collision → keep the higher score; non-colliding rows are
-    unioned. Used to fold bridge candidates into the direct dense pool.
-    """
-    from everos.memory.search.manager import _merge_by_id_max
+        return _agentic
 
-    primary = [
-        Candidate(id="s1", score=0.5, source="vector", metadata={"src": "primary"}),
-        Candidate(id="s2", score=0.7, source="vector", metadata={"src": "primary"}),
-    ]
-    extra = [
-        Candidate(id="s1", score=0.9, source="vector", metadata={"src": "bridge"}),
-        Candidate(id="s2", score=0.3, source="vector", metadata={"src": "bridge"}),
-        Candidate(id="s3", score=0.6, source="vector", metadata={"src": "bridge"}),
-    ]
-    merged = {c.id: c for c in _merge_by_id_max(primary, extra)}
-    # s1 collision → bridge wins (0.9 > 0.5); s2 collision → primary wins
-    # (0.7 > 0.3); s3 fresh-from-bridge is added.
-    assert merged["s1"].score == 0.9
-    assert merged["s1"].metadata["src"] == "bridge"
-    assert merged["s2"].score == 0.7
-    assert merged["s2"].metadata["src"] == "primary"
-    assert merged["s3"].score == 0.6
-
-
-async def test_case_bridged_skills_max_pools_score_across_source_cases() -> None:
-    """Each bridged skill inherits the highest score among its matched
-    source cases (mirrors the ``maxsim_atomic`` fact→episode pooling).
-    Source cases not present in the bridge pool are ignored.
-    """
-    skill_row = Candidate(
-        id="agent_a_skill_x",
-        score=0.0,  # bridge ignores the recaller-side score
-        source="vector",
-        metadata={"source_case_ids": ["c1", "c2", "c3"], "name": "x"},
+    for kind in ("cases", "skills"):
+        monkeypatch.setattr(
+            f"everos.memory.search.manager.search_agent_{kind}_agentic",
+            _capture(kind),
+        )
+    mgr = _build_manager(
+        embedding=_StubEmbedding(), reranker=_StubReranker(), llm_client=_StubLLM()
     )
-    mgr = _build_manager(skill_by_case=[skill_row])
-    bridge_cases = [
-        Candidate(id="c1", score=0.4, source="vector", metadata={}),
-        Candidate(id="c2", score=0.9, source="vector", metadata={}),  # max wins
-        Candidate(id="c_other", score=0.7, source="vector", metadata={}),
-    ]
-    bridged = await mgr._case_bridged_skills(bridge_cases, where="", top_k=5)
-    assert len(bridged) == 1
-    assert bridged[0].id == "agent_a_skill_x"
-    # c1=0.4 and c2=0.9 are in the bridge pool; c3 is not → max-pool == 0.9.
-    assert bridged[0].score == pytest.approx(0.9)
-    # Metadata (incl. ``source_case_ids``) rides through so downstream
-    # shaping doesn't need a second fetch.
-    assert bridged[0].metadata["source_case_ids"] == ["c1", "c2", "c3"]
-
-
-async def test_case_bridged_skills_returns_empty_for_none_or_empty_input() -> None:
-    """No bridge cases ⇒ no bridge recall (skip the reverse fetch entirely).
-    This is the cross-encoder lane / KEYWORD / VECTOR contract.
-    """
-    mgr = _build_manager(skill_by_case=[_skill_row("s1")])  # noise the stub
-    assert await mgr._case_bridged_skills(None, where="", top_k=5) == []
-    assert await mgr._case_bridged_skills([], where="", top_k=5) == []
+    await mgr.search(_agent_req(method=SearchMethod.AGENTIC))
+    assert top_ks == {"cases": 10, "skills": 10}
 
 
 # ── Agent HYBRID lane selection ──────────────────────────────────────────
@@ -963,11 +1026,12 @@ async def test_agent_hybrid_no_llm_rerank_runs_cross_encoder_lane(
     async def _fake_hybrid(
         query: str,
         *,
-        sparse: list[Candidate],
-        dense: list[Candidate],
+        sparse: Any,
+        dense: Any,
         reranker: Any,
         top_k: int,
-    ) -> list:
+        rerank_pool: int,
+    ) -> list[Any]:
         captured.update(
             query=query, sparse=sparse, dense=dense, reranker=reranker, top_k=top_k
         )
@@ -985,6 +1049,60 @@ async def test_agent_hybrid_no_llm_rerank_runs_cross_encoder_lane(
     assert captured["reranker"] is stub_reranker
     # Agent kinds cap unlimited-mode top_k at _AGENT_TOP_K_CAP (10).
     assert captured["top_k"] == 10
+
+
+@pytest.mark.parametrize(("top_k", "lane"), [(-1, 50), (3, 6)])
+async def test_agent_hybrid_lanes_recall_top_k_times_2_and_50_when_unlimited(
+    monkeypatch: pytest.MonkeyPatch, top_k: int, lane: int
+) -> None:
+    from everalgo.types import RankOutput
+
+    lanes: dict[str, int] = {}
+
+    async def _fake_arank(rank_input: Any, **kwargs: Any) -> RankOutput:
+        lanes["case_sparse"] = len(rank_input.sparse_candidates)
+        lanes["case_dense"] = len(rank_input.dense_candidates)
+        return RankOutput(items=[], metadata={})
+
+    async def _fake_hybrid(
+        query: str,
+        *,
+        sparse: Any,
+        dense: Any,
+        reranker: Any,
+        top_k: int,
+        rerank_pool: int,
+    ) -> list[Any]:
+        lanes["skill_sparse"] = len(sparse.candidates)
+        lanes["skill_dense"] = len(dense.candidates)
+        lanes["skill_rerank_pool"] = rerank_pool
+        return []
+
+    monkeypatch.setattr("everos.memory.search.manager.arank", _fake_arank)
+    monkeypatch.setattr(
+        "everos.memory.search.manager.search_agent_skills_hybrid", _fake_hybrid
+    )
+    cases = [_case_row(f"c_{i}") for i in range(60)]
+    skills = [_skill_row(f"s_{i}") for i in range(60)]
+    mgr = _build_manager(
+        case_sparse=cases,
+        case_dense=cases,
+        skill_sparse=skills,
+        skill_dense=skills,
+        embedding=_StubEmbedding(),
+        reranker=_StubReranker(),
+    )
+    await mgr.search(_agent_req(method=SearchMethod.HYBRID, top_k=top_k))
+    assert lanes == dict.fromkeys(
+        (
+            "case_sparse",
+            "case_dense",
+            "skill_sparse",
+            "skill_dense",
+            "skill_rerank_pool",
+        ),
+        lane,
+    )
 
 
 async def test_agent_hybrid_llm_rerank_dispatches_arank_for_case_then_skill(
@@ -1017,41 +1135,28 @@ async def test_agent_hybrid_llm_rerank_dispatches_arank_for_case_then_skill(
         assert kw["rerank_top_k"] == 10  # _AGENT_TOP_K_CAP
 
 
+@pytest.mark.parametrize(
+    ("agent_memory_type", "case_count"), [(None, 1), ("agent_skill", 0)]
+)
 async def test_agent_hybrid_llm_rerank_merges_bridged_skills_into_dense_pool(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, agent_memory_type: str | None, case_count: int
 ) -> None:
-    """The bridge must surface into the skill dispatch: skills resolved
-    by ``fetch_by_case_ids`` are max-pooled into the dense candidates that
-    ``arank`` sees on the second call, while the direct skill recall pool
-    is preserved.
+    """The bridge must surface into the skill dispatch with the ids as they
+    are stored: a case's index row id is ``<agent_id>_<entry_id>`` while a
+    skill's ``source_case_ids`` holds the md-side entry ids, so the bridge
+    has to be fed entry ids (issue #478). The bridged skill is max-pooled
+    into the dense candidates that ``arank`` sees on the second call, while
+    the direct skill recall pool is preserved.
     """
     from everalgo.types import RankOutput, ScoredItem
 
-    case_result = ScoredItem(
-        id="agent_a_c1",
-        score=0.85,
-        item_type="case",
-        # Shaper requires owner_type="agent" + timestamp + intent/approach;
-        # otherwise the case is dropped and bridge_cases comes back empty.
-        metadata={
-            "owner_id": "agent_a",
-            "owner_type": "agent",
-            "session_id": "sess_b",
-            "timestamp": _ts(),
-            "task_intent": "intent c1",
-            "approach": "approach c1",
-            "quality_score": 0.8,
-        },
-    )
+    case = stored_case("ac_20261009_0001", owner_id="agent_a")
+    assert case.ref.id == "agent_a_ac_20261009_0001"
+    case_result = ScoredItem(id=case.ref.id, score=0.85, item_type="case")
     skill_direct = _skill_row("s_direct")
-    skill_bridged = Candidate(
-        id="s_bridged",
-        score=0.0,
-        source="vector",
-        metadata={"source_case_ids": ["agent_a_c1"], "name": "s_bridged"},
-    )
+    skill_bridged = _skill_row("s_bridged", source_case_ids=["ac_20261009_0001"])
 
-    seen_skill_dense: dict[str, list[Candidate]] = {}
+    seen_skill_dense: dict[str, list[Any]] = {}
 
     async def _fake_arank(rank_input: Any, **_: Any) -> RankOutput:
         if rank_input.memory_type == "case":
@@ -1064,18 +1169,79 @@ async def test_agent_hybrid_llm_rerank_merges_bridged_skills_into_dense_pool(
     mgr = _build_manager(
         embedding=_StubEmbedding(),
         llm_client=_StubLLM(),
+        case_dense=[hit(case, 0.7)],
         skill_sparse=[],
         skill_dense=[skill_direct],
         skill_by_case=[skill_bridged],
     )
-    await mgr.search(_agent_req(method=SearchMethod.HYBRID, enable_llm_rerank=True))
+    with collect_search_trace() as stages:
+        resp = await mgr.search(
+            _agent_req(
+                method=SearchMethod.HYBRID,
+                enable_llm_rerank=True,
+                agent_memory_type=agent_memory_type,
+            )
+        )
 
+    assert len(resp.data.agent_cases) == case_count
     dense_ids = {c.id for c in seen_skill_dense["dense"]}
     # Direct dense recall is preserved AND the case-bridged skill is unioned.
     assert dense_ids == {"s_direct", "s_bridged"}
-    # The bridged skill inherits the matched case's score (0.85 from c1).
+    # The bridged skill inherits the matched case's score (0.85 from the case).
     by_id = {c.id: c for c in seen_skill_dense["dense"]}
     assert by_id["s_bridged"].score == pytest.approx(0.85)
+    by_phase = {(s.kind, s.phase): s for s in stages}
+    bridge = by_phase[("agent_skill", "bridged_dense")]
+    assert bridge.input_stage_ids == (
+        by_phase[("agent_skill", "dense")].stage_id,
+        by_phase[("agent_case", "fusion")].stage_id,
+    )
+    assert by_phase[("agent_skill", "fusion")].input_stage_ids == (
+        by_phase[("agent_skill", "sparse")].stage_id,
+        bridge.stage_id,
+    )
+
+
+@pytest.mark.parametrize("already_dense", [False, True])
+async def test_agent_hybrid_reranks_the_highest_scoring_bridged_skill(
+    already_dense: bool,
+) -> None:
+    """A stronger case-derived score must promote a skill before top-k."""
+    case = stored_case("ac_20261009_0001", owner_id="agent_a")
+    weaker = _skill_row("s_weak", score=0.7)
+    stronger = _skill_row("s_strong", source_case_ids=["ac_20261009_0001"], score=0.3)
+    dense = [weaker, stronger] if already_dense else [weaker]
+    offered: list[list[str]] = []
+
+    def _answer(messages: Any, **_kwargs: Any) -> str:
+        payload = (
+            messages[-1]
+            .content.split("<candidates>", 1)[1]
+            .split("</candidates>", 1)[0]
+        )
+        ids = [candidate["id"] for candidate in json.loads(payload)]
+        offered.append(ids)
+        return json.dumps({"ranked": [{"id": ids[0], "score": 0.9}]})
+
+    mgr = _build_manager(
+        embedding=_StubEmbedding(),
+        llm_client=FakeLLMClient(handler=_answer),
+        case_dense=[hit(case, 0.8)],
+        skill_sparse=[_skill_row("s_sparse", score=0.2)],
+        skill_dense=dense,
+        skill_by_case=[stronger],
+    )
+    resp = await mgr.search(
+        _agent_req(
+            method=SearchMethod.HYBRID,
+            agent_memory_type="agent_skill",
+            enable_llm_rerank=True,
+            top_k=1,
+        )
+    )
+
+    assert offered == [[case.ref.id], [stronger.stored.ref.id]]
+    assert [skill.id for skill in resp.data.agent_skills] == [stronger.stored.ref.id]
 
 
 async def test_search_emits_memory_search_span() -> None:
@@ -1199,31 +1365,32 @@ async def test_search_emits_top_score_without_hit_for_keyword(
     assert "everos.search.hit" not in attrs
 
 
+def _hit_threshold(monkeypatch: pytest.MonkeyPatch, threshold: float) -> None:
+    monkeypatch.setenv("EVEROS_OBSERVABILITY__RECALL_HIT_THRESHOLD", str(threshold))
+    load_settings.cache_clear()
+
+
 async def test_search_emits_hit_when_calibrated_above_threshold(
     _search_spans: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """HYBRID is calibrated ([0, 1]) so a top score >= recall_hit_threshold
-    (default 0.6) sets everos.search.hit = True on the retriever span."""
-    import everos.memory.search.manager as mgr_mod
-
-    monkeypatch.setattr(mgr_mod, "_top_score", lambda data: 0.9)
-    mgr = _build_manager(embedding=_StubEmbedding())
+    sets everos.search.hit = True on the retriever span."""
+    _hit_threshold(monkeypatch, 0.0)
+    mgr = _build_manager(embedding=_StubEmbedding())  # no candidates: top 0.0
     await mgr.search(_user_req(method=SearchMethod.HYBRID))
     attrs = _span_index(_search_spans)["everos.memory.search"].attributes
-    assert attrs["everos.search.top_score"] == pytest.approx(0.9)
+    assert attrs["everos.search.top_score"] == pytest.approx(0.0)
     assert attrs["everos.search.hit"] is True
 
 
 async def test_search_hit_false_when_calibrated_below_threshold(
     _search_spans: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import everos.memory.search.manager as mgr_mod
-
-    monkeypatch.setattr(mgr_mod, "_top_score", lambda data: 0.3)
-    mgr = _build_manager(embedding=_StubEmbedding())
+    _hit_threshold(monkeypatch, 0.5)
+    mgr = _build_manager(embedding=_StubEmbedding())  # no candidates: top 0.0
     await mgr.search(_user_req(method=SearchMethod.HYBRID))
     attrs = _span_index(_search_spans)["everos.memory.search"].attributes
-    assert attrs["everos.search.top_score"] == pytest.approx(0.3)
+    assert attrs["everos.search.top_score"] == pytest.approx(0.0)
     assert attrs["everos.search.hit"] is False
 
 
@@ -1303,3 +1470,324 @@ async def test_search_omits_query_when_content_off(_search_spans: Any) -> None:
     await mgr.search(_user_req(method=SearchMethod.KEYWORD))
     attrs = _span_index(_search_spans)["everos.memory.search"].attributes
     assert "langfuse.observation.input" not in attrs
+
+
+# ── Stage trace hooks (MemTrace collector) ──────────────────────────────
+
+
+async def test_keyword_user_records_single_route_stage() -> None:
+    mgr = _build_manager(episode_sparse=[_episode_row("ep_1")])
+    with collect_search_trace() as stages:
+        await mgr.search(_user_req(method=SearchMethod.KEYWORD))
+    branches = {s.phase: s for s in stages if s.phase.startswith("_")}
+    assert set(branches) == {"_load_unprocessed"}
+    assert all(s.metadata["status"] == "skipped" for s in branches.values())
+    assert all(s.input_stage_ids == () for s in branches.values())
+    assert [(s.phase, s.kind) for s in stages if s.kind == "episode"] == [
+        ("single_route", "episode")
+    ]
+    stage = next(s for s in stages if s.kind == "episode")
+    assert [c.id for c in stage.candidates] == ["ep_1"]
+    assert stage.candidates[0].source == "keyword"
+
+
+async def test_profile_fetch_returns_content_without_recording_a_branch() -> None:
+    profile = SearchProfileItem(
+        id="profile_alice", user_id="alice", profile_data={"summary": "camping"}
+    )
+
+    class ProfileRecaller:
+        async def fetch(self, owner_id: str, **kwargs: Any) -> list[SearchProfileItem]:
+            assert owner_id == "alice"
+            return [profile]
+
+    mgr = _build_manager()
+    mgr._profile = ProfileRecaller()
+    with collect_search_trace() as stages:
+        response = await mgr.search(
+            _user_req(method=SearchMethod.KEYWORD, include_profile=True)
+        )
+    assert response.data.profiles == [profile]
+    assert all(s.kind != "profile" for s in stages)
+
+
+async def test_keyword_agent_records_single_route_per_kind() -> None:
+    mgr = _build_manager(case_sparse=[_case_row("c1")], skill_sparse=[_skill_row("s1")])
+    with collect_search_trace() as stages:
+        await mgr.search(_agent_req(method=SearchMethod.KEYWORD))
+    by_kind: dict[str, list[str]] = {}
+    for stage in stages:
+        if stage.kind != "unprocessed":
+            by_kind.setdefault(stage.kind, []).append(stage.phase)
+    assert by_kind == {"agent_case": ["single_route"], "agent_skill": ["single_route"]}
+
+
+async def test_vector_user_records_maxsim_atomic_stage() -> None:
+    mgr = _build_manager(
+        episode_dense=[_episode_row("ep_dense")],
+        atomic_fact_dense=[_atomic_fact_row("f1", parent_id="ep_dense", score=0.85)],
+        embedding=_StubEmbedding(),
+    )
+    with collect_search_trace() as stages:
+        await mgr.search(_user_req(method=SearchMethod.VECTOR))
+    assert [(s.phase, s.kind) for s in stages if s.kind == "episode"] == [
+        ("maxsim_atomic", "episode")
+    ]
+    stage = next(s for s in stages if s.kind == "episode")
+    assert [c.id for c in stage.candidates] == ["ep_dense"]
+
+
+async def test_hybrid_user_records_hierarchy_stage_sequence() -> None:
+    ep1 = _episode_row("ep_1", score=0.8, memcell_id="mc_1")
+    mgr = _build_manager(
+        episode_sparse=[ep1], episode_dense=[ep1], embedding=_StubEmbedding()
+    )
+    with collect_search_trace() as stages:
+        await mgr.search(_user_req(method=SearchMethod.HYBRID, top_k=10, min_score=0.0))
+    assert [(s.phase, s.kind) for s in stages if s.kind == "episode"] == [
+        ("sparse", "episode"),
+        ("dense", "episode"),
+        ("maxsim_atomic", "episode"),
+        ("rrf", "episode"),
+        ("hierarchy", "episode"),
+        ("filtered", "episode"),
+    ]
+    rrf = next(s for s in stages if s.phase == "rrf" and s.kind == "episode")
+    by_phase = {s.phase: s for s in stages if s.kind == "episode"}
+    assert rrf.input_stage_ids == (
+        by_phase["sparse"].stage_id,
+        by_phase["dense"].stage_id,
+        by_phase["maxsim_atomic"].stage_id,
+    )
+
+
+async def test_hybrid_user_without_min_score_skips_filtered_stage() -> None:
+    ep1 = _episode_row("ep_1", score=0.8, memcell_id="mc_1")
+    mgr = _build_manager(
+        episode_sparse=[ep1], episode_dense=[ep1], embedding=_StubEmbedding()
+    )
+    with collect_search_trace() as stages:
+        await mgr.search(_user_req(method=SearchMethod.HYBRID, top_k=10))
+    assert [s.phase for s in stages if s.kind == "episode"] == [
+        "sparse",
+        "dense",
+        "maxsim_atomic",
+        "rrf",
+        "hierarchy",
+    ]
+
+
+async def test_hybrid_agent_records_fusion_stages_with_metadata() -> None:
+    mgr = _build_manager(
+        case_sparse=[_case_row("c1")],
+        skill_sparse=[_skill_row("s1")],
+        embedding=_StubEmbedding(),
+        reranker=_StubReranker(),
+    )
+    with collect_search_trace() as stages:
+        await mgr.search(_agent_req(method=SearchMethod.HYBRID))
+    by_kind: dict[str, list[str]] = {}
+    for stage in stages:
+        if stage.kind != "unprocessed":
+            by_kind.setdefault(stage.kind, []).append(stage.phase)
+    assert by_kind["agent_case"] == ["sparse", "dense", "fusion"]
+    assert by_kind["agent_skill"] == ["sparse", "dense", "bridged_dense", "fusion"]
+    case_fusion = next(
+        s for s in stages if s.kind == "agent_case" and s.phase == "fusion"
+    )
+    assert case_fusion.metadata["enable_rerank"] is False
+    skill_fusion = next(
+        s for s in stages if s.kind == "agent_skill" and s.phase == "fusion"
+    )
+    assert skill_fusion.metadata == {
+        "fusion_mode": "skill_hybrid",
+        "enable_rerank": False,
+    }
+    skill_dense = next(
+        s for s in stages if s.kind == "agent_skill" and s.phase == "dense"
+    )
+    skill_sparse = next(
+        s for s in stages if s.kind == "agent_skill" and s.phase == "sparse"
+    )
+    bridge = next(s for s in stages if s.phase == "bridged_dense")
+    assert bridge.input_stage_ids == (skill_dense.stage_id,)
+    assert skill_fusion.input_stage_ids == (skill_sparse.stage_id, bridge.stage_id)
+
+
+async def test_agentic_records_final_stage_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from everos.memory.search.dto import SearchEpisodeItem
+
+    async def _fake_agentic(*args: Any, **kwargs: Any) -> list[SearchEpisodeItem]:
+        return [
+            SearchEpisodeItem(
+                id="ep_1",
+                score=0.9,
+                session_id="s",
+                user_id="alice",
+                timestamp=_dt.datetime(2026, 1, 1, tzinfo=_dt.UTC),
+                sender_ids=["alice"],
+                subject="s",
+                summary="s",
+                episode="body",
+                type="Conversation",
+                atomic_facts=[],
+            )
+        ]
+
+    monkeypatch.setattr(
+        "everos.memory.search.manager.search_episodes_agentic", _fake_agentic
+    )
+    mgr = _build_manager(embedding=_StubEmbedding(), reranker=_StubReranker())
+    with collect_search_trace() as stages:
+        await mgr.search(_user_req(method=SearchMethod.AGENTIC))
+    assert [(s.phase, s.kind) for s in stages if s.kind == "episode"] == [
+        ("agentic", "episode")
+    ]
+    stage = next(s for s in stages if s.kind == "episode")
+    assert [c.id for c in stage.candidates] == ["ep_1"]
+
+
+@pytest.mark.parametrize(
+    ("matching_cases", "kept"),
+    [(["ac_20261009_0001"], True), (["ac_other_session"], False)],
+)
+async def test_agent_hybrid_rerank_bridge_applies_the_lineage_filter(
+    monkeypatch: pytest.MonkeyPatch, matching_cases: list[str], kept: bool
+) -> None:
+    """Under a filter, a bridged skill is kept exactly when it was learned
+    from a case the filter matches, whatever the reranked cases are."""
+    from everalgo.types import RankOutput, ScoredItem
+
+    case = stored_case("ac_20261009_0001", owner_id="agent_a")
+    bridged = _skill_row("s_bridged", source_case_ids=["ac_20261009_0001"])
+    seen: dict[str, list[Any]] = {}
+
+    async def _fake_arank(rank_input: Any, **_: Any) -> RankOutput:
+        if rank_input.memory_type == "case":
+            item = ScoredItem(id=case.ref.id, score=0.85, item_type="case")
+            return RankOutput(items=[item], metadata={})
+        seen["dense"] = list(rank_input.dense_candidates)
+        return RankOutput(items=[], metadata={})
+
+    monkeypatch.setattr("everos.memory.search.manager.arank", _fake_arank)
+    mgr = _build_manager(
+        embedding=_StubEmbedding(),
+        llm_client=_StubLLM(),
+        case_dense=[hit(case, 0.7)],
+        case_entry_ids=matching_cases,
+        skill_by_case=[bridged],
+    )
+    await mgr.search(
+        _agent_req(
+            method=SearchMethod.HYBRID,
+            enable_llm_rerank=True,
+            filters=FilterNode.model_validate({"session_id": "s_other"}),
+        )
+    )
+    assert ("s_bridged" in {c.id for c in seen["dense"]}) is kept
+
+
+# ── Agent filters: per table, skills through case lineage ──────────────
+
+
+def _agent_manager(cases: ScriptedIndex, skills: ScriptedIndex) -> SearchManager:
+    """A manager whose only live indexes are the agent case and skill ones."""
+    deps = RecallerDeps(tokenizer=_tokenizer())
+    return SearchManager(
+        episode_recaller=MagicMock(),
+        atomic_fact_recaller=MagicMock(),
+        agent_case_recaller=AgentCaseRecaller(deps, cases),  # type: ignore[arg-type]
+        agent_skill_recaller=AgentSkillRecaller(deps, skills),  # type: ignore[arg-type]
+        profile_recaller=_StubProfileRecaller(),  # type: ignore[arg-type]
+        session_buffer=_NO_SESSION_BUFFER,
+        cluster_store=_NO_CLUSTERS,
+        embedding=None,
+        reranker=None,
+        llm_client=unscripted_llm(),
+        decider_client=unscripted_llm(),
+        tuning_source=static_tuning(),
+        trace_path_source=static_trace_path(),
+    )
+
+
+def _rendered(index: ScriptedIndex) -> list[str]:
+    from everos.infra.persistence.lancedb import render_predicate
+
+    return [render_predicate(where) for _, _, where, _ in index.calls]
+
+
+async def test_agent_case_search_skips_skill_lookup_and_lineage() -> None:
+    cases = ScriptedIndex(sparse=[_case_row("ac_1")], entry_ids=["ac_1"])
+    skills = ScriptedIndex(sparse=[_skill_row("sk_1", ["ac_1"])])
+    resp = await _agent_manager(cases, skills).search(
+        _agent_req(
+            agent_memory_type="agent_case",
+            filters=FilterNode.model_validate({"session_id": "s1"}),
+        )
+    )
+    assert [c.id for c in resp.data.agent_cases] == ["ac_1"]
+    assert resp.data.agent_skills == []
+    assert [kind for kind, *_ in cases.calls] == ["sparse"]
+    assert skills.calls == []
+
+
+async def test_agent_skill_search_reads_case_lineage_without_ranking_cases() -> None:
+    cases = ScriptedIndex(sparse=[_case_row("ac_1")], entry_ids=["ac_1"])
+    skills = ScriptedIndex(sparse=[_skill_row("sk_1", ["ac_1"])])
+    resp = await _agent_manager(cases, skills).search(
+        _agent_req(
+            agent_memory_type="agent_skill",
+            filters=FilterNode.model_validate({"session_id": "s1"}),
+        )
+    )
+    assert resp.data.agent_cases == []
+    assert [s.id for s in resp.data.agent_skills] == ["sk_1"]
+    assert [kind for kind, *_ in cases.calls] == ["entry_ids"]
+    assert [kind for kind, *_ in skills.calls] == ["sparse"]
+
+
+async def test_agent_session_filter_reaches_skills_through_case_lineage() -> None:
+    """Skills are filtered by the cases they came from, never by a column
+    ``agent_skill`` does not have."""
+    cases = ScriptedIndex(sparse=[_case_row("ac_1")], entry_ids=["ac_1"])
+    skills = ScriptedIndex(sparse=[_skill_row("sk_1", ["ac_1"])])
+    resp = await _agent_manager(cases, skills).search(
+        _agent_req(filters=FilterNode.model_validate({"session_id": "s1"}))
+    )
+    assert len(resp.data.agent_skills) == 1
+    assert all("session_id = 's1'" in where for where in _rendered(cases))
+    skill_wheres = _rendered(skills)
+    assert skill_wheres
+    for where in skill_wheres:
+        assert "session_id" not in where
+        assert "array_has_any(source_case_ids, ['ac_1'])" in where
+
+
+async def test_agent_filter_without_a_matching_case_skips_skills() -> None:
+    cases = ScriptedIndex(sparse=[_case_row("ac_1")], entry_ids=[])
+    skills = ScriptedIndex(sparse=[_skill_row("sk_1", ["ac_1"])])
+    resp = await _agent_manager(cases, skills).search(
+        _agent_req(filters=FilterNode.model_validate({"session_id": "s9"}))
+    )
+    assert resp.data.agent_skills == []
+    assert skills.calls == []
+
+
+async def test_agent_unfiltered_search_does_no_case_lookup() -> None:
+    cases = ScriptedIndex(sparse=[_case_row("ac_1")])
+    skills = ScriptedIndex(sparse=[_skill_row("sk_1", ["ac_1"])])
+    await _agent_manager(cases, skills).search(_agent_req())
+    assert [kind for kind, *_ in cases.calls] == ["sparse"]
+    assert all("source_case_ids" not in where for where in _rendered(skills))
+
+
+async def test_agent_sender_filter_is_rejected_before_any_recall() -> None:
+    cases, skills = ScriptedIndex(), ScriptedIndex()
+    with pytest.raises(FilterError, match="sender_id"):
+        await _agent_manager(cases, skills).search(
+            _agent_req(filters=FilterNode.model_validate({"sender_id": "u1"}))
+        )
+    assert cases.calls == []
+    assert skills.calls == []

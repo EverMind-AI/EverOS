@@ -18,13 +18,14 @@ differs only by the version segment.
 from __future__ import annotations
 
 from everos.entrypoints.api.app import create_app
+from tests.fakes import make_application
 
 _V1 = "/api/v1/"
 _V2 = "/api/v2/"
 
 
 def _openapi_paths() -> dict[str, dict]:
-    app = create_app(lifespan_providers=[])
+    app = create_app(application=make_application())
     return app.openapi()["paths"]
 
 
@@ -61,8 +62,11 @@ def test_infra_endpoints_are_not_versioned() -> None:
     paths = set(_openapi_paths())
     assert "/health" in paths
     assert "/metrics" in paths
-    # No accidental versioned mirror of infra endpoints.
+    assert "/mcp" in paths
+    # No accidental versioned mirror of infra/protocol endpoints.
     assert "/api/v1/health" not in paths
     assert "/api/v2/health" not in paths
     assert "/api/v1/metrics" not in paths
     assert "/api/v2/metrics" not in paths
+    assert "/api/v1/mcp" not in paths
+    assert "/api/v2/mcp" not in paths

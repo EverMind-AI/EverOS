@@ -6,10 +6,11 @@ are wired correctly, plus a shaping test to verify id remapping.
 
 from __future__ import annotations
 
-import datetime as _dt
-from collections.abc import Sequence
-from typing import Any, ClassVar
-from unittest.mock import AsyncMock, patch
+import json
+from dataclasses import replace
+from datetime import UTC, timedelta, timezone
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import numpy as np
 import pytest
@@ -18,96 +19,33 @@ from everalgo.rank.protocols import AgenticDecision
 from everalgo.testing.fake_llm import FakeLLMClient
 from everalgo.types import Candidate
 
-from everos.component.utils.datetime import from_timestamp
-from everos.memory.search.agentic import (
-    _restore_shaper_metadata,
-    _to_everalgo_doc_metadata,
-    search_episodes_agentic,
-)
+from everos.component.rerank import RerankResult
+from everos.component.tokenizer import Tokenizer
+from everos.memory.mappers import cluster as cluster_mapper
+from everos.memory.models import Cluster as DomainCluster
+from everos.memory.ports import Comparison, Scope
+from everos.memory.search.agentic import _with_doc_metadata, search_episodes_agentic
 from everos.memory.search.dto import SearchEpisodeItem
+from everos.memory.search.recall import AtomicFactRecaller, EpisodeRecaller
+from everos.memory.search.recall.base import RecallerDeps
+
+from ._records import ScriptedIndex, hit, stored_episode, stored_fact
 
 # ── Stubs ────────────────────────────────────────────────────────────────
 
-
-def _ts() -> _dt.datetime:
-    return _dt.datetime(2026, 1, 1, tzinfo=_dt.UTC)
-
-
-def _mc_candidate(mc_id: str, ep_id: str, score: float = 0.8) -> Candidate:
-    """Candidate keyed by memcell_id (as returned by amaxsim/fetch_all_for_owner)."""
-    return Candidate(
-        id=mc_id,
-        score=score,
-        source="vector",
-        metadata={
-            "episode_id": ep_id,
-            "owner_id": "alice",
-            "owner_type": "user",
-            "session_id": "sess_a",
-            "timestamp": _ts(),
-            "sender_ids": ["alice"],
-            "subject": "Alice eats oat milk",
-            "summary": "Alice food preferences",
-            "episode": "Alice prefers oat milk in her coffee",
-            "parent_id": mc_id,
-        },
-    )
+_EPISODE = stored_episode("ep_1", parent_id="mc_1")
+_FACT = stored_fact("af_1", parent_id="ep_1")
 
 
-class _StubEpisodeRecaller:
-    kind: ClassVar[str] = "episode"
-    everalgo_memory_type: ClassVar[str] = "episodic"
-    text_field: ClassVar[str] = "episode"
-
-    def __init__(
-        self, all_docs: list[Candidate], by_parent: dict[str, Candidate]
-    ) -> None:
-        self._all_docs = all_docs
-        self._by_parent = by_parent
-
-    async def sparse_recall(self, *_: Any, **__: Any) -> list[Candidate]:
-        return []
-
-    async def dense_recall(self, *_: Any, **__: Any) -> list[Candidate]:
-        return list(self._all_docs)
-
-    async def sparse_recall_as_child(self, *_: Any, **__: Any) -> list[Candidate]:
-        return []
-
-    async def dense_recall_subject_as_child(
-        self, *_: Any, **__: Any
-    ) -> list[Candidate]:
-        return []
-
-    async def fetch_by_parent_ids(
-        self, parent_ids: Sequence[str], where: str
-    ) -> list[Candidate]:
-        """Returns Candidate with id=episode_id (real LanceDB id)."""
-        return [self._by_parent[p] for p in parent_ids if p in self._by_parent]
-
-    async def fetch_by_entry_ids(
-        self, entry_ids: Sequence[str], where: str
-    ) -> list[Candidate]:
-        return [self._by_parent[e] for e in entry_ids if e in self._by_parent]
-
-    async def fetch_all_for_owner(self, where: str) -> list[Candidate]:
-        """Returns Candidate with id=memcell_id and metadata['episode_id']."""
-        return list(self._all_docs)
+def _deps() -> RecallerDeps:
+    tok = MagicMock(spec=Tokenizer)
+    tok.tokenize.return_value = ["alice"]
+    return RecallerDeps(tokenizer=tok)
 
 
-class _StubFactRecaller:
-    kind: ClassVar[str] = "atomic_fact"
-    everalgo_memory_type: ClassVar[str] = "episodic"
-    text_field: ClassVar[str] = "fact"
-
-    def __init__(self, facts: list[Candidate]) -> None:
-        self._facts = facts
-
-    async def sparse_recall(self, *_: Any, **__: Any) -> list[Candidate]:
-        return list(self._facts)
-
-    async def dense_recall(self, *_: Any, **__: Any) -> list[Candidate]:
-        return list(self._facts)
+def _entry_keyed(cid: str = "ep_1", score: float = 0.8) -> Candidate:
+    """A pipeline candidate: episodes are keyed by entry id inside agentic."""
+    return Candidate(id=cid, score=score, source="vector", metadata={})
 
 
 class _StubReranker:
@@ -126,48 +64,36 @@ class _StubReranker:
 
 
 @pytest.fixture()
-def mc_cand() -> Candidate:
-    return _mc_candidate("mc_1", "ep_1")
+def ep_recaller() -> EpisodeRecaller:
+    index = ScriptedIndex(dense=[hit(_EPISODE, 0.7)], found=[hit(_EPISODE)])
+    return EpisodeRecaller(_deps(), index)  # type: ignore[arg-type]
 
 
 @pytest.fixture()
-def ep_recaller(mc_cand: Candidate) -> _StubEpisodeRecaller:
-    ep_raw = Candidate(
-        id="ep_1",
-        score=0.0,
-        source="vector",
-        metadata=mc_cand.metadata,
-    )
-    return _StubEpisodeRecaller(
-        all_docs=[mc_cand],
-        by_parent={"mc_1": ep_raw},
-    )
+def fact_recaller() -> AtomicFactRecaller:
+    index = ScriptedIndex(sparse=[hit(_FACT, 2.0)], dense=[hit(_FACT, 0.9)])
+    return AtomicFactRecaller(_deps(), index)  # type: ignore[arg-type]
 
 
-@pytest.fixture()
-def fact_cand() -> Candidate:
-    return Candidate(
-        id="f_1",
-        score=0.9,
-        source="vector",
-        metadata={"parent_id": "mc_1", "fact": "Alice prefers oat milk"},
-    )
+class _StubClusterStore:
+    """Serves a fixed cluster set for any owner."""
 
+    def __init__(self, clusters: list[Cluster]) -> None:
+        self._clusters = [cluster_mapper.from_algo(c) for c in clusters]
 
-@pytest.fixture()
-def fact_recaller(fact_cand: Candidate) -> _StubFactRecaller:
-    return _StubFactRecaller([fact_cand])
+    async def list_for_owner(self, scope: Scope, kind: str) -> list[DomainCluster]:
+        return list(self._clusters)
 
 
 @pytest.fixture()
 def clusters() -> list[Cluster]:
-    # ``cluster_repo.list_for_owner`` is mocked in every test, so cluster
+    # The cluster store is stubbed in every test, so cluster
     # contents are never exercised by everalgo; we only need a valid instance
     # that satisfies the everalgo ``Cluster`` schema (ndarray centroid + last_ts).
     return [
         Cluster(
             id="cl_1",
-            members=["mc_1"],
+            members=["ep_1"],
             centroid=np.zeros(4, dtype=np.float32),
             last_ts=0,
         )
@@ -178,8 +104,8 @@ def clusters() -> list[Cluster]:
 
 
 async def test_agentic_search_wires_benchmark_hyperparams(
-    ep_recaller: _StubEpisodeRecaller,
-    fact_recaller: _StubFactRecaller,
+    ep_recaller: EpisodeRecaller,
+    fact_recaller: AtomicFactRecaller,
     clusters: list[Cluster],
 ) -> None:
     """aagentic_retrieve must be called with the exact benchmark hyperparams."""
@@ -199,8 +125,10 @@ async def test_agentic_search_wires_benchmark_hyperparams(
         refinement_strategy: str,
         multi_query_count: int,
         rrf_k: int,
+        tz: Any,
     ) -> tuple[list[Candidate], AgenticDecision]:
         captured.update(
+            tz=tz,
             top_n=top_n,
             round1_top_n=round1_top_n,
             round1_rerank_top_n=round1_rerank_top_n,
@@ -217,10 +145,6 @@ async def test_agentic_search_wires_benchmark_hyperparams(
 
     with (
         patch("everos.memory.search.agentic.aagentic_retrieve", fake_aagentic),
-        patch(
-            "everos.memory.search.agentic.cluster_repo.list_for_owner",
-            AsyncMock(return_value=clusters),
-        ),
     ):
         await search_episodes_agentic(
             "What did Alice eat?",
@@ -230,6 +154,7 @@ async def test_agentic_search_wires_benchmark_hyperparams(
             project_id="test_proj",
             episode_recaller=ep_recaller,
             atomic_fact_recaller=fact_recaller,
+            cluster_store=_StubClusterStore(clusters),
             embed_query_fn=fake_embed,
             reranker=_StubReranker(),
             llm=FakeLLMClient(responses=[]),
@@ -244,13 +169,48 @@ async def test_agentic_search_wires_benchmark_hyperparams(
     assert captured["rrf_k"] == 40
     assert captured["refinement_strategy"] == "multi_query"
     assert captured["has_round2"] is True
+    assert captured["tz"] is UTC
+
+
+async def test_agentic_search_shows_dates_in_the_given_zone(
+    ep_recaller: EpisodeRecaller,
+    fact_recaller: AtomicFactRecaller,
+    clusters: list[Cluster],
+) -> None:
+    """The sufficiency prompt renders candidate dates in the zone passed in."""
+    zone = timezone(timedelta(hours=8))
+    seen: list[Any] = []
+
+    async def fake_aagentic(query: str, **kwargs: Any) -> Any:
+        seen.append(kwargs["tz"])
+        return [], AgenticDecision(is_multi_round=False)
+
+    async def fake_embed(q: str) -> list[float]:
+        return [0.1, 0.2, 0.3, 0.4]
+
+    with patch("everos.memory.search.agentic.aagentic_retrieve", fake_aagentic):
+        await search_episodes_agentic(
+            "What did Alice eat?",
+            owner_id="alice",
+            where="owner_id = 'alice' AND owner_type = 'user'",
+            episode_recaller=ep_recaller,
+            atomic_fact_recaller=fact_recaller,
+            cluster_store=_StubClusterStore(clusters),
+            embed_query_fn=fake_embed,
+            reranker=_StubReranker(),
+            llm=FakeLLMClient(responses=[]),
+            top_k=10,
+            tz=zone,
+        )
+
+    assert seen == [zone]
 
 
 async def test_agentic_search_loads_user_memory_clusters(
-    ep_recaller: _StubEpisodeRecaller,
-    fact_recaller: _StubFactRecaller,
+    ep_recaller: EpisodeRecaller,
+    fact_recaller: AtomicFactRecaller,
 ) -> None:
-    """cluster_repo.list_for_owner must be called with kind='user_memory'."""
+    """The cluster store is asked for the owner's user-memory clusters."""
     mock_list = AsyncMock(return_value=[])
 
     async def fake_embed(q: str) -> list[float]:
@@ -261,7 +221,6 @@ async def test_agentic_search_loads_user_memory_clusters(
             "everos.memory.search.agentic.aagentic_retrieve",
             AsyncMock(return_value=([], AgenticDecision(is_multi_round=False))),
         ),
-        patch("everos.memory.search.agentic.cluster_repo.list_for_owner", mock_list),
     ):
         await search_episodes_agentic(
             "q",
@@ -271,6 +230,7 @@ async def test_agentic_search_loads_user_memory_clusters(
             project_id="bench_proj",
             episode_recaller=ep_recaller,
             atomic_fact_recaller=fact_recaller,
+            cluster_store=MagicMock(list_for_owner=mock_list),
             embed_query_fn=fake_embed,
             reranker=_StubReranker(),
             llm=FakeLLMClient(responses=[]),
@@ -278,35 +238,33 @@ async def test_agentic_search_loads_user_memory_clusters(
         )
 
     mock_list.assert_called_once_with(
-        "alice",
+        Scope(
+            app_id="bench_app",
+            project_id="bench_proj",
+            owner_id="alice",
+            owner_type="user",
+        ),
         "user_memory",
-        app_id="bench_app",
-        project_id="bench_proj",
     )
 
 
 async def test_agentic_search_shapes_candidates_with_episode_id(
-    ep_recaller: _StubEpisodeRecaller,
-    fact_recaller: _StubFactRecaller,
+    ep_recaller: EpisodeRecaller,
+    fact_recaller: AtomicFactRecaller,
     clusters: list[Cluster],
-    mc_cand: Candidate,
 ) -> None:
-    """SearchEpisodeItem.id must be episode_id (not memcell_id) after retrieve."""
+    """The DTO id is the episode's global id, not the entry id it was keyed by."""
 
     async def fake_aagentic(
-        *_: Any, **__: Any
+        query: str, *, base_retrieve: Any, **__: Any
     ) -> tuple[list[Candidate], AgenticDecision]:
-        return [mc_cand], AgenticDecision(is_multi_round=False)
+        return await base_retrieve(query, 10), AgenticDecision(is_multi_round=False)
 
     async def fake_embed(q: str) -> list[float]:
         return [0.1] * 4
 
     with (
         patch("everos.memory.search.agentic.aagentic_retrieve", fake_aagentic),
-        patch(
-            "everos.memory.search.agentic.cluster_repo.list_for_owner",
-            AsyncMock(return_value=clusters),
-        ),
     ):
         result = await search_episodes_agentic(
             "What did Alice eat?",
@@ -316,6 +274,7 @@ async def test_agentic_search_shapes_candidates_with_episode_id(
             project_id="test_proj",
             episode_recaller=ep_recaller,
             atomic_fact_recaller=fact_recaller,
+            cluster_store=_StubClusterStore(clusters),
             embed_query_fn=fake_embed,
             reranker=_StubReranker(),
             llm=FakeLLMClient(responses=[]),
@@ -324,53 +283,39 @@ async def test_agentic_search_shapes_candidates_with_episode_id(
 
     assert len(result) == 1
     assert isinstance(result[0], SearchEpisodeItem)
-    assert result[0].id == "ep_1", (
-        f"Expected episode_id='ep_1' but got {result[0].id!r}. "
-        "Shaper must remap from memcell_id via metadata['episode_id']."
-    )
+    assert result[0].id == _EPISODE.ref.id
+    assert result[0].episode == "body ep_1"
 
 
 # ── Metadata bridge to the everalgo _format_docs contract ──────────────────
 
 
-def test_to_everalgo_doc_metadata_bridges_episode_and_timestamp() -> None:
-    """Bridge restructures episode to dict and converts timestamp to ms-epoch.
+def test_doc_metadata_bridge_wraps_the_episode_for_format_docs() -> None:
+    """``_format_docs`` expects ``metadata["episode"] = {"subject", "content"}``
+    and a ms-epoch ``timestamp``; the flat body is kept as ``text``."""
+    cand = Candidate(
+        id="ep_1",
+        score=0.5,
+        metadata={
+            "episode": "Alice prefers oat milk",
+            "subject": "Oat milk",
+            "timestamp": 5,
+        },
+    )
 
-    ``_format_docs`` expects ``metadata["episode"] = {"subject": ..., "content": ...}``
-    and a ms-epoch ``timestamp``. The flat ``episode`` string is also kept as
-    ``text`` for the reranker.
-    """
-    original = _ts()
-    md = {
-        "episode": "Alice prefers oat milk",
-        "timestamp": original,
-        "subject": "Alice eats oat milk",
-    }
-    out = _to_everalgo_doc_metadata(md)
+    out = _with_doc_metadata(cand).metadata
+
     assert out["text"] == "Alice prefers oat milk"
     assert out["episode"] == {
-        "subject": "Alice eats oat milk",
+        "subject": "Oat milk",
         "content": "Alice prefers oat milk",
     }
-    assert isinstance(out["timestamp"], int)
-    assert from_timestamp(out["timestamp"]) == original
-
-
-def test_restore_shaper_metadata_reverts_bridged_fields() -> None:
-    """Restore reverts both ms-epoch timestamp and dict episode to shaper format."""
-    original = _ts()
-    bridged = _to_everalgo_doc_metadata(
-        {"episode": "x", "timestamp": original, "subject": "s"}
-    )
-    restored = _restore_shaper_metadata(bridged)
-    assert isinstance(restored["timestamp"], _dt.datetime)
-    assert restored["timestamp"] == original
-    assert restored["episode"] == "x"
+    assert out["timestamp"] == 5
 
 
 async def test_agentic_emits_recall_and_rank_spans(
-    ep_recaller: _StubEpisodeRecaller,
-    fact_recaller: _StubFactRecaller,
+    ep_recaller: EpisodeRecaller,
+    fact_recaller: AtomicFactRecaller,
     clusters: list[Cluster],
 ) -> None:
     """The agentic recall closures (base_retrieve) and the cross-encoder
@@ -396,7 +341,7 @@ async def test_agentic_emits_recall_and_rank_spans(
         cands = await base_retrieve(query, 10)  # -> cluster_scoped -> hybrid_full
         # Real driver reranks the recalled hits; feed a non-empty list so the
         # cross-encoder rerank actually runs (empty input short-circuits).
-        await rerank_fn(query, cands or [_mc_candidate("mc_r", "ep_r")])
+        await rerank_fn(query, cands or [_entry_keyed("ep_r")])
         return [], AgenticDecision(is_multi_round=False)
 
     async def fake_embed(q: str) -> list[float]:
@@ -411,10 +356,6 @@ async def test_agentic_emits_recall_and_rank_spans(
     try:
         with (
             patch("everos.memory.search.agentic.aagentic_retrieve", exercising_driver),
-            patch(
-                "everos.memory.search.agentic.cluster_repo.list_for_owner",
-                AsyncMock(return_value=clusters),
-            ),
         ):
             await search_episodes_agentic(
                 "What did Alice eat?",
@@ -424,6 +365,7 @@ async def test_agentic_emits_recall_and_rank_spans(
                 project_id="test_proj",
                 episode_recaller=ep_recaller,
                 atomic_fact_recaller=fact_recaller,
+                cluster_store=_StubClusterStore(clusters),
                 embed_query_fn=fake_embed,
                 reranker=_StubReranker(),
                 llm=FakeLLMClient(responses=[]),
@@ -436,3 +378,300 @@ async def test_agentic_emits_recall_and_rank_spans(
     names = {s.name for s in exporter.get_finished_spans()}
     assert "everos.search.recall" in names
     assert "everos.search.rank" in names
+
+
+async def test_cross_encoder_scores_the_episode_text(
+    ep_recaller: EpisodeRecaller,
+    fact_recaller: AtomicFactRecaller,
+    clusters: list[Cluster],
+) -> None:
+    """The reranker sees the episode body, not the ``_format_docs`` dict."""
+    passages: list[str] = []
+
+    class _SpyReranker:
+        async def rerank(
+            self, query: str, texts: list[str], *, instruction: str | None = None
+        ) -> list[Any]:
+            passages.extend(texts)
+            return []
+
+    async def driver(
+        query: str, *, base_retrieve: Any, rerank_fn: Any, **_: Any
+    ) -> tuple[list[Candidate], AgenticDecision]:
+        await rerank_fn(query, await base_retrieve(query, 10))
+        return [], AgenticDecision(is_multi_round=False)
+
+    async def fake_embed(q: str) -> list[float]:
+        return [0.1] * 4
+
+    with patch("everos.memory.search.agentic.aagentic_retrieve", driver):
+        await search_episodes_agentic(
+            "q",
+            owner_id="alice",
+            where="owner_id = 'alice'",
+            episode_recaller=ep_recaller,
+            atomic_fact_recaller=fact_recaller,
+            cluster_store=_StubClusterStore(clusters),
+            embed_query_fn=fake_embed,
+            reranker=_SpyReranker(),
+            llm=FakeLLMClient(responses=[]),
+            top_k=10,
+        )
+
+    assert passages == ["body ep_1"]
+
+
+@pytest.mark.parametrize(
+    ("size", "unclustered"), [(99, 0), (100, 0), (101, 0), (300, 0), (101, 1)]
+)
+@pytest.mark.parametrize("sufficient", [True, False])
+async def test_cluster_scope_keeps_the_100_members_closest_to_the_query(
+    size: int,
+    unclustered: int,
+    sufficient: bool,
+) -> None:
+    """Run real cluster/agentic algorithms; fake only storage and model ports.
+
+    Episodes are stored worst-first, so a cut in storage order would keep the
+    wrong ones. A scope over 100 keeps the base hits, then the members closest
+    to the query by body vector; a scope within 100 keeps every member.
+    """
+    records = [stored_episode(f"ep_{i}") for i in range(size)]
+    best_first = list(reversed(records))
+    ranked = [hit(record, 1.0 / (i + 1)) for i, record in enumerate(best_first)]
+    index = ScriptedIndex(
+        dense=ranked,
+        found=[hit(record) for record in records],
+        filter_found=True,
+        filter_dense=True,
+    )
+    clustered = records[: size - unclustered]
+    target = records[-1].item.episode
+    batches: list[list[str]] = []
+
+    class Reranker:
+        async def rerank(self, query, passages, *, instruction=None):
+            batches.append(list(passages))
+            order = sorted(range(len(passages)), key=lambda i: passages[i] != target)
+            return [
+                RerankResult(index=i, score=1.0 / (rank + 1))
+                for rank, i in enumerate(order)
+            ]
+
+    replies = [
+        json.dumps(
+            {
+                "is_sufficient": sufficient,
+                "reasoning": "fixture",
+                "key_information_found": [],
+                "missing_information": [],
+            }
+        )
+    ]
+    if not sufficient:
+        replies.append(
+            json.dumps({"queries": ["more relevant detail"], "reasoning": "fixture"})
+        )
+
+    async def embed(query: str) -> list[float]:
+        return [0.1] * 4
+
+    result = await search_episodes_agentic(
+        "find relevant episode",
+        owner_id="alice",
+        where=Comparison("owner_id", "eq", "alice"),
+        episode_recaller=EpisodeRecaller(_deps(), index),
+        atomic_fact_recaller=AtomicFactRecaller(_deps(), ScriptedIndex()),
+        cluster_store=_StubClusterStore(
+            [
+                Cluster(
+                    id="large",
+                    members=[record.ref.entry_id for record in clustered],
+                    centroid=np.zeros(4, dtype=np.float32),
+                    last_ts=0,
+                )
+            ]
+        ),
+        embed_query_fn=embed,
+        reranker=Reranker(),
+        llm=FakeLLMClient(responses=replies),
+        top_k=5,
+    )
+
+    assert len(result) == 5 and result[0].id == records[-1].ref.id
+    assert len(batches) == (1 if sufficient else 2)
+    assert sorted(batches[0]) == sorted(r.item.episode for r in best_first[:100])
+    if not sufficient:
+        assert len(batches[1]) == 40
+    member_rankings = [c for c in index.calls if c[0] == "dense" and c[3] != 500]
+    assert len(member_rankings) == (1 if size > 100 else 0)
+
+
+_SUFFICIENT = json.dumps(
+    {
+        "is_sufficient": True,
+        "reasoning": "fixture",
+        "key_information_found": [],
+        "missing_information": [],
+    }
+)
+
+
+async def _embed(query: str) -> list[float]:
+    return [0.1] * 4
+
+
+async def _search_three_episodes(
+    clusters: list[Cluster], fact_index: ScriptedIndex
+) -> list[SearchEpisodeItem]:
+    records = [stored_episode(f"ep_{i}") for i in range(3)]
+    ranked = [hit(r, 1.0 / (i + 1)) for i, r in enumerate(records)]
+    return await search_episodes_agentic(
+        "q",
+        owner_id="alice",
+        where=Comparison("owner_id", "eq", "alice"),
+        episode_recaller=EpisodeRecaller(
+            _deps(),
+            ScriptedIndex(
+                sparse=ranked,
+                dense=ranked,
+                found=[hit(r) for r in records],
+                filter_found=True,
+            ),
+        ),
+        atomic_fact_recaller=AtomicFactRecaller(_deps(), fact_index),
+        cluster_store=_StubClusterStore(clusters),
+        embed_query_fn=_embed,
+        reranker=_StubReranker(),
+        llm=FakeLLMClient(responses=[_SUFFICIENT]),
+        top_k=5,
+    )
+
+
+@pytest.mark.parametrize("members", [None, ["ep_unrelated"]])
+async def test_empty_cluster_scope_falls_back_to_unscoped_hybrid(
+    members: list[str] | None,
+) -> None:
+    """No cluster yet, or no base hit in one: Round 1 runs un-scoped, not empty."""
+    clusters = (
+        []
+        if members is None
+        else [
+            Cluster(
+                id="c",
+                members=members,
+                centroid=np.zeros(4, dtype=np.float32),
+                last_ts=0,
+            )
+        ]
+    )
+    result = await _search_three_episodes(clusters, ScriptedIndex())
+    assert len(result) == 3
+
+
+async def test_cluster_expansion_keeps_unclustered_hybrid_hits() -> None:
+    clusters = [
+        Cluster(
+            id="history",
+            members=["ep_1", "ep_2"],
+            centroid=np.zeros(4, dtype=np.float32),
+            last_ts=0,
+        )
+    ]
+
+    result = await _search_three_episodes(clusters, ScriptedIndex())
+
+    assert [item.id for item in result] == [
+        stored_episode(f"ep_{i}").ref.id for i in range(3)
+    ]
+
+
+async def test_fact_lanes_read_at_most_500_facts() -> None:
+    facts = ScriptedIndex()
+    await _search_three_episodes([], facts)
+    assert {(kind, limit) for kind, _, _, limit in facts.calls} == {
+        ("dense", 500),
+        ("sparse", 500),
+    }
+
+
+async def test_an_episode_without_facts_is_recalled_by_its_body_vector() -> None:
+    """The episode's own dense child is its body vector, not its subject."""
+    records = [stored_episode(f"ep_{i}") for i in range(3)]
+    index = ScriptedIndex(
+        dense=[hit(r, 0.9 - i / 10) for i, r in enumerate(records)],
+        found=[hit(r) for r in records],
+        filter_found=True,
+    )
+
+    result = await search_episodes_agentic(
+        "q",
+        owner_id="alice",
+        where=Comparison("owner_id", "eq", "alice"),
+        episode_recaller=EpisodeRecaller(_deps(), index),
+        atomic_fact_recaller=AtomicFactRecaller(_deps(), ScriptedIndex()),
+        cluster_store=_StubClusterStore([]),
+        embed_query_fn=_embed,
+        reranker=_StubReranker(),
+        llm=FakeLLMClient(responses=[_SUFFICIENT]),
+        top_k=5,
+    )
+
+    assert [item.id for item in result] == [r.ref.id for r in records]
+    assert "subject" not in {kind for kind, *_ in index.calls}
+
+
+@pytest.mark.parametrize(
+    ("summary", "subject", "expected_passage"),
+    [
+        ("Redis deployment steps", "Deployment", "Redis deployment steps"),
+        ("", "Deployment", "Deployment"),
+        ("", "", "(empty)"),
+    ],
+)
+async def test_agentic_search_keeps_working_with_an_empty_episode_body(
+    summary: str, subject: str, expected_passage: str
+) -> None:
+    blank = stored_episode("ep_blank")
+    blank = replace(
+        blank,
+        item=blank.item.model_copy(
+            update={"episode": "", "summary": summary, "subject": subject}
+        ),
+    )
+    valid = stored_episode("ep_valid")
+    episodes = ScriptedIndex(
+        dense=[hit(valid, 0.9)],
+        found=[hit(blank), hit(valid)],
+        filter_found=True,
+    )
+    facts = ScriptedIndex(
+        dense=[hit(stored_fact("f_blank", parent_id="ep_blank"), 0.95)]
+    )
+    llm = FakeLLMClient(responses=[_SUFFICIENT])
+    passages: list[str] = []
+
+    class Reranker(_StubReranker):
+        async def rerank(self, query, documents, *, instruction=None):
+            passages.extend(documents)
+            return await super().rerank(query, documents, instruction=instruction)
+
+    result = await search_episodes_agentic(
+        "q",
+        owner_id="alice",
+        where=Comparison("owner_id", "eq", "alice"),
+        episode_recaller=EpisodeRecaller(_deps(), episodes),
+        atomic_fact_recaller=AtomicFactRecaller(_deps(), facts),
+        cluster_store=_StubClusterStore([]),
+        embed_query_fn=_embed,
+        reranker=Reranker(),
+        llm=llm,
+        top_k=5,
+    )
+
+    assert {item.id for item in result} == {blank.ref.id, valid.ref.id}
+    assert sorted(passages) == sorted([expected_passage, valid.item.episode])
+    assert llm.call_count == 1
+    assert any(
+        f"Content: {expected_passage}" in msg.content for msg in llm.calls[0].messages
+    )

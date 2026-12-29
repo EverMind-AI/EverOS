@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import random
+from collections.abc import Iterable
 
 import httpx
 
+from everos.core.errors import UpstreamErrorDetail
 from everos.core.observability.logging import get_logger
+from everos.core.utils.redact import mask_secrets
 
 from .protocol import RerankServiceError
 
@@ -34,11 +37,13 @@ async def backoff_sleep(attempt: int) -> None:
     await asyncio.sleep(random.uniform(0, delay))
 
 
-def upstream_http_error(provider: str, response: httpx.Response) -> RerankServiceError:
+def upstream_http_error(
+    provider: str, response: httpx.Response, secrets: Iterable[str]
+) -> RerankServiceError:
     """Log the upstream response body and return a client-safe error.
 
-    The body can carry provider-internal detail, so it is logged rather than
-    surfaced in the returned message (which exposes only the status code).
+    The message keeps its status-only format; the masked body is available
+    separately in ``upstream``.
 
     Args:
         provider: Human-readable provider label (e.g. ``"vLLM"``).
@@ -47,22 +52,43 @@ def upstream_http_error(provider: str, response: httpx.Response) -> RerankServic
     Returns:
         A :class:`RerankServiceError` naming the provider and status code.
     """
+    body = mask_secrets(response.text, secrets)
     logger.warning(
         "rerank_http_error",
         provider=provider,
         status=response.status_code,
-        body=response.text[:200],
+        body=body[:200],
     )
     return RerankServiceError(
-        f"{provider} rerank upstream error (HTTP {response.status_code})."
+        f"{provider} rerank upstream error (HTTP {response.status_code}).",
+        upstream=UpstreamErrorDetail("rerank", response.status_code, body),
     )
 
 
-def transport_error(provider: str, exc: Exception) -> RerankServiceError:
+def transport_error(
+    provider: str, exc: Exception, secrets: Iterable[str]
+) -> RerankServiceError:
     """Build the error for a transport-level failure (connect / timeout)."""
-    return RerankServiceError(f"{provider} rerank transport failure: {exc}")
+    message = mask_secrets(str(exc), secrets)
+    return RerankServiceError(
+        f"{provider} rerank transport failure: {message}",
+        upstream=UpstreamErrorDetail("rerank", None, message),
+    )
 
 
-def retries_exhausted_error(provider: str, max_retries: int) -> RerankServiceError:
+def retries_exhausted_error(
+    provider: str,
+    max_retries: int,
+    *,
+    response: httpx.Response | None = None,
+    secrets: Iterable[str] = (),
+) -> RerankServiceError:
     """Build the error for a retry loop that fell through without a result."""
-    return RerankServiceError(f"{provider} rerank exhausted retries ({max_retries}).")
+    return RerankServiceError(
+        f"{provider} rerank exhausted retries ({max_retries}).",
+        upstream=UpstreamErrorDetail(
+            "rerank",
+            response.status_code if response is not None else None,
+            mask_secrets(response.text, secrets) if response is not None else "",
+        ),
+    )

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "everos-memory",
+  "version": "0.1.0",
+  "description": "Connect your agent to EverOS, the context and memory layer for your organization's AI agents: search, save and delete memories in one memory space.",
+  "author": {
+    "name": "Evermind AI, Inc.",
+    "email": "contact@evermind.ai",
+    "url": "https://evermind.ai/everos"
+  },
+  "homepage": "https://evermind.ai/everos",
+  "repository": "https://github.com/EverMind-AI/EverOS",
+  "license": "Apache-2.0",
+  "keywords": ["memory", "agents", "mcp", "everos"]
+}

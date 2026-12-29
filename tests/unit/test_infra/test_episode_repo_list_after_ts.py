@@ -1,9 +1,9 @@
 """Tests for :class:`_EpisodeRepo.list_by_owner_after_ts`.
 
-Exercises the new scalar-only query method that selects episodes by owner,
-timestamp, and parent_type (for direct-path profile extraction without
-vector/cluster dependencies). Confirms that rows with ``vector=None`` are
-included (Tier 1-safe).
+A scalar-only query that selects episodes by owner, timestamp and
+parent_type, with no vector or cluster dependency: the profile reads the
+owner's newer episodes through it. Rows with ``vector=None`` are included
+(Tier 1-safe).
 """
 
 from __future__ import annotations
@@ -13,18 +13,17 @@ from pathlib import Path
 import pytest
 
 from everos.config import LanceDBSettings
-from everos.core.persistence import (
-    MemoryRoot,
-    open_lancedb_connection,
-)
-from everos.infra.persistence.lancedb.repos.episode import _EpisodeRepo
+from everos.infra.persistence import MemoryRoot
+from everos.infra.persistence.lancedb import open_lancedb_connection
+from everos.infra.persistence.lancedb._repos.episode import _EpisodeRepo
 from everos.infra.persistence.records.episode import Episode
+from tests.fakes import TEST_DIM, arrow_schema
 
 
 @pytest.fixture(autouse=True)
 def _reset_write_locks() -> None:
     """Drop the per-table write-lock pool between tests."""
-    from everos.core.persistence.lancedb import LanceRepoBase
+    from everos.infra.persistence.lancedb import LanceRepoBase
 
     LanceRepoBase._reset_locks_for_tests()
 
@@ -35,8 +34,10 @@ async def episode_repo(tmp_path: Path) -> _EpisodeRepo:
     mr = MemoryRoot(tmp_path)
     mr.ensure()
     conn = await open_lancedb_connection(mr.lancedb_dir, LanceDBSettings())
-    table = await conn.create_table("episode", schema=Episode)
-    return _EpisodeRepo(table=table)
+    table = await conn.create_table(
+        "episode", schema=arrow_schema(Episode, dim=TEST_DIM)
+    )
+    return _EpisodeRepo(table=table, dim=TEST_DIM)
 
 
 def _make_episode(

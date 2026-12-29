@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import os
+import stat
 from pathlib import Path
 
 import pytest
 import yaml
 
-from everos.infra.persistence.markdown.writers import KnowledgeWriter
-from everos.infra.persistence.markdown.writers.knowledge_writer import (
+from everos.infra.persistence.markdown._writers import KnowledgeWriter
+from everos.infra.persistence.markdown._writers.knowledge_writer import (
     KnowledgeMemory,
 )
 
@@ -222,7 +224,7 @@ async def test_decomposed_accent_survives_in_directory_name(tmp_path: Path) -> N
     """A decomposed (NFD) title keeps its accent in the directory name.
 
     Pins a deliberate behavior change: this writer's private sanitizer was
-    replaced by the shared ``core.persistence.markdown.path_safety``
+    replaced by the shared ``infra.persistence.markdown._base.path_safety``
     primitive, which NFC-normalizes before filtering. The character class
     (``[^\\w\\-.]``, Unicode-aware) is unchanged, so precomposed input —
     including CJK — resolved identically before and after; NFD input did
@@ -357,3 +359,15 @@ async def test_topic_path_preserved(tmp_path: Path) -> None:
     doc_dir = await KnowledgeWriter.write(memories, tmp_path)
     fm, _ = _parse_md(doc_dir / "1_Opening_Ceremony.md")
     assert fm["topic_path"] == "Olympics Plan > Opening Ceremony"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
+async def test_knowledge_documents_are_private(tmp_path: Path) -> None:
+    doc_dir = await KnowledgeWriter.write(
+        [_root_node(), _topic_node()], tmp_path / "knowledge"
+    )
+
+    assert stat.S_IMODE(doc_dir.stat().st_mode) == 0o700
+    assert stat.S_IMODE(doc_dir.parent.stat().st_mode) == 0o700
+    for path in (doc_dir / "index.md", *doc_dir.glob("*.md")):
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600

@@ -24,10 +24,10 @@ Output: :class:`everos.memory.IngestResult`.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from everos.component.utils.datetime import from_timestamp
 from everos.config import load_settings
+from everos.core.utils.datetime import from_timestamp
 from everos.memory import CanonicalMessage, IngestResult, ToolCall
 from everos.memory.extract.parser import (
     enrich_content_items,
@@ -35,44 +35,66 @@ from everos.memory.extract.parser import (
     require_multimodal,
 )
 
-from .id_gen import gen_message_id
+from .id_gen import message_ids
 from .multimodal import coerce_items, derive_text
+from .sender_names import resolve_sender_names, sender_name_of
+
+if TYPE_CHECKING:
+    from everos.component.parser import ParserClient, RawFileBuilder
+    from everos.memory.ports import SenderNameStore
 
 
-async def process(payload: dict[str, Any]) -> IngestResult:
+async def process(
+    payload: dict[str, Any],
+    *,
+    multimodal_llm: ParserClient | None,
+    raw_file_builder: RawFileBuilder,
+    sender_names: SenderNameStore,
+) -> IngestResult:
     """Normalise the raw add payload into an :class:`IngestResult`.
 
-    The function is ``async`` for symmetry with the rest of the pipeline,
-    even though current logic is pure CPU.
+    A message sent without ``sender_name`` is named the way its sender last
+    named themselves (see :mod:`.sender_names`).
+
+    Args:
+        payload: The raw add payload.
+        multimodal_llm: Parses non-text content items; ``None`` when
+            ``[multimodal]`` is not configured.
+        raw_file_builder: Host input hydration, passed to each unparsed item.
+        sender_names: The latest name each sender went by in this space.
     """
     session_id: str = payload["session_id"]
     app_id: str = payload.get("app_id") or "default"
     project_id: str = payload.get("project_id") or "default"
     raw_messages: list[dict[str, Any]] = payload["messages"]
+    names = await resolve_sender_names(
+        raw_messages, app_id=app_id, project_id=project_id, store=sender_names
+    )
 
     canonical: list[CanonicalMessage] = []
     non_text_total = 0
-    for idx, m in enumerate(raw_messages):
+    ids = message_ids(session_id, raw_messages)
+    for m, message_id in zip(raw_messages, ids, strict=True):
         content_items = coerce_items(m["content"])
         if has_unparsed_multimodal(content_items):
             require_multimodal()
             await enrich_content_items(
                 content_items,
+                llm=multimodal_llm,
+                raw_file_builder=raw_file_builder,
                 max_concurrency=load_settings().multimodal.max_concurrency,
             )
         text, non_text = derive_text(content_items)
         non_text_total += non_text
 
-        ts_ms: int = int(m["timestamp"])
-        message_id = gen_message_id(session_id, ts_ms, idx)
-        ts = from_timestamp(ts_ms)
+        ts = from_timestamp(int(m["timestamp"]))
 
         canonical.append(
             CanonicalMessage(
                 message_id=message_id,
                 session_id=session_id,
                 sender_id=m["sender_id"],
-                sender_name=m.get("sender_name"),
+                sender_name=sender_name_of(m, names),
                 role=m["role"],
                 timestamp=ts,
                 content_items=content_items,

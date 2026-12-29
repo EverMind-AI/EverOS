@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest.mock as mock
+from types import SimpleNamespace
 
 import pytest
 
@@ -53,6 +54,47 @@ async def test_short_response_data_raises_embedding_error() -> None:
         await provider.embed_batch(["hello", "world"])
 
 
+async def test_embed_batch_restores_order_within_each_chunk() -> None:
+    first = _response_with(2)
+    second = _response_with(2)
+    for response, offset in [(first, 0), (second, 2)]:
+        for index, item in enumerate(response.data):
+            item.embedding = [float(offset + index), 9.0]
+        response.data.reverse()
+    provider = _make_provider(
+        batch_size=2, dim=1, embedding=mock.AsyncMock(side_effect=[first, second])
+    )
+
+    assert await provider.embed_batch(["a", "b", "c", "d"]) == [
+        [0.0],
+        [1.0],
+        [2.0],
+        [3.0],
+    ]
+
+
+@pytest.mark.parametrize("indices", [(0, 0), (-1, 0), (0, 2), (None, 1), (0, None)])
+async def test_embed_batch_rejects_ambiguous_indices(
+    indices: tuple[int | None, int | None],
+) -> None:
+    response = _response_with(2)
+    for item, index in zip(response.data, indices, strict=True):
+        item.index = index
+    provider = _make_provider(embedding=mock.AsyncMock(return_value=response))
+
+    with pytest.raises(EmbeddingServiceError, match="indices"):
+        await provider.embed_batch(["hello", "world"])
+
+
+async def test_embed_batch_keeps_order_when_no_indices_are_returned() -> None:
+    response = SimpleNamespace(
+        data=[SimpleNamespace(embedding=[1.0]), SimpleNamespace(embedding=[2.0])]
+    )
+    provider = _make_provider(dim=1, embedding=mock.AsyncMock(return_value=response))
+
+    assert await provider.embed_batch(["hello", "world"]) == [[1.0], [2.0]]
+
+
 async def test_query_embed_does_not_queue_behind_write_embeds() -> None:
     """An interactive query must not wait on the cascade's budget.
 
@@ -97,8 +139,9 @@ async def test_query_embed_does_not_queue_behind_write_embeds() -> None:
 def _response_with(n: int):  # type: ignore[no-untyped-def]
     resp = mock.MagicMock()
     items = []
-    for _ in range(n):
+    for index in range(n):
         item = mock.MagicMock()
+        item.index = index
         item.embedding = [0.1, 0.2, 0.3, 0.4]
         items.append(item)
     resp.data = items

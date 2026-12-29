@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 import structlog
 
@@ -14,6 +16,20 @@ def test_get_logger_returns_structlog_instance() -> None:
     assert hasattr(logger, "info")
     assert hasattr(logger, "warning")
     assert hasattr(logger, "error")
+
+
+def test_debug_logging_suppresses_openai_request_options(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import logging
+
+    configure_logging(level="DEBUG")
+    logger = logging.getLogger("openai._base_client")
+    logger.debug("Request options: synthetic-credential-123456")
+    logger.warning("upstream warning remains visible")
+    output = capsys.readouterr().out
+    assert "synthetic-credential-123456" not in output
+    assert "upstream warning remains visible" in output
 
 
 def _strip_ansi(text: str) -> str:
@@ -100,7 +116,7 @@ def test_configure_logging_routes_stdlib_loggers_through_same_formatter(
 def test_get_logger_with_same_name_returns_equivalent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """structlog caches bound loggers per name when cache_logger_on_first_use=True."""
+    """Two loggers of one name expose the same logging surface."""
     configure_logging()
     a = get_logger("everos.cache.test")
     b = get_logger("everos.cache.test")
@@ -125,15 +141,79 @@ def _console_renderer_exception_formatter():
     return None
 
 
-def test_traceback_rendering_omits_locals_and_caps_frames() -> None:
+def _render_exception(depth: int) -> str:
+    """Render an exception raised ``depth`` calls deep, the way the server
+    log does, and return the text."""
+    import io
+
     formatter = _console_renderer_exception_formatter()
     assert formatter is not None, "ConsoleRenderer not found on the root handler"
-    assert isinstance(formatter, structlog.dev.RichTracebackFormatter)
-    assert formatter.show_locals is False, (
+
+    def dive(n: int, secret: str) -> None:
+        if n == 0:
+            raise ValueError("bottom")
+        dive(n - 1, secret)
+
+    try:
+        dive(depth, "payload-1234")
+    except ValueError:
+        out = io.StringIO()
+        formatter(out, sys.exc_info())
+        return out.getvalue()
+    raise AssertionError("dive did not raise")
+
+
+def test_traceback_rendering_omits_locals_and_caps_frames() -> None:
+    text = _render_exception(60)
+    assert "Traceback (most recent call last)" in text
+    assert "ValueError: bottom" in text
+    assert "payload-1234" not in text, (
         "locals rendering is what blew a soak run's logs up to 85MB and can "
         "print request payloads into them"
     )
-    assert formatter.max_frames <= 30, (
-        f"max_frames={formatter.max_frames} — deep async stacks render "
-        "thousands of lines per exception"
+    frames = text.count('File "')
+    assert frames <= 30, (
+        f"{frames} frames — deep async stacks render thousands of lines per exception"
     )
+
+
+def test_traceback_rendering_is_plain_text() -> None:
+    """Rich's syntax-highlighted rendering took ~3 s of CPU per exception
+    inside the event loop on a soak host (2026-11), holding SQLite write
+    transactions open past ``busy_timeout``; the log gets plain text."""
+    text = _render_exception(5)
+    assert "\x1b[" not in text
+    assert not any(ch in text for ch in "╭│╰")
+
+
+def test_reconfiguring_reaches_a_logger_that_already_logged(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The last configuration wins, even for a logger used under an earlier one."""
+    logger = get_logger("everos.reconfigure.test")
+    configure_logging(level="WARNING")
+    logger.info("before_reconfigure")
+    configure_logging(level="INFO")
+    logger.info("after_reconfigure")
+
+    out = capsys.readouterr().out
+    assert "before_reconfigure" not in out
+    assert "after_reconfigure" in out
+
+
+@pytest.mark.parametrize(
+    "level,visible",
+    [("DEBUG", True), ("INFO", True), ("WARNING", False), ("ERROR", False)],
+)
+def test_openai_retry_info_respects_configured_verbosity(
+    level: str, visible: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import logging
+
+    configure_logging(level)
+    sdk = logging.getLogger("openai._base_client")
+    sdk.debug("Request options: synthetic-secret")
+    sdk.info("Retrying request to /chat/completions")
+    output = capsys.readouterr().out
+    assert "synthetic-secret" not in output
+    assert ("Retrying request" in output) is visible

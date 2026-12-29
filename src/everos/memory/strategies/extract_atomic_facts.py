@@ -1,107 +1,116 @@
 """extract_atomic_facts strategy — derive AtomicFacts from an Episode.
 
-Triggered per :class:`EpisodeExtracted` event (one per episode per
-sender). Uses :meth:`AtomicFactExtractor.aextract_from_text` to extract
-facts from the episode narrative. Each event carries a single
-``owner_id``; all facts are written under that owner in one batched
-:meth:`append_entries` call.
+Triggered once per :class:`EpisodeExtracted`, that is once per memcell
+episode. :meth:`AtomicFactExtractor.aextract_from_text` runs once over the
+episode text, in the episode's language, and the facts are written under
+every copy's owner, parented to that owner's copy of the episode: the copies
+are one extraction fanned out per sender, so per-owner calls would pay N
+times for the same answer.
+
+Each owner's write keeps its own source check, so a copy deleted while the
+model ran gets no facts while the others do. Returns one
+:class:`AtomicFactsExtracted` per copy, even for a copy whose episode yielded
+no facts or whose write was skipped: Reflection finishes a merge on that
+event (its merged episode is a one-copy event), and the event carries the
+Reflection context through unchanged.
+
+A failing write fails the run; OME's retry extracts again and appends to
+every owner again, the owners already written included: like every append,
+facts are written at least once, not exactly once.
 """
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Sequence
+
+from everalgo.types import AtomicFact as AlgoAtomicFact
 from everalgo.user_memory import AtomicFactExtractor
 
-from everos.component.llm import get_llm_client
-from everos.component.utils.datetime import from_timestamp, to_iso_format
 from everos.core.observability.logging import get_logger
-from everos.core.persistence import MemoryRoot
-from everos.infra.ome.context import StrategyContext
-from everos.infra.ome.decorator import offline_strategy
-from everos.infra.ome.triggers import Immediate
-from everos.infra.persistence.markdown import AtomicFactWriter
-from everos.memory.events import EpisodeExtracted
+from everos.memory.deps import MemoryDeps
+from everos.memory.events import AtomicFactsExtracted, EpisodeCopy, EpisodeExtracted
 from everos.memory.models import AtomicFact
+from everos.memory.ports import Event, Immediate, StrategySpec
 
 logger = get_logger(__name__)
 
-_writer: AtomicFactWriter | None = None
 
-
-def _get_writer() -> AtomicFactWriter:
-    """Return the lazily-initialised AtomicFactWriter singleton."""
-    global _writer
-    if _writer is None:
-        _writer = AtomicFactWriter(root=MemoryRoot.resolve())
-    return _writer
-
-
-@offline_strategy(
-    name="extract_atomic_facts",
-    trigger=Immediate(on=[EpisodeExtracted]),
-    emits=[],
-    max_retries=2,
-)
-async def extract_atomic_facts(event: EpisodeExtracted, ctx: StrategyContext) -> None:
-    """Extract atomic facts from an episode and persist as markdown entries."""
-    # 1. Run LLM extractor on episode text.
-    extractor = AtomicFactExtractor(llm=get_llm_client())
+async def extract_atomic_facts(
+    event: EpisodeExtracted, deps: MemoryDeps
+) -> list[Event]:
+    """Extract the episode's facts once and write them under every copy's owner."""
+    extractor = AtomicFactExtractor(llm=deps.llms.atomic_fact)
     algo_facts = await extractor.aextract_from_text(
-        event.episode_text, timestamp=event.episode_timestamp_ms
+        event.episode_text,
+        timestamp=event.episode_timestamp_ms,
+        output_language=event.language,
+        tz=deps.tz,
     )
-    if not algo_facts:
-        logger.info(
-            "atomic_facts_extracted",
-            memcell_id=event.memcell_id,
-            session_id=event.session_id,
-            count=0,
-            owner_id=event.owner_id,
-        )
-        return
-
-    # 2. Build domain AtomicFacts (single owner from event).
-    facts: list[AtomicFact] = [
-        AtomicFact.from_algo(
-            af,
-            owner_id=event.owner_id,
-            session_id=event.session_id,
-            parent_id=event.episode_entry_id,
-        )
-        for af in algo_facts
-    ]
-
-    # 3. Write all facts in one batched append.
-    writer = _get_writer()
-    items = [_atomic_fact_to_entry_body(f) for f in facts]
-    await writer.append_entries(
-        event.owner_id, items, app_id=event.app_id, project_id=event.project_id
+    done = await asyncio.gather(
+        *(_write_for_copy(event, copy, algo_facts, deps) for copy in event.copies)
     )
-
     logger.info(
         "atomic_facts_extracted",
         memcell_id=event.memcell_id,
         session_id=event.session_id,
-        count=len(facts),
-        owner_id=event.owner_id,
+        count=len(algo_facts),
+        owners=len(event.copies),
+        language=event.language,
+    )
+    return list(done)
+
+
+async def _write_for_copy(
+    event: EpisodeExtracted,
+    copy: EpisodeCopy,
+    algo_facts: Sequence[AlgoAtomicFact],
+    deps: MemoryDeps,
+) -> AtomicFactsExtracted:
+    """Write the facts under one copy's owner, if its sources still exist.
+
+    The sources are the owner's copy of the episode in md (a single-id
+    deletion removes it there) and, for a pipeline episode, its memcell (a
+    session deletion removes that first, before it reaches this owner's
+    files). A Reflection event carries the merged episode's id as
+    ``memcell_id``.
+    """
+    scope = event.owner_scope(copy)
+    facts = [
+        AtomicFact.from_algo(
+            af,
+            owner_id=copy.owner_id,
+            session_id=event.session_id,
+            parent_id=copy.entry_id,
+        )
+        for af in algo_facts
+    ]
+
+    async def sources_alive() -> bool:
+        if not await deps.stores.episode.exists(scope, [copy.entry_id]):
+            return False
+        if event.source == "reflection":
+            return True
+        return bool(await deps.stores.memcell.find_by_ids([event.memcell_id]))
+
+    refs = await deps.stores.atomic_fact.append_many(
+        scope, facts, only_if=sources_alive
+    )
+    return AtomicFactsExtracted(
+        episode_entry_id=copy.entry_id,
+        owner_id=copy.owner_id,
+        app_id=event.app_id,
+        project_id=event.project_id,
+        source=event.source,
+        fact_entry_ids=[ref.entry_id for ref in refs],
+        reflection=event.reflection,
     )
 
 
-def _atomic_fact_to_entry_body(
-    fact: AtomicFact,
-) -> tuple[dict[str, object], dict[str, str]]:
-    """Split a domain AtomicFact into ``(inline, sections)`` for md rendering.
-
-    Mirrors ``_episode_to_entry_body`` in the user_memory pipeline. Lives in
-    the memory layer (strategy module) rather than the writer (infra)
-    because it depends on :class:`everos.memory.AtomicFact` — infra is
-    not allowed to import memory per the layered architecture contract.
-    """
-    inline: dict[str, object] = {
-        "owner_id": fact.owner_id,
-        "timestamp": to_iso_format(from_timestamp(fact.timestamp)),
-        "parent_type": "episode",
-        "parent_id": fact.parent_id,
-    }
-    if fact.session_id is not None:
-        inline["session_id"] = fact.session_id
-    sections = {"Fact": fact.fact}
-    return inline, sections
+EXTRACT_ATOMIC_FACTS_SPEC = StrategySpec(
+    name="extract_atomic_facts",
+    fn=extract_atomic_facts,
+    trigger=Immediate(on=[EpisodeExtracted]),
+    emits=frozenset({AtomicFactsExtracted}),
+    max_retries=2,
+)

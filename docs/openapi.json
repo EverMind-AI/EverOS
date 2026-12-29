@@ -3,7 +3,7 @@
   "info": {
     "title": "everos",
     "description": "md-first memory extraction framework",
-    "version": "1.4.2"
+    "version": "1.8.0"
   },
   "paths": {
     "/health": {
@@ -21,6 +21,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -42,6 +52,78 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Mcp Rpc",
+        "description": "Handle one MCP Streamable HTTP JSON-RPC 2.0 message or batch.",
+        "operationId": "mcp_rpc_mcp_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "JSON-RPC notification or client response accepted"
+          },
+          "400": {
+            "description": "Malformed JSON or invalid JSON-RPC 2.0 request"
+          },
+          "413": {
+            "description": "Request body exceeds MAX_BODY_BYTES (4 MiB)"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Mcp Close Session",
+        "description": "Acknowledge MCP Streamable HTTP session termination.",
+        "operationId": "mcp_close_session_mcp_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
               }
             }
           }
@@ -72,7 +154,137 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope_AddResponseData_"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope_AddResponseData_"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope_AcceptedResponseData_"
+                    }
+                  ],
+                  "title": "Response Add Memory Api V1 Memory Add Post"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Queued: async_mode, or the session already had a backlog",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_AcceptedResponseData_"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body over memorize.async_queue.max_payload_bytes"
+          },
+          "429": {
+            "description": "Queue at its per-session or global cap"
+          },
+          "409": {
+            "description": "PURGE_IN_PROGRESS: a running purge is clearing this app / project; resend once the job named in the message has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/memory/device/add": {
+      "post": {
+        "tags": [
+          "memory"
+        ],
+        "summary": "Add Device Memory",
+        "description": "Add one device's utterances, each speaker under their own owner.\n\n``MemoryService.add_device`` decides who owns each utterance\n(``everos.memory.device``) and runs ``/add``'s write; a person is then read\nand deleted by ``<device_id>@<slot>`` as ``user_id`` on the existing routes.",
+        "operationId": "add_device_memory_api_v1_memory_device_add_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceAddRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope_DeviceAddResponseData_"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope_DeviceAcceptedResponseData_"
+                    }
+                  ],
+                  "title": "Response Add Device Memory Api V1 Memory Device Add Post"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Queued: async_mode, or the session already had a backlog",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_DeviceAcceptedResponseData_"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body over memorize.async_queue.max_payload_bytes"
+          },
+          "429": {
+            "description": "Queue at its per-session or global cap"
+          },
+          "409": {
+            "description": "PURGE_IN_PROGRESS: a running purge is clearing this app / project; resend once the job named in the message has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -96,7 +308,7 @@
           "memory"
         ],
         "summary": "Flush Memory",
-        "description": "Force boundary detection over the current ``session_id`` buffer.",
+        "description": "Force boundary detection over the current ``session_id`` buffer.\n\nRuns inline unless the session still has queued batches, in which case\nthe flush joins the queue behind them and answers 202.",
         "operationId": "flush_memory_api_v1_memory_flush_post",
         "requestBody": {
           "content": {
@@ -114,7 +326,48 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope_FlushResponseData_"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope_FlushResponseData_"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope_AcceptedResponseData_"
+                    }
+                  ],
+                  "title": "Response Flush Memory Api V1 Memory Flush Post"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Queued behind the session's backlog, how a flush is queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_AcceptedResponseData_"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Queue at its per-session or global cap"
+          },
+          "409": {
+            "description": "PURGE_IN_PROGRESS: a running purge is clearing this app / project; resend once the job named in the message has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -161,6 +414,16 @@
               }
             }
           },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -199,6 +462,333 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GetResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/memory/delete": {
+      "post": {
+        "tags": [
+          "memory"
+        ],
+        "summary": "Delete Memory",
+        "description": "Delete one owner's memories, one session's, or one owner's of a session.",
+        "operationId": "delete_memory_api_v1_memory_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_DeleteResponseData_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No scope, or both user_id and agent_id"
+          },
+          "500": {
+            "description": "Deletion incomplete; send the same request again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SESSION_BUSY: the session is still being memorized; nothing was deleted, retry later",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/memory/delete_by_ids": {
+      "post": {
+        "tags": [
+          "memory"
+        ],
+        "summary": "Delete Memories By Ids",
+        "description": "Delete episodes by id, with what was merged into them and their facts.\n\nIds that match nothing are skipped (not 404); sending the same request\nagain is harmless.",
+        "operationId": "delete_memories_by_ids_api_v1_memory_delete_by_ids_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteByIdsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_DeleteByIdsResponseData_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Deletion incomplete; send the same request again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/memory/purge": {
+      "post": {
+        "tags": [
+          "memory"
+        ],
+        "summary": "Request Purge",
+        "description": "Step 1 of 2: count what the scope holds and get a nonce.\n\nNothing is deleted. The purge is irreversible once confirmed: ``space``\nclears the whole memory root, ``app`` one app, ``project`` one project.",
+        "operationId": "request_purge_api_v1_memory_purge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurgeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_PurgeRequestData_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/memory/purge/confirm": {
+      "post": {
+        "tags": [
+          "memory"
+        ],
+        "summary": "Confirm Purge",
+        "description": "Step 2 of 2: start the purge the nonce was issued for.\n\nWith a purge already running (any scope) this returns that job: compare\nits ``scope`` with the one you asked for.",
+        "operationId": "confirm_purge_api_v1_memory_purge_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurgeConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_PurgeJobData_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "PURGE_NONCE_INVALID: unknown, expired or used nonce",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The job could not be recorded; the nonce is still valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/memory/purge/{job_id}": {
+      "get": {
+        "tags": [
+          "memory"
+        ],
+        "summary": "Get Purge",
+        "description": "A purge job's status and per-store progress.",
+        "operationId": "get_purge_api_v1_memory_purge__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_PurgeJobData_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -245,6 +835,16 @@
               }
             }
           },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -283,6 +883,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SuccessEnvelope_DocumentCreateResponse_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PURGE_IN_PROGRESS: a running purge is clearing this app / project; resend once the job named in the message has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -407,6 +1027,16 @@
               }
             }
           },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -457,6 +1087,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SuccessEnvelope_DocumentCreateResponse_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PURGE_IN_PROGRESS: a running purge is clearing this app / project; resend once the job named in the message has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -518,6 +1168,16 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
               }
             }
           },
@@ -583,6 +1243,16 @@
               }
             }
           },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -631,6 +1301,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SuccessEnvelope_DocumentPatchResponse_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PURGE_IN_PROGRESS: a running purge is clearing this app / project; resend once the job named in the message has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -699,6 +1389,16 @@
               }
             }
           },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -737,6 +1437,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SuccessEnvelope_KnowledgeSearchResponse_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -795,6 +1505,16 @@
               }
             }
           },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -826,6 +1546,187 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks": {
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Task List",
+        "description": "Accepted requests, newest first; ``session_id`` / ``status`` narrow it.\n\nDrain a session before exiting by polling with ``status=queued`` and\n``status=processing`` until both ``total`` are 0. ``page_size`` is capped\nat 100.",
+        "operationId": "task_list_api_v1_tasks_get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "app_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "default",
+              "title": "App Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "default",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_TaskPage_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}": {
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Task Status",
+        "description": "One accepted request's outcome.\n\n``404`` once it has aged out of ``memorize.async_queue.row_retention_hours``\n(or never existed).",
+        "operationId": "task_status_api_v1_tasks__task_id__get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_TaskItem_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -854,7 +1755,137 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope_AddResponseData_"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope_AddResponseData_"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope_AcceptedResponseData_"
+                    }
+                  ],
+                  "title": "Response Add Memory Api V2 Memory Add Post"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Queued: async_mode, or the session already had a backlog",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_AcceptedResponseData_"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body over memorize.async_queue.max_payload_bytes"
+          },
+          "429": {
+            "description": "Queue at its per-session or global cap"
+          },
+          "409": {
+            "description": "PURGE_IN_PROGRESS: a running purge is clearing this app / project; resend once the job named in the message has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/memory/device/add": {
+      "post": {
+        "tags": [
+          "memory"
+        ],
+        "summary": "Add Device Memory",
+        "description": "Add one device's utterances, each speaker under their own owner.\n\n``MemoryService.add_device`` decides who owns each utterance\n(``everos.memory.device``) and runs ``/add``'s write; a person is then read\nand deleted by ``<device_id>@<slot>`` as ``user_id`` on the existing routes.",
+        "operationId": "add_device_memory_api_v2_memory_device_add_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceAddRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope_DeviceAddResponseData_"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope_DeviceAcceptedResponseData_"
+                    }
+                  ],
+                  "title": "Response Add Device Memory Api V2 Memory Device Add Post"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Queued: async_mode, or the session already had a backlog",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_DeviceAcceptedResponseData_"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body over memorize.async_queue.max_payload_bytes"
+          },
+          "429": {
+            "description": "Queue at its per-session or global cap"
+          },
+          "409": {
+            "description": "PURGE_IN_PROGRESS: a running purge is clearing this app / project; resend once the job named in the message has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -878,7 +1909,7 @@
           "memory"
         ],
         "summary": "Flush Memory",
-        "description": "Force boundary detection over the current ``session_id`` buffer.",
+        "description": "Force boundary detection over the current ``session_id`` buffer.\n\nRuns inline unless the session still has queued batches, in which case\nthe flush joins the queue behind them and answers 202.",
         "operationId": "flush_memory_api_v2_memory_flush_post",
         "requestBody": {
           "content": {
@@ -896,7 +1927,48 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope_FlushResponseData_"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope_FlushResponseData_"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope_AcceptedResponseData_"
+                    }
+                  ],
+                  "title": "Response Flush Memory Api V2 Memory Flush Post"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Queued behind the session's backlog, how a flush is queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_AcceptedResponseData_"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Queue at its per-session or global cap"
+          },
+          "409": {
+            "description": "PURGE_IN_PROGRESS: a running purge is clearing this app / project; resend once the job named in the message has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -943,6 +2015,16 @@
               }
             }
           },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -981,6 +2063,333 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GetResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/memory/delete": {
+      "post": {
+        "tags": [
+          "memory"
+        ],
+        "summary": "Delete Memory",
+        "description": "Delete one owner's memories, one session's, or one owner's of a session.",
+        "operationId": "delete_memory_api_v2_memory_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_DeleteResponseData_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No scope, or both user_id and agent_id"
+          },
+          "500": {
+            "description": "Deletion incomplete; send the same request again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SESSION_BUSY: the session is still being memorized; nothing was deleted, retry later",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/memory/delete_by_ids": {
+      "post": {
+        "tags": [
+          "memory"
+        ],
+        "summary": "Delete Memories By Ids",
+        "description": "Delete episodes by id, with what was merged into them and their facts.\n\nIds that match nothing are skipped (not 404); sending the same request\nagain is harmless.",
+        "operationId": "delete_memories_by_ids_api_v2_memory_delete_by_ids_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteByIdsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_DeleteByIdsResponseData_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Deletion incomplete; send the same request again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/memory/purge": {
+      "post": {
+        "tags": [
+          "memory"
+        ],
+        "summary": "Request Purge",
+        "description": "Step 1 of 2: count what the scope holds and get a nonce.\n\nNothing is deleted. The purge is irreversible once confirmed: ``space``\nclears the whole memory root, ``app`` one app, ``project`` one project.",
+        "operationId": "request_purge_api_v2_memory_purge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurgeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_PurgeRequestData_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/memory/purge/confirm": {
+      "post": {
+        "tags": [
+          "memory"
+        ],
+        "summary": "Confirm Purge",
+        "description": "Step 2 of 2: start the purge the nonce was issued for.\n\nWith a purge already running (any scope) this returns that job: compare\nits ``scope`` with the one you asked for.",
+        "operationId": "confirm_purge_api_v2_memory_purge_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurgeConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_PurgeJobData_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "PURGE_NONCE_INVALID: unknown, expired or used nonce",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The job could not be recorded; the nonce is still valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/memory/purge/{job_id}": {
+      "get": {
+        "tags": [
+          "memory"
+        ],
+        "summary": "Get Purge",
+        "description": "A purge job's status and per-store progress.",
+        "operationId": "get_purge_api_v2_memory_purge__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_PurgeJobData_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1027,6 +2436,16 @@
               }
             }
           },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1065,6 +2484,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SuccessEnvelope_DocumentCreateResponse_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PURGE_IN_PROGRESS: a running purge is clearing this app / project; resend once the job named in the message has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1189,6 +2628,16 @@
               }
             }
           },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1239,6 +2688,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SuccessEnvelope_DocumentCreateResponse_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PURGE_IN_PROGRESS: a running purge is clearing this app / project; resend once the job named in the message has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1300,6 +2769,16 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
               }
             }
           },
@@ -1365,6 +2844,16 @@
               }
             }
           },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1413,6 +2902,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SuccessEnvelope_DocumentPatchResponse_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PURGE_IN_PROGRESS: a running purge is clearing this app / project; resend once the job named in the message has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1481,6 +2990,16 @@
               }
             }
           },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1519,6 +3038,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SuccessEnvelope_KnowledgeSearchResponse_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1577,6 +3106,16 @@
               }
             }
           },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1608,6 +3147,187 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/tasks": {
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Task List",
+        "description": "Accepted requests, newest first; ``session_id`` / ``status`` narrow it.\n\nDrain a session before exiting by polling with ``status=queued`` and\n``status=processing`` until both ``total`` are 0. ``page_size`` is capped\nat 100.",
+        "operationId": "task_list_api_v2_tasks_get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "app_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "default",
+              "title": "App Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "default",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_TaskPage_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/tasks/{task_id}": {
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Task Status",
+        "description": "One accepted request's outcome.\n\n``404`` once it has aged out of ``memorize.async_queue.row_retention_hours``\n(or never existed).",
+        "operationId": "task_status_api_v2_tasks__task_id__get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope_TaskItem_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CROSS_SITE_REFUSED: sent by a browser page of another site, or under a Host not accepted by [api] allowed_hosts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -1615,6 +3335,32 @@
   },
   "components": {
     "schemas": {
+      "AcceptedResponseData": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "queued",
+            "title": "Status",
+            "default": "queued"
+          },
+          "message_count": {
+            "type": "integer",
+            "title": "Message Count"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending",
+            "description": "Unfinished queued batches of this session, this one included"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message_count",
+          "pending"
+        ],
+        "title": "AcceptedResponseData",
+        "description": "202 body: the batch is persisted and queued for the memorize worker."
+      },
       "AddResponseData": {
         "properties": {
           "message_count": {
@@ -1889,6 +3635,20 @@
           "prune_stale_seconds": {
             "type": "number",
             "title": "Prune Stale Seconds"
+          },
+          "index_rows": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Index Rows",
+            "description": "Rows per business index table, counted once when the process started. A snapshot, not a live count: counting costs a round trip per collection on a remote backend and this endpoint is polled. `everos cascade status` counts live."
+          },
+          "index_emptied": {
+            "type": "boolean",
+            "title": "Index Emptied",
+            "description": "True when the cascade ledger says every file is indexed, nothing is pending, and every index table is empty -- the state left behind by deleting the index directory, which the ledger in .index/sqlite survives. Searches return nothing while every other signal here reads healthy. Recover with `everos cascade rebuild`; markdown is untouched. Informational like failed_permanent: it does not flip `healthy`, because it is a startup snapshot that could not clear until a restart.",
+            "default": false
           }
         },
         "type": "object",
@@ -2037,6 +3797,408 @@
         ],
         "title": "ContentItemDTO",
         "description": "Content piece (v1 API brief appendix A)."
+      },
+      "DeleteByIdsRequest": {
+        "properties": {
+          "app_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9_.@+-]+$",
+            "title": "App Id",
+            "default": "default"
+          },
+          "project_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9_.@+-]+$",
+            "title": "Project Id",
+            "default": "default"
+          },
+          "memory_type": {
+            "type": "string",
+            "const": "episode",
+            "title": "Memory Type"
+          },
+          "memory_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Memory Ids"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeleteReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id",
+            "description": "If set, only episodes owned by this user are affected; other owners' ids are treated as not found. Omit or use null for id-only deletion."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "memory_type",
+          "memory_ids"
+        ],
+        "title": "DeleteByIdsRequest",
+        "description": "Episodes to delete, by memory id ``<owner_id>_<entry_id>``.\n\nThe whole request is rejected (422, nothing deleted) if any id is not an\nepisode id of a path-safe owner with a real date."
+      },
+      "DeleteByIdsResponseData": {
+        "properties": {
+          "memory_type": {
+            "type": "string",
+            "const": "episode",
+            "title": "Memory Type",
+            "default": "episode"
+          },
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted",
+            "description": "Requested episodes removed, excluding duplicates, absent ids, other owners' ids when user_id is set, and cascade-only removals."
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted"
+        ],
+        "title": "DeleteByIdsResponseData",
+        "description": "Cloud-compatible result, counting requested episodes actually removed."
+      },
+      "DeleteReason": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "hallucination",
+              "outdated",
+              "wrong_subject",
+              "wrong_time",
+              "redundant",
+              "missing",
+              "privacy",
+              "style",
+              "other"
+            ],
+            "title": "Code"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "DeleteReason",
+        "description": "Why the caller deletes: logged as ``code``; ``note`` is never logged."
+      },
+      "DeleteRequest": {
+        "properties": {
+          "app_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9_.@+-]+$",
+            "title": "App Id",
+            "default": "default"
+          },
+          "project_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9_.@+-]+$",
+            "title": "Project Id",
+            "default": "default"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DeleteRequest",
+        "description": "Which memories to delete: an owner, a session, or one owner's session.\n\nAt least one of ``user_id``, ``agent_id`` and ``session_id``; never both\n``user_id`` and ``agent_id``."
+      },
+      "DeleteResponseData": {
+        "properties": {
+          "filters": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Filters"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filters",
+          "count"
+        ],
+        "title": "DeleteResponseData",
+        "description": "What a deletion removed.\n\nAttributes:\n    filters: The scope fields the request set.\n    count: Memories removed (entries, plus one per skill and one for the\n        profile when a whole owner is deleted)."
+      },
+      "DeviceAcceptedResponseData": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "queued",
+            "title": "Status",
+            "default": "queued"
+          },
+          "message_count": {
+            "type": "integer",
+            "title": "Message Count"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending",
+            "description": "Unfinished queued batches of this session, this one included"
+          },
+          "owners": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Owners"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message_count",
+          "pending"
+        ],
+        "title": "DeviceAcceptedResponseData",
+        "description": "``202`` body: ``/memory/add``'s, plus the owners the batch will write to."
+      },
+      "DeviceAddRequest": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9_.+-]+$",
+            "title": "Device Id"
+          },
+          "session_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Session Id"
+          },
+          "app_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9_.@+-]+$",
+            "title": "App Id",
+            "default": "default"
+          },
+          "project_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9_.@+-]+$",
+            "title": "Project Id",
+            "default": "default"
+          },
+          "utterances": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceUtterance"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Utterances"
+          },
+          "async_mode": {
+            "type": "boolean",
+            "title": "Async Mode",
+            "description": "As /memory/add: persist the batch to the memorize queue and return 202 at once; poll GET /tasks/{request_id}.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "device_id",
+          "session_id",
+          "utterances"
+        ],
+        "title": "DeviceAddRequest",
+        "description": "A batch of utterances from one device.\n\nAttributes:\n    device_id: The device's id: the owner of utterances nobody was\n        identified for, and the prefix of every speaker owner id.\n    session_id: The conversation the utterances belong to, as\n        ``/memory/add`` takes it.\n    app_id / project_id: Scope segments, as ``/memory/add`` takes them.\n    utterances: The batch, in spoken order.\n    async_mode: As ``/memory/add`` takes it: queue the batch and answer\n        ``202`` at once."
+      },
+      "DeviceAddResponseData": {
+        "properties": {
+          "message_count": {
+            "type": "integer",
+            "title": "Message Count"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "accumulated",
+              "extracted"
+            ],
+            "title": "Status"
+          },
+          "owners": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Owners"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message_count",
+          "status"
+        ],
+        "title": "DeviceAddResponseData",
+        "description": "What one device batch wrote: ``/memory/add``'s body plus ``owners``.\n\n``message_count`` counts utterances written, unattributed ones included\nand non-consenting speakers' left out; ``owners`` is empty when every\nutterance was unattributed or unconsented."
+      },
+      "DeviceSpeaker": {
+        "properties": {
+          "slot": {
+            "type": "string",
+            "maxLength": 63,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,62}$",
+            "title": "Slot"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "consented": {
+            "type": "boolean",
+            "title": "Consented",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "slot"
+        ],
+        "title": "DeviceSpeaker",
+        "description": "One person the device can recognize, resolved upstream.\n\nAttributes:\n    slot: The device's stable per-person id (voiceprint slot, roster\n        index). Never a name: names change, slots do not.\n    display_name: How the person is called in the room; ``None`` (or\n        blank) when the device has not been told. Only ever a label -- it\n        never selects which memory directory an utterance lands in.\n    consented: Whether this person agreed to the device keeping their\n        memory. ``False`` on any utterance of a batch means none of that\n        slot's utterances in the batch is written."
+      },
+      "DeviceUtterance": {
+        "properties": {
+          "speaker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceSpeaker"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Text"
+          },
+          "timestamp": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Timestamp"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "timestamp"
+        ],
+        "title": "DeviceUtterance",
+        "description": "One thing said in front of the device, attributed to one speaker.\n\nAttributes:\n    speaker: The resolved speaker; ``None`` when the device could not\n        identify who is talking. Such an utterance is filed under the\n        device, never guessed onto a person.\n    text: What was said, as transcribed.\n    timestamp: Event time as Unix epoch milliseconds, like\n        :class:`~.memorize.MessageItemDTO.timestamp`."
       },
       "DocumentContextDTO": {
         "properties": {
@@ -2337,6 +4499,86 @@
         "title": "DocumentPatchResponse",
         "description": "Response for PATCH /documents/{doc_id}."
       },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "NOT_FOUND",
+          "CONFLICT",
+          "INVALID_INPUT",
+          "EXTRACTION_EMPTY",
+          "BAD_REQUEST",
+          "UNSUPPORTED_FORMAT",
+          "EXTERNAL_SERVICE_UNAVAILABLE",
+          "CAPABILITY_UNAVAILABLE",
+          "CONFIGURATION_ERROR",
+          "INTERNAL_ERROR",
+          "PROVIDER_NOT_CONFIGURED",
+          "PAYLOAD_TOO_LARGE",
+          "QUEUE_SATURATED",
+          "SESSION_BUSY",
+          "PURGE_IN_PROGRESS",
+          "CROSS_SITE_REFUSED",
+          "PURGE_NONCE_INVALID"
+        ],
+        "title": "ErrorCode",
+        "description": "Machine-readable error codes returned in the API error envelope.\n\nEach code maps to exactly one HTTP status code. Clients can switch on\nthis value to decide retry / display / routing behaviour without parsing\nthe human-readable ``message`` field."
+      },
+      "ErrorDetail": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "timestamp": {
+            "type": "string",
+            "title": "Timestamp"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "upstream": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UpstreamErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "timestamp",
+          "path"
+        ],
+        "title": "ErrorDetail",
+        "description": "Inner ``error`` object in the canonical error envelope."
+      },
+      "ErrorResponse": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "error"
+        ],
+        "title": "ErrorResponse",
+        "description": "Canonical error envelope returned by all error handlers."
+      },
       "FilterNode": {
         "properties": {
           "AND": {
@@ -2396,6 +4638,10 @@
             "type": "string",
             "title": "Id"
           },
+          "entry_id": {
+            "type": "string",
+            "title": "Entry Id"
+          },
           "agent_id": {
             "type": "string",
             "title": "Agent Id"
@@ -2447,6 +4693,7 @@
         "type": "object",
         "required": [
           "id",
+          "entry_id",
           "agent_id",
           "session_id",
           "task_intent",
@@ -2593,7 +4840,14 @@
             "default": "default"
           },
           "session_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Session Id"
           },
           "timestamp": {
@@ -2631,7 +4885,6 @@
         "required": [
           "id",
           "user_id",
-          "session_id",
           "timestamp",
           "summary",
           "subject",
@@ -2818,10 +5071,6 @@
       },
       "HealthCapabilities": {
         "properties": {
-          "llm": {
-            "type": "boolean",
-            "title": "Llm"
-          },
           "embed": {
             "type": "boolean",
             "title": "Embed",
@@ -2842,14 +5091,13 @@
         },
         "type": "object",
         "required": [
-          "llm",
           "embed",
           "rerank",
           "multimodal_llm",
           "parser"
         ],
         "title": "HealthCapabilities",
-        "description": "Availability flags for the five capability probes.\n\nField order matches the health-endpoint payload contract; clients\nkey off these names to decide whether to expose optional features."
+        "description": "Availability flags for the four capability probes.\n\nField order matches the health-endpoint payload contract; clients\nkey off these names to decide whether to expose optional features."
       },
       "HealthResponse": {
         "properties": {
@@ -2860,6 +5108,10 @@
           "version": {
             "type": "string",
             "title": "Version"
+          },
+          "pid": {
+            "type": "integer",
+            "title": "Pid"
           },
           "capabilities": {
             "$ref": "#/components/schemas/HealthCapabilities"
@@ -2880,12 +5132,33 @@
                 "type": "null"
               }
             ]
+          },
+          "memorize_queue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemorizeQueueHealthBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resume": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResumeHealthBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
           "status",
           "version",
+          "pid",
           "capabilities",
           "disabled_features"
         ],
@@ -3016,6 +5289,12 @@
             "title": "Defer Extraction",
             "description": "Persist messages in the durable unprocessed buffer without running boundary detection or extraction. A later /flush commits the batch.",
             "default": false
+          },
+          "async_mode": {
+            "type": "boolean",
+            "title": "Async Mode",
+            "description": "Persist the batch to the memorize queue and return 202 at once instead of running boundary detection and extraction inline. Poll GET /tasks/{request_id}. A session that already has queued batches is queued even when this is false, so batches never run out of order.",
+            "default": false
           }
         },
         "type": "object",
@@ -3055,6 +5334,78 @@
           "session_id"
         ],
         "title": "MemorizeFlushRequest"
+      },
+      "MemorizeQueueHealthBlock": {
+        "properties": {
+          "healthy": {
+            "type": "boolean",
+            "title": "Healthy"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "loop_alive": {
+            "type": "boolean",
+            "title": "Loop Alive"
+          },
+          "accepting": {
+            "type": "boolean",
+            "title": "Accepting"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "oldest_pending_age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Pending Age S"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "loop_restarts": {
+            "type": "integer",
+            "title": "Loop Restarts"
+          },
+          "last_loop_error_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Loop Error At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "healthy",
+          "reasons",
+          "loop_alive",
+          "accepting",
+          "pending",
+          "oldest_pending_age_s",
+          "failed",
+          "loop_restarts",
+          "last_loop_error_at"
+        ],
+        "title": "MemorizeQueueHealthBlock",
+        "description": "Readiness of the ``async_mode`` memorize queue.\n\n``healthy`` is the delivery loop being alive. The probe only observes;\nthe loop relaunches itself (and on the next ``/add``), and\n``loop_restarts`` counts how often that happened. ``pending`` and\n``oldest_pending_age_s`` are the backlog: growing with a live loop means\ndelivery is slower than arrival (or the LLM is down), which is a\ncapacity signal, not a liveness one. Alert on ``healthy`` and on\n``loop_restarts`` changing."
       },
       "MessageItemDTO": {
         "properties": {
@@ -3140,6 +5491,393 @@
         ],
         "title": "MessageItemDTO"
       },
+      "PurgeConfirmRequest": {
+        "properties": {
+          "nonce": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 16,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Nonce"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nonce"
+        ],
+        "title": "PurgeConfirmRequest",
+        "description": "Step 2: confirm. The scope is the one bound to the nonce."
+      },
+      "PurgeJobData": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "space",
+              "app",
+              "project"
+            ],
+            "title": "Scope"
+          },
+          "app_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "heartbeat_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heartbeat At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/PurgeStepData"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "status",
+          "scope",
+          "created_at"
+        ],
+        "title": "PurgeJobData",
+        "description": "A purge job as the caller sees it."
+      },
+      "PurgeRequest": {
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "space",
+              "app",
+              "project"
+            ],
+            "title": "Scope",
+            "description": "`space` purges the whole memory root; `app` one app in it (`app_id`); `project` one project of one app (`app_id` + `project_id`)."
+          },
+          "app_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Id",
+            "description": "Required for `app` and `project` scope."
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id",
+            "description": "Required for `project` scope."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scope"
+        ],
+        "title": "PurgeRequest",
+        "description": "Step 1: ask for a purge. Nothing is deleted."
+      },
+      "PurgeRequestData": {
+        "properties": {
+          "nonce": {
+            "type": "string",
+            "title": "Nonce",
+            "description": "Send to /purge/confirm before `expires_at`."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "space",
+              "app",
+              "project"
+            ],
+            "title": "Scope"
+          },
+          "app_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/PurgeSummary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nonce",
+          "expires_at",
+          "scope",
+          "summary"
+        ],
+        "title": "PurgeRequestData",
+        "description": "The nonce to confirm, and what it will purge."
+      },
+      "PurgeStepData": {
+        "properties": {
+          "store": {
+            "type": "string",
+            "title": "Store"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "done",
+              "failed"
+            ],
+            "title": "State"
+          },
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted",
+            "default": 0
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store",
+          "state"
+        ],
+        "title": "PurgeStepData",
+        "description": "One store of one purge step, e.g. ``markdown`` or ``lancedb``."
+      },
+      "PurgeSummary": {
+        "properties": {
+          "markdown": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Markdown",
+            "description": "Memory entries per kind in the Markdown files (the truth)."
+          },
+          "markdown_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Markdown Total",
+            "description": "Sum of `markdown`; null if not counted."
+          },
+          "sqlite": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Sqlite",
+            "description": "Rows per system.db table."
+          },
+          "sqlite_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sqlite Total",
+            "description": "Sum of `sqlite`; null if not counted."
+          },
+          "lancedb_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lancedb Total",
+            "description": "LanceDB index rows (derived); null if not counted."
+          },
+          "milvus_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Milvus Total",
+            "description": "Milvus index rows (derived); null if not counted."
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete",
+            "description": "False when any count timed out or failed."
+          },
+          "counted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Counted At"
+          },
+          "comment": {
+            "type": "string",
+            "title": "Comment",
+            "description": "What the counts include and exclude."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Which counts did not finish; null when `complete`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "markdown",
+          "markdown_total",
+          "sqlite",
+          "sqlite_total",
+          "complete",
+          "counted_at",
+          "comment"
+        ],
+        "title": "PurgeSummary",
+        "description": "What the purge would delete right now, counted per store.\n\nA snapshot at request time: data written before the purge runs is deleted\ntoo. A count that did not finish in time is ``null`` and ``complete`` is\n``false``. The index count is under the field of the backend this server\nruns (``lancedb_total`` or ``milvus_total``); the other one is ``null``."
+      },
       "QuiesceResponse": {
         "properties": {
           "quiesced": {
@@ -3173,6 +5911,86 @@
         ],
         "title": "QuiesceResponse",
         "description": "What the final drain accomplished, and what it left behind.\n\n``pending_before`` is the queue depth on arrival: a caller that expected the\nprojection to be up to date can assert it was 0 and learn otherwise. Anything\nabove 0 in ``pending_after`` means the drain could not finish -- the index is\nNOT a complete projection of the markdown, and searching it will silently\nunder-recall."
+      },
+      "ResumeHealthBlock": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "incomplete"
+            ],
+            "title": "Status"
+          },
+          "timed_out_sessions": {
+            "type": "integer",
+            "title": "Timed Out Sessions"
+          },
+          "failed_sessions": {
+            "type": "integer",
+            "title": "Failed Sessions"
+          },
+          "budget_exhausted": {
+            "type": "boolean",
+            "title": "Budget Exhausted"
+          },
+          "pending_memcells": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Memcells"
+          },
+          "failed_memcells": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Memcells"
+          },
+          "last_started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Started At"
+          },
+          "last_finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Finished At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "timed_out_sessions",
+          "failed_sessions",
+          "budget_exhausted",
+          "pending_memcells",
+          "failed_memcells",
+          "last_started_at",
+          "last_finished_at",
+          "last_error"
+        ],
+        "title": "ResumeHealthBlock"
       },
       "RunSummary": {
         "properties": {
@@ -3209,6 +6027,10 @@
           "id": {
             "type": "string",
             "title": "Id"
+          },
+          "entry_id": {
+            "type": "string",
+            "title": "Entry Id"
           },
           "agent_id": {
             "type": "string",
@@ -3265,6 +6087,7 @@
         "type": "object",
         "required": [
           "id",
+          "entry_id",
           "agent_id",
           "session_id",
           "task_intent",
@@ -3409,7 +6232,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "SearchData",
-        "description": "Body of ``response.data``.\n\nAll five arrays are always present so client code can iterate without\nbranching on ``owner_type``. Routes not applicable to the request's\nowner type stay as ``[]``. ``unprocessed_messages`` is filled only\nwhen ``filters.session_id`` is present as a top-level eq scalar —\nin-flight buffer rows are scope-tagged but unattributed (no\n``user_id``), so session is the only meaningful query dimension."
+        "description": "Body of ``response.data``.\n\nAll five arrays are always present so client code can iterate without\nbranching on ``owner_type``. Arrays outside the requested owner or\n``agent_memory_type`` stay as ``[]``. ``unprocessed_messages`` is filled only\nwhen ``filters.session_id`` is present as a top-level eq scalar —\nin-flight buffer rows are scope-tagged but unattributed (no\n``user_id``), so session is the only meaningful query dimension."
       },
       "SearchEpisodeItem": {
         "properties": {
@@ -3674,6 +6497,22 @@
             ],
             "title": "Agent Id"
           },
+          "agent_memory_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "agent_case",
+                  "agent_skill"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Memory Type",
+            "description": "Limit agent results to one kind. Requires agent_id. Defaults to both agent kinds."
+          },
           "app_id": {
             "type": "string",
             "title": "App Id",
@@ -3732,7 +6571,7 @@
           "enable_llm_rerank": {
             "type": "boolean",
             "title": "Enable Llm Rerank",
-            "description": "Opt-in LLM rerank pass for HYBRID. Applies to agent_case and agent_skill fusion only; the episode hybrid path has built-in fact eviction and ignores this flag. Ignored by keyword / vector / agentic.",
+            "description": "Opt-in LLM rerank pass for HYBRID. Applies to agent_case and agent_skill fusion only; the episode hybrid path ranks with its own LR-calibrated scoring and ignores this flag. Ignored by keyword / vector / agentic.",
             "default": false
           },
           "filters": {
@@ -3773,6 +6612,23 @@
         "title": "SearchResponse",
         "description": "Top-level response envelope."
       },
+      "SuccessEnvelope_AcceptedResponseData_": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AcceptedResponseData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "data"
+        ],
+        "title": "SuccessEnvelope[AcceptedResponseData]"
+      },
       "SuccessEnvelope_AddResponseData_": {
         "properties": {
           "request_id": {
@@ -3806,6 +6662,74 @@
           "data"
         ],
         "title": "SuccessEnvelope[CategoryListResponse]"
+      },
+      "SuccessEnvelope_DeleteByIdsResponseData_": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DeleteByIdsResponseData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "data"
+        ],
+        "title": "SuccessEnvelope[DeleteByIdsResponseData]"
+      },
+      "SuccessEnvelope_DeleteResponseData_": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DeleteResponseData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "data"
+        ],
+        "title": "SuccessEnvelope[DeleteResponseData]"
+      },
+      "SuccessEnvelope_DeviceAcceptedResponseData_": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DeviceAcceptedResponseData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "data"
+        ],
+        "title": "SuccessEnvelope[DeviceAcceptedResponseData]"
+      },
+      "SuccessEnvelope_DeviceAddResponseData_": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DeviceAddResponseData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "data"
+        ],
+        "title": "SuccessEnvelope[DeviceAddResponseData]"
       },
       "SuccessEnvelope_DocumentCreateResponse_": {
         "properties": {
@@ -3909,6 +6833,74 @@
         ],
         "title": "SuccessEnvelope[KnowledgeSearchResponse]"
       },
+      "SuccessEnvelope_PurgeJobData_": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PurgeJobData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "data"
+        ],
+        "title": "SuccessEnvelope[PurgeJobData]"
+      },
+      "SuccessEnvelope_PurgeRequestData_": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PurgeRequestData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "data"
+        ],
+        "title": "SuccessEnvelope[PurgeRequestData]"
+      },
+      "SuccessEnvelope_TaskItem_": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TaskItem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "data"
+        ],
+        "title": "SuccessEnvelope[TaskItem]"
+      },
+      "SuccessEnvelope_TaskPage_": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TaskPage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "data"
+        ],
+        "title": "SuccessEnvelope[TaskPage]"
+      },
       "SuccessEnvelope_TopicDetailResponse_": {
         "properties": {
           "request_id": {
@@ -3925,6 +6917,112 @@
           "data"
         ],
         "title": "SuccessEnvelope[TopicDetailResponse]"
+      },
+      "TaskItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "processing",
+              "success",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "task_type": {
+            "type": "string",
+            "enum": [
+              "memory_add",
+              "memory_flush"
+            ],
+            "title": "Task Type"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "task_type",
+          "created_at"
+        ],
+        "title": "TaskItem",
+        "description": "``GET /tasks/{task_id}`` -- one accepted request, in the Cloud's shape.\n\n``id`` is the request id of the accepting call. Cloud also emits\n``pending`` (accepted, boundary not run yet); this build never does, so a\nclient written for Cloud sees a subset of the statuses it already handles."
+      },
+      "TaskPage": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaskItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "page",
+          "page_size",
+          "items"
+        ],
+        "title": "TaskPage",
+        "description": "``GET /tasks`` -- one page of :class:`TaskItem`, newest first."
       },
       "ToolCallDTO": {
         "properties": {
@@ -4248,6 +7346,42 @@
         ],
         "title": "UnprocessedMessageDTO",
         "description": "A raw message still in the boundary-detection buffer.\n\nNo extracted memcell yet, no owner inference yet (attribution\nhappens at boundary detection). Returned by ``/search`` **only when**\n``filters.session_id`` is present as a top-level eq predicate —\nunprocessed messages have no ``user_id`` / ``agent_id`` to filter\non, so session is the only meaningful query dimension."
+      },
+      "UpstreamErrorDetail": {
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "llm",
+              "embedding",
+              "rerank"
+            ],
+            "title": "Service"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "service",
+          "status",
+          "message"
+        ],
+        "title": "UpstreamErrorDetail",
+        "description": "Diagnostic detail, masked by the provider before construction.\n\nHTTP translation may use the status without changing exception classes or\ninternal retry policy. Mask the complete message before this class caps it."
       },
       "ValidationError": {
         "properties": {

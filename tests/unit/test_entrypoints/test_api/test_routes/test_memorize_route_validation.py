@@ -19,20 +19,21 @@ from pydantic import ValidationError
 
 from everos.config import load_settings
 from everos.entrypoints.api.app import create_app
-from everos.entrypoints.api.routes.memorize import (
+from everos.entrypoints.api.schemas import (
     MemorizeAddRequest,
     MessageItemDTO,
 )
+from tests.fakes import make_application
 
 
 @pytest.fixture
 async def client(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[AsyncClient]:
-    """FastAPI app with no lifespan; nothing past DTO validation is reached."""
+    """FastAPI app over a stub application; nothing past DTO validation is reached."""
     monkeypatch.setenv("EVEROS_ROOT", str(tmp_path))
     load_settings.cache_clear()
-    app = create_app(lifespan_providers=[])
+    app = create_app(application=make_application())
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
     ) as c:
@@ -84,7 +85,7 @@ def test_message_item_accepts_path_safe_sender_id(good_sender_id: str) -> None:
 
 
 def test_message_item_rejects_tool_role_without_call_id() -> None:
-    # An orphan tool row used to travel to ``_boundary`` and 500 from
+    # An orphan tool row used to travel to boundary detection and 500 from
     # inside extraction; it is refused at the DTO now.
     with pytest.raises(ValidationError, match="tool_call_id"):
         MessageItemDTO(
@@ -151,3 +152,21 @@ def test_add_request_can_defer_extraction() -> None:
     )
 
     assert request.defer_extraction is True
+
+
+_UNSTORABLE_SESSION_IDS = [" s1", "s1 ", "a\nb", "a\rb", "a\u2028b", "a\x1fb"]
+
+
+@pytest.mark.parametrize("session_id", _UNSTORABLE_SESSION_IDS)
+@pytest.mark.parametrize("path", ["/api/v2/memory/add", "/api/v2/memory/flush"])
+async def test_session_id_markdown_cannot_hold_is_422(
+    client: AsyncClient, path: str, session_id: str
+) -> None:
+    """A daily-log entry trims ``session_id`` and ends it at the line: such an
+    id would be stored as another one, and never be found by a deletion."""
+    body: dict[str, object] = {"session_id": session_id}
+    if path.endswith("/add"):
+        body["messages"] = [_message("u1").model_dump()]
+    resp = await client.post(path, json=body)
+    assert resp.status_code == 422, resp.text
+    assert "session_id" in resp.text
