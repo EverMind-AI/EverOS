@@ -3,7 +3,7 @@
   "name": "io.github.EverMind-AI/everos",
   "title": "EverOS",
   "description": "Search, save and delete memories in EverOS, the context and memory layer for AI agents.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "repository": {
     "url": "https://github.com/EverMind-AI/EverOS",
     "source": "github"
@@ -13,6 +13,31 @@
     {
       "type": "streamable-http",
       "url": "https://everos-mcp.evermind.ai/mcp"
+    }
+  ],
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "everos-mcp",
+      "version": "0.2.1",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "EVEROS_API_KEY",
+          "description": "API key for EverOS Cloud. Omit for a self-hosted server that does not require authentication.",
+          "isSecret": true
+        },
+        {
+          "name": "EVEROS_BASE_URL",
+          "description": "Base URL of your self-hosted EverOS server. Defaults to EverOS Cloud."
+        },
+        {
+          "name": "EVEROS_USER_ID",
+          "description": "Use a distinct user ID for each person sharing an API key."
+        }
+      ]
     }
   ]
 }
