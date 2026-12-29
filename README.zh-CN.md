@@ -74,7 +74,7 @@ uvx everos-mcp
 </details>
 
 <details>
-<summary><strong>方式三 · 使用 Python SDK 或 HTTP API 接入你的应用</strong></summary>
+<summary><strong>方式三 · 使用 HTTP API 或 Python SDK 接入你的应用</strong></summary>
 
 <br>
 
@@ -86,12 +86,31 @@ everos server start                 # 监听 http://127.0.0.1:8000（/health）
 ```
 
 ```python
-from everos import EverOS
+import time
+import httpx
 
-with EverOS(user_id="alice") as mem:
-    mem.add("我习惯把车内空调设到 22 度。", flush=True)
-    print(mem.search("空调温度", method="keyword").format_context())
+API = "http://127.0.0.1:8000/api/v2/memory"
+scope = {"session_id": "demo-001", "app_id": "default", "project_id": "default"}
+
+with httpx.Client(timeout=60) as client:
+    client.post(f"{API}/add", json={
+        **scope,
+        "messages": [
+            {"sender_id": "alice", "role": "user", "timestamp": int(time.time() * 1000),
+             "content": "我习惯把车内空调设到 22 度。"},
+        ],
+    }).raise_for_status()
+    client.post(f"{API}/flush", json=scope).raise_for_status()
+    res = client.post(f"{API}/search", json={
+        "user_id": "alice", "app_id": "default", "project_id": "default",
+        "query": "空调温度", "method": "keyword", "top_k": 5,
+    }).raise_for_status().json()
+
+for ep in res["data"]["episodes"]:
+    print(f"[{ep['score']:.2f}] {ep['subject']}: {ep['summary']}")
 ```
+
+如需使用高层 Python SDK（`from everos import EverOS`），请按 [源码安装步骤 →](QUICKSTART.md#1-install) 安装主分支版本。
 
 在 `~/.everos/everos.toml` 中填入百炼 `[llm]` 即可跑通写入、Markdown 存储与关键词检索：
 

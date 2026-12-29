@@ -74,7 +74,7 @@ uvx everos-mcp
 </details>
 
 <details>
-<summary><strong>방법 3 · Python SDK 또는 HTTP API로 구축하기</strong></summary>
+<summary><strong>방법 3 · HTTP API 또는 Python SDK로 구축하기</strong></summary>
 
 <br>
 
@@ -86,12 +86,31 @@ everos server start                 # http://127.0.0.1:8000 (/health)에서 수�
 ```
 
 ```python
-from everos import EverOS
+import time
+import httpx
 
-with EverOS(user_id="alice") as mem:
-    mem.add("I prefer a cabin temperature of 22°C.", flush=True)
-    print(mem.search("cabin temperature", method="keyword").format_context())
+API = "http://127.0.0.1:8000/api/v2/memory"
+scope = {"session_id": "demo-001", "app_id": "default", "project_id": "default"}
+
+with httpx.Client(timeout=60) as client:
+    client.post(f"{API}/add", json={
+        **scope,
+        "messages": [
+            {"sender_id": "alice", "role": "user", "timestamp": int(time.time() * 1000),
+             "content": "I prefer a cabin temperature of 22°C."},
+        ],
+    }).raise_for_status()
+    client.post(f"{API}/flush", json=scope).raise_for_status()
+    res = client.post(f"{API}/search", json={
+        "user_id": "alice", "app_id": "default", "project_id": "default",
+        "query": "cabin temperature", "method": "keyword", "top_k": 5,
+    }).raise_for_status().json()
+
+for ep in res["data"]["episodes"]:
+    print(f"[{ep['score']:.2f}] {ep['subject']}: {ep['summary']}")
 ```
+
+고수준 Python SDK(`from everos import EverOS`)를 사용하려면 소스에서 설치하세요([빠른 시작 →](../../QUICKSTART.md#1-install)).
 
 [빠른 시작 →](../../QUICKSTART.md) · [설정 가이드 →](../../docs/configuration.md) · [API v2 레퍼런스 →](../../docs/api.md) · [멀티모달(`everos[multimodal]`) →](../../docs/multimodal.md) · [마이그레이션 가이드 →](../../docs/migration-to-1.0.0.md)
 

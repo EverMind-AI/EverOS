@@ -74,7 +74,7 @@ uvx everos-mcp
 </details>
 
 <details>
-<summary><strong>Opção 3 · Desenvolva com o SDK Python ou a API HTTP</strong></summary>
+<summary><strong>Opção 3 · Desenvolva com a API HTTP ou o SDK Python</strong></summary>
 
 <br>
 
@@ -86,12 +86,31 @@ everos server start                 # escuta em http://127.0.0.1:8000 (/health)
 ```
 
 ```python
-from everos import EverOS
+import time
+import httpx
 
-with EverOS(user_id="alice") as mem:
-    mem.add("I prefer a cabin temperature of 22°C.", flush=True)
-    print(mem.search("cabin temperature", method="keyword").format_context())
+API = "http://127.0.0.1:8000/api/v2/memory"
+scope = {"session_id": "demo-001", "app_id": "default", "project_id": "default"}
+
+with httpx.Client(timeout=60) as client:
+    client.post(f"{API}/add", json={
+        **scope,
+        "messages": [
+            {"sender_id": "alice", "role": "user", "timestamp": int(time.time() * 1000),
+             "content": "I prefer a cabin temperature of 22°C."},
+        ],
+    }).raise_for_status()
+    client.post(f"{API}/flush", json=scope).raise_for_status()
+    res = client.post(f"{API}/search", json={
+        "user_id": "alice", "app_id": "default", "project_id": "default",
+        "query": "cabin temperature", "method": "keyword", "top_k": 5,
+    }).raise_for_status().json()
+
+for ep in res["data"]["episodes"]:
+    print(f"[{ep['score']:.2f}] {ep['subject']}: {ep['summary']}")
 ```
+
+Para o SDK Python de alto nível (`from everos import EverOS`), instale a partir do código-fonte ([Início rápido →](../../QUICKSTART.md#1-install)).
 
 [Início rápido →](../../QUICKSTART.md) · [Configuração →](../../docs/configuration.md) · [Referência da API v2 →](../../docs/api.md) · [Multimodal (`everos[multimodal]`) →](../../docs/multimodal.md) · [Guia de migração →](../../docs/migration-to-1.0.0.md)
 

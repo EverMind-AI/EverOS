@@ -74,7 +74,7 @@ uvx everos-mcp
 </details>
 
 <details>
-<summary><strong>Seçenek 3 · Python SDK veya HTTP API ile geliştirin</strong></summary>
+<summary><strong>Seçenek 3 · HTTP API veya Python SDK ile geliştirin</strong></summary>
 
 <br>
 
@@ -86,12 +86,31 @@ everos server start                 # http://127.0.0.1:8000 (/health) adresinde 
 ```
 
 ```python
-from everos import EverOS
+import time
+import httpx
 
-with EverOS(user_id="alice") as mem:
-    mem.add("I prefer a cabin temperature of 22°C.", flush=True)
-    print(mem.search("cabin temperature", method="keyword").format_context())
+API = "http://127.0.0.1:8000/api/v2/memory"
+scope = {"session_id": "demo-001", "app_id": "default", "project_id": "default"}
+
+with httpx.Client(timeout=60) as client:
+    client.post(f"{API}/add", json={
+        **scope,
+        "messages": [
+            {"sender_id": "alice", "role": "user", "timestamp": int(time.time() * 1000),
+             "content": "I prefer a cabin temperature of 22°C."},
+        ],
+    }).raise_for_status()
+    client.post(f"{API}/flush", json=scope).raise_for_status()
+    res = client.post(f"{API}/search", json={
+        "user_id": "alice", "app_id": "default", "project_id": "default",
+        "query": "cabin temperature", "method": "keyword", "top_k": 5,
+    }).raise_for_status().json()
+
+for ep in res["data"]["episodes"]:
+    print(f"[{ep['score']:.2f}] {ep['subject']}: {ep['summary']}")
 ```
+
+Üst düzey Python SDK (`from everos import EverOS`) için kaynaktan kurulum yapın ([Hızlı başlangıç →](../../QUICKSTART.md#1-install)).
 
 [Hızlı başlangıç →](../../QUICKSTART.md) · [Yapılandırma →](../../docs/configuration.md) · [API v2 referansı →](../../docs/api.md) · [Çok modlu (`everos[multimodal]`) →](../../docs/multimodal.md) · [Geçiş kılavuzu →](../../docs/migration-to-1.0.0.md)
 
