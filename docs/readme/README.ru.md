@@ -28,7 +28,7 @@
 
 <br>
 
-Вставьте это в **Claude Code, Codex, OpenClaw, Hermes, DeepSeek Harness, Kimi Code, OpenCode или WorkBuddy**:
+Вставьте это в **Claude Code, Codex, Cursor, OpenClaw, Hermes, DeepSeek Harness, Kimi Code, OpenCode или WorkBuddy**:
 
 ```text
 Follow https://raw.githubusercontent.com/EverMind-AI/EverOS/main/docs/agent-install.md
@@ -60,6 +60,9 @@ dsh plugin --profile web add @everos-ai/dsh-plugin
 
 # Hermes Agent (официальный каталог)
 hermes plugins install everos
+
+# VS Code и GitHub Copilot CLI
+copilot plugin install EverMind-AI/EverOS:plugins/agent-plugin
 
 # Claude Desktop или любой stdio MCP-клиент
 uvx everos-mcp
@@ -235,11 +238,11 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 ## Сценарии использования
 
-### Корпоративные сценарии
+### Создано командой EverMind
 
-Долговременная память для edge- и общих устройств — переговорных с распознаванием голоса, умных салонов авто, очков с видео от первого лица, AI PC и воплощённых роботов. Наш open-source эталонный стек **EverOS Voiceprint + Memory** объединяет локальную идентификацию голоса 3D-Speaker и опциональный [**Voice Isolator** (VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) — разделяющий наложенную речь при 0 дБ и выделяющий целевого говорящего на одном потоке CPU — с захватом эгоцентрического видео, межсессионным контекстом и изолированной памятью EverOS.
+Сквозные эталонные демо, созданные и поддерживаемые командой EverMind — переговорные с распознаванием голоса, умные салоны авто, очки с видео от первого лица, игровые AI PC и воплощённые роботы. Наш open-source эталонный стек **EverOS Voiceprint + Memory** объединяет локальную идентификацию голоса 3D-Speaker и опциональный [**Voice Isolator** (VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) — разделяющий наложенную речь при 0 дБ и выделяющий целевого говорящего на одном потоке CPU — с захватом эгоцентрического видео, междневным игровым и десктопным контекстом и изолированной памятью EverOS.
 
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v7.webp" alt="EverOS Voiceprint + Memory: локальная идентификация говорящего в связке с персональной памятью EverOS" width="100%"></picture></a>
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v9.webp" alt="EverOS Voiceprint + Memory: локальная идентификация говорящего в связке с персональной памятью EverOS" width="100%"></picture></a>
 
 [Код Voiceprint →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Voice Isolator A/B →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [Интерактив 5 сцен →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Интерактивная 3D-комната →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [API помощника на устройстве →](../../docs/device-assistant.md)
 
@@ -247,7 +250,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 <tr>
 <td width="50%" valign="top">
 
-<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v7.webp" alt="Умная кабина автомобиля" width="100%"></picture></a>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v9.webp" alt="Умная кабина автомобиля" width="100%"></picture></a>
 
 **Умная кабина автомобиля** · Локальный голосовой отпечаток с Voice Isolator выделяет водителя поверх перекрёстной речи пассажиров и автоматически восстанавливает климат и навигацию.
 
@@ -256,7 +259,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 </td>
 <td width="50%" valign="top">
 
-<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v7.webp" alt="Носимые устройства и умные очки" width="100%"></picture></a>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v9.webp" alt="Носимые устройства и умные очки" width="100%"></picture></a>
 
 **Носимые устройства и умные очки** · Видео от первого лица фиксирует знаки парковки и ориентиры, а спустя часы строит 3D AR-маршрут обратно к машине.
 
@@ -267,16 +270,16 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 <tr>
 <td width="50%" valign="top">
 
-<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v7.webp" alt="AI PC и ноутбуки" width="100%"></picture></a>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v9.webp" alt="AI PC и игровой ИИ-копилот" width="100%"></picture></a>
 
-**AI PC и ноутбуки** · Межсессионная память рабочего пространства на следующее утро открывает ваш последний слайд и открытые задачи.
+**AI PC и ноутбуки** · Междневная память игрового ИИ-копилота помнит вчерашние паттерны 2-й фазы босса и рабочие сборки, проецируя подсветку уязвимостей и подсказки уклонения в HUD сразу после входа в игру.
 
 [Онлайн-демо](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
 </td>
 <td width="50%" valign="top">
 
-<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v7.webp" alt="Воплощённый ИИ и роботы" width="100%"></picture></a>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v9.webp" alt="Воплощённый ИИ и роботы" width="100%"></picture></a>
 
 **Воплощённый ИИ и роботы** · Голосовой отпечаток, Voice Isolator и пространственная память различают каждого инженера в шумных лабораториях и помнят привычный лоток и траекторию передачи.
 
@@ -288,7 +291,9 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 [Интерактивная витрина 5 сцен →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Бенчмарк Voice Isolator →](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) · [Отдельный просмотр устройств →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [Видео 42 с →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
-### Проекты сообщества
+### Создано сообществом
+
+Open-source приложения и эксперименты от участников сообщества EverOS.
 
 <table>
 <tr>

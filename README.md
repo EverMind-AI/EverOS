@@ -28,7 +28,7 @@
 
 <br>
 
-Paste this into **Claude Code, Codex, OpenClaw, Hermes, DeepSeek Harness, Kimi Code, OpenCode, or WorkBuddy**:
+Paste this into **Claude Code, Codex, Cursor, OpenClaw, Hermes, DeepSeek Harness, Kimi Code, OpenCode, or WorkBuddy**:
 
 ```text
 Follow https://raw.githubusercontent.com/EverMind-AI/EverOS/main/docs/agent-install.md
@@ -60,6 +60,9 @@ dsh plugin --profile web add @everos-ai/dsh-plugin
 
 # Hermes Agent (official catalog)
 hermes plugins install everos
+
+# VS Code & GitHub Copilot CLI
+copilot plugin install EverMind-AI/EverOS:plugins/agent-plugin
 
 # Claude Desktop or any stdio MCP client
 uvx everos-mcp
@@ -235,9 +238,9 @@ Multimodal extras: `pip install 'everos[multimodal]'` (plus LibreOffice for Offi
 
 ## Use Cases
 
-### Enterprise Scenarios
+### Built by EverMind
 
-Persistent memory for edge and shared hardware — voiceprint meeting rooms, smart cockpits, egocentric smart glasses, AI gaming PCs, and embodied robots. Our open-source **EverOS Voiceprint + Memory** reference stack pairs local 3D-Speaker voiceprint identification and an optional [**Voice Isolator** (VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) — splitting 0 dB overlapping speech and locking target speakers on a single CPU thread — with first-person visual capture, cross-day gaming &amp; desktop context, and isolated EverOS memory.
+End-to-end reference demos built and maintained by the EverMind team — voiceprint meeting rooms, smart cockpits, egocentric smart glasses, AI gaming PCs, and embodied robots. Our open-source **EverOS Voiceprint + Memory** reference stack pairs local 3D-Speaker voiceprint identification and an optional [**Voice Isolator** (VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) — splitting 0 dB overlapping speech and locking target speakers on a single CPU thread — with first-person visual capture, cross-day gaming &amp; desktop context, and isolated EverOS memory.
 
 <a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v9.webp" alt="EverOS Voiceprint + Memory: local speaker identification paired with per-user EverOS memory" width="100%"></picture></a>
 
@@ -288,7 +291,9 @@ Persistent memory for edge and shared hardware — voiceprint meeting rooms, sma
 
 [Interactive 5-scene showcase →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Voice Isolator benchmark →](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) · [Standalone device view →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42s video →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
-### Community Projects
+### Built by the Community
+
+Open-source apps and experiments built by the EverOS community.
 
 <table>
 <tr>
