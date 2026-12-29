@@ -57,7 +57,7 @@ from ._connection import (
     prepare_rerank_headers,
 )
 from ._errors import backoff_sleep, transport_error
-from .protocol import RerankError, RerankResult, offset_chunk
+from .protocol import RerankError, RerankResult, offset_chunk, parse_score
 
 
 class DashScopeRerankProvider:
@@ -221,7 +221,7 @@ def _parse_dashscope_results(
             parsed.append(
                 RerankResult(
                     index=int(item["index"]),
-                    score=float(item["relevance_score"]),
+                    score=parse_score(item["relevance_score"]),
                 )
             )
         except (KeyError, TypeError, ValueError) as exc:
