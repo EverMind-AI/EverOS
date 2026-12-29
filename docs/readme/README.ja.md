@@ -73,6 +73,30 @@ uvx everos-mcp
 
 </details>
 
+<details>
+<summary><strong>方法 3 · Python SDK または HTTP API で構築する</strong></summary>
+
+<br>
+
+**Python 3.12+** と LLM API キー 1 つでローカルにセルフホスト可能（デフォルトは [OpenRouter](https://openrouter.ai/keys)。任意の OpenAI 互換プロバイダーや Ollama にも対応）。マネージド版は [`everos-cloud`](https://pypi.org/project/everos-cloud/) をご利用ください。
+
+```bash
+pip install everos && everos init   # ~/.everos/everos.toml の [llm] に api_key を設定
+everos server start                 # http://127.0.0.1:8000 (/health) で待機
+```
+
+```python
+from everos import EverOS
+
+with EverOS(user_id="alice") as mem:
+    mem.add("I prefer a cabin temperature of 22°C.", flush=True)
+    print(mem.search("cabin temperature", method="keyword").format_context())
+```
+
+[クイックスタート →](../../QUICKSTART.md) · [設定ガイド →](../../docs/configuration.md) · [API v2 リファレンス →](../../docs/api.md) · [マルチモーダル（`everos[multimodal]`）→](../../docs/multimodal.md) · [移行ガイド →](../../docs/migration-to-1.0.0.md)
+
+</details>
+
 <br>
 
 <table>
@@ -94,37 +118,23 @@ uvx everos-mcp
 
 ## なぜ EverOS なのか
 
-多くのメモリツールは、エージェントが学んだ内容をベクトルストアや Postgres データベース、あるいは専用 CLI 越しの仮想ファイルシステムに閉じ込めてしまいます。開いて確認することも、差分を見ることも、そのまま持ち出すこともできません。
-
-EverOS は永続メモリを **`~/.everos/` 内の本物の `.md` ファイル**として保存します — VS Code で確認し、Obsidian で閲覧し、Git でバージョン管理できます。派生の検索インデックスは SQLite の実行状態を保持したまま、いつでも `everos cascade rebuild` で再構築できます。
+`~/.everos/` 内の本物の `.md` ファイル — ベクトル DB のブラックボックスでも仮想ファイルシステムでもありません。VS Code で編集し、Obsidian で閲覧し、Git でバージョン管理でき、SQLite 状態を保ったままいつでも `everos cascade rebuild` で派生検索インデックスを再構築できます。
 
 ```text
 ~/.everos/
 ├── default_app/default_project/
-│   ├── users/<user_id>/
-│   │   ├── user.md                      # 継続的に更新されるユーザープロファイル
-│   │   └── episodes/
-│   │       └── episode-2026-12-20.md    # 日次の会話メモリ
-│   ├── agents/<agent_id>/
-│   │   └── skills/
-│   │       └── skill_<name>/SKILL.md    # 再利用可能なエージェントスキル
-│   └── knowledge/                       # 共有ナレッジ＆Wiki
-└── .index/                              # SQLite 状態 + 再構築可能な LanceDB インデックス
+│   ├── users/<user_id>/        # user.md プロファイル + episodes/*.md
+│   ├── agents/<agent_id>/      # 再利用可能な skills/*/SKILL.md
+│   └── knowledge/              # 共有ナレッジ＆Wiki
+└── .index/                     # SQLite 状態 + 再構築可能な LanceDB インデックス
 ```
-
-- **本当に自分の手元にあるファイル** — `.md` ファイルを編集すれば、接続されたすべてのエージェントに即座に反映されます。外部データベースサーバーは不要です（Postgres・MongoDB・Redis・Qdrant すべて不要）。
-- **ユーザーを覚え、エージェントを進化させる** — `user_id`・`app_id`・`project_id` でスコープを分けつつ、ユーザーの好み（`user.md`）を再利用可能なエージェントスキル（`SKILL.md`）や共有ナレッジからきれいに分離します。
-- **エージェント、ファイル、エッジハードウェアまで** — 31 のローカルエージェント、マルチモーダル入力（画像・PDF・音声・Office 文書）、さらに共有の物理デバイス（声紋会議室、コックピット、スマートグラス、AI PC、ロボット）まで横断して動作します。
-
-### EverOS と他ツールの比較
 
 | | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
 | :--- | :--- | :--- | :--- | :--- |
-| **データの正本** | **ディスク上の本物の `.md` ファイル**（`~/.everos/`、Git＆Obsidian ネイティブ） | 仮想 `viking://` FS（ローカル FS / S3 上の AGFS + ベクトルインデックス、`ov` CLI / Studio） | PostgreSQL（`pg0` または外部 Postgres / Oracle） | ベクトル DB（Qdrant / Chroma など、Cloud 版は Graph Memory 内蔵） |
-| **ライセンス** | **Apache-2.0** | AGPL-3.0 | MIT | Apache-2.0 |
-| **進化・蓄積する対象** | ユーザープロファイル + エピソード + **再利用可能な `SKILL.md`** + Wiki | リソース + L0/L1/L2 要約 + メモリ＆スキル | ファクト + 観察 + メンタルモデル | 抽出したユーザー／セッションのファクト |
-| **モダリティ＆デバイス** | テキスト + **画像・PDF・音声・Office + 声紋／エッジデバイス** | テキスト・ドキュメント・リポジトリ＆VLM リソース | 会話＆テキスト | 会話＆アプリ状態 |
-| **インフラ不要のローカルモード** | **対応**（ファイル + 組み込み SQLite＆LanceDB） | ローカルサーバー（Embedding + VLM が必要） | 組み込み `pg0` または Docker | 組み込みライブラリまたは Docker / Cloud |
+| **データの正本** | **ディスク上の本物の `.md` ファイル**（`~/.everos/`、Git＆Obsidian） | 仮想 `viking://` FS（`ov` CLI / Studio） | PostgreSQL（`pg0` / 外部 Postgres） | ベクトル DB（Qdrant / Chroma、Cloud 版 Graph） |
+| **進化・蓄積する対象** | ユーザープロファイル + エピソード + **`SKILL.md`** + Wiki | リソース + L0/L1/L2 要約 + スキル | ファクト + 観察 + メンタルモデル | ユーザー／セッションのファクト |
+| **モダリティ＆エッジ** | テキスト + **画像・PDF・音声・Office + 声紋／エッジデバイス** | テキスト・文書・リポジトリ＆VLM | 会話＆テキスト | 会話＆アプリ状態 |
+| **ローカル＆ライセンス** | **インフラ不要のローカル**（SQLite + LanceDB）· **Apache-2.0** | ローカルサーバー（Embedding + VLM）· AGPL-3.0 | 組み込み `pg0` / Docker · MIT | 組み込み / Docker · Apache-2.0 |
 
 [ストレージ構成 →](../../docs/storage_layout.md) · [メモリの仕組み →](../../docs/how-memory-works.md)
 
@@ -170,71 +180,6 @@ EverOS は永続メモリを **`~/.everos/` 内の本物の `.md` ファイル**
 <sub>* <code>gpt-4.1-mini</code> における <code>agentic</code> モード 3 回実行のベストスコア（全構成で最大 <strong>95.78%</strong>）。ローカル検索レイテンシ：中央値 <strong>0.27 s</strong>（<code>hybrid</code>）、<strong>6.7 s</strong>（<code>agentic</code>）。</sub>
 
 [ベンチマークの再現 →](../../benchmarks/README.md) · [LoCoMo 構成比較 →](../../benchmarks/locomo.md) · [スループット →](../../benchmarks/throughput.md)
-
-## EverOS で構築する
-
-**Python 3.12+** と LLM API キー 1 つでローカルにセルフホスト可能（デフォルトは [OpenRouter](https://openrouter.ai/keys)。任意の OpenAI 互換プロバイダーや Ollama にも対応）。マネージド版は [`everos-cloud`](https://pypi.org/project/everos-cloud/) をご利用ください。
-
-```bash
-pip install everos && everos init   # ~/.everos/everos.toml の [llm] に api_key を設定
-everos server start                 # http://127.0.0.1:8000 (/health) で待機
-```
-
-```python
-import time
-import httpx
-
-BASE = "http://127.0.0.1:8000/api/v2/memory"
-ts = int(time.time() * 1000)
-
-with httpx.Client(timeout=60) as client:
-    client.post(f"{BASE}/add", json={
-        "session_id": "demo-001", "app_id": "default", "project_id": "default",
-        "messages": [
-            {"sender_id": "alice", "role": "user", "timestamp": ts,
-              "content": "I prefer a cabin temperature of 22 degrees Celsius."},
-            {"sender_id": "alice", "role": "user", "timestamp": ts + 10_000,
-              "content": "Please remember that temperature for my next drive."},
-        ],
-    }).raise_for_status()
-
-    client.post(f"{BASE}/flush", json={
-        "session_id": "demo-001", "app_id": "default", "project_id": "default",
-    }).raise_for_status()
-
-    res = client.post(f"{BASE}/search", json={
-        "user_id": "alice", "app_id": "default", "project_id": "default",
-        "query": "cabin temperature", "method": "keyword", "top_k": 5,
-    }).raise_for_status().json()
-
-for ep in res["data"]["episodes"]:
-    print(f"[{ep['score']:.2f}] {ep['subject']}: {ep['summary']}")
-```
-
-<details>
-<summary>モデル設定・curl サンプル・マルチモーダルセットアップ</summary>
-
-<br>
-
-| セクション | 有効になる機能 | テンプレートのデフォルト |
-| --- | --- | --- |
-| `[llm]` | 書き込み、Markdown 保存、キーワード検索 | `openai/gpt-4.1-mini` (OpenRouter) |
-| `+ [embedding]` | ハイブリッド／ベクトル検索、リフレクション、スキル | `Qwen/Qwen3-Embedding-4B` (DeepInfra) |
-| `+ [rerank]` | Agentic 検索、Knowledge Wiki | `Qwen/Qwen3-Reranker-4B` (DeepInfra) |
-| `+ [multimodal]` | 画像、PDF、音声、Office ドキュメント | `google/gemini-3.8-flash` (OpenRouter) |
-
-```bash
-TS=$(($(date +%s)*1000))
-curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: application/json' -d '{"session_id":"demo-001","app_id":"default","project_id":"default","messages":[{"sender_id":"alice","role":"user","timestamp":'"$TS"',"content":"I prefer a cabin temperature of 22 degrees Celsius."}]}'
-curl -X POST http://127.0.0.1:8000/api/v2/memory/flush -H 'Content-Type: application/json' -d '{"session_id":"demo-001","app_id":"default","project_id":"default"}'
-curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: application/json' -d '{"user_id":"alice","app_id":"default","project_id":"default","query":"cabin temperature","method":"keyword","top_k":5}'
-```
-
-マルチモーダル拡張：`pip install 'everos[multimodal]'`（Office ファイルには LibreOffice も必要。詳細は [docs/multimodal.md](../../docs/multimodal.md) を参照）。
-
-</details>
-
-[クイックスタート →](../../QUICKSTART.md) · [API v2 リファレンス →](../../docs/api.md) · [マルチモーダル文書 →](../../docs/multimodal.md) · [移行ガイド →](../../docs/migration-to-1.0.0.md)
 
 ## ユースケース
 

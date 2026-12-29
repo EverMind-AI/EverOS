@@ -73,6 +73,30 @@ uvx everos-mcp
 
 </details>
 
+<details>
+<summary><strong>방법 3 · Python SDK 또는 HTTP API로 구축하기</strong></summary>
+
+<br>
+
+**Python 3.12+**와 LLM API 키 하나로 로컬에서 셀프 호스팅하거나(기본값은 [OpenRouter](https://openrouter.ai/keys), 모든 OpenAI 호환 제공자 및 Ollama 지원), [`everos-cloud`](https://pypi.org/project/everos-cloud/)를 사용하세요.
+
+```bash
+pip install everos && everos init   # ~/.everos/everos.toml의 [llm] 아래에 api_key 입력
+everos server start                 # http://127.0.0.1:8000 (/health)에서 수신 대기
+```
+
+```python
+from everos import EverOS
+
+with EverOS(user_id="alice") as mem:
+    mem.add("I prefer a cabin temperature of 22°C.", flush=True)
+    print(mem.search("cabin temperature", method="keyword").format_context())
+```
+
+[빠른 시작 →](../../QUICKSTART.md) · [설정 가이드 →](../../docs/configuration.md) · [API v2 레퍼런스 →](../../docs/api.md) · [멀티모달(`everos[multimodal]`) →](../../docs/multimodal.md) · [마이그레이션 가이드 →](../../docs/migration-to-1.0.0.md)
+
+</details>
+
 <br>
 
 <table>
@@ -94,37 +118,23 @@ uvx everos-mcp
 
 ## 왜 EverOS인가
 
-대부분의 메모리 도구는 에이전트가 알고 있는 내용을 벡터 스토어, Postgres 데이터베이스, 또는 전용 CLI 뒤에 숨겨진 가상 파일시스템 안에 가둡니다. 직접 열어보거나, diff로 비교하거나, 그대로 들고 나올 수 없습니다.
-
-EverOS는 영구 메모리를 **`~/.everos/` 아래의 실제 `.md` 파일**로 저장합니다 — VS Code에서 확인하고, Obsidian에서 탐색하고, Git으로 버전을 관리할 수 있으며, SQLite 런타임 상태를 유지한 채 언제든 `everos cascade rebuild`로 파생 검색 인덱스를 재구축할 수 있습니다.
+`~/.everos/` 아래의 실제 `.md` 파일 — 벡터 DB 블랙박스도, 가상 파일시스템도 아닙니다. VS Code에서 편집하고, Obsidian에서 탐색하며, Git으로 버전을 관리하고, SQLite 상태를 유지한 채 언제든 `everos cascade rebuild`로 파생 검색 인덱스를 재구축하세요.
 
 ```text
 ~/.everos/
 ├── default_app/default_project/
-│   ├── users/<user_id>/
-│   │   ├── user.md                      # 지속적으로 발전하는 사용자 프로필
-│   │   └── episodes/
-│   │       └── episode-2026-12-20.md    # 일별 대화 기억
-│   ├── agents/<agent_id>/
-│   │   └── skills/
-│   │       └── skill_<name>/SKILL.md    # 재사용 가능한 에이전트 스킬
-│   └── knowledge/                       # 공유 지식 및 위키
-└── .index/                              # SQLite 상태 + 재구축 가능한 LanceDB 인덱스
+│   ├── users/<user_id>/        # user.md 프로필 + episodes/*.md
+│   ├── agents/<agent_id>/      # 재사용 가능한 skills/*/SKILL.md
+│   └── knowledge/              # 공유 지식 및 위키
+└── .index/                     # SQLite 상태 + 재구축 가능한 LanceDB 인덱스
 ```
-
-- **온전히 내가 소유하는 파일** — `.md` 파일을 수정하면 연결된 모든 에이전트에 즉시 반영됩니다. 별도의 외부 데이터베이스 서버가 필요 없습니다(Postgres, MongoDB, Redis, Qdrant 불필요).
-- **사용자를 기억하고 에이전트를 진화시킴** — `user_id`, `app_id`, `project_id`로 범위를 깔끔하게 분리하면서 사용자 선호도(`user.md`)와 재사용 가능한 에이전트 스킬(`SKILL.md`), 공유 지식을 구분해 관리합니다.
-- **에이전트, 파일, 그리고 엣지 하드웨어까지** — 31개 로컬 에이전트, 멀티모달 입력(이미지, PDF, 오디오, Office 문서), 공유 물리 디바이스(성문 회의실, 스마트 콕핏, 스마트 글래스, AI PC, 로봇) 전반에서 동작합니다.
-
-### 다른 도구와 비교
 
 | | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
 | :--- | :--- | :--- | :--- | :--- |
-| **원본 저장소** | **디스크 위의 실제 `.md` 파일** (`~/.everos/`, Git &amp; Obsidian 네이티브) | 가상 `viking://` FS (로컬 FS / S3 위 AGFS + 벡터 인덱스; `ov` CLI / Studio) | PostgreSQL (`pg0` 또는 외부 Postgres / Oracle) | 벡터 DB (Qdrant / Chroma 등; Cloud에서 Graph Memory 기본 제공) |
-| **라이선스** | **Apache-2.0** | AGPL-3.0 | MIT | Apache-2.0 |
-| **진화하는 대상** | 사용자 프로필 + 에피소드 + **재사용 가능한 `SKILL.md`** + 위키 | 리소스 + L0/L1/L2 요약 + 메모리 &amp; 스킬 | 팩트 + 관찰 기록 + 멘탈 모델 | 추출된 사용자 / 세션 팩트 |
-| **모달리티 &amp; 디바이스** | 텍스트 + **이미지, PDF, 오디오, Office + 성문 / 엣지 디바이스** | 텍스트, 문서, 저장소 &amp; VLM 리소스 | 대화 &amp; 텍스트 | 대화 &amp; 앱 상태 |
-| **별도 인프라 없는 로컬 모드** | **지원** (파일 + 내장 SQLite &amp; LanceDB) | 로컬 서버 (Embedding + VLM 필수) | 내장 `pg0` 또는 Docker | 내장 라이브러리 또는 Docker / Cloud |
+| **원본 저장소** | **디스크 위의 실제 `.md` 파일** (`~/.everos/`, Git &amp; Obsidian) | 가상 `viking://` FS (`ov` CLI / Studio) | PostgreSQL (`pg0` / 외부 Postgres) | 벡터 DB (Qdrant / Chroma; Cloud Graph) |
+| **진화하는 대상** | 사용자 프로필 + 에피소드 + **`SKILL.md`** + 위키 | 리소스 + L0/L1/L2 요약 + 스킬 | 팩트 + 관찰 기록 + 멘탈 모델 | 사용자 / 세션 팩트 |
+| **모달리티 &amp; 엣지** | 텍스트 + **이미지, PDF, 오디오, Office + 성문 / 엣지 디바이스** | 텍스트, 문서, 저장소 &amp; VLM | 대화 &amp; 텍스트 | 대화 &amp; 앱 상태 |
+| **로컬 &amp; 라이선스** | **무인프라 로컬** (SQLite + LanceDB) · **Apache-2.0** | 로컬 서버 (Embedding + VLM) · AGPL-3.0 | 내장 `pg0` / Docker · MIT | 내장 / Docker · Apache-2.0 |
 
 [스토리지 구조 →](../../docs/storage_layout.md) · [메모리 동작 원리 →](../../docs/how-memory-works.md)
 
@@ -170,71 +180,6 @@ EverOS는 영구 메모리를 **`~/.everos/` 아래의 실제 `.md` 파일**로 
 <sub>* <code>gpt-4.1-mini</code> 기준 <code>agentic</code> 3회 실행 중 최고 점수(전체 구성 기준 최대 <strong>95.78%</strong>). 로컬 검색 지연 시간: 중앙값 <strong>0.27 s</strong>(<code>hybrid</code>), <strong>6.7 s</strong>(<code>agentic</code>).</sub>
 
 [벤치마크 재현 →](../../benchmarks/README.md) · [LoCoMo 구성 비교 →](../../benchmarks/locomo.md) · [처리량 →](../../benchmarks/throughput.md)
-
-## EverOS로 구축하기
-
-**Python 3.12+**와 LLM API 키 하나로 로컬에서 셀프 호스팅하거나(기본값은 [OpenRouter](https://openrouter.ai/keys), 모든 OpenAI 호환 제공자 및 Ollama 지원), [`everos-cloud`](https://pypi.org/project/everos-cloud/)를 사용하세요.
-
-```bash
-pip install everos && everos init   # ~/.everos/everos.toml의 [llm] 아래에 api_key 입력
-everos server start                 # http://127.0.0.1:8000 (/health)에서 수신 대기
-```
-
-```python
-import time
-import httpx
-
-BASE = "http://127.0.0.1:8000/api/v2/memory"
-ts = int(time.time() * 1000)
-
-with httpx.Client(timeout=60) as client:
-    client.post(f"{BASE}/add", json={
-        "session_id": "demo-001", "app_id": "default", "project_id": "default",
-        "messages": [
-            {"sender_id": "alice", "role": "user", "timestamp": ts,
-              "content": "I prefer a cabin temperature of 22 degrees Celsius."},
-            {"sender_id": "alice", "role": "user", "timestamp": ts + 10_000,
-              "content": "Please remember that temperature for my next drive."},
-        ],
-    }).raise_for_status()
-
-    client.post(f"{BASE}/flush", json={
-        "session_id": "demo-001", "app_id": "default", "project_id": "default",
-    }).raise_for_status()
-
-    res = client.post(f"{BASE}/search", json={
-        "user_id": "alice", "app_id": "default", "project_id": "default",
-        "query": "cabin temperature", "method": "keyword", "top_k": 5,
-    }).raise_for_status().json()
-
-for ep in res["data"]["episodes"]:
-    print(f"[{ep['score']:.2f}] {ep['subject']}: {ep['summary']}")
-```
-
-<details>
-<summary>모델 설정, curl 예제 및 멀티모달 설치</summary>
-
-<br>
-
-| 섹션 | 활성화되는 기능 | 템플릿 기본값 |
-| --- | --- | --- |
-| `[llm]` | 쓰기, Markdown 저장, 키워드 검색 | `openai/gpt-4.1-mini` (OpenRouter) |
-| `+ [embedding]` | 하이브리드/벡터 검색, 리플렉션, 스킬 | `Qwen/Qwen3-Embedding-4B` (DeepInfra) |
-| `+ [rerank]` | Agentic 검색, Knowledge Wiki | `Qwen/Qwen3-Reranker-4B` (DeepInfra) |
-| `+ [multimodal]` | 이미지, PDF, 오디오, Office 문서 | `google/gemini-3.8-flash` (OpenRouter) |
-
-```bash
-TS=$(($(date +%s)*1000))
-curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: application/json' -d '{"session_id":"demo-001","app_id":"default","project_id":"default","messages":[{"sender_id":"alice","role":"user","timestamp":'"$TS"',"content":"I prefer a cabin temperature of 22 degrees Celsius."}]}'
-curl -X POST http://127.0.0.1:8000/api/v2/memory/flush -H 'Content-Type: application/json' -d '{"session_id":"demo-001","app_id":"default","project_id":"default"}'
-curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: application/json' -d '{"user_id":"alice","app_id":"default","project_id":"default","query":"cabin temperature","method":"keyword","top_k":5}'
-```
-
-멀티모달 추가 패키지: `pip install 'everos[multimodal]'`(Office 파일에는 LibreOffice 필요, [docs/multimodal.md](../../docs/multimodal.md) 참고).
-
-</details>
-
-[빠른 시작 →](../../QUICKSTART.md) · [API v2 레퍼런스 →](../../docs/api.md) · [멀티모달 문서 →](../../docs/multimodal.md) · [마이그레이션 가이드 →](../../docs/migration-to-1.0.0.md)
 
 ## 활용 사례
 

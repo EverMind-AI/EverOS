@@ -73,6 +73,30 @@ uvx everos-mcp
 
 </details>
 
+<details>
+<summary><strong>Opção 3 · Desenvolva com o SDK Python ou a API HTTP</strong></summary>
+
+<br>
+
+Faça self-hosting localmente com **Python 3.12+** e uma chave de API de LLM (padrão [OpenRouter](https://openrouter.ai/keys); compatível com qualquer provedor compatível com OpenAI ou Ollama), ou use [`everos-cloud`](https://pypi.org/project/everos-cloud/).
+
+```bash
+pip install everos && everos init   # adicione sua api_key em [llm] no arquivo ~/.everos/everos.toml
+everos server start                 # escuta em http://127.0.0.1:8000 (/health)
+```
+
+```python
+from everos import EverOS
+
+with EverOS(user_id="alice") as mem:
+    mem.add("I prefer a cabin temperature of 22°C.", flush=True)
+    print(mem.search("cabin temperature", method="keyword").format_context())
+```
+
+[Início rápido →](../../QUICKSTART.md) · [Configuração →](../../docs/configuration.md) · [Referência da API v2 →](../../docs/api.md) · [Multimodal (`everos[multimodal]`) →](../../docs/multimodal.md) · [Guia de migração →](../../docs/migration-to-1.0.0.md)
+
+</details>
+
 <br>
 
 <table>
@@ -94,37 +118,23 @@ uvx everos-mcp
 
 ## Por Que o EverOS
 
-A maioria das ferramentas de memória prende o que seus agentes sabem dentro de um banco vetorial, um banco de dados Postgres ou um sistema de arquivos virtual por trás de uma CLI personalizada. Você não consegue abrir, fazer diff nem levar esses dados com você.
-
-O EverOS armazena a memória persistente como **arquivos `.md` reais em `~/.everos/`** — inspecione no VS Code, navegue no Obsidian, versione com o Git e reconstrua o índice de busca derivado a qualquer momento com `everos cascade rebuild`, preservando o estado de execução do SQLite.
+Arquivos `.md` reais em `~/.everos/` — não uma caixa-preta vetorial nem um sistema de arquivos virtual. Edite no VS Code, navegue no Obsidian, versione com Git e reconstrua o índice de busca derivado quando quiser com `everos cascade rebuild` preservando o estado do SQLite.
 
 ```text
 ~/.everos/
 ├── default_app/default_project/
-│   ├── users/<user_id>/
-│   │   ├── user.md                      # perfil de usuário em evolução
-│   │   └── episodes/
-│   │       └── episode-2026-12-20.md    # memórias diárias de conversas
-│   ├── agents/<agent_id>/
-│   │   └── skills/
-│   │       └── skill_<name>/SKILL.md    # habilidades reutilizáveis de agentes
-│   └── knowledge/                       # conhecimento compartilhado e wiki
-└── .index/                              # estado do SQLite + índice LanceDB reconstruível
+│   ├── users/<user_id>/        # perfil user.md + episodes/*.md
+│   ├── agents/<agent_id>/      # skills/*/SKILL.md reutilizáveis
+│   └── knowledge/              # conhecimento compartilhado e wiki
+└── .index/                     # estado do SQLite + índice LanceDB reconstruível
 ```
-
-- **Arquivos realmente seus** — edite um arquivo `.md` e todos os agentes conectados enxergam a atualização; zero servidores de banco de dados externos (sem necessidade de Postgres, MongoDB, Redis ou Qdrant).
-- **Lembra do usuário, evolui o agente** — mantém as preferências do usuário (`user.md`) separadas de forma limpa das habilidades reutilizáveis do agente (`SKILL.md`) e do conhecimento compartilhado, delimitados por `user_id`, `app_id` e `project_id`.
-- **Agentes, arquivos e hardware edge** — funciona em 31 agentes locais, entradas multimodais (imagens, PDFs, áudio, documentos do Office) e dispositivos físicos compartilhados (salas com impressão de voz, cockpits, óculos inteligentes, AI PCs, robôs).
-
-### Como o EverOS se Compara
 
 | | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
 | :--- | :--- | :--- | :--- | :--- |
-| **Fonte da verdade** | **Arquivos `.md` reais em disco** (`~/.everos/`, nativo para Git e Obsidian) | FS virtual `viking://` (AGFS sobre FS local / S3 + índice vetorial; `ov` CLI / Studio) | PostgreSQL (`pg0` ou Postgres / Oracle externo) | Banco vetorial (Qdrant / Chroma, etc.; Graph Memory integrado no Cloud) |
-| **Licença** | **Apache-2.0** | AGPL-3.0 | MIT | Apache-2.0 |
-| **O que evolui** | Perfil do usuário + episódios + **`SKILL.md` reutilizável** + wiki | Recursos + resumos L0/L1/L2 + memórias e habilidades | Fatos + observações + modelos mentais | Fatos extraídos do usuário / sessão |
-| **Modalidades e dispositivos** | Texto + **imagens, PDF, áudio, Office + impressão de voz / dispositivos edge** | Texto, documentos, repositórios e recursos VLM | Conversas e texto | Conversas e estado de aplicação |
-| **Modo local zero-infra** | **Sim** (arquivos + SQLite e LanceDB incorporados) | Servidor local (requer embedding + VLM) | `pg0` incorporado ou Docker | Biblioteca incorporada ou Docker / Cloud |
+| **Fonte da verdade** | **Arquivos `.md` reais em disco** (`~/.everos/`, Git e Obsidian) | FS virtual `viking://` (`ov` CLI / Studio) | PostgreSQL (`pg0` / Postgres externo) | Banco vetorial (Qdrant / Chroma; Cloud Graph) |
+| **O que evolui** | Perfil + episódios + **`SKILL.md`** + wiki | Recursos + resumos L0/L1/L2 + habilidades | Fatos + observações + modelos mentais | Fatos de usuário / sessão |
+| **Modalidades e edge** | Texto + **imagens, PDF, áudio, Office + impressão de voz / edge** | Texto, docs, repositórios e VLM | Conversas e texto | Conversas e estado de app |
+| **Local e licença** | **Local zero-infra** (SQLite + LanceDB) · **Apache-2.0** | Servidor local (embed + VLM) · AGPL-3.0 | `pg0` incorporado / Docker · MIT | Incorporada / Docker · Apache-2.0 |
 
 [Layout de armazenamento →](../../docs/storage_layout.md) · [Como a memória funciona →](../../docs/how-memory-works.md)
 
@@ -170,71 +180,6 @@ O EverOS armazena a memória persistente como **arquivos `.md` reais em `~/.ever
 <sub>* Melhor de três execuções <code>agentic</code> com <code>gpt-4.1-mini</code> (até <strong>95.78%</strong> entre as configurações). Latência de busca local: mediana de <strong>0.27 s</strong> (<code>hybrid</code>), <strong>6.7 s</strong> (<code>agentic</code>).</sub>
 
 [Reproduzir benchmarks →](../../benchmarks/README.md) · [Configurações do LoCoMo →](../../benchmarks/locomo.md) · [Throughput →](../../benchmarks/throughput.md)
-
-## Desenvolva com o EverOS
-
-Faça self-hosting localmente com **Python 3.12+** e uma chave de API de LLM (padrão [OpenRouter](https://openrouter.ai/keys); compatível com qualquer provedor compatível com OpenAI ou Ollama), ou use [`everos-cloud`](https://pypi.org/project/everos-cloud/).
-
-```bash
-pip install everos && everos init   # adicione sua api_key em [llm] no arquivo ~/.everos/everos.toml
-everos server start                 # escuta em http://127.0.0.1:8000 (/health)
-```
-
-```python
-import time
-import httpx
-
-BASE = "http://127.0.0.1:8000/api/v2/memory"
-ts = int(time.time() * 1000)
-
-with httpx.Client(timeout=60) as client:
-    client.post(f"{BASE}/add", json={
-        "session_id": "demo-001", "app_id": "default", "project_id": "default",
-        "messages": [
-            {"sender_id": "alice", "role": "user", "timestamp": ts,
-              "content": "I prefer a cabin temperature of 22 degrees Celsius."},
-            {"sender_id": "alice", "role": "user", "timestamp": ts + 10_000,
-              "content": "Please remember that temperature for my next drive."},
-        ],
-    }).raise_for_status()
-
-    client.post(f"{BASE}/flush", json={
-        "session_id": "demo-001", "app_id": "default", "project_id": "default",
-    }).raise_for_status()
-
-    res = client.post(f"{BASE}/search", json={
-        "user_id": "alice", "app_id": "default", "project_id": "default",
-        "query": "cabin temperature", "method": "keyword", "top_k": 5,
-    }).raise_for_status().json()
-
-for ep in res["data"]["episodes"]:
-    print(f"[{ep['score']:.2f}] {ep['subject']}: {ep['summary']}")
-```
-
-<details>
-<summary>Configuração de modelos, exemplo com curl e configuração multimodal</summary>
-
-<br>
-
-| Seção | Recursos liberados | Padrão do template |
-| --- | --- | --- |
-| `[llm]` | Gravações, armazenamento em Markdown, busca por palavras-chave | `openai/gpt-4.1-mini` (OpenRouter) |
-| `+ [embedding]` | Busca híbrida/vetorial, reflexão, habilidades | `Qwen/Qwen3-Embedding-4B` (DeepInfra) |
-| `+ [rerank]` | Busca agêntica, Knowledge Wiki | `Qwen/Qwen3-Reranker-4B` (DeepInfra) |
-| `+ [multimodal]` | Imagens, PDFs, áudio, documentos do Office | `google/gemini-3.8-flash` (OpenRouter) |
-
-```bash
-TS=$(($(date +%s)*1000))
-curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: application/json' -d '{"session_id":"demo-001","app_id":"default","project_id":"default","messages":[{"sender_id":"alice","role":"user","timestamp":'"$TS"',"content":"I prefer a cabin temperature of 22 degrees Celsius."}]}'
-curl -X POST http://127.0.0.1:8000/api/v2/memory/flush -H 'Content-Type: application/json' -d '{"session_id":"demo-001","app_id":"default","project_id":"default"}'
-curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: application/json' -d '{"user_id":"alice","app_id":"default","project_id":"default","query":"cabin temperature","method":"keyword","top_k":5}'
-```
-
-Extras multimodais: `pip install 'everos[multimodal]'` (mais LibreOffice para arquivos do Office; veja [docs/multimodal.md](../../docs/multimodal.md)).
-
-</details>
-
-[Início rápido →](../../QUICKSTART.md) · [Referência da API v2 →](../../docs/api.md) · [Documentação multimodal →](../../docs/multimodal.md) · [Guia de migração →](../../docs/migration-to-1.0.0.md)
 
 ## Casos de Uso
 
