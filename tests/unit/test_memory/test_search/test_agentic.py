@@ -476,6 +476,7 @@ async def test_cluster_scope_keeps_the_100_members_closest_to_the_query(
     async def embed(query: str) -> list[float]:
         return [0.1] * 4
 
+    llm = FakeLLMClient(responses=replies)
     result = await search_episodes_agentic(
         "find relevant episode",
         owner_id="alice",
@@ -494,11 +495,15 @@ async def test_cluster_scope_keeps_the_100_members_closest_to_the_query(
         ),
         embed_query_fn=embed,
         reranker=Reranker(),
-        llm=FakeLLMClient(responses=replies),
-        top_k=5,
+        llm=llm,
+        top_k=15,
     )
 
-    assert len(result) == 5 and result[0].id == records[-1].ref.id
+    # The 10 episodes shown to the LLM must not cap the returned ranking.
+    assert str(llm.calls[0].messages).count("body ep_") == 10
+    ids = {record.item.episode: record.ref.id for record in records}
+    expected = sorted(batches[-1], key=lambda text: text != target)
+    assert [item.id for item in result] == [ids[text] for text in expected[:15]]
     assert len(batches) == (1 if sufficient else 2)
     assert sorted(batches[0]) == sorted(r.item.episode for r in best_first[:100])
     if not sufficient:
