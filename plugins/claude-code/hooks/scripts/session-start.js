@@ -2,7 +2,7 @@
 import path from "node:path";
 import { runHook } from "./lib/hook-io.js";
 import { ensureEveros } from "./lib/provision.js";
-import { resolveIdentity } from "./lib/identity.js";
+import { resolveIdentity, sanitizeId } from "./lib/identity.js";
 import { createClient, deadline } from "./lib/everos.js";
 import { claimWarning, markFlushed, pendingFlushes, readState } from "./lib/state.js";
 import { isLoopback } from "./lib/config.js";
@@ -53,7 +53,7 @@ async function sweepAbandoned(config, cwd, debug) {
       .flush(
         // The recorded project, not this session's: the abandoned session may
         // have belonged to a different repository.
-        { session_id: sessionId, app_id: identity.appId, project_id: projectId ?? identity.projectId },
+        { session_id: sanitizeId(sessionId, "unknown"), app_id: identity.appId, project_id: projectId ?? identity.projectId },
         deadline(FLUSH_DISPATCH_MS),
       )
       .then(() => ({ sessionId, sealed: true }))
