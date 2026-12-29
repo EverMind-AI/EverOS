@@ -13,7 +13,10 @@ Design details: [`docs/DESIGN_DOC.md`](./docs/DESIGN_DOC.md) · build/test/relea
 ## Install
 
 ```bash
-hermes plugins install EverMind-AI/EverOS/plugins/hermes    # → $HERMES_HOME/plugins/everos/
+hermes plugins install everos                        # curated Hermes catalog (recommended)
+# Or install directly from a monorepo branch:
+# hermes plugins install EverMind-AI/EverOS/plugins/hermes
+
 hermes memory setup                                  # pick "everos"; answer the prompts
 hermes memory status                                 # verify: provider active, EverOS healthy
 ```
@@ -27,8 +30,7 @@ variables (`PATH`, `HOME`, Windows `USERPROFILE`/`HOMEDRIVE`/`HOMEPATH`/`SYSTEMR
 settings, with agent mode and the configured API port enforced. Hermes provider
 keys and other unrelated environment variables are not forwarded.
 
-**Updating:** subfolder installs can't use `hermes plugins update` — re-run the
-install command above.
+**Updating:** catalog installs update via `hermes plugins update everos` (subfolder installs must re-run `hermes plugins install EverMind-AI/EverOS/plugins/hermes`).
 
 ## Configuration (`$HERMES_HOME/everos.json`, written by `hermes memory setup`)
 
@@ -43,12 +45,15 @@ install command above.
 
 ## What data leaves the device
 
-The provider talks only to your local EverOS (`127.0.0.1`). EverOS itself sends
-conversation text (each completed turn, including tool calls/results; built-in
-memory edits; delegation summaries) to **the LLM and embedding providers you
-configured in EverOS** for extraction — cloud services unless you point EverOS
-at local models. Nothing else leaves the machine; the memory store
-(Markdown/SQLite/LanceDB) is local.
+By default the provider talks only to your local EverOS endpoint
+(`http://127.0.0.1:8000`, configurable via `base_url` in `$HERMES_HOME/everos.json`).
+It sends recall queries, completed conversation turns (including inline image
+data or image URLs, tool calls, and tool results), built-in memory
+additions/replacements, and delegation summaries to that EverOS endpoint. EverOS
+then forwards extracted content to **the LLM and embedding providers you
+configured in EverOS** (cloud services unless you point EverOS at local models).
+Nothing else leaves the machine; the memory store (Markdown/SQLite/LanceDB) is
+local.
 
 ## License
 
