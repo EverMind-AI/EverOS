@@ -27,6 +27,7 @@ def _load_module():
     ("paths", "expect_doc_contracts", "expect_memtrace"),
     [
         (["README.md", "README.zh-CN.md", "docs/readme/README.ja.md"], True, False),
+        (["QUICKSTART.md"], True, False),
         (["docs/api.md", "docs/configuration.md"], True, False),
         (["benchmarks/README.md", "benchmarks/locomo.md"], True, False),
         (["examples/langfuse/README.md", "examples/langfuse/demo.py"], True, False),
@@ -91,6 +92,7 @@ def test_non_core_pull_requests_skip_heavy_core_jobs(
         (["uv.lock"], True),
         ([".github/workflows/ci.yml"], True),
         (["scripts/ci_changes.py"], True),
+        (["tests/e2e/conftest.py"], True),
         (["tests/integration/test_milvus_remote.py"], True),
     ],
 )
@@ -138,6 +140,10 @@ def test_push_to_main_runs_full_matrix_for_core_and_skips_for_docs() -> None:
     assert docs_push.milvus is False
     assert docs_push.py313 is False
     assert docs_push.doc_contracts is True
+
+    quickstart_push = mod.classify_changes(["QUICKSTART.md"], event="push")
+    assert quickstart_push.core is False
+    assert quickstart_push.doc_contracts is True
 
 
 @pytest.mark.parametrize("event", ["schedule", "workflow_dispatch"])

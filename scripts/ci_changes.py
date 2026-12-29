@@ -85,6 +85,7 @@ _MILVUS_EXACT_OR_GLOBS = (
     "pyproject.toml",
     "scripts/ci_changes.py",
     "tests/conftest.py",
+    "tests/e2e/conftest.py",
     "tests/e2e/test_get_endpoint_e2e.py",
     "tests/integration/test_milvus*",
     "tests/unit/test_infra/test_index_contract.py",
@@ -158,14 +159,19 @@ def is_milvus_relevant_path(raw_path: str) -> bool:
     return any(fnmatch(path, pattern) for pattern in _MILVUS_EXACT_OR_GLOBS)
 
 
+_DOC_CONTRACT_ROOT_EXCLUDES = frozenset(
+    {"CHANGELOG.md", "CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md"}
+)
+
+
 def is_doc_contract_path(raw_path: str) -> bool:
-    """Return True when a non-core doc file is checked by fast unit contracts."""
+    """Return True when a non-core doc file is checked by fast doc contracts."""
     path = _normalize(raw_path)
     if not path.endswith(".md"):
         return False
-    return path in {"README.md", "README.zh-CN.md"} or path.startswith(
-        ("docs/", "examples/", "benchmarks/")
-    )
+    if "/" not in path:
+        return path not in _DOC_CONTRACT_ROOT_EXCLUDES
+    return path.startswith(("docs/", "examples/", "benchmarks/", "deploy/", "scripts/"))
 
 
 def classify_changes(

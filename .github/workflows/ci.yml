@@ -13,15 +13,14 @@ on:
     - cron: "17 4 * * *"
   workflow_dispatch:
 
-# Cancel superseded PR runs immediately to keep runners free; let main pushes,
-# nightly runs, and manual dispatches finish intact.
+# Cancel superseded PR runs immediately to keep runners free; give each main
+# push, nightly run, and manual dispatch its own group so queued runs cannot
+# displace each other.
 concurrency:
   group: >-
     ci-${{
-      github.event_name == 'schedule' && format('schedule-{0}', github.run_id) ||
-      github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) ||
-      github.event.pull_request.number ||
-      github.ref
+      github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) ||
+      format('{0}-{1}', github.event_name, github.run_id)
     }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -105,10 +104,16 @@ jobs:
           tests/unit/test_config/test_documented_model_configs.py
           tests/unit/test_benchmark_headline_definition.py
           tests/unit/test_component/test_llm/test_multimodal_routes.py
+          tests/integration/test_named_llm_providers.py
+          tests/integration/test_named_rerank_provider.py
+          tests/integration/test_provider_presets.py
 
       - name: Fast memtrace example tests (non-core changes)
         if: needs.changes.outputs.core != 'true' && needs.changes.outputs.memtrace == 'true'
-        run: uv run --frozen pytest -q tests/unit/test_memtrace_example
+        run: >-
+          uv run --frozen pytest -q
+          tests/unit/test_memtrace_example
+          tests/unit/test_infra/test_memtrace_regressions.py
 
   unit:
     name: unit tests
