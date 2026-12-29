@@ -28,7 +28,7 @@
 
 <br>
 
-これを **Claude Code、Codex、OpenClaw、Hermes、DeepSeek Harness、Kimi Code、OpenCode、WorkBuddy** に貼り付けてください：
+これを **Claude Code、Codex、Cursor、OpenClaw、Hermes、DeepSeek Harness、Kimi Code、OpenCode、WorkBuddy** に貼り付けてください：
 
 ```text
 Follow https://raw.githubusercontent.com/EverMind-AI/EverOS/main/docs/agent-install.md
@@ -60,6 +60,9 @@ dsh plugin --profile web add @everos-ai/dsh-plugin
 
 # Hermes Agent（公式カタログ）
 hermes plugins install everos
+
+# VS Code & GitHub Copilot CLI
+copilot plugin install EverMind-AI/EverOS:plugins/agent-plugin
 
 # Claude Desktop または任意の stdio MCP クライアント
 uvx everos-mcp
@@ -235,11 +238,11 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 ## ユースケース
 
-### エンタープライズ向けシナリオ
+### EverMind 公式リファレンス
 
-声紋会議室、スマートコックピット、一人称スマートグラス、AI PC、エンボディードロボット向けのエッジ永続メモリ。オープンソースの **EverOS Voiceprint + Memory** リファレンススタックは、ローカル 3D-Speaker 話者識別とオプションの [**Voice Isolator**（VoxLock）](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation)（単一 CPU スレッドで 0 dB 重複発話を分離し対象話者をロック）を、一人称映像キャプチャ・セッション横断ワークスペース文脈・隔離された EverOS メモリと連携させます。
+EverMind チームがエンドツーエンドで構築・保守する公式リファレンスデモ — 声紋会議室、スマートコックピット、一人称スマートグラス、AI ゲーミング PC、エンボディードロボット。オープンソースの **EverOS Voiceprint + Memory** リファレンススタックは、ローカル 3D-Speaker 話者識別とオプションの [**Voice Isolator**（VoxLock）](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation)（単一 CPU スレッドで 0 dB 重複発話を分離し対象話者をロック）を、一人称映像キャプチャ・日をまたぐゲーム＆デスクトップ文脈・隔離された EverOS メモリと連携させます。
 
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v7.webp" alt="EverOS Voiceprint + Memory：ローカル話者識別とユーザー別 EverOS メモリの連携" width="100%"></picture></a>
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v9.webp" alt="EverOS Voiceprint + Memory：ローカル話者識別とユーザー別 EverOS メモリの連携" width="100%"></picture></a>
 
 [Voiceprint コード →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Voice Isolator A/B →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [5 シーン体験デモ →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [ライブ 3D ルーム →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [デバイスアシスタント API →](../../docs/device-assistant.md)
 
@@ -247,7 +250,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 <tr>
 <td width="50%" valign="top">
 
-<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v7.webp" alt="スマートコックピット" width="100%"></picture></a>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v9.webp" alt="スマートコックピット" width="100%"></picture></a>
 
 **スマートコックピット** · ローカル声紋＋Voice Isolator が同乗者の割り込み音声からドライバーを正確にロックし、空調やナビ設定を自動で復元します。
 
@@ -256,7 +259,7 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 </td>
 <td width="50%" valign="top">
 
-<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v7.webp" alt="ウェアラブル＆スマートグラス" width="100%"></picture></a>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v9.webp" alt="ウェアラブル＆スマートグラス" width="100%"></picture></a>
 
 **ウェアラブル＆スマートグラス** · 一人称映像で駐車標識や視覚的手がかりを記録し、数時間後に 3D AR 経路を想起します。
 
@@ -267,16 +270,16 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 <tr>
 <td width="50%" valign="top">
 
-<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v7.webp" alt="AI PC＆ノート PC" width="100%"></picture></a>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v9.webp" alt="AI PC＆ゲーミングコパイロット" width="100%"></picture></a>
 
-**AI PC＆ノート PC** · セッション横断ワークスペースメモリで、翌朝も作業中のスライドと未完了タスクを即座に再開します。
+**AI PC＆ノート PC** · 日をまたぐゲーミング AI コパイロット記憶が昨夜のボス第 2 フェーズの予兆と有効装備を覚え、再ログイン直後に弱点ロックと側面回避 HUD ガイドを投影します。
 
 [ライブデモ](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
 </td>
 <td width="50%" valign="top">
 
-<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v7.webp" alt="エンボディード AI＆ロボット" width="100%"></picture></a>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v9.webp" alt="エンボディード AI＆ロボット" width="100%"></picture></a>
 
 **エンボディード AI＆ロボット** · 声紋識別・Voice Isolator・空間メモリにより、騒音下の現場でも各エンジニアを識別して好みの受け渡しトレイと動作経路を呼び出します。
 
@@ -288,7 +291,9 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 [5 シーン・インタラクティブ体験 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Voice Isolator ベンチマーク →](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) · [単独デバイスビュー →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42 秒デモ動画 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
-### コミュニティプロジェクト
+### コミュニティによる制作
+
+EverOS コミュニティの開発者が構築・公開しているオープンソースアプリと実験プロジェクトです。
 
 <table>
 <tr>

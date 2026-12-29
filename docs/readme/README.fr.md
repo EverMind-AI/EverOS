@@ -28,7 +28,7 @@
 
 <br>
 
-Collez ceci dans **Claude Code, Codex, OpenClaw, Hermes, DeepSeek Harness, Kimi Code, OpenCode ou WorkBuddy** :
+Collez ceci dans **Claude Code, Codex, Cursor, OpenClaw, Hermes, DeepSeek Harness, Kimi Code, OpenCode ou WorkBuddy** :
 
 ```text
 Follow https://raw.githubusercontent.com/EverMind-AI/EverOS/main/docs/agent-install.md
@@ -60,6 +60,9 @@ dsh plugin --profile web add @everos-ai/dsh-plugin
 
 # Hermes Agent (catalogue officiel)
 hermes plugins install everos
+
+# VS Code et GitHub Copilot CLI
+copilot plugin install EverMind-AI/EverOS:plugins/agent-plugin
 
 # Claude Desktop ou tout client MCP stdio
 uvx everos-mcp
@@ -235,11 +238,11 @@ Options multimodales : `pip install 'everos[multimodal]'` (plus LibreOffice pour
 
 ## Cas d'usage
 
-### Scénarios d'entreprise
+### Créé par EverMind
 
-Mémoire persistante pour le matériel edge et partagé — salles de réunion à empreinte vocale, cockpits intelligents, lunettes vidéo à la première personne, PC IA et robots incarnés. Notre pile de référence open source **EverOS Voiceprint + Memory** associe identification vocale locale 3D-Speaker et un [**Voice Isolator** optionnel (VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) — qui sépare les voix superposées à 0 dB et verrouille le locuteur cible sur un seul thread CPU — à la capture visuelle égocentrique, au contexte inter-sessions et à une mémoire EverOS isolée.
+Démos de référence de bout en bout conçues et maintenues par l'équipe EverMind — salles de réunion à empreinte vocale, cockpits intelligents, lunettes vidéo à la première personne, PC gaming IA et robots incarnés. Notre pile de référence open source **EverOS Voiceprint + Memory** associe identification vocale locale 3D-Speaker et un [**Voice Isolator** optionnel (VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) — qui sépare les voix superposées à 0 dB et verrouille le locuteur cible sur un seul thread CPU — à la capture visuelle égocentrique, au contexte gaming et bureau sur plusieurs jours, et à une mémoire EverOS isolée.
 
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v7.webp" alt="EverOS Voiceprint + Memory : identification locale des locuteurs associée à une mémoire EverOS par utilisateur" width="100%"></picture></a>
+<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v9.webp" alt="EverOS Voiceprint + Memory : identification locale des locuteurs associée à une mémoire EverOS par utilisateur" width="100%"></picture></a>
 
 [Code Voiceprint →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Voice Isolator A/B →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [Vitrine 5 scènes →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Salle 3D interactive →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [API d'assistant d'appareil →](../../docs/device-assistant.md)
 
@@ -247,7 +250,7 @@ Mémoire persistante pour le matériel edge et partagé — salles de réunion �
 <tr>
 <td width="50%" valign="top">
 
-<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v7.webp" alt="Cockpit intelligent" width="100%"></picture></a>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v9.webp" alt="Cockpit intelligent" width="100%"></picture></a>
 
 **Cockpit intelligent** · Empreinte vocale locale et Voice Isolator verrouillent chaque conducteur malgré la diaphonie passager et restaurent climatisation et navigation automatiquement.
 
@@ -256,7 +259,7 @@ Mémoire persistante pour le matériel edge et partagé — salles de réunion �
 </td>
 <td width="50%" valign="top">
 
-<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v7.webp" alt="Wearables et lunettes connectées" width="100%"></picture></a>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v9.webp" alt="Wearables et lunettes connectées" width="100%"></picture></a>
 
 **Wearables et lunettes connectées** · La vidéo égocentrique capture panneaux de parking et repères visuels, puis projette l'itinéraire AR 3D des heures plus tard.
 
@@ -267,16 +270,16 @@ Mémoire persistante pour le matériel edge et partagé — salles de réunion �
 <tr>
 <td width="50%" valign="top">
 
-<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v7.webp" alt="PC IA et ordinateurs portables" width="100%"></picture></a>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v9.webp" alt="PC IA et copilote gaming" width="100%"></picture></a>
 
-**PC IA et ordinateurs portables** · La mémoire inter-sessions reprend votre diapositive active et vos tâches en cours le lendemain matin.
+**PC IA et ordinateurs portables** · La mémoire de copilote gaming retient les schémas de phase 2 du boss et vos équipements efficaces de la veille, puis projette verrouillages de points faibles et repères d'esquive HUD dès votre reconnexion.
 
 [Démo en direct](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
 </td>
 <td width="50%" valign="top">
 
-<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v6.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v7.webp" alt="IA incarnée et robots" width="100%"></picture></a>
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v9.webp" alt="IA incarnée et robots" width="100%"></picture></a>
 
 **IA incarnée et robots** · Empreinte vocale, Voice Isolator et mémoire spatiale identifient chaque ingénieur en atelier bruyant et rappellent son plateau et sa trajectoire préférés.
 
@@ -288,7 +291,9 @@ Mémoire persistante pour le matériel edge et partagé — salles de réunion �
 
 [Vitrine interactive 5 scènes →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Benchmark Voice Isolator →](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) · [Vue appareils autonome →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [Vidéo de 42 s →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
-### Projets de la communauté
+### Créé par la communauté
+
+Applications et expérimentations open source créées par la communauté EverOS.
 
 <table>
 <tr>

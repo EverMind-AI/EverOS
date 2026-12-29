@@ -28,7 +28,7 @@
 
 <br>
 
-把下面这段话直接发给 **Claude Code、Codex、OpenClaw、Hermes、DeepSeek Harness、Kimi Code、OpenCode 或 WorkBuddy**：
+把下面这段话直接发给 **Claude Code、Codex、Cursor、OpenClaw、Hermes、DeepSeek Harness、Kimi Code、OpenCode 或 WorkBuddy**：
 
 ```text
 Follow https://raw.githubusercontent.com/EverMind-AI/EverOS/main/docs/agent-install.md
@@ -60,6 +60,9 @@ dsh plugin --profile web add @everos-ai/dsh-plugin
 
 # Hermes Agent（官方插件目录）
 hermes plugins install everos
+
+# VS Code 与 GitHub Copilot CLI
+copilot plugin install EverMind-AI/EverOS:plugins/agent-plugin
 
 # Claude Desktop 或任意 stdio MCP 客户端
 uvx everos-mcp
@@ -258,9 +261,9 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 
 ## 应用场景
 
-### 企业级落地场景
+### EverMind 官方打造
 
-面向声纹会议室、智能座舱、第一视角智能眼镜、AI 游戏电脑与具身机械臂的端侧持久化记忆。我们已开源端到端 **EverOS 声纹识别 + 记忆** 参考实现，将本地 3D-Speaker 声纹识别与可选的 [**Voice Isolator（VoxLock 抗叠音与目标人声隔离）**](https://github.com/cyfyifanchen/EverOS-VoicePrint#voice-isolator--抗叠音与目标人声隔离)——单核 CPU 即可拆分 0 dB 重叠人声并锁定目标说话人——结合第一视角视频捕获与跨天游戏/桌面情景记忆，接入隔离式 EverOS 记忆空间。
+由 EverMind 团队亲手打磨与维护的端到端参考实现——覆盖声纹会议室、智能座舱、第一视角智能眼镜、AI 游戏电脑与具身机械臂。我们已开源端到端 **EverOS 声纹识别 + 记忆** 参考栈，将本地 3D-Speaker 声纹识别与可选的 [**Voice Isolator（VoxLock 抗叠音与目标人声隔离）**](https://github.com/cyfyifanchen/EverOS-VoicePrint#voice-isolator--抗叠音与目标人声隔离)——单核 CPU 即可拆分 0 dB 重叠人声并锁定目标说话人——结合第一视角视频捕获与跨天游戏/桌面情景记忆，接入隔离式 EverOS 记忆空间。
 
 <a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-zh-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-zh-v9.webp" alt="EverOS 声纹识别 + 记忆：本地多人声纹识别与独立记忆绑定" width="100%"></picture></a>
 
@@ -312,6 +315,8 @@ curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: applic
 [五场景在线体验 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#release) · [Voice Isolator 实测基准 →](https://github.com/cyfyifanchen/EverOS-VoicePrint#voice-isolator--抗叠音与目标人声隔离) · [独立四设备视图 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42 秒演示视频 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 ### 社区项目
+
+由 EverOS 社区开发者独立构建与分享的开源项目与实验。
 
 <table>
 <tr>
