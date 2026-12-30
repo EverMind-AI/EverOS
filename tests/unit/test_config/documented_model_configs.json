@@ -3,6 +3,7 @@
   "defaults": {
     "budgets/boundary_detection/hard_msg_limit": 500,
     "budgets/boundary_detection/hard_token_limit": 65536,
+    "budgets/boundary_detection/per_document_episodes": false,
     "budgets/boundary_detection/strategy": "batch",
     "budgets/decider/api_key": null,
     "budgets/decider/base_url": null,

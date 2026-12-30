@@ -236,6 +236,23 @@ class BoundaryDetection:
         result = await self._segment_or_quarantine(
             session, merged, buffered=buffered, mode=mode, is_final=is_final
         )
+        if not self._settings.per_document_episodes and len(result.cells) == 1:
+            cell_ids = set(result.message_ids[0])
+            cell_messages = [m for m in merged if m.message_id in cell_ids]
+            if len(cell_messages) > 1:
+                doc_count = _count_document_like_messages(cell_messages)
+                if doc_count >= 2:
+                    logger.warning(
+                        "boundary_multi_document_collapsed",
+                        session_id=session.session_id,
+                        document_messages=doc_count,
+                        total_messages=len(cell_messages),
+                        cells=len(result.cells),
+                        hint=(
+                            "Set [boundary_detection] per_document_episodes = true "
+                            "or submit one document per session_id."
+                        ),
+                    )
         detection["detection_performed"] = True
         detection["model_result"] = {
             "cell_message_ids": result.message_ids,
@@ -312,7 +329,9 @@ class BoundaryDetection:
         other error is infrastructure and propagates uncounted.
         """
         try:
-            if self._settings.strategy == "step":
+            if self._settings.per_document_episodes:
+                result = self._segment_per_document(merged)
+            elif self._settings.strategy == "step":
                 result = await self._segment_step(
                     merged, buffered=buffered, mode=mode, is_final=is_final
                 )
@@ -325,6 +344,15 @@ class BoundaryDetection:
             raise
         self._quarantine.reset(session)
         return result
+
+    def _segment_per_document(self, merged: list[CanonicalMessage]) -> Segmentation:
+        """Cut every message into its own memcell without calling the boundary LLM."""
+        items = [to_conversation_item(m) for m in merged]
+        return apply_cuts(
+            merged,
+            items,
+            Cuts(ends=list(range(1, len(merged) + 1)), tail_start=len(merged)),
+        )
 
     async def _segment_batch(
         self, merged: list[CanonicalMessage], *, mode: Mode, is_final: bool
@@ -536,6 +564,18 @@ def _joined(
 
 def _mint_memcell_id() -> str:
     return f"mc_{uuid.uuid4().hex[:12]}"
+
+
+def _count_document_like_messages(messages: Sequence[CanonicalMessage]) -> int:
+    """Count messages that look like standalone documents."""
+    count = 0
+    for m in messages:
+        if any(item.get("type") != "text" for item in m.content_items) or (
+            m.role == "user"
+            and (len(m.text) >= 1000 or m.text.lstrip().startswith("# "))
+        ):
+            count += 1
+    return count
 
 
 def _empty_outcome(
