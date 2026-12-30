@@ -20,7 +20,7 @@ import json
 import os
 import re
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from types import TracebackType
 from typing import Any, Literal
 from urllib.parse import urlsplit
@@ -189,6 +189,15 @@ def _normalize_content_parts(parts: Sequence[Any]) -> list[dict[str, Any]]:
     return out
 
 
+def _message_items(value: Any) -> Sequence[Any]:
+    """Snapshot one-shot OpenAI content parts and tool calls once."""
+    if isinstance(value, (str, bytes, bytearray, Mapping)):
+        return ()
+    if isinstance(value, Sequence):
+        return value
+    return list(value) if isinstance(value, Iterable) else ()
+
+
 def _normalize_messages(
     content: str | Sequence[Any],
     *,
@@ -232,14 +241,8 @@ def _normalize_messages(
                 f"unsupported message role {msg_role!r} at index {idx}; "
                 "expected 'user', 'assistant', or 'tool'"
             )
-        raw_tool_calls = _msg_get(raw, "tool_calls")
-        tool_calls = (
-            _normalize_tool_calls(raw_tool_calls)
-            if isinstance(raw_tool_calls, Sequence)
-            and not isinstance(raw_tool_calls, (str, bytes))
-            and len(raw_tool_calls) > 0
-            else None
-        )
+        raw_tool_calls = _message_items(_msg_get(raw, "tool_calls"))
+        tool_calls = _normalize_tool_calls(raw_tool_calls) if raw_tool_calls else None
         tool_call_id = _msg_get(raw, "tool_call_id")
         if msg_role == "tool" and not tool_call_id:
             raise ValueError(
@@ -252,15 +255,10 @@ def _normalize_messages(
         if isinstance(raw_content, str):
             msg_content = raw_content
             has_content = bool(raw_content.strip())
-        elif isinstance(raw_content, Sequence) and not isinstance(
-            raw_content, (bytes, bytearray)
-        ):
-            parts = _normalize_content_parts(raw_content)
+        else:
+            parts = _normalize_content_parts(_message_items(raw_content))
             msg_content = parts
             has_content = bool(parts)
-        else:
-            msg_content = ""
-            has_content = False
 
         # Keep assistant rows carrying tool_calls (OpenAI sets content=None)
         # and linked tool result rows even when their text body is empty.

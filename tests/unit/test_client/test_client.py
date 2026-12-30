@@ -518,6 +518,36 @@ def test_search_result_format_context_edge_cases_and_agent_tracks() -> None:
     assert "Fix lock — Use everos cascade rebuild" in ctx_all
 
 
+async def test_add_preserves_one_shot_parts_and_tool_calls() -> None:
+    """Iterables allowed by OpenAI must retain both sides of a tool call."""
+    application = make_application()
+    transport = httpx.ASGITransport(app=create_app(application=application))
+    parts = [{"type": "text", "text": "Read disk usage"}]
+    calls = [
+        {"id": "c1", "type": "function", "function": {"name": "df", "arguments": "{}"}}
+    ]
+    async with (
+        httpx.AsyncClient(transport=transport, base_url="http://testserver") as raw,
+        AsyncEverOS(user_id="alice", http_client=raw) as mem,
+    ):
+        result = await mem.add(
+            [
+                {"role": "assistant", "content": None, "tool_calls": iter(())},
+                {"role": "assistant", "content": None, "tool_calls": {"id": "bad"}},
+                {"role": "user", "content": iter(parts)},
+                {"role": "assistant", "content": None, "tool_calls": iter(calls)},
+                {"role": "tool", "tool_call_id": "c1", "content": "42%"},
+            ],
+            session_id="disk",
+        )
+
+    assert result.message_count == 3
+    messages = application.memory.calls[0][0]["messages"]
+    assert [m["role"] for m in messages] == ["user", "assistant", "tool"]
+    assert messages[0]["content"][0]["text"] == "Read disk usage"
+    assert messages[1]["tool_calls"][0]["id"] == messages[2]["tool_call_id"] == "c1"
+
+
 async def test_async_client_against_real_fastapi_asgi() -> None:
     """Prove wire compatibility directly against EverOS's real FastAPI app."""
     application = make_application()
