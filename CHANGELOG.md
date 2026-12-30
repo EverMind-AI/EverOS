@@ -84,7 +84,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Path.rglob`, which silently skipped directories it could not enumerate;
   tracked entries then vanished from the diff and received deletion versions.
   The scan now uses strict `scandir` enumeration: a vanished directory is
-  skipped, while access/I/O errors fail the diff and are retried.
+  skipped, while access/I/O errors fail the diff and are retried. Markdown
+  extension matching keeps the platform's case rules, so `.MD` files remain
+  eligible on Windows.
 
 - **A Chinese or Japanese conversation is no longer extracted as English just
   because it carries many English identifiers.** The language task can answer

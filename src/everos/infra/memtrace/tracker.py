@@ -218,6 +218,13 @@ except ImportError:  # pragma: no cover - exercised only without smartcomment
 
 # Directories that never hold memory markdown (indexes / staging / exports).
 _SKIP_DIR_NAMES = {".index", ".tmp", "memtrace"}
+_MARKDOWN_SUFFIX_CASE_INSENSITIVE = os.name == "nt"
+
+
+def _is_markdown_name(name: str) -> bool:
+    """Match ``*.md`` using the platform's case rules, as ``Path.glob`` did."""
+    candidate = name.lower() if _MARKDOWN_SUFFIX_CASE_INSENSITIVE else name
+    return candidate.endswith(".md")
 
 
 def _iter_memory_markdown(root: Path, out_dir: Path) -> Iterator[Path]:
@@ -249,7 +256,7 @@ def _iter_memory_markdown(root: Path, out_dir: Path) -> Iterator[Path]:
                     continue
                 yield from walk(child)
                 continue
-            if not entry.name.endswith(".md"):
+            if not _is_markdown_name(entry.name):
                 continue
             try:
                 if entry.is_file(follow_symlinks=True):
@@ -2977,7 +2984,10 @@ class MemTraceTracker:
             )
             try:
                 if paths is None:
-                    changed, deleted = await asyncio.to_thread(self._scan)
+                    changed, deleted = await asyncio.to_thread(
+                        self._scan,
+                        reparse_all=not self._first_scan_done,
+                    )
                 else:
                     changed, deleted = await asyncio.to_thread(self._scan, paths)
                 present: set[ScopedIdentity] = set()
@@ -3009,9 +3019,17 @@ class MemTraceTracker:
                 raise
 
     def _scan(
-        self, paths: set[str] | None = None
+        self,
+        paths: set[str] | None = None,
+        *,
+        reparse_all: bool = False,
     ) -> tuple[list[MemoryFileSnapshot], list[str]]:
         """Scan the memory root (runs in a worker thread).
+
+        Path-specific scans can update ``_file_state`` before the first full
+        post-start scan succeeds. ``reparse_all`` reparses those cached files
+        for that full scan so restart reconciliation sees every live entry
+        rather than mistaking a watcher-applied entry for a downtime deletion.
 
         Returns:
             `tuple[list[MemoryFileSnapshot], list[str]]`:
@@ -3038,7 +3056,7 @@ class MemTraceTracker:
                 continue
             seen.add(rel)
             state = (stat.st_mtime_ns, stat.st_size)
-            if self._file_state.get(rel) == state:
+            if not reparse_all and self._file_state.get(rel) == state:
                 continue
             try:
                 snapshot = parse_memory_file(path, relative_to=self._root)
