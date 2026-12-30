@@ -16,7 +16,7 @@ from everos.infra.persistence.records import (
 )
 from everos.memory.ports.query import all_of, eq, gt, is_null, primary_key
 
-from .repository import MilvusRepoBase
+from .repository import MilvusRepoBase, _sort_value
 
 
 class _EpisodeRepo(MilvusRepoBase[Episode]):
@@ -47,7 +47,7 @@ class _EpisodeRepo(MilvusRepoBase[Episode]):
             predicate, include_vectors=True, max_rows=limit or 20_000
         )
         rows = [self._codec.to_model(row) for row in raw]
-        rows.sort(key=lambda row: row.timestamp)
+        rows.sort(key=lambda row: _sort_value(row.timestamp))
         if columns is None:
             return rows
         projection = list(dict.fromkeys([*columns, "timestamp"]))

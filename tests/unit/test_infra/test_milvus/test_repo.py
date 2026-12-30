@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import datetime as dt
+from unittest.mock import AsyncMock
 
 import pytest
 from pymilvus import DataType, FunctionType
 
 from everos.config import load_settings
+from everos.core.utils import datetime as dt_module
 from everos.infra.persistence.index import (
     IndexRepositories,
     IndexRepository,
     array_has_any,
+    eq,
     is_null,
 )
 from everos.infra.persistence.index.schema import schema_for
@@ -208,6 +211,36 @@ def test_datetime_round_trip_is_exact_below_the_ms_heuristic() -> None:
         assert "timestamp_ms" in stored
         restored = milvus_repo._codec.restore_row(stored)
         assert restored["timestamp"] == moment, f"round-trip broke at {moment}"
+
+
+async def test_episode_order_across_daylight_saving_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("EVEROS_MEMORY__TIMEZONE", "America/New_York")
+    load_settings.cache_clear()
+    dt_module._display_tz.cache_clear()
+    repo = _milvus().episode
+    # 01:55 EDT precedes 01:05 EST by ten minutes.
+    earlier = dt.datetime(2026, 11, 1, 5, 55, tzinfo=dt.UTC)
+    later = dt.datetime(2026, 11, 1, 6, 5, tzinfo=dt.UTC)
+    rows = [
+        repo._codec.to_record(_episode(id="early", timestamp=earlier)),
+        repo._codec.to_record(_episode(id="late", timestamp=later)),
+    ]
+    scan = AsyncMock(side_effect=[rows, rows[::-1]])
+    monkeypatch.setattr(repo, "_scan_raw", scan)
+    monkeypatch.setattr(repo, "_count_where", AsyncMock(return_value=2))
+
+    page, total = await repo.find_where_paginated(
+        eq("owner_id", "u1"), sort_by="timestamp", page_size=1
+    )
+    assert total == 2
+    assert [row.id for row in page] == ["late"]
+
+    timeline = await repo.list_by_owner_after_ts(
+        owner_id="u1", after_ts=0, parent_type="memcell"
+    )
+    assert [row.id for row in timeline] == ["early", "late"]
 
 
 def test_update_fetch_preserves_dummy_vector_for_scalar_only_tables() -> None:
