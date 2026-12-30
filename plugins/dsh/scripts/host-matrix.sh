@@ -15,6 +15,7 @@ VERSIONS=("$@")
 [ ${#VERSIONS[@]} -eq 0 ] && VERSIONS=(
   0.1.0-rc.6 0.1.2-rc.1 0.1.5-rc.3 0.1.7-rc.2
   0.2.0-rc.2 0.2.1-rc.3 0.2.1-rc.5 0.2.2-rc.1 0.2.2-rc.2
+  0.3.0-rc.4 0.4.0-rc.2
 )
 PKG="$(cd "$(dirname "$0")/.." && pwd)"
 # A template with XXXXXX: GNU mktemp rejects macOS-style `-t prefix`.
@@ -27,10 +28,19 @@ for v in "${VERSIONS[@]}"; do
   dir="$WORK/dsh-$v"
   mkdir -p "$dir"
   echo '{"name":"host-check","private":true,"type":"module"}' >"$dir/package.json"
-  # Only the agent is pinned: npm resolves its llm/session peers the way a user's
-  # install would (0.1.0-rc.6 pulls 0.1.0-rc.8 of both).
+  # Pin the agent and, where they exist, its session services. They were exported
+  # from @deepseek-ai/dsh-session in older hosts and split into their own packages
+  # in 0.4. npm resolves the remaining peers the way a user's install would
+  # (0.1.0-rc.6 pulls 0.1.0-rc.8 of llm and session).
+  install_args=("@deepseek-ai/dsh-agent@$v" @deepseek-ai/schemastery)
+  if npm view "@deepseek-ai/dsh-session-store@$v" version >/dev/null 2>&1; then
+    install_args+=("@deepseek-ai/dsh-session-store@$v")
+  fi
+  if npm view "@deepseek-ai/dsh-session-data-persisted@$v" version >/dev/null 2>&1; then
+    install_args+=("@deepseek-ai/dsh-session-data-persisted@$v")
+  fi
   if ! (cd "$dir" && npm install --no-audit --no-fund \
-      "@deepseek-ai/dsh-agent@$v" @deepseek-ai/schemastery) >"$dir/npm.log" 2>&1; then
+      "${install_args[@]}") >"$dir/npm.log" 2>&1; then
     printf 'FAIL %-12s npm install failed:\n' "$v"; tail -5 "$dir/npm.log"; FAIL=1; continue
   fi
   # Extract rather than `npm install` the tarball: its peer range is what is under test.

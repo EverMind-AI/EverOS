@@ -2,6 +2,7 @@
 
 import type { ContentBlock, ContextFormed, UserMessage } from '@deepseek-ai/dsh-llm'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import type {} from '@deepseek-ai/dsh-llm/types'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 
 import type { ResolvedConfig } from './config.js'
@@ -232,7 +233,7 @@ export async function recallMessage(options: RecallOptions): Promise<UserMessage
 }
 
 // DSH 0.1.7+ dropped the shared `plugin` source kind; each producer declares its own.
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     [PLUGIN_NAME]: { kind: typeof PLUGIN_NAME } & ContextFormed
   }

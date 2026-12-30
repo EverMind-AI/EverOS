@@ -17,11 +17,17 @@ The plugin follows a three-stage lifecycle:
 EverOS failures are fail-open: they are logged, but never reject the user's DSH step or
 turn.
 
+The package declares its supported host versions in `engines.dsh`. DSH uses that field
+alone to decide whether a plugin can load, so a host upgrade is judged by the version
+the plugin was built and tested for rather than by the separate npm peer ranges for its
+DSH packages. The range is deliberately capped below `0.5.0`; each new DSH minor release
+must be checked with `scripts/host-matrix.sh` before the cap is raised.
+
 ## Requirements
 
 - Node.js `^22.19.0 || >=24.0.0`
-- DeepSeek Harness `0.1.0-rc.6` through the `0.2.x` line (`scripts/host-matrix.sh` checks
-  0.1.0-rc.6 to 0.2.2-rc.2)
+- DeepSeek Harness `0.1.0-rc.6` through the `0.4.x` line, below `0.5.0`
+  (`scripts/host-matrix.sh` checks 0.1.0-rc.6 through 0.4.0-rc.2)
 - EverOS installed and initialized
 
 ```bash
@@ -217,7 +223,7 @@ authority.
 
 ```bash
 npm ci
-npm run ci                     # lint + typecheck + 20 unit tests + build
+npm run ci                     # lint + typecheck + unit tests + build
 ./scripts/host-matrix.sh       # the PACKED artifact on each published DSH, stub EverOS
 ./scripts/e2e-everos.sh        # the PACKED artifact against a REAL EverOS
 ./scripts/e2e-dsh-headless.sh  # real DSH CLI agent loop + real EverOS, two sessions
@@ -251,6 +257,8 @@ DSH_E2E_SOURCE_CONFIG=~/.everos/everos.toml ./scripts/e2e-everos.sh
 ## Current limitations
 
 - DSH is still a release candidate, so its plugin APIs may change before a stable release.
+  The tested host range is declared in `engines.dsh` and capped below `0.5.0`; a newer
+  DSH minor release is not accepted until it has been checked with the host matrix.
 - The adapter records image metadata, not attachment bytes.
 - The EverOS add API has no idempotency key. An ambiguous network failure followed by a
   later retry may produce at-least-once capture semantics.
