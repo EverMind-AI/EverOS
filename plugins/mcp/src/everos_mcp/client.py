@@ -70,13 +70,29 @@ class EverOSClient:
 
     # -- transport -----------------------------------------------------------
 
+    async def _get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
+        return await self._request("GET", path, params=params)
+
     async def _post(
         self, path: str, payload: dict[str, Any], *, write: bool = False
     ) -> dict[str, Any]:
+        return await self._request("POST", path, json=payload, write=write)
+
+    async def _request(
+        self,
+        method: Literal["GET", "POST"],
+        path: str,
+        *,
+        json: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+        write: bool = False,
+    ) -> dict[str, Any]:
         try:
-            resp = await self._http.post(
+            resp = await self._http.request(
+                method,
                 path,
-                json=payload,
+                json=json,
+                params=params,
                 headers=self._headers,
                 timeout=WRITE_TIMEOUT if write else READ_TIMEOUT,
             )
@@ -297,3 +313,35 @@ class EverOSClient:
         )
         self._check_delete(data, "deleted", limit=len(set(memory_ids)))
         return data
+
+    # -- knowledge base (self-hosted; shared by every user of the app/project) --
+
+    async def knowledge_search(
+        self, query: str, *, top_k: int = 10, include_content: bool = False
+    ) -> dict[str, Any]:
+        return await self._post(
+            "/api/v2/knowledge/search",
+            {
+                **self._scope(),
+                "query": query,
+                "top_k": top_k,
+                "include_content": include_content,
+            },
+        )
+
+    async def knowledge_categories(self) -> dict[str, Any]:
+        return await self._get("/api/v2/knowledge/categories", self._scope())
+
+    async def knowledge_documents(
+        self, *, category_id: str = "", page: int = 1, page_size: int = 20
+    ) -> dict[str, Any]:
+        params = {**self._scope(), "page": page, "page_size": page_size}
+        if category_id:
+            params["category_id"] = category_id
+        return await self._get("/api/v2/knowledge/documents", params)
+
+    async def knowledge_document(self, doc_id: str) -> dict[str, Any]:
+        return await self._get(f"/api/v2/knowledge/documents/{doc_id}", self._scope())
+
+    async def knowledge_topic(self, topic_id: str) -> dict[str, Any]:
+        return await self._get(f"/api/v2/knowledge/topics/{topic_id}", self._scope())
