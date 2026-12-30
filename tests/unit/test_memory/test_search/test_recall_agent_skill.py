@@ -23,7 +23,7 @@ from everos.infra.persistence.index.adapters import AgentSkillIndexAdapter
 from everos.infra.persistence.lancedb import (
     AgentSkill as LanceAgentSkill,
 )
-from everos.memory.ports.query import all_of, eq
+from everos.memory.ports.query import all_of, array_has_any, eq
 from everos.memory.search.recall.agent_skill import AgentSkillRecaller
 from everos.memory.search.recall.base import RecallerDeps
 from tests.fakes.storage import Storage
@@ -144,3 +144,44 @@ async def test_bridge_max_pools_score_across_source_cases(storage: Storage) -> N
     scores = {c.id: c.score for c in got.candidates}
     assert scores == {"agt_s1": 0.9, "agt_s2": 0.4}
     assert got.stored_by_id["agt_s1"].item.source_case_ids == ["c_a", "c_b"]
+
+
+async def test_bridge_limit_preserves_skills_from_the_best_case(
+    storage: Storage,
+) -> None:
+    """The bounded scan must not fill up with lower-scoring lineage matches."""
+    source_case_ids = [f"c_high_{i}" for i in range(32)]
+    await storage.repos.agent_skill.upsert(
+        [
+            *[
+                _skill_row(
+                    name=f"s_{i}",
+                    owner_id="agt",
+                    source_case_ids=["c_low", case_id],
+                )
+                for i, case_id in enumerate(source_case_ids)
+            ],
+            _skill_row(
+                name="other_owner", owner_id="other", source_case_ids=source_case_ids
+            ),
+        ]
+    )
+    # Pick a skill outside the real index's first eight unscored hits.
+    # Every skill shares c_low, so adding its other case preserves the
+    # matched row set while changing the correct score ordering.
+    index = AgentSkillIndexAdapter(storage.repos.agent_skill)
+    first_hits = await index.find(
+        all_of(_OWNER_WHERE, array_has_any("source_case_ids", ["c_low"])), limit=8
+    )
+    first_ids = {hit.stored.ref.id for hit in first_hits}
+    assert len(first_ids) == 8
+    high_index = next(i for i in range(32) if f"agt_s_{i}" not in first_ids)
+    high_id = f"agt_s_{high_index}"
+    got = await _recaller(storage).bridged_from_cases(
+        {"c_low": 0.2, source_case_ids[high_index]: 0.9}, _OWNER_WHERE, top_k=2
+    )
+
+    scores = {candidate.id: candidate.score for candidate in got.candidates}
+    assert scores.get(high_id) == pytest.approx(0.9)
+    assert len(got.candidates) == len(scores) == 8
+    assert "other_other_owner" not in scores
