@@ -76,7 +76,8 @@ class AgentSkill(IndexRecord):
     body + concatenated references content + ``confidence`` /
     ``maturity_score``. Cascade handler diffs by this digest to skip
     re-upsert + re-embed when neither retrieval-anchor text nor scores
-    changed (e.g. the watcher fires for unrelated stat updates). See
+    changed (e.g. the watcher fires for unrelated stat updates), but the
+    path is checked separately so a directory rename follows the row. See
     :attr:`AgentSkillHandler.content_change_keys`."""
 
     vector: DenseVector | None = None
