@@ -68,8 +68,51 @@ copilot plugin install EverMind-AI/EverOS:plugins/agent-plugin
 uvx everos-mcp
 ```
 
-**로컬 내장 MCP 및 스킬:** `everos server start`는 `http://127.0.0.1:8000/mcp`에서 Streamable HTTP MCP를 바로 제공합니다([MCP 설정](../../docs/mcp.md) · [`everos-memory` 스킬](../../skills/everos-memory/SKILL.md)).<br>
+**로컬 MCP 및 스킬:** PyPI `1.8.0`에서는 `everos server start`에 `uvx everos-mcp`로 연결하고, 소스 버전 / `v1.9+`에서는 내장 Streamable HTTP `http://127.0.0.1:8000/mcp`에 직접 연결할 수 있습니다([MCP 설정](../../docs/mcp.md) · [`everos-memory` 스킬](../../skills/everos-memory/SKILL.md)).<br>
 **로컬 설치 불필요:** OAuth MCP 클라이언트(Claude, ChatGPT, Raycast 또는 공식 MCP Registry `io.github.EverMind-AI/everos`를 통한 VS Code)를 `https://everos-mcp.evermind.ai/mcp`에 바로 연결하세요([Cloud MCP 가이드](https://docs.evermind.ai/cloud/mcp)).
+
+</details>
+
+<details>
+<summary><strong>방법 3 · HTTP API 또는 Python SDK로 구축하기</strong></summary>
+
+<br>
+
+**Python 3.12+**와 LLM API 키 하나로 로컬에서 셀프 호스팅하거나(기본값은 [OpenRouter](https://openrouter.ai/keys), 모든 OpenAI 호환 제공자 및 Ollama 지원), [`everos-cloud`](https://pypi.org/project/everos-cloud/)를 사용하세요.
+
+```bash
+pip install everos && everos init   # ~/.everos/everos.toml의 [llm] 아래에 api_key 입력
+everos server start                 # http://127.0.0.1:8000 (/health)에서 수신 대기
+```
+
+```python
+import time
+import httpx
+
+API = "http://127.0.0.1:8000/api/v2/memory"
+scope = {"session_id": "demo-001", "app_id": "default", "project_id": "default"}
+
+with httpx.Client(timeout=60) as client:
+    client.post(f"{API}/add", json={
+        **scope,
+        "messages": [
+            {"sender_id": "alice", "role": "user", "timestamp": int(time.time() * 1000),
+             "content": "I prefer a cabin temperature of 22°C."},
+        ],
+    }).raise_for_status()
+    client.post(f"{API}/flush", json=scope).raise_for_status()
+    res = client.post(f"{API}/search", json={
+        "user_id": "alice", "app_id": "default", "project_id": "default",
+        "query": "cabin temperature", "method": "keyword", "top_k": 5,
+    }).raise_for_status().json()
+
+for ep in res["data"]["episodes"]:
+    print(f"[{ep['score']:.2f}] {ep['subject']}: {ep['summary']}")
+```
+
+고수준 Python SDK(`from everos import EverOS`)를 사용하려면 소스에서 설치하세요([빠른 시작 →](../../QUICKSTART.md#1-install)).
+
+[빠른 시작 →](../../QUICKSTART.md) · [설정 가이드 →](../../docs/configuration.md) · [API v2 레퍼런스 →](../../docs/api.md) · [멀티모달(`everos[multimodal]`) →](../../docs/multimodal.md) · [마이그레이션 가이드 →](../../docs/migration-to-1.0.0.md)
 
 </details>
 
@@ -78,7 +121,7 @@ uvx everos-mcp
 <table>
 <tr>
 <td width="19%" valign="middle"><strong>코딩 에이전트</strong></td>
-<td><a href="../../plugins/claude-code/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-claude.png" alt="Claude Code" width="14" height="14" valign="middle" /> Claude Code</kbd></a> <a href="../../plugins/codex/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-codex.png" alt="Codex" width="14" height="14" valign="middle" /> Codex</kbd></a> <a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-cursor.png" alt="Cursor" width="14" height="14" valign="middle" /> Cursor</kbd></a> <a href="../../plugins/dsh/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-dsh.png" alt="DeepSeek Harness" width="14" height="14" valign="middle" /> DeepSeek Harness</kbd></a> <a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-opencode.png" alt="OpenCode" width="14" height="14" valign="middle" /> OpenCode</kbd></a> <a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-kimi.png" alt="Kimi Code" width="14" height="14" valign="middle" /> Kimi Code</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-pi.png" alt="Pi" width="14" height="14" valign="middle" /> Pi</kbd></a><br><a href="../../plugins/agent-plugin/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-vscode.png" alt="VS Code / Copilot" width="14" height="14" valign="middle" /> VS Code / Copilot</kbd></a> <a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-minimax.png" alt="MiniMax Code" width="14" height="14" valign="middle" /> MiniMax Code</kbd></a> <a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-devin.png" alt="Devin" width="14" height="14" valign="middle" /> Devin</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-kilo.png" alt="Kilo Code" width="14" height="14" valign="middle" /> Kilo Code</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-qwen.png" alt="Qwen Code" width="14" height="14" valign="middle" /> Qwen Code</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-cline.png" alt="Cline" width="14" height="14" valign="middle" /> Cline</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-qoder.png" alt="Qoder" width="14" height="14" valign="middle" /> Qoder</kbd></a></td>
+<td><a href="../../plugins/claude-code/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-claude.png" alt="Claude Code" width="14" height="14" valign="middle" /> Claude Code</kbd></a> <a href="../../plugins/codex/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-codex.png" alt="Codex" width="14" height="14" valign="middle" /> Codex</kbd></a> <a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-cursor.png" alt="Cursor" width="14" height="14" valign="middle" /> Cursor</kbd></a> <a href="../../plugins/dsh/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-dsh.png" alt="DeepSeek Harness" width="14" height="14" valign="middle" /> DeepSeek Harness</kbd></a> <a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-opencode.png" alt="OpenCode" width="14" height="14" valign="middle" /> OpenCode</kbd></a> <a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-kimi.png" alt="Kimi Code" width="14" height="14" valign="middle" /> Kimi Code</kbd></a> <a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-devin.png" alt="Devin" width="14" height="14" valign="middle" /> Devin</kbd></a><br><a href="../../plugins/agent-plugin/README.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-vscode.png" alt="VS Code/Copilot" width="14" height="14" valign="middle" /> VS Code/Copilot</kbd></a> <a href="../../docs/mcp.md"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-minimax.png" alt="MiniMax Code" width="14" height="14" valign="middle" /> MiniMax Code</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-kilo.png" alt="Kilo Code" width="14" height="14" valign="middle" /> Kilo Code</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-qwen.png" alt="Qwen Code" width="14" height="14" valign="middle" /> Qwen Code</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-cline.png" alt="Cline" width="14" height="14" valign="middle" /> Cline</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-qoder.png" alt="Qoder" width="14" height="14" valign="middle" /> Qoder</kbd></a> <a href="https://github.com/EverMind-AI/EverMe"><kbd><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/icon-pi.png" alt="Pi" width="14" height="14" valign="middle" /> Pi</kbd></a></td>
 </tr>
 <tr>
 <td width="19%" valign="middle"><strong>개인용 &amp; 자율 에이전트</strong></td>
@@ -90,43 +133,19 @@ uvx everos-mcp
 </tr>
 </table>
 
-[모든 플러그인 →](../../plugins/README.md) · [에이전트 설정 가이드 →](../../docs/agent-install.md) · [MCP 설정 →](../../docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
+[전체 플러그인 →](../../plugins/README.md) · [EverOS Cloud →](https://everos.evermind.ai)
 
 ## 왜 EverOS인가
 
-대부분의 메모리 도구는 에이전트가 알고 있는 내용을 벡터 스토어, Postgres 데이터베이스, 또는 전용 CLI 뒤에 숨겨진 가상 파일시스템 안에 가둡니다. 직접 열어보거나, diff로 비교하거나, 그대로 들고 나올 수 없습니다.
-
-EverOS는 영구 메모리를 **`~/.everos/` 아래의 실제 `.md` 파일**로 저장합니다 — VS Code에서 확인하고, Obsidian에서 탐색하고, Git으로 버전을 관리할 수 있으며, SQLite 런타임 상태를 유지한 채 언제든 `everos cascade rebuild`로 파생 검색 인덱스를 재구축할 수 있습니다.
-
-```text
-~/.everos/
-├── default_app/default_project/
-│   ├── users/<user_id>/
-│   │   ├── user.md                      # 지속적으로 발전하는 사용자 프로필
-│   │   └── episodes/
-│   │       └── episode-2026-12-20.md    # 일별 대화 기억
-│   ├── agents/<agent_id>/
-│   │   └── skills/
-│   │       └── skill_<name>/SKILL.md    # 재사용 가능한 에이전트 스킬
-│   └── knowledge/                       # 공유 지식 및 위키
-└── .index/                              # SQLite 상태 + 재구축 가능한 LanceDB 인덱스
-```
-
-- **온전히 내가 소유하는 파일** — `.md` 파일을 수정하면 연결된 모든 에이전트에 즉시 반영됩니다. 별도의 외부 데이터베이스 서버가 필요 없습니다(Postgres, MongoDB, Redis, Qdrant 불필요).
-- **사용자를 기억하고 에이전트를 진화시킴** — `user_id`, `app_id`, `project_id`로 범위를 깔끔하게 분리하면서 사용자 선호도(`user.md`)와 재사용 가능한 에이전트 스킬(`SKILL.md`), 공유 지식을 구분해 관리합니다.
-- **에이전트, 파일, 그리고 엣지 하드웨어까지** — 31개 로컬 에이전트, 멀티모달 입력(이미지, PDF, 오디오, Office 문서), 공유 물리 디바이스(성문 회의실, 스마트 콕핏, 스마트 글래스, AI PC, 로봇) 전반에서 동작합니다.
-
-### 다른 도구와 비교
+`~/.everos/` 아래의 실제 `.md` 파일 — VS Code로 편집하고 Obsidian으로 탐색하며 Git으로 버전을 관리하고 `everos cascade rebuild`로 언제든 인덱스를 재구축할 수 있습니다. ([스토리지 구조 →](../../docs/storage_layout.md) · [메모리 동작 원리 →](../../docs/how-memory-works.md))
 
 | | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
 | :--- | :--- | :--- | :--- | :--- |
-| **원본 저장소** | **디스크 위의 실제 `.md` 파일** (`~/.everos/`, Git &amp; Obsidian 네이티브) | 가상 `viking://` FS (로컬 FS / S3 위 AGFS + 벡터 인덱스; `ov` CLI / Studio) | PostgreSQL (`pg0` 또는 외부 Postgres / Oracle) | 벡터 DB (Qdrant / Chroma 등; Cloud에서 Graph Memory 기본 제공) |
-| **라이선스** | **Apache-2.0** | AGPL-3.0 | MIT | Apache-2.0 |
-| **진화하는 대상** | 사용자 프로필 + 에피소드 + **재사용 가능한 `SKILL.md`** + 위키 | 리소스 + L0/L1/L2 요약 + 메모리 &amp; 스킬 | 팩트 + 관찰 기록 + 멘탈 모델 | 추출된 사용자 / 세션 팩트 |
-| **모달리티 &amp; 디바이스** | 텍스트 + **이미지, PDF, 오디오, Office + 성문 / 엣지 디바이스** | 텍스트, 문서, 저장소 &amp; VLM 리소스 | 대화 &amp; 텍스트 | 대화 &amp; 앱 상태 |
-| **별도 인프라 없는 로컬 모드** | **지원** (파일 + 내장 SQLite &amp; LanceDB) | 로컬 서버 (Embedding + VLM 필수) | 내장 `pg0` 또는 Docker | 내장 라이브러리 또는 Docker / Cloud |
+| **원본 저장소** | **디스크 위의 실제 `.md` 파일** (`~/.everos/`, Git &amp; Obsidian) | 가상 `viking://` FS (`ov` CLI / Studio) | PostgreSQL (`pg0` / 외부 Postgres) | 벡터 DB (Qdrant / Chroma; Cloud Graph) |
+| **진화하는 대상** | 사용자 프로필 + 에피소드 + **`SKILL.md`** + 위키 | 리소스 + L0/L1/L2 요약 + 스킬 | 팩트 + 관찰 기록 + 멘탈 모델 | 사용자 / 세션 팩트 |
+| **모달리티 &amp; 엣지** | 텍스트 + **이미지, PDF, 오디오, Office + 성문 / 엣지 디바이스** | 텍스트, 문서, 저장소 &amp; VLM | 대화 &amp; 텍스트 | 대화 &amp; 앱 상태 |
+| **로컬 &amp; 라이선스** | **무인프라 로컬** (SQLite + LanceDB) · **Apache-2.0** | 로컬 서버 (Embedding + VLM) · AGPL-3.0 | 내장 `pg0` / Docker · MIT | 내장 / Docker · Apache-2.0 |
 
-[스토리지 구조 →](../../docs/storage_layout.md) · [메모리 동작 원리 →](../../docs/how-memory-works.md)
 
 ## 벤치마크
 
@@ -171,83 +190,21 @@ EverOS는 영구 메모리를 **`~/.everos/` 아래의 실제 `.md` 파일**로 
 
 [벤치마크 재현 →](../../benchmarks/README.md) · [LoCoMo 구성 비교 →](../../benchmarks/locomo.md) · [처리량 →](../../benchmarks/throughput.md)
 
-## EverOS로 구축하기
-
-**Python 3.12+**와 LLM API 키 하나로 로컬에서 셀프 호스팅하거나(기본값은 [OpenRouter](https://openrouter.ai/keys), 모든 OpenAI 호환 제공자 및 Ollama 지원), [`everos-cloud`](https://pypi.org/project/everos-cloud/)를 사용하세요.
-
-```bash
-pip install everos && everos init   # ~/.everos/everos.toml의 [llm] 아래에 api_key 입력
-everos server start                 # http://127.0.0.1:8000 (/health)에서 수신 대기
-```
-
-```python
-import time
-import httpx
-
-BASE = "http://127.0.0.1:8000/api/v2/memory"
-ts = int(time.time() * 1000)
-
-with httpx.Client(timeout=60) as client:
-    client.post(f"{BASE}/add", json={
-        "session_id": "demo-001", "app_id": "default", "project_id": "default",
-        "messages": [
-            {"sender_id": "alice", "role": "user", "timestamp": ts,
-              "content": "I prefer a cabin temperature of 22 degrees Celsius."},
-            {"sender_id": "alice", "role": "user", "timestamp": ts + 10_000,
-              "content": "Please remember that temperature for my next drive."},
-        ],
-    }).raise_for_status()
-
-    client.post(f"{BASE}/flush", json={
-        "session_id": "demo-001", "app_id": "default", "project_id": "default",
-    }).raise_for_status()
-
-    res = client.post(f"{BASE}/search", json={
-        "user_id": "alice", "app_id": "default", "project_id": "default",
-        "query": "cabin temperature", "method": "keyword", "top_k": 5,
-    }).raise_for_status().json()
-
-for ep in res["data"]["episodes"]:
-    print(f"[{ep['score']:.2f}] {ep['subject']}: {ep['summary']}")
-```
-
-<details>
-<summary>모델 설정, curl 예제 및 멀티모달 설치</summary>
-
-<br>
-
-| 섹션 | 활성화되는 기능 | 템플릿 기본값 |
-| --- | --- | --- |
-| `[llm]` | 쓰기, Markdown 저장, 키워드 검색 | `openai/gpt-4.1-mini` (OpenRouter) |
-| `+ [embedding]` | 하이브리드/벡터 검색, 리플렉션, 스킬 | `Qwen/Qwen3-Embedding-4B` (DeepInfra) |
-| `+ [rerank]` | Agentic 검색, Knowledge Wiki | `Qwen/Qwen3-Reranker-4B` (DeepInfra) |
-| `+ [multimodal]` | 이미지, PDF, 오디오, Office 문서 | `google/gemini-3.8-flash` (OpenRouter) |
-
-```bash
-TS=$(($(date +%s)*1000))
-curl -X POST http://127.0.0.1:8000/api/v2/memory/add -H 'Content-Type: application/json' -d '{"session_id":"demo-001","app_id":"default","project_id":"default","messages":[{"sender_id":"alice","role":"user","timestamp":'"$TS"',"content":"I prefer a cabin temperature of 22 degrees Celsius."}]}'
-curl -X POST http://127.0.0.1:8000/api/v2/memory/flush -H 'Content-Type: application/json' -d '{"session_id":"demo-001","app_id":"default","project_id":"default"}'
-curl -X POST http://127.0.0.1:8000/api/v2/memory/search -H 'Content-Type: application/json' -d '{"user_id":"alice","app_id":"default","project_id":"default","query":"cabin temperature","method":"keyword","top_k":5}'
-```
-
-멀티모달 추가 패키지: `pip install 'everos[multimodal]'`(Office 파일에는 LibreOffice 필요, [docs/multimodal.md](../../docs/multimodal.md) 참고).
-
-</details>
-
-[빠른 시작 →](../../QUICKSTART.md) · [API v2 레퍼런스 →](../../docs/api.md) · [멀티모달 문서 →](../../docs/multimodal.md) · [마이그레이션 가이드 →](../../docs/migration-to-1.0.0.md)
-
 ## 활용 사례
 
-### EverMind 공식 레퍼런스
-
-EverMind 팀이 직접 구축하고 유지보수하는 엔드투엔드 레퍼런스 데모 — 성문 회의실, 스마트 콕핏, 1인칭 스마트 글래스, AI 게이밍 PC, 임바디드 로봇. 오픈소스 **EverOS Voiceprint + Memory** 레퍼런스 스택은 로컬 3D-Speaker 화자 식별과 선택형 [**Voice Isolator**(VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation)(단일 CPU 스레드에서 0 dB 중첩 발화 분리 및 대상 화자 고정)를 1인칭 시각 캡처, 며칠에 걸친 게이밍·데스크톱 컨텍스트, 격리된 EverOS 메모리와 연결합니다.
-
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v9.webp" alt="EverOS Voiceprint + Memory: 로컬 화자 식별과 사용자별 EverOS 메모리 연동" width="100%"></picture></a>
-
-[Voiceprint 코드 →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Voice Isolator A/B →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [5개 장면 라이브 쇼케이스 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [라이브 3D 룸 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [디바이스 어시스턴트 API →](../../docs/device-assistant.md)
+**EverMind 공식 레퍼런스** — 오픈소스 **EverOS Voiceprint + Memory**([Voice Isolator · VoxLock](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation)) 기반 5개 엣지 데모와 관계 메모리 오토메 게임 **EverOS Companion**.
 
 <table>
 <tr>
+<td width="50%" valign="top">
+
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v9.webp" alt="성문 회의실" width="100%"></picture></a>
+
+**성문 회의실** · 로컬 3D-Speaker 성문과 Voice Isolator가 공유 마이크의 각 화자를 식별하고 참여자별 EverOS 메모리를 안전하게 격리합니다.
+
+[라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [3D 라이브 룸](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [코드](https://github.com/cyfyifanchen/EverOS-VoicePrint)
+
+</td>
 <td width="50%" valign="top">
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v9.webp" alt="스마트 콕핏" width="100%"></picture></a>
@@ -257,6 +214,8 @@ EverMind 팀이 직접 구축하고 유지보수하는 엔드투엔드 레퍼런
 [라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive) · [Voice Isolator A/B](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#drive)
 
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v9.webp" alt="웨어러블 &amp; 스마트 글래스" width="100%"></picture></a>
@@ -266,8 +225,6 @@ EverMind 팀이 직접 구축하고 유지보수하는 엔드투엔드 레퍼런
 [라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v9.webp" alt="AI PC &amp; 게이밍 코파일럿" width="100%"></picture></a>
@@ -277,6 +234,8 @@ EverMind 팀이 직접 구축하고 유지보수하는 엔드투엔드 레퍼런
 [라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v9.webp" alt="임바디드 AI &amp; 로봇" width="100%"></picture></a>
@@ -286,14 +245,22 @@ EverMind 팀이 직접 구축하고 유지보수하는 엔드투엔드 레퍼런
 [라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
 </td>
+<td width="50%" valign="top">
+
+<a href="https://cyfyifanchen.github.io/EverOS-Companion/?lang=en"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-companion-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-companion-en-v9.webp" alt="EverOS Companion: 리빙 오토메 게임 및 관계 메모리" width="100%"></picture></a>
+
+**AI 컴패니언 &amp; 오토메 게임** · 풀스크린 2.5D 리빙 컴패니언(음성 4인방 + 애니메이션 펫) — 캐릭터별 `project_id` 격리, OME 선호도 진화(`deprecated_by`), ~260ms 분기 챕터 리콜을 시연합니다.
+
+[라이브 데모](https://cyfyifanchen.github.io/EverOS-Companion/?lang=en) · [메모리 볼트](https://cyfyifanchen.github.io/EverOS-Companion/?lang=en&char=guhuai&open=memory,story) · [코드](https://github.com/cyfyifanchen/EverOS-Companion)
+
+</td>
 </tr>
 </table>
 
-[5개 장면 인터랙티브 쇼케이스 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Voice Isolator 벤치마크 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) · [독립 디바이스 보기 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42초 영상 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+<details>
+<summary><strong>커뮤니티 프로젝트</strong> · 오픈소스 커뮤니티 사례 4선 (AIUI Sports Agents, Reunite, Hive Orchestrator, Earth Online)</summary>
 
-### 커뮤니티 제작 프로젝트
-
-EverOS 커뮤니티 개발자들이 직접 만들고 공유한 오픈소스 앱과 실험 프로젝트입니다.
+<br>
 
 <table>
 <tr>
@@ -324,68 +291,38 @@ Claude Code, Codex, Gemini, OpenCode가 실제 PTY 프로세스로 협업하는 
 
 [전체 활용 사례 갤러리 →](../../docs/use-cases.md)
 
-## 오픈소스 생태계
+</details>
 
-<table>
-<tr><th colspan="2">런타임, 플러그인 및 SDK</th></tr>
-<tr><td width="26%"><strong>EverOS</strong> <em>(현재 리포지토리)</em></td><td>에이전트와 디바이스를 위한 로컬 우선·Markdown 네이티브 장기 기억 런타임.</td></tr>
-<tr><td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>(현재 리포지토리 내)</em></td><td>공식 MCP 서버(<code>uvx everos-mcp</code>) 및 Claude Code, Codex, OpenClaw, Hermes, DSH, NVIDIA NeMo Relay, Dify, Antigravity, VS Code / Copilot CLI용 호스트 플러그인 11종.</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMe">EverMe</a></strong></td><td>31개 로컬 호스트를 지원하는 통합 CLI(<code>evercli</code>) 및 멀티 에이전트 플러그인 스위트.</td></tr>
-<tr><td width="26%"><strong>SDK 및 컴포넌트</strong></td><td><a href="https://github.com/EverMind-AI/everos-cloud-sdk-python">everos-cloud-sdk-python</a> · <a href="https://github.com/EverMind-AI/EverOS-Convex">EverOS-Convex</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">astrbot_plugin_everos</a> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS-Tools</a></td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td><td>메모리 우선 능동성과 스킬 진화를 탐구하는 오픈소스 에이전트 하네스.</td></tr>
-<tr><th colspan="2">알고리즘, 연구 및 평가</th></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverAlgo">EverAlgo</a></strong></td><td>EverOS를 구동하는 무상태 추출, 랭킹, 파싱 및 메모리 연산자.</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/HyperMem">HyperMem</a></strong></td><td>장기 대화의 coarse-to-fine 검색을 위한 하이퍼그래프 기반 계층형 메모리.</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/MSA">MSA</a></strong></td><td>확장 가능한 잠재 메모리와 1억 토큰 컨텍스트를 위한 Memory Sparse Attention.</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/SkillCorpus">SkillCorpus</a></strong></td><td>즉시 검색 가능한 큐레이션 에이전트 스킬 코퍼스 및 평가 도구.</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMemBench">EverMemBench</a></strong> · <strong><a href="https://github.com/EverMind-AI/EvoAgentBench">EvoAgentBench</a></strong></td><td>사실 회상, 추론 및 에이전트 자기 진화를 위한 종단 벤치마크.</td></tr>
-</table>
+## 런칭 파트너
 
-### 런칭 파트너
+우리는 오픈소스 커뮤니티를 ❤️ 하며 더 많은 오픈소스 프로젝트와 협업하여 생태계를 함께 키우고 싶습니다 — [X (@evermind)](https://x.com/evermind)에서 편하게 연락해 주세요.
 
 <table>
 <tr>
-<td width="50%" valign="top">
-
-[![EverMind × Lody](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp)](https://x.com/evermind/status/2125079899857989769)
-
-**EverMind × Lody** · 에이전트는 바꿔도 기억은 그대로. ([X](https://x.com/evermind/status/2125079899857989769) · [Lody](https://github.com/LodyAI/Lody))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2125079899857989769"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp" alt="EverMind × Lody" width="100%"></a><br>
+<strong>EverMind × Lody</strong><br>
+<a href="https://x.com/evermind/status/2125079899857989769">X</a> · <a href="https://github.com/LodyAI/Lody">Lody</a>
 </td>
-<td width="50%" valign="top">
-
-[![EverOS × OpenClaw 2.0](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp)](https://x.com/evermind/status/2094693219695255703)
-
-**EverOS × OpenClaw 2.0** · 출시 첫날부터 자동 회상 및 캡처 지원. ([X](https://x.com/evermind/status/2094693219695255703) · [설정](../../plugins/openclaw/README.md))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2094693219695255703"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp" alt="EverOS × OpenClaw 2.0" width="100%"></a><br>
+<strong>EverOS × OpenClaw</strong><br>
+<a href="https://x.com/evermind/status/2094693219695255703">X</a> · <a href="../../plugins/openclaw/README.md">설정</a>
 </td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-[![EverMind × Dify](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp)](https://x.com/evermind/status/2092916532045394307)
-
-**EverMind × Dify** · Dify 워크플로우를 위한 장기 기억. ([X](https://x.com/evermind/status/2092916532045394307) · [셀프 호스팅](../../plugins/dify/README.md) · [클라우드](../../plugins/dify_cloud/README.md))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2092916532045394307"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp" alt="EverMind × Dify" width="100%"></a><br>
+<strong>EverMind × Dify</strong><br>
+<a href="https://x.com/evermind/status/2092916532045394307">X</a> · <a href="../../plugins/dify/README.md">로컬</a> · <a href="../../plugins/dify_cloud/README.md">클라우드</a>
 </td>
-<td width="50%" valign="top">
-
-[![EverMind × Kimi Code](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp)](https://x.com/evermind/status/2075084561558671838)
-
-**EverMind × Kimi Code** · 코딩 스택 전반의 공유 메모리. ([X](https://x.com/evermind/status/2075084561558671838) · [Kimi Code](https://github.com/MoonshotAI/kimi-code))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2075084561558671838"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp" alt="EverMind × Kimi Code" width="100%"></a><br>
+<strong>EverMind × Kimi Code</strong><br>
+<a href="https://x.com/evermind/status/2075084561558671838">X</a> · <a href="https://github.com/MoonshotAI/kimi-code">Kimi Code</a>
 </td>
 </tr>
 </table>
 
-## 커뮤니티
-
-- **Discord:** [커뮤니티 참여하기](https://discord.gg/QHQ2YYp7cH)
-- **WeCom:** [EverMind 커뮤니티 그룹](https://github.com/EverMind-AI/EverOS/discussions/67)
-- **X:** [@evermind](https://x.com/evermind) · 메인테이너 [@ElliotChen](https://x.com/ElliotChen) / [@cyfyifanchen](https://github.com/cyfyifanchen)
-- **문서 및 릴리스:** [docs.evermind.ai](https://docs.evermind.ai) · [엔지니어링 가이드](../../docs/engineering.md) · [변경 이력](../../CHANGELOG.md)
-
-### 기여자
+## 기여자
 
 EverOS에 기여해 주신 모든 분께 감사드립니다! 참여하고 싶으시다면 [기여 가이드](../../CONTRIBUTING.md)를 확인해 주세요.
 
@@ -439,7 +376,10 @@ EverOS에 기여해 주신 모든 분께 감사드립니다! 참여하고 싶으
 </p>
 <!-- contributors:end -->
 
-### 스타 히스토리
+<details>
+<summary>스타 히스토리</summary>
+
+<br>
 
 <a href="https://www.star-history.com/#EverMind-AI/EverOS&Date">
  <picture>
@@ -449,7 +389,9 @@ EverOS에 기여해 주신 모든 분께 감사드립니다! 참여하고 싶으
  </picture>
 </a>
 
-### 라이선스
+</details>
+
+## 라이선스
 
 Apache 2.0 — 자세한 내용은 [LICENSE](../../LICENSE)를 참고하세요.
 

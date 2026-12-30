@@ -16,25 +16,33 @@
 
 ### Option A: Local self-hosted EverOS
 
-Check Python (`python3 --version`, must be 3.12+):
+Install EverOS (requires Python 3.12+; **`uv tool install`** is strongly preferred on macOS and modern Linux because system `python3` is often older than 3.12 or PEP 668 externally managed):
 
 ```bash
-pip install everos        # or: uv pip install everos
-everos init               # creates ~/.everos/everos.toml and ome.toml
+uv tool install --python 3.12 everos   # recommended (auto-manages Python 3.12)
+# Alternative inside a Python 3.12+ virtualenv:
+# pip install everos
+
+everos init                             # creates ~/.everos/everos.toml and ome.toml
 ```
 
-Ask the user to set `api_key` under `[llm]` in `~/.everos/everos.toml` (optional `[embedding]` and `[rerank]` unlock vector/hybrid search, reflection, and agentic retrieval).
+Ask the user to set `api_key` under `[llm]` in `~/.everos/everos.toml` **before** starting the server — starting with an empty `[llm].api_key` exits immediately with `LLMNotConfiguredError` (optional `[embedding]` and `[rerank]` unlock vector/hybrid search, reflection, and agentic retrieval).
 
-Start the server and confirm `/health`:
+`everos server start` runs **in the foreground** (there is no `--daemon` flag) and cold-starts in ~6–15 s while initializing SQLite/LanceDB. Launch it in the **background** so your shell does not block, then poll `/health`:
 
 ```bash
-everos server start
-curl -s http://127.0.0.1:8000/health   # expect "status":"ok"
+nohup everos server start > ~/.everos/server.log 2>&1 &
+for i in $(seq 1 20); do
+  curl -fsS http://127.0.0.1:8000/health 2>/dev/null && break
+  sleep 1
+done
 ```
+
+Expect `"status":"ok"` from `/health`. If it does not come up within 20 s, inspect `~/.everos/server.log` without echoing any secret values.
 
 ### Option B: EverOS Cloud (no local server)
 
-- For OAuth-capable MCP clients (**Claude Web / Desktop / Mobile**, **ChatGPT**, **Google Antigravity**), connect directly to `https://everos-mcp.evermind.ai/mcp` and sign in with your EverOS account (see [Cloud MCP guide](https://docs.evermind.ai/cloud/mcp)).
+- For OAuth-capable MCP clients (**Claude Web / Desktop / Mobile**, **ChatGPT**, **Raycast**, **Google Antigravity**, or **VS Code** via the Official MCP Registry `io.github.EverMind-AI/everos`), connect directly to `https://everos-mcp.evermind.ai/mcp` and sign in with your EverOS account (see [Cloud MCP guide](https://docs.evermind.ai/cloud/mcp)).
 - For API-key clients or the unified multi-agent CLI, have the user create an API key at [everos.evermind.ai](https://everos.evermind.ai).
 
 ---
@@ -57,9 +65,11 @@ Run the command(s) for each host the user wants connected:
 | **Google Antigravity** | See [`plugins/antigravity/README.md`](../plugins/antigravity/README.md) |
 | **Dify (Self-Hosted & Cloud)** | Install from [Dify Marketplace (Self-Hosted)](https://marketplace.dify.ai/plugin/evermind-ai/everos) or [Dify Cloud](https://marketplace.dify.ai/plugin/evermind-ai/everos_cloud) |
 
-### Generic MCP clients (Cursor, Claude Desktop, Claude Code, Codex, and any stdio MCP host)
+### Generic MCP clients (Cursor, Claude Desktop, Claude Code, Codex, and any stdio/HTTP MCP host)
 
-Ensure [`uv`](https://docs.astral.sh/uv/getting-started/installation/) is installed, then follow [`docs/mcp.md`](mcp.md) to register `uvx everos-mcp` pointed at the local EverOS server (`http://127.0.0.1:8000`) or EverOS Cloud.
+- **PyPI `everos 1.8.0` (current default) & stdio hosts:** ensure [`uv`](https://docs.astral.sh/uv/getting-started/installation/) is installed, then follow [`docs/mcp.md`](mcp.md) to register `uvx everos-mcp` with `EVEROS_BASE_URL` set to `http://127.0.0.1:8000` (or EverOS Cloud).
+- **Source checkout (`main` / upcoming `v1.9+`):** Streamable HTTP MCP clients can also connect directly to `http://127.0.0.1:8000/mcp` without launching `everos-mcp` (see [`docs/mcp.md`](mcp.md#direct-http-mcp-built-in-mcp)).
+- **Optional reusable Agent Skill:** install `everos-memory` with `npx skills add EverMind-AI/EverOS --skill everos-memory`.
 
 ### Unified multi-agent CLI (31 local hosts)
 
