@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import stat
 from collections.abc import Callable
 from pathlib import Path
 
@@ -202,6 +204,34 @@ async def test_list_by_cluster_missing_dir_returns_empty(
 ) -> None:
     """New agent with no skill dir yet — returns [] without raising."""
     assert await reader.list_by_cluster("a_new", "cl1") == []
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
+async def test_list_by_cluster_fails_on_unreadable_skills_dir(
+    writer: AgentSkillWriter, reader: AgentSkillReader, root: MemoryRoot
+) -> None:
+    """An unreadable skills dir must not look like an empty cluster."""
+    await writer.write_main(
+        "agent_x",
+        "alpha",
+        frontmatter=_make_fm(cluster_id="cl1"),
+        body="The body.",
+    )
+    skills_dir = root.agents_dir() / "agent_x" / "skills"
+    original_mode = stat.S_IMODE(skills_dir.stat().st_mode)
+    skills_dir.chmod(0o300)
+    try:
+        with pytest.raises(PermissionError):
+            await reader.list_by_cluster("agent_x", "cl1")
+    finally:
+        skills_dir.chmod(original_mode)
+
+    results = await reader.list_by_cluster("agent_x", "cl1")
+
+    assert [fm.name for fm, _ in results] == ["alpha"]
 
 
 async def test_list_by_cluster_finds_skill_whose_directory_suffix_has_a_space(

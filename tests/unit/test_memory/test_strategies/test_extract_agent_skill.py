@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import stat
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -341,6 +343,40 @@ async def test_existing_skills_come_from_md_even_when_index_stale(
     assert hydrated.source_case_ids == ["c0"]
     assert "stop, resync, verify" in hydrated.content
     assert deps.indexes.agent_skill.top_k_calls == []
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
+async def test_unreadable_skills_dir_fails_before_extractor_call(
+    tmp_path: Path,
+) -> None:
+    """An unreadable cluster listing must reach the retry boundary, not the LLM."""
+    deps = _markdown_deps(tmp_path)
+    await deps.stores.agent_skill.write(
+        _A1,
+        AgentSkill(
+            id="a1_revive_replica",
+            cluster_id="cl1",
+            name="revive_replica",
+            description="d",
+            content="## Revive replica\nstop, resync, verify.",
+            maturity_score=0.6,
+            source_case_ids=["c0"],
+        ),
+    )
+    skills_dir = MemoryRoot(root=tmp_path).agents_dir() / "a1" / "skills"
+    original_mode = stat.S_IMODE(skills_dir.stat().st_mode)
+    skills_dir.chmod(0o300)
+    try:
+        with pytest.raises(PermissionError):
+            await _existing_skills_seen_by_llm(deps)
+    finally:
+        skills_dir.chmod(original_mode)
+
+    (hydrated,) = await _existing_skills_seen_by_llm(deps)
+    assert hydrated.name == "revive_replica"
 
 
 async def test_existing_skills_reaches_llm_for_skill_whose_directory_has_a_space(

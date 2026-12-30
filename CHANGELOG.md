@@ -72,6 +72,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An unreadable skills directory no longer looks like an empty
+  cluster.** `AgentSkillReader.list_by_cluster` used `Path.glob`, which
+  silently skipped an unreadable `skills/` directory; extraction could then
+  miss every existing skill and duplicate or overwrite one. The reader now
+  uses strict `scandir` enumeration and propagates access/classification
+  errors so the strategy retries.
+
 - **An archive export no longer silently omits an unreadable Markdown
   directory.** The source walk ignored directory enumeration errors and
   treated a failed entry type check as a non-directory, so a permission error
