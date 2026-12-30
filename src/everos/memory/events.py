@@ -55,7 +55,7 @@ class ReflectionContext(BaseModel):
         cluster_id: The cluster that was merged.
         mode: ``"init"`` for a first merge, ``"update"`` when the cluster
             already held a merged episode.
-        source_members: ``(member_id, member_type)`` pairs at merge time.
+        source_members: ``(member_id, member_type)`` pairs included in the merge.
         episodes: The member episodes as they were read for the merge.
         merged_episode: Text of the merged episode (the new centroid source).
         last_ts: Newest member timestamp, epoch milliseconds.

@@ -100,8 +100,21 @@ async def test_a_missing_file_is_not_retried(
     assert no_sleep == []
 
 
-# Reads of files the markdown writers replace must go through
-# ``MarkdownReader.read_text``; a raw ``read_text`` here is the bug this file
+async def test_scan_skips_vanished_files_and_retries_sharing_violations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_sleep: list[float]
+) -> None:
+    target = _md(tmp_path)
+    refusing = _Refusing(target, refuse=1, error=PermissionError)
+    monkeypatch.setattr(Path, "read_text", refusing.as_method())
+
+    paths = [tmp_path / "gone.md", target]
+    assert await MarkdownReader.files_mentioning(paths, "body") == [target]
+    assert refusing.calls == 2
+    assert no_sleep == [0.02]
+
+
+# Reads of files the markdown writers replace must go through the retrying
+# reader. A raw ``read_text`` elsewhere is the bug this file
 # pins. The one exception is a deletion's trash manifest, written and read by
 # the same deletion and never replaced underneath it.
 _ALLOWED = {

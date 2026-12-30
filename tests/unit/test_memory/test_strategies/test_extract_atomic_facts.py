@@ -22,6 +22,7 @@ from everos.memory.events import (
     ReflectedEpisode,
     ReflectionContext,
 )
+from everos.memory.ports import NO_SOURCE_CHECK
 from everos.memory.strategies import EXTRACT_ATOMIC_FACTS_SPEC, extract_atomic_facts
 from tests.fakes import make_deps, seed_sources, user_track_llm, user_track_script
 from tests.fakes.stores import InMemoryAtomicFactStore
@@ -206,6 +207,34 @@ async def test_fact_dropped_when_episode_gone() -> None:
 
     assert out.fact_entry_ids == []
     assert deps.stores.atomic_fact.records == []  # type: ignore[attr-defined]
+
+
+async def test_fact_dropped_when_episode_replaced_during_extraction() -> None:
+    """Reflection retires the source while the extractor is still running."""
+    event = _event()
+    (copy,) = event.copies
+    scope = event.owner_scope(copy)
+    deps = seed_sources(
+        make_deps(), memcell_id=event.memcell_id, episode_entry_id=copy.entry_id
+    )
+    episodes = deps.stores.episode
+    (source,) = await episodes.read_many(scope, [copy.entry_id])
+
+    async def extract(*args: Any, **kwargs: Any) -> list[AtomicFact]:
+        assert await episodes.deprecate(
+            scope,
+            entries=[(source.ref.md_path, copy.entry_id)],
+            replaced_by="ep_20260517_0009",
+            only_if=NO_SOURCE_CHECK,
+        )
+        return [_fact("alice likes hiking")]
+
+    with patch(_EXTRACTOR) as extractor_cls:
+        extractor_cls.return_value.aextract_from_text = extract
+        (out,) = await extract_atomic_facts(event, deps)
+
+    assert out.fact_entry_ids == []
+    assert _fact_store(deps).records == []
 
 
 async def test_facts_see_times_in_the_configured_zone() -> None:
