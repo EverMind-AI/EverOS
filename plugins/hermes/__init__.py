@@ -123,6 +123,10 @@ class Config:
         self.agent_id: str = normalize_owner_id(
             s("agent_id") or DEFAULTS["agent_id"], DEFAULTS["agent_id"]
         )
+        raw_project = s("project_id")
+        self.project_id: str | None = (
+            normalize_project_id(raw_project) if raw_project else None
+        )
         self.query_max_units: int = _int_or(
             values.get("query_max_units"), DEFAULTS["query_max_units"]
         )
@@ -290,6 +294,21 @@ def path_safe_project_id(hermes_home: str | None) -> str:
     safe = re.sub(r"[^a-zA-Z0-9_.-]", "_", base)
     if not safe or safe in (".", ".."):
         return "default"
+    return safe[:SCOPE_MAX]
+
+
+def normalize_project_id(raw: str) -> str | None:
+    """Optional ``project_id`` config override as a path-safe project scope.
+
+    Same shape as :func:`path_safe_project_id` (``PathSafeId``:
+    ``[a-zA-Z0-9_.-]``, max 128 chars), except a value that cannot name a
+    directory returns ``None`` so the profile-derived default still applies.
+    ``default_project`` is EverOS's reserved on-disk name for the ``default``
+    scope (``ProjectScopeId`` rejects it), so it is refused here too.
+    """
+    safe = re.sub(r"[^a-zA-Z0-9_.-]", "_", raw)
+    if not safe or safe in (".", "..") or safe == "default_project":
+        return None
     return safe[:SCOPE_MAX]
 
 
@@ -476,7 +495,9 @@ class EverosMemoryProvider(MemoryProvider):
             self._cfg = load_config(self._home)
         except Exception:  # a hostile config file must not break agent startup
             self._cfg = Config({})
-        self._project = path_safe_project_id(self._home)
+        # An explicit project_id opts this profile into a shared scope; absent
+        # it, each profile keeps its own tree (the directory basename).
+        self._project = self._cfg.project_id or path_safe_project_id(self._home)
         self._client = EverosClient(self._cfg.base_url)
 
         client, cfg = self._client, self._cfg
@@ -745,6 +766,11 @@ class EverosMemoryProvider(MemoryProvider):
                 "key": "agent_id",
                 "description": "Constant pooled agent identity",
                 "default": DEFAULTS["agent_id"],
+            },
+            {
+                "key": "project_id",
+                "description": "Project scope override (default: the profile"
+                " directory name; the same value in two profiles shares memory)",
             },
             {
                 "key": "query_max_units",
