@@ -1057,7 +1057,9 @@ def _build_memory_service(
             atomic_fact_recaller=AtomicFactRecaller(recaller_deps, indexes.atomic_fact),
             agent_case_recaller=AgentCaseRecaller(recaller_deps, indexes.agent_case),
             agent_skill_recaller=AgentSkillRecaller(recaller_deps, indexes.agent_skill),
-            profile_recaller=ProfileRecaller(indexes.profile),
+            profile_recaller=ProfileRecaller(
+                indexes.profile, settings=settings.profile
+            ),
             session_buffer=stores.session_buffer,
             cluster_store=stores.cluster,
             embedding=providers.embedding,

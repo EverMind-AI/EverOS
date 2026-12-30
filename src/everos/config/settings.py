@@ -662,6 +662,35 @@ class DeciderSettings(BaseModel):
     nothing on purpose."""
 
 
+class SharedProfileFallback(BaseModel):
+    """One authorized user and destination, with a dedicated profile source."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    app_id: str
+    user_id: str
+    project_id: str
+    source_project_id: str
+
+    @field_validator("app_id", "user_id", "project_id", "source_project_id")
+    @classmethod
+    def _validate_id(cls, value: str) -> str:
+        if value in {".", ".."} or not re.fullmatch(r"[a-zA-Z0-9_.@+-]+", value):
+            raise ValueError("expected an exact, path-safe scope ID")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_projects(self) -> SharedProfileFallback:
+        if self.app_id == "default_app" or "default_project" in {
+            self.project_id,
+            self.source_project_id,
+        }:
+            raise ValueError("use default instead of a default directory name")
+        if self.project_id == self.source_project_id:
+            raise ValueError("shared profile source must differ from the destination")
+        return self
+
+
 class ProfileSettings(BaseModel):
     """User-profile extraction (the ``extract_user_profile`` strategy).
 
@@ -670,6 +699,18 @@ class ProfileSettings(BaseModel):
     Env binding (via parent ``Settings``):
         EVEROS_PROFILE__MAX_EPISODES_PER_CALL
     """
+
+    shared_fallbacks: list[SharedProfileFallback] = Field(default_factory=list)
+    """Opt-in, single-hop fallback for user profile recall in named projects."""
+
+    @model_validator(mode="after")
+    def _validate_fallbacks(self) -> ProfileSettings:
+        targets = {(r.app_id, r.user_id, r.project_id) for r in self.shared_fallbacks}
+        if len(targets) != len(self.shared_fallbacks):
+            raise ValueError(
+                "only one shared profile source per destination is allowed"
+            )
+        return self
 
     max_episodes_per_call: int = Field(default=10, gt=0)
     """Most episodes one extraction call folds, the triggering one included.

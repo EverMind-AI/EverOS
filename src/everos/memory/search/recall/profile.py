@@ -15,6 +15,7 @@ profile DTO shape).
 
 from __future__ import annotations
 
+from everos.config.settings import ProfileSettings
 from everos.core.observability.logging import get_logger
 from everos.memory.ports import ProfileIndex, Scope
 
@@ -30,8 +31,16 @@ class ProfileRecaller:
         index: The profile index port.
     """
 
-    def __init__(self, index: ProfileIndex) -> None:
+    def __init__(
+        self, index: ProfileIndex, *, settings: ProfileSettings | None = None
+    ) -> None:
         self._index = index
+        self._fallbacks = {
+            Scope(rule.app_id, rule.project_id, rule.user_id, "user"): Scope(
+                rule.app_id, rule.source_project_id, rule.user_id, "user"
+            )
+            for rule in (settings.shared_fallbacks if settings else ())
+        }
 
     async def fetch(
         self, owner_id: str, *, app_id: str, project_id: str
@@ -44,14 +53,11 @@ class ProfileRecaller:
         """
         if not owner_id:
             return []
-        stored = await self._index.get(
-            Scope(
-                app_id=app_id,
-                project_id=project_id,
-                owner_id=owner_id,
-                owner_type="user",
-            )
-        )
+        scope = Scope(app_id, project_id, owner_id, "user")
+        stored = await self._index.get(scope)
+        if stored is None and scope in self._fallbacks:
+            # One exact lookup only. Never follow a chain of fallback rules.
+            stored = await self._index.get(self._fallbacks[scope])
         if stored is None:
             logger.debug("profile_fetch_miss", owner_id=owner_id)
             return []
