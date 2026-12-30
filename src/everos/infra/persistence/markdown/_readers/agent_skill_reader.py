@@ -50,6 +50,7 @@ step in isolation.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import TypeVar
 
@@ -119,7 +120,7 @@ class AgentSkillReader:
 
         This is the strong-consistency source of truth for "which skills
         belong to this cluster" — LanceDB is cascade-lagged and must not be
-        used for existence checks. Each glob match is read directly by its
+        used for existence checks. Each enumerated path is read directly by its
         already-resolved ``path`` (see :meth:`_read_path`), *not* by
         recovering a ``skill_name`` from the directory and calling
         :meth:`read_main` to re-derive the same path — the reader never
@@ -157,13 +158,7 @@ class AgentSkillReader:
             every candidate failed validation.
         """
         skills_dir = self._skills_root(agent_id, app_id, project_id)
-        if not await anyio.Path(skills_dir).is_dir():
-            return []
-        pattern = (
-            f"{AgentSkillFrontmatter.SKILL_DIR_PREFIX}*"
-            f"/{AgentSkillFrontmatter.SKILL_MAIN_FILENAME}"
-        )
-        paths = await anyio.to_thread.run_sync(lambda: sorted(skills_dir.glob(pattern)))
+        paths = await anyio.to_thread.run_sync(_skill_main_files, skills_dir)
         matches: list[tuple[AgentSkillFrontmatter, str]] = []
         for path in paths:
             try:
@@ -226,8 +221,9 @@ class AgentSkillReader:
 
         Shared by :meth:`read_main` (path derived from a caller-supplied
         ``skill_name``) and :meth:`list_by_cluster` (path taken directly
-        from a directory glob, never re-derived from a name). ``None`` when
-        the file is not there, including when it went after the glob.
+        from the directory listing, never re-derived from a name). ``None`` when
+        the file is not there, including when it went after the directory
+        listing.
 
         Raises:
             ValidationError: the file's frontmatter violates *schema*.
@@ -309,3 +305,33 @@ async def _read_text_if_present(path: Path) -> str | None:
         return await MarkdownReader.read_text(path)
     except FileNotFoundError:
         return None
+
+
+def _skill_main_files(skills_dir: Path) -> list[Path]:
+    """Direct ``skill_*/SKILL.md`` files, propagating enumeration errors.
+
+    ``Path.glob`` turns an unreadable skills directory into an empty list.
+    This listing is the strong-consistency existence check for
+    ``_select_existing_skills``; an empty fabrication could make extraction
+    emit a duplicate or overwrite an existing skill. Only a missing or
+    non-directory skills container is empty; access and classification errors
+    propagate to retry the strategy.
+    """
+    try:
+        with os.scandir(skills_dir) as entries:
+            found = list(entries)
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    prefix = AgentSkillFrontmatter.SKILL_DIR_PREFIX
+    main = AgentSkillFrontmatter.SKILL_MAIN_FILENAME
+    paths: list[Path] = []
+    for entry in found:
+        if not entry.name.startswith(prefix):
+            continue
+        try:
+            if not entry.is_dir(follow_symlinks=True):
+                continue
+        except FileNotFoundError:
+            continue
+        paths.append(Path(entry.path) / main)
+    return sorted(paths)
