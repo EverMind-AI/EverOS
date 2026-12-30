@@ -14,7 +14,8 @@ from fastapi import APIRouter, Query
 
 from everos.core.errors import NotFoundError
 from everos.entrypoints.api.dependencies import ApplicationDep, RequestIdDep
-from everos.entrypoints.api.schemas import SuccessEnvelope
+from everos.entrypoints.api.schemas import AppScopeId, ProjectScopeId, SuccessEnvelope
+from everos.entrypoints.api.schemas.ids import PATH_SAFE_CHARSET, SessionId
 from everos.service import TaskItem, TaskPage
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -53,13 +54,26 @@ async def task_status(
     task_id: str,
     app: ApplicationDep,
     request_id: RequestIdDep,
+    app_id: Annotated[
+        AppScopeId | None,
+        Query(min_length=1, max_length=128, pattern=PATH_SAFE_CHARSET),
+    ] = None,
+    project_id: Annotated[
+        ProjectScopeId | None,
+        Query(min_length=1, max_length=128, pattern=PATH_SAFE_CHARSET),
+    ] = None,
+    session_id: Annotated[SessionId | None, Query(min_length=1, max_length=128)] = None,
 ) -> SuccessEnvelope[TaskItem]:
     """One accepted request's outcome.
 
+    Pass all three scope fields to check the original session. A mismatch
+    returns the same ``404`` as an unknown task; partial scopes return ``422``.
     ``404`` once it has aged out of ``memorize.async_queue.row_retention_hours``
     (or never existed).
     """
-    item = await app.ops.get_task(task_id)
+    item = await app.ops.get_task(
+        task_id, app_id=app_id, project_id=project_id, session_id=session_id
+    )
     if item is None:
         raise NotFoundError(f"task {task_id} not found or expired")
     return SuccessEnvelope(request_id=request_id, data=item)

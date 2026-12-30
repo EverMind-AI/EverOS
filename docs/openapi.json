@@ -1684,7 +1684,7 @@
           "tasks"
         ],
         "summary": "Task Status",
-        "description": "One accepted request's outcome.\n\n``404`` once it has aged out of ``memorize.async_queue.row_retention_hours``\n(or never existed).",
+        "description": "One accepted request's outcome.\n\nPass all three scope fields to check the original session. A mismatch\nreturns the same ``404`` as an unknown task; partial scopes return ``422``.\n``404`` once it has aged out of ``memorize.async_queue.row_retention_hours``\n(or never existed).",
         "operationId": "task_status_api_v1_tasks__task_id__get",
         "parameters": [
           {
@@ -1694,6 +1694,60 @@
             "schema": {
               "type": "string",
               "title": "Task Id"
+            }
+          },
+          {
+            "name": "app_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "App Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
             }
           }
         ],
@@ -3285,7 +3339,7 @@
           "tasks"
         ],
         "summary": "Task Status",
-        "description": "One accepted request's outcome.\n\n``404`` once it has aged out of ``memorize.async_queue.row_retention_hours``\n(or never existed).",
+        "description": "One accepted request's outcome.\n\nPass all three scope fields to check the original session. A mismatch\nreturns the same ``404`` as an unknown task; partial scopes return ``422``.\n``404`` once it has aged out of ``memorize.async_queue.row_retention_hours``\n(or never existed).",
         "operationId": "task_status_api_v2_tasks__task_id__get",
         "parameters": [
           {
@@ -3295,6 +3349,60 @@
             "schema": {
               "type": "string",
               "title": "Task Id"
+            }
+          },
+          {
+            "name": "app_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "App Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
             }
           }
         ],

@@ -117,3 +117,32 @@ async def test_sync_add_queues_behind_async_batch_and_runs_after_it(
     assert (
         await worker.has_pending(session_id="s1") is False
     )  # a later sync /add on s1 runs inline again
+
+
+async def test_task_receipt_checks_the_submitted_session_scope(
+    setup: tuple[AsyncClient, mq.MemorizeQueueWorker, _FakeMemorize],
+) -> None:
+    client, worker, _ = setup
+    scope = {"app_id": "demo", "project_id": "alpha", "session_id": "s1"}
+    accepted = await client.post(
+        "/api/v2/memory/add", json=_add("s1", "first", async_mode=True) | scope
+    )
+    assert accepted.status_code == 202
+    url = f"/api/v2/tasks/{accepted.json()['request_id']}"
+    queued = await client.get(url, params=scope)
+    assert queued.status_code == 200
+    assert queued.json()["data"]["status"] == "queued"
+    assert await worker.drain_once() == 1
+    delivered = await client.get(url, params=scope)
+    assert delivered.status_code == 200
+    assert delivered.json()["data"]["status"] == "success"
+    assert (await client.get(url)).json()["data"] == delivered.json()["data"]
+
+    for field in scope:
+        mismatched = await client.get(url, params=scope | {field: "other"})
+        assert mismatched.status_code == 404, field
+        assert "data" not in mismatched.json()
+    partial = await client.get(url, params={"project_id": "alpha"})
+    assert partial.status_code == 422
+    blank = await client.get(url, params=scope | {"session_id": ""})
+    assert blank.status_code == 422
