@@ -133,20 +133,11 @@ for ep in res["data"]["episodes"]:
 </tr>
 </table>
 
-[Tüm eklentiler →](../../plugins/README.md) · [Ajan kurulum kılavuzu →](../../docs/agent-install.md) · [MCP kurulumu →](../../docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
+[Tüm eklentiler →](../../plugins/README.md) · [EverOS Cloud →](https://everos.evermind.ai)
 
 ## Neden EverOS
 
-`~/.everos/` içinde gerçek `.md` dosyaları — bir vektör veritabanı kara kutusu ya da sanal dosya sistemi değil. VS Code'da düzenleyin, Obsidian'da gezinin, Git ile sürümleyin ve SQLite durumunu koruyarak türetilmiş arama dizinini istediğiniz zaman `everos cascade rebuild` ile yeniden oluşturun.
-
-```text
-~/.everos/
-├── default_app/default_project/
-│   ├── users/<user_id>/        # user.md profili + episodes/*.md
-│   ├── agents/<agent_id>/      # yeniden kullanılabilir skills/*/SKILL.md
-│   └── knowledge/              # paylaşımlı bilgi ve wiki
-└── .index/                     # SQLite durumu + yeniden oluşturulabilir LanceDB dizini
-```
+`~/.everos/` içindeki gerçek `.md` dosyaları — VS Code'da düzenleyin, Obsidian'da gezin, Git ile sürümleyin ve `everos cascade rebuild` ile türetilmiş dizini istediğiniz zaman yeniden oluşturun. ([Depolama yapısı →](../../docs/storage_layout.md) · [Bellek nasıl çalışır →](../../docs/how-memory-works.md))
 
 | | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
 | :--- | :--- | :--- | :--- | :--- |
@@ -155,7 +146,6 @@ for ep in res["data"]["episodes"]:
 | **Modlar ve uç cihaz** | Metin + **görseller, PDF, ses, Office + ses izi / uç cihazlar** | Metin, belgeler, depolar ve VLM | Konuşmalar ve metin | Konuşmalar ve uygulama durumu |
 | **Yerel ve lisans** | **Sıfır altyapılı yerel** (SQLite + LanceDB) · **Apache-2.0** | Yerel sunucu (embed + VLM) · AGPL-3.0 | Gömülü `pg0` / Docker · MIT | Gömülü / Docker · Apache-2.0 |
 
-[Depolama düzeni →](../../docs/storage_layout.md) · [Bellek nasıl çalışır →](../../docs/how-memory-works.md)
 
 ## Kıyaslamalar
 
@@ -202,9 +192,7 @@ for ep in res["data"]["episodes"]:
 
 ## Kullanım Senaryoları
 
-### EverMind Tarafından Geliştirildi
-
-EverMind ekibi tarafından uçtan uca geliştirilen ve sürdürülen 6 referans demo — açık kaynaklı **EverOS Voiceprint + Bellek** yığınımızla güçlendirilen 5 çok modlu uç sahne (yerel 3D-Speaker ses izi + tek CPU iş parçacığında 0 dB çakışan konuşmaları ayıran isteğe bağlı [**Voice Isolator** (VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation)) ve EverOS Relationship Memory destekli açık kaynaklı canlı otome eşlik oyunu **EverOS Companion**.
+**EverMind Tarafından Geliştirildi** — Açık kaynaklı **EverOS Voiceprint + Bellek** ([Voice Isolator · VoxLock](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation)) ile 5 uç sahne ve canlı ilişki belleği sunan **EverOS Companion**.
 
 <table>
 <tr>
@@ -269,11 +257,10 @@ EverMind ekibi tarafından uçtan uca geliştirilen ve sürdürülen 6 referans 
 </tr>
 </table>
 
-[Voiceprint Kodu →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Companion Kodu →](https://github.com/cyfyifanchen/EverOS-Companion) · [Voice Isolator A/B →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [Cihaz Asistanı API →](../../docs/device-assistant.md) · [42 sn video →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+<details>
+<summary><strong>Topluluk Projeleri</strong> · 4 açık kaynaklı topluluk projesi (AIUI Sports Agents, Reunite, Hive Orchestrator, Earth Online)</summary>
 
-### Topluluk Tarafından Geliştirildi
-
-EverOS topluluğu geliştiricilerinin oluşturduğu açık kaynak uygulamalar ve deneyler.
+<br>
 
 <table>
 <tr>
@@ -304,39 +291,33 @@ Günlük planlamayı yaşayan bir görev günlüğüne dönüştüren bellek far
 
 [Tam kullanım senaryosu galerisi →](../../docs/use-cases.md)
 
+</details>
+
 ## Lansman İş Ortakları
+
+Açık kaynak topluluklarını ❤️ ve açık kaynak çalışmaların görünürlüğünü artırmak için her projeyle iş birliğine açığız — bizimle [X (@evermind)](https://x.com/evermind) üzerinden iletişime geçin.
 
 <table>
 <tr>
-<td width="50%" valign="top">
-
-[![EverMind × Lody](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp)](https://x.com/evermind/status/2125079899857989769)
-
-**EverMind × Lody** · Ajan değiştirin, belleğinizi koruyun. ([X](https://x.com/evermind/status/2125079899857989769) · [Lody](https://github.com/LodyAI/Lody))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2125079899857989769"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp" alt="EverMind × Lody" width="100%"></a><br>
+<strong>EverMind × Lody</strong><br>
+<a href="https://x.com/evermind/status/2125079899857989769">X</a> · <a href="https://github.com/LodyAI/Lody">Lody</a>
 </td>
-<td width="50%" valign="top">
-
-[![EverOS × OpenClaw 2.0](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp)](https://x.com/evermind/status/2094693219695255703)
-
-**EverOS × OpenClaw 2.0** · İlk günden otomatik hatırlama ve yakalama. ([X](https://x.com/evermind/status/2094693219695255703) · [Kurulum](../../plugins/openclaw/README.md))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2094693219695255703"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp" alt="EverOS × OpenClaw 2.0" width="100%"></a><br>
+<strong>EverOS × OpenClaw</strong><br>
+<a href="https://x.com/evermind/status/2094693219695255703">X</a> · <a href="../../plugins/openclaw/README.md">Kurulum</a>
 </td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-[![EverMind × Dify](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp)](https://x.com/evermind/status/2092916532045394307)
-
-**EverMind × Dify** · Dify iş akışları için uzun süreli bellek. ([X](https://x.com/evermind/status/2092916532045394307) · [Self-Hosted](../../plugins/dify/README.md) · [Cloud](../../plugins/dify_cloud/README.md))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2092916532045394307"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp" alt="EverMind × Dify" width="100%"></a><br>
+<strong>EverMind × Dify</strong><br>
+<a href="https://x.com/evermind/status/2092916532045394307">X</a> · <a href="../../plugins/dify/README.md">Yerel</a> · <a href="../../plugins/dify_cloud/README.md">Bulut</a>
 </td>
-<td width="50%" valign="top">
-
-[![EverMind × Kimi Code](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp)](https://x.com/evermind/status/2075084561558671838)
-
-**EverMind × Kimi Code** · Kodlama yığınınız genelinde paylaşımlı bellek. ([X](https://x.com/evermind/status/2075084561558671838) · [Kimi Code](https://github.com/MoonshotAI/kimi-code))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2075084561558671838"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp" alt="EverMind × Kimi Code" width="100%"></a><br>
+<strong>EverMind × Kimi Code</strong><br>
+<a href="https://x.com/evermind/status/2075084561558671838">X</a> · <a href="https://github.com/MoonshotAI/kimi-code">Kimi Code</a>
 </td>
 </tr>
 </table>
@@ -395,7 +376,10 @@ EverOS'a katkıda bulunan herkese teşekkür ederiz! Siz de dahil olmak ister mi
 </p>
 <!-- contributors:end -->
 
-## Yıldız Geçmişi
+<details>
+<summary>Yıldız Geçmişi</summary>
+
+<br>
 
 <a href="https://www.star-history.com/#EverMind-AI/EverOS&Date">
  <picture>
@@ -404,6 +388,8 @@ EverOS'a katkıda bulunan herkese teşekkür ederiz! Siz de dahil olmak ister mi
    <img alt="Yıldız Geçmişi Grafiği" src="https://api.star-history.com/svg?repos=EverMind-AI/EverOS&type=Date" width="100%" />
  </picture>
 </a>
+
+</details>
 
 ## Lisans
 

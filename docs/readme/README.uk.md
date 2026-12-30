@@ -133,20 +133,11 @@ for ep in res["data"]["episodes"]:
 </tr>
 </table>
 
-[Усі плагіни →](../../plugins/README.md) · [Посібник із налаштування агентів →](../../docs/agent-install.md) · [Налаштування MCP →](../../docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
+[Усі плагіни →](../../plugins/README.md) · [EverOS Cloud →](https://everos.evermind.ai)
 
 ## Чому EverOS
 
-Справжні `.md`-файли в `~/.everos/` — не чорна скринька векторної БД і не віртуальна файлова система. Редагуйте у VS Code, відкривайте в Obsidian, ведіть версії в Git і в будь-який момент перебудовуйте похідний пошуковий індекс командою `everos cascade rebuild`, зберігаючи стан SQLite.
-
-```text
-~/.everos/
-├── default_app/default_project/
-│   ├── users/<user_id>/        # профіль user.md + episodes/*.md
-│   ├── agents/<agent_id>/      # багаторазові skills/*/SKILL.md
-│   └── knowledge/              # спільна база знань і вікі
-└── .index/                     # стан SQLite + індекс LanceDB (можна перебудувати)
-```
+Справжні `.md`-файли в `~/.everos/` — редагуйте у VS Code, переглядайте в Obsidian, версіонуйте в Git і перебудовуйте похідні індекси будь-коли командою `everos cascade rebuild`. ([Структура зберігання →](../../docs/storage_layout.md) · [Як працює пам'ять →](../../docs/how-memory-works.md))
 
 | | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
 | :--- | :--- | :--- | :--- | :--- |
@@ -155,7 +146,6 @@ for ep in res["data"]["episodes"]:
 | **Модальності та edge** | Текст + **зображення, PDF, аудіо, Office + голос / edge** | Текст, документи, репозиторії та VLM | Діалоги та текст | Діалоги та стан застосунку |
 | **Локально та ліцензія** | **Локально без інфраструктури** (SQLite + LanceDB) · **Apache-2.0** | Локальний сервер (embed + VLM) · AGPL-3.0 | Вбудований `pg0` / Docker · MIT | Вбудована / Docker · Apache-2.0 |
 
-[Структура сховища →](../../docs/storage_layout.md) · [Як працює пам'ять →](../../docs/how-memory-works.md)
 
 ## Бенчмарки
 
@@ -202,9 +192,7 @@ for ep in res["data"]["episodes"]:
 
 ## Сценарії використання
 
-### Створено командою EverMind
-
-Наскрізні еталонні демо, створені й підтримувані командою EverMind — п'ять мультимодальних edge-сценаріїв на нашому open-source стеку **EverOS Voiceprint + Memory** (локальна ідентифікація голосу 3D-Speaker + опціональний [**Voice Isolator** (VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation), який розділяє перекривне мовлення 0 дБ в одному потоці CPU), а також **EverOS Companion** — open-source жива отоме-гра з пам'яттю стосунків EverOS.
+**Створено командою EverMind** — 5 мультимодальних edge-сцен на базі **EverOS Voiceprint + Memory** ([Voice Isolator · VoxLock](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation)) плюс **EverOS Companion** із живою пам'яттю стосунків.
 
 <table>
 <tr>
@@ -269,11 +257,10 @@ for ep in res["data"]["episodes"]:
 </tr>
 </table>
 
-[Код Voiceprint →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Код Companion →](https://github.com/cyfyifanchen/EverOS-Companion) · [Voice Isolator A/B →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [API помічника на пристрої →](../../docs/device-assistant.md) · [Відео 42 с →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+<details>
+<summary><strong>Створено спільнотою</strong> · 4 open-source проєкти спільноти (AIUI Sports Agents, Reunite, Hive Orchestrator, Earth Online)</summary>
 
-### Створено спільнотою
-
-Open-source застосунки й експерименти, створені спільнотою EverOS.
+<br>
 
 <table>
 <tr>
@@ -304,39 +291,33 @@ Open-source застосунки й експерименти, створені �
 
 [Повна галерея сценаріїв →](../../docs/use-cases.md)
 
+</details>
+
 ## Партнери запуску
+
+Ми ❤️ open-source спільноти й радо співпрацюємо з відкритими проєктами, щоб разом посилювати їхню видимість — пишіть нам у [X (@evermind)](https://x.com/evermind).
 
 <table>
 <tr>
-<td width="50%" valign="top">
-
-[![EverMind × Lody](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp)](https://x.com/evermind/status/2125079899857989769)
-
-**EverMind × Lody** · Змінюйте агентів, зберігайте пам'ять. ([X](https://x.com/evermind/status/2125079899857989769) · [Lody](https://github.com/LodyAI/Lody))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2125079899857989769"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp" alt="EverMind × Lody" width="100%"></a><br>
+<strong>EverMind × Lody</strong><br>
+<a href="https://x.com/evermind/status/2125079899857989769">X</a> · <a href="https://github.com/LodyAI/Lody">Lody</a>
 </td>
-<td width="50%" valign="top">
-
-[![EverOS × OpenClaw 2.0](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp)](https://x.com/evermind/status/2094693219695255703)
-
-**EverOS × OpenClaw 2.0** · Автоматичне пригадування та збереження з першого дня. ([X](https://x.com/evermind/status/2094693219695255703) · [Налаштування](../../plugins/openclaw/README.md))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2094693219695255703"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp" alt="EverOS × OpenClaw 2.0" width="100%"></a><br>
+<strong>EverOS × OpenClaw</strong><br>
+<a href="https://x.com/evermind/status/2094693219695255703">X</a> · <a href="../../plugins/openclaw/README.md">Налаштування</a>
 </td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-[![EverMind × Dify](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp)](https://x.com/evermind/status/2092916532045394307)
-
-**EverMind × Dify** · Довготривала пам'ять для робочих процесів Dify. ([X](https://x.com/evermind/status/2092916532045394307) · [Self-Hosted](../../plugins/dify/README.md) · [Cloud](../../plugins/dify_cloud/README.md))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2092916532045394307"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp" alt="EverMind × Dify" width="100%"></a><br>
+<strong>EverMind × Dify</strong><br>
+<a href="https://x.com/evermind/status/2092916532045394307">X</a> · <a href="../../plugins/dify/README.md">Локально</a> · <a href="../../plugins/dify_cloud/README.md">Хмара</a>
 </td>
-<td width="50%" valign="top">
-
-[![EverMind × Kimi Code](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp)](https://x.com/evermind/status/2075084561558671838)
-
-**EverMind × Kimi Code** · Спільна пам'ять для вашого стека розробки. ([X](https://x.com/evermind/status/2075084561558671838) · [Kimi Code](https://github.com/MoonshotAI/kimi-code))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2075084561558671838"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp" alt="EverMind × Kimi Code" width="100%"></a><br>
+<strong>EverMind × Kimi Code</strong><br>
+<a href="https://x.com/evermind/status/2075084561558671838">X</a> · <a href="https://github.com/MoonshotAI/kimi-code">Kimi Code</a>
 </td>
 </tr>
 </table>
@@ -395,7 +376,10 @@ Open-source застосунки й експерименти, створені �
 </p>
 <!-- contributors:end -->
 
-## Історія зірок
+<details>
+<summary>Історія зірок</summary>
+
+<br>
 
 <a href="https://www.star-history.com/#EverMind-AI/EverOS&Date">
  <picture>
@@ -404,6 +388,8 @@ Open-source застосунки й експерименти, створені �
    <img alt="Графік зростання зірок" src="https://api.star-history.com/svg?repos=EverMind-AI/EverOS&type=Date" width="100%" />
  </picture>
 </a>
+
+</details>
 
 ## Ліцензія
 

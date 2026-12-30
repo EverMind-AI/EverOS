@@ -133,20 +133,11 @@ For the high-level Python SDK (`from everos import EverOS`), install from source
 </tr>
 </table>
 
-[All plugins →](plugins/README.md) · [Agent setup guide →](docs/agent-install.md) · [MCP setup →](docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
+[All plugins →](plugins/README.md) · [EverOS Cloud →](https://everos.evermind.ai)
 
 ## Why EverOS
 
-Real `.md` files in `~/.everos/` — not a vector DB black box or virtual filesystem. Edit in VS Code, browse in Obsidian, version with Git, and rebuild the derived search index anytime with `everos cascade rebuild` while preserving SQLite state.
-
-```text
-~/.everos/
-├── default_app/default_project/
-│   ├── users/<user_id>/        # user.md profile + episodes/*.md
-│   ├── agents/<agent_id>/      # reusable skills/*/SKILL.md
-│   └── knowledge/              # shared knowledge & wiki
-└── .index/                     # SQLite state + rebuildable LanceDB index
-```
+Real `.md` files in `~/.everos/` — edit in VS Code, browse in Obsidian, version with Git, and rebuild derived indexes anytime with `everos cascade rebuild`. ([Storage layout →](docs/storage_layout.md) · [How memory works →](docs/how-memory-works.md))
 
 | | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
 | :--- | :--- | :--- | :--- | :--- |
@@ -154,8 +145,6 @@ Real `.md` files in `~/.everos/` — not a vector DB black box or virtual filesy
 | **What it evolves** | User profile + episodes + **`SKILL.md`** + wiki | Resources + L0/L1/L2 summaries + skills | Facts + observations + mental models | User / session facts |
 | **Modalities &amp; edge** | Text + **images, PDF, audio, Office + voiceprint / edge** | Text, docs, repos &amp; VLM | Conversations &amp; text | Conversations &amp; app state |
 | **Local &amp; license** | **Zero-infra local** (SQLite + LanceDB) · **Apache-2.0** | Local server (embed + VLM) · AGPL-3.0 | Embedded `pg0` / Docker · MIT | Embedded / Docker · Apache-2.0 |
-
-[Storage layout →](docs/storage_layout.md) · [How memory works →](docs/how-memory-works.md)
 
 ## Benchmarks
 
@@ -202,9 +191,7 @@ Real `.md` files in `~/.everos/` — not a vector DB black box or virtual filesy
 
 ## Use Cases
 
-### Built by EverMind
-
-End-to-end reference demos built and maintained by the EverMind team — five multimodal edge scenes powered by our open-source **EverOS Voiceprint + Memory** stack (local 3D-Speaker voiceprint + optional [**Voice Isolator** (VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) splitting 0 dB overlapping speech on a single CPU thread) plus **EverOS Companion**, an open-source living otome companion powered by EverOS Relationship Memory.
+**Built by EverMind** — 5 multimodal edge scenes powered by open-source **EverOS Voiceprint + Memory** ([Voice Isolator · VoxLock](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation)) plus **EverOS Companion** for living relationship memory.
 
 <table>
 <tr>
@@ -269,11 +256,10 @@ End-to-end reference demos built and maintained by the EverMind team — five mu
 </tr>
 </table>
 
-[Voiceprint Code →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Companion Code →](https://github.com/cyfyifanchen/EverOS-Companion) · [Voice Isolator A/B →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [Device Assistant API →](docs/device-assistant.md) · [42s video →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+<details>
+<summary><strong>Built by the Community</strong> · 4 projects (AIUI Sports Agents, Reunite, Hive Orchestrator, Earth Online)</summary>
 
-### Built by the Community
-
-Open-source apps and experiments built by the EverOS community.
+<br>
 
 <table>
 <tr>
@@ -304,39 +290,33 @@ A memory-aware productivity game turning everyday planning into a living quest l
 
 [Full use-case gallery →](docs/use-cases.md)
 
+</details>
+
 ## Launch Partners
+
+We ❤️ open-source communities and love collaborating with open-source projects to amplify open-source work together — find us on [X (@evermind)](https://x.com/evermind) to collaborate.
 
 <table>
 <tr>
-<td width="50%" valign="top">
-
-[![EverMind × Lody](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp)](https://x.com/evermind/status/2125079899857989769)
-
-**EverMind × Lody** · Switch agents, keep your memory. ([X](https://x.com/evermind/status/2125079899857989769) · [Lody](https://github.com/LodyAI/Lody))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2125079899857989769"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp" alt="EverMind × Lody" width="100%"></a><br>
+<strong>EverMind × Lody</strong><br>
+<a href="https://x.com/evermind/status/2125079899857989769">X</a> · <a href="https://github.com/LodyAI/Lody">Lody</a>
 </td>
-<td width="50%" valign="top">
-
-[![EverOS × OpenClaw 2.0](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp)](https://x.com/evermind/status/2094693219695255703)
-
-**EverOS × OpenClaw 2.0** · Day-zero automatic recall and capture. ([X](https://x.com/evermind/status/2094693219695255703) · [Setup](plugins/openclaw/README.md))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2094693219695255703"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp" alt="EverOS × OpenClaw 2.0" width="100%"></a><br>
+<strong>EverOS × OpenClaw</strong><br>
+<a href="https://x.com/evermind/status/2094693219695255703">X</a> · <a href="plugins/openclaw/README.md">Setup</a>
 </td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-[![EverMind × Dify](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp)](https://x.com/evermind/status/2092916532045394307)
-
-**EverMind × Dify** · Long-term memory for Dify workflows. ([X](https://x.com/evermind/status/2092916532045394307) · [Self-Hosted](plugins/dify/README.md) · [Cloud](plugins/dify_cloud/README.md))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2092916532045394307"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp" alt="EverMind × Dify" width="100%"></a><br>
+<strong>EverMind × Dify</strong><br>
+<a href="https://x.com/evermind/status/2092916532045394307">X</a> · <a href="plugins/dify/README.md">Local</a> · <a href="plugins/dify_cloud/README.md">Cloud</a>
 </td>
-<td width="50%" valign="top">
-
-[![EverMind × Kimi Code](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp)](https://x.com/evermind/status/2075084561558671838)
-
-**EverMind × Kimi Code** · Shared memory across your coding stack. ([X](https://x.com/evermind/status/2075084561558671838) · [Kimi Code](https://github.com/MoonshotAI/kimi-code))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2075084561558671838"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp" alt="EverMind × Kimi Code" width="100%"></a><br>
+<strong>EverMind × Kimi Code</strong><br>
+<a href="https://x.com/evermind/status/2075084561558671838">X</a> · <a href="https://github.com/MoonshotAI/kimi-code">Kimi Code</a>
 </td>
 </tr>
 </table>
@@ -395,7 +375,10 @@ Thank you to everyone who has contributed to EverOS! Want to get involved? Check
 </p>
 <!-- contributors:end -->
 
-## Star History
+<details>
+<summary>Star History</summary>
+
+<br>
 
 <a href="https://www.star-history.com/#EverMind-AI/EverOS&Date">
  <picture>
@@ -404,6 +387,8 @@ Thank you to everyone who has contributed to EverOS! Want to get involved? Check
    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=EverMind-AI/EverOS&type=Date" width="100%" />
  </picture>
 </a>
+
+</details>
 
 ## License
 

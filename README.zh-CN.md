@@ -158,20 +158,11 @@ base_url = "https://dashscope.aliyuncs.com"
 </tr>
 </table>
 
-[全部插件 →](plugins/README.md) · [Agent 自动安装指南 →](docs/agent-install.md) · [MCP 接入 →](docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
+[全部插件 →](plugins/README.md) · [EverOS Cloud →](https://everos.evermind.ai)
 
 ## 为什么选 EverOS
 
-`~/.everos/` 下的真实 `.md` 文件 —— 不是向量库黑盒，也不是虚拟文件系统。用 VS Code 直接编辑、用 Obsidian 浏览、用 Git 管理版本；随时可用 `everos cascade rebuild` 重建派生检索索引并保留 SQLite 运行状态。
-
-```text
-~/.everos/
-├── default_app/default_project/
-│   ├── users/<user_id>/        # user.md 画像 + episodes/*.md 日常记忆
-│   ├── agents/<agent_id>/      # 可复用的 skills/*/SKILL.md
-│   └── knowledge/              # 共享知识库与 Wiki
-└── .index/                     # SQLite 状态 + 可重建的 LanceDB 索引
-```
+`~/.everos/` 下的真实 `.md` 文件——用 VS Code 编辑、Obsidian 浏览、Git 版本管理，随时用 `everos cascade rebuild` 重建派生索引。（[存储结构 →](docs/storage_layout.md) · [记忆机制 →](docs/how-memory-works.md)）
 
 <table>
 <thead>
@@ -214,8 +205,6 @@ base_url = "https://dashscope.aliyuncs.com"
 </tr>
 </tbody>
 </table>
-
-[存储结构 →](docs/storage_layout.md) · [记忆机制 →](docs/how-memory-works.md)
 
 ## 评测表现
 
@@ -262,9 +251,7 @@ base_url = "https://dashscope.aliyuncs.com"
 
 ## 应用场景
 
-### EverMind 官方打造
-
-由 EverMind 团队亲手打磨与维护的 6 个端到端参考实现——涵盖开源 **EverOS 声纹识别 + 记忆** 参考栈的五大端侧场景（本地 3D-Speaker 声纹 + 可选 [**Voice Isolator（VoxLock 抗叠音与目标人声隔离）**](https://github.com/cyfyifanchen/EverOS-VoicePrint#voice-isolator--抗叠音与目标人声隔离)，单核 CPU 即可拆分 0 dB 重叠人声），以及基于 EverOS 活体关系记忆打造的开源乙女陪伴游戏 **EverOS Companion**。
+**EverMind 官方打造** — 开源 **EverOS 声纹识别 + 记忆**（含 [Voice Isolator · VoxLock](https://github.com/cyfyifanchen/EverOS-VoicePrint#voice-isolator--抗叠音与目标人声隔离)）五大端侧场景，以及基于活体关系记忆的开源乙女陪伴游戏 **EverOS Companion**。
 
 <table>
 <tr>
@@ -329,11 +316,10 @@ base_url = "https://dashscope.aliyuncs.com"
 </tr>
 </table>
 
-[声纹项目源码 →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [乙女陪伴源码 →](https://github.com/cyfyifanchen/EverOS-Companion) · [Voice Isolator 实听对比 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?voxlock=1#release) · [设备助手接口 →](docs/device-assistant.md) · [42 秒演示视频 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+<details>
+<summary><strong>社区项目</strong> · 4 个社区开源案例（AIUI Sports Agents、Reunite、Hive Orchestrator、Earth Online）</summary>
 
-### 社区项目
-
-由 EverOS 社区开发者独立构建与分享的开源项目与实验。
+<br>
 
 <table>
 <tr>
@@ -364,39 +350,33 @@ base_url = "https://dashscope.aliyuncs.com"
 
 [查看全部案例 →](docs/use-cases.md)
 
+</details>
+
 ## 联合发布伙伴
+
+我们 ❤️ 开源社区，欢迎任何开源项目一起联动共创、扩大开源活动的影响力——欢迎来 [X (@evermind)](https://x.com/evermind) 找我们聊合作。
 
 <table>
 <tr>
-<td width="50%" valign="top">
-
-[![EverMind × Lody](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp)](https://x.com/evermind/status/2125079899857989769)
-
-**EverMind × Lody** · 切换 Agent，记忆不丢。([X 发布](https://x.com/evermind/status/2125079899857989769) · [Lody](https://github.com/LodyAI/Lody))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2125079899857989769"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp" alt="EverMind × Lody" width="100%"></a><br>
+<strong>EverMind × Lody</strong><br>
+<a href="https://x.com/evermind/status/2125079899857989769">X</a> · <a href="https://github.com/LodyAI/Lody">Lody</a>
 </td>
-<td width="50%" valign="top">
-
-[![EverOS × OpenClaw 2.0](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp)](https://x.com/evermind/status/2094693219695255703)
-
-**EverOS × OpenClaw 2.0** · 首发原生自动召回与记忆采集。([X 发布](https://x.com/evermind/status/2094693219695255703) · [接入指南](plugins/openclaw/README.md))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2094693219695255703"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp" alt="EverOS × OpenClaw 2.0" width="100%"></a><br>
+<strong>EverOS × OpenClaw</strong><br>
+<a href="https://x.com/evermind/status/2094693219695255703">X</a> · <a href="plugins/openclaw/README.md">接入</a>
 </td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-[![EverMind × Dify](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp)](https://x.com/evermind/status/2092916532045394307)
-
-**EverMind × Dify** · 为 Dify 工作流注入长期记忆。([X 发布](https://x.com/evermind/status/2092916532045394307) · [自托管](plugins/dify/README.md) · [云端版](plugins/dify_cloud/README.md))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2092916532045394307"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp" alt="EverMind × Dify" width="100%"></a><br>
+<strong>EverMind × Dify</strong><br>
+<a href="https://x.com/evermind/status/2092916532045394307">X</a> · <a href="plugins/dify/README.md">本地</a> · <a href="plugins/dify_cloud/README.md">云端</a>
 </td>
-<td width="50%" valign="top">
-
-[![EverMind × Kimi Code](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp)](https://x.com/evermind/status/2075084561558671838)
-
-**EverMind × Kimi Code** · 跨编程栈共享同一份记忆。([X 发布](https://x.com/evermind/status/2075084561558671838) · [Kimi Code](https://github.com/MoonshotAI/kimi-code))
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2075084561558671838"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp" alt="EverMind × Kimi Code" width="100%"></a><br>
+<strong>EverMind × Kimi Code</strong><br>
+<a href="https://x.com/evermind/status/2075084561558671838">X</a> · <a href="https://github.com/MoonshotAI/kimi-code">Kimi Code</a>
 </td>
 </tr>
 </table>
@@ -455,7 +435,10 @@ base_url = "https://dashscope.aliyuncs.com"
 </p>
 <!-- contributors:end -->
 
-## Star History
+<details>
+<summary>Star History</summary>
+
+<br>
 
 <a href="https://www.star-history.com/#EverMind-AI/EverOS&Date">
  <picture>
@@ -464,6 +447,8 @@ base_url = "https://dashscope.aliyuncs.com"
    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=EverMind-AI/EverOS&type=Date" width="100%" />
  </picture>
 </a>
+
+</details>
 
 ## 开源协议
 

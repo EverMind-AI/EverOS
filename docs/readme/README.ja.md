@@ -133,20 +133,11 @@ for ep in res["data"]["episodes"]:
 </tr>
 </table>
 
-[すべてのプラグイン →](../../plugins/README.md) · [エージェントセットアップガイド →](../../docs/agent-install.md) · [MCP セットアップ →](../../docs/mcp.md) · [EverOS Cloud →](https://everos.evermind.ai)
+[全プラグイン →](../../plugins/README.md) · [EverOS Cloud →](https://everos.evermind.ai)
 
 ## なぜ EverOS なのか
 
-`~/.everos/` 内の本物の `.md` ファイル — ベクトル DB のブラックボックスでも仮想ファイルシステムでもありません。VS Code で編集し、Obsidian で閲覧し、Git でバージョン管理でき、SQLite 状態を保ったままいつでも `everos cascade rebuild` で派生検索インデックスを再構築できます。
-
-```text
-~/.everos/
-├── default_app/default_project/
-│   ├── users/<user_id>/        # user.md プロファイル + episodes/*.md
-│   ├── agents/<agent_id>/      # 再利用可能な skills/*/SKILL.md
-│   └── knowledge/              # 共有ナレッジ＆Wiki
-└── .index/                     # SQLite 状態 + 再構築可能な LanceDB インデックス
-```
+`~/.everos/` 内の実体 `.md` ファイル — VS Code で編集、Obsidian で閲覧、Git でバージョン管理し、`everos cascade rebuild` でいつでも派生インデックスを再構築できます。（[ストレージ構成 →](../../docs/storage_layout.md) · [メモリの仕組み →](../../docs/how-memory-works.md)）
 
 | | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
 | :--- | :--- | :--- | :--- | :--- |
@@ -155,7 +146,6 @@ for ep in res["data"]["episodes"]:
 | **モダリティ＆エッジ** | テキスト + **画像・PDF・音声・Office + 声紋／エッジデバイス** | テキスト・文書・リポジトリ＆VLM | 会話＆テキスト | 会話＆アプリ状態 |
 | **ローカル＆ライセンス** | **インフラ不要のローカル**（SQLite + LanceDB）· **Apache-2.0** | ローカルサーバー（Embedding + VLM）· AGPL-3.0 | 組み込み `pg0` / Docker · MIT | 組み込み / Docker · Apache-2.0 |
 
-[ストレージ構成 →](../../docs/storage_layout.md) · [メモリの仕組み →](../../docs/how-memory-works.md)
 
 ## ベンチマーク
 
@@ -202,9 +192,7 @@ for ep in res["data"]["episodes"]:
 
 ## ユースケース
 
-### EverMind 公式リファレンス
-
-EverMind チームがエンドツーエンドで構築・保守する 6 つの公式リファレンスデモ — オープンソースの **EverOS Voiceprint + Memory** スタックによる 5 つのエッジシーン（ローカル 3D-Speaker 話者識別＋単一 CPU スレッドで 0 dB 重複発話を分離するオプションの [**Voice Isolator**（VoxLock）](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation)）と、EverOS Relationship Memory を搭載したオープンソースの乙女コンパニオンゲーム **EverOS Companion** を収録しています。
+**EverMind 公式リファレンス** — オープンソース **EverOS Voiceprint + Memory**（[Voice Isolator · VoxLock](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation)）の 5 シーンと、関係性メモリ搭載の乙女ゲーム **EverOS Companion**。
 
 <table>
 <tr>
@@ -269,11 +257,10 @@ EverMind チームがエンドツーエンドで構築・保守する 6 つの�
 </tr>
 </table>
 
-[Voiceprint コード →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Companion コード →](https://github.com/cyfyifanchen/EverOS-Companion) · [Voice Isolator A/B →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [デバイスアシスタント API →](../../docs/device-assistant.md) · [42 秒動画 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+<details>
+<summary><strong>コミュニティ制作</strong> · コミュニティによる 4 つのオープンソース事例（AIUI Sports Agents、Reunite、Hive Orchestrator、Earth Online）</summary>
 
-### コミュニティによる制作
-
-EverOS コミュニティの開発者が構築・公開しているオープンソースアプリと実験プロジェクトです。
+<br>
 
 <table>
 <tr>
@@ -304,39 +291,33 @@ Claude Code・Codex・Gemini・OpenCode が実際の PTY プロセスとして�
 
 [ユースケース全ギャラリー →](../../docs/use-cases.md)
 
+</details>
+
 ## ローンチパートナー
+
+私たちはオープンソースコミュニティを ❤️ しています。オープンソース活動の輪を広げるコラボレーションを随時歓迎します — ぜひ [X (@evermind)](https://x.com/evermind) までご連絡ください。
 
 <table>
 <tr>
-<td width="50%" valign="top">
-
-[![EverMind × Lody](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp)](https://x.com/evermind/status/2125079899857989769)
-
-**EverMind × Lody** · エージェントを切り替えても、記憶はそのまま。（[X](https://x.com/evermind/status/2125079899857989769) · [Lody](https://github.com/LodyAI/Lody)）
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2125079899857989769"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-lody.webp" alt="EverMind × Lody" width="100%"></a><br>
+<strong>EverMind × Lody</strong><br>
+<a href="https://x.com/evermind/status/2125079899857989769">X</a> · <a href="https://github.com/LodyAI/Lody">Lody</a>
 </td>
-<td width="50%" valign="top">
-
-[![EverOS × OpenClaw 2.0](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp)](https://x.com/evermind/status/2094693219695255703)
-
-**EverOS × OpenClaw 2.0** · リリース初日から自動リコール＆キャプチャに対応。（[X](https://x.com/evermind/status/2094693219695255703) · [セットアップ](../../plugins/openclaw/README.md)）
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2094693219695255703"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-openclaw.webp" alt="EverOS × OpenClaw 2.0" width="100%"></a><br>
+<strong>EverOS × OpenClaw</strong><br>
+<a href="https://x.com/evermind/status/2094693219695255703">X</a> · <a href="../../plugins/openclaw/README.md">導入</a>
 </td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-[![EverMind × Dify](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp)](https://x.com/evermind/status/2092916532045394307)
-
-**EverMind × Dify** · Dify ワークフローに長期記憶を。（[X](https://x.com/evermind/status/2092916532045394307) · [セルフホスト版](../../plugins/dify/README.md) · [クラウド版](../../plugins/dify_cloud/README.md)）
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2092916532045394307"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-dify.webp" alt="EverMind × Dify" width="100%"></a><br>
+<strong>EverMind × Dify</strong><br>
+<a href="https://x.com/evermind/status/2092916532045394307">X</a> · <a href="../../plugins/dify/README.md">ローカル</a> · <a href="../../plugins/dify_cloud/README.md">クラウド</a>
 </td>
-<td width="50%" valign="top">
-
-[![EverMind × Kimi Code](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp)](https://x.com/evermind/status/2075084561558671838)
-
-**EverMind × Kimi Code** · コーディングスタック全体で共有メモリを。（[X](https://x.com/evermind/status/2075084561558671838) · [Kimi Code](https://github.com/MoonshotAI/kimi-code)）
-
+<td width="25%" valign="top">
+<a href="https://x.com/evermind/status/2075084561558671838"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/everos-partner-kimi.webp" alt="EverMind × Kimi Code" width="100%"></a><br>
+<strong>EverMind × Kimi Code</strong><br>
+<a href="https://x.com/evermind/status/2075084561558671838">X</a> · <a href="https://github.com/MoonshotAI/kimi-code">Kimi Code</a>
 </td>
 </tr>
 </table>
@@ -395,7 +376,10 @@ EverOS に貢献してくださったすべての皆さまに感謝します。�
 </p>
 <!-- contributors:end -->
 
-## スター数の推移
+<details>
+<summary>スター数の推移</summary>
+
+<br>
 
 <a href="https://www.star-history.com/#EverMind-AI/EverOS&Date">
  <picture>
@@ -404,6 +388,8 @@ EverOS に貢献してくださったすべての皆さまに感謝します。�
    <img alt="スター数の推移チャート" src="https://api.star-history.com/svg?repos=EverMind-AI/EverOS&type=Date" width="100%" />
  </picture>
 </a>
+
+</details>
 
 ## ライセンス
 
