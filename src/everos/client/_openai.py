@@ -269,7 +269,7 @@ def _build_capture_turn(
                 normalized = _normalize_input_message(msg)
                 if normalized is not None:
                     turn.append(normalized)
-                break
+                    break
 
     reply_msg = _extract_assistant_message(response)
     reply_has_tool_calls = False

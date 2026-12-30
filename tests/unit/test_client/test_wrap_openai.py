@@ -182,6 +182,41 @@ def test_wrap_openai_sync_recalls_injects_neutralizes_and_memorizes() -> None:
     assert everos_requests[1][1]["session_id"] == "chat-1"
 
 
+@pytest.mark.parametrize(
+    ("prompts", "expected"),
+    [
+        (["Earlier", "Latest"], "Latest"),
+        (["Earlier", "Latest", ""], "Latest"),
+        (["Earlier", "Latest", "   ", "\t"], "Latest"),
+        (["", "   "], None),
+    ],
+)
+def test_wrap_openai_recalls_and_captures_the_latest_nonblank_prompt(
+    prompts: list[str], expected: str | None
+) -> None:
+    requests: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests[request.url.path] = json.loads(request.content)
+        return httpx.Response(200, json={"data": {}})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        mem = EverOS(base_url="http://127.0.0.1:8000", http_client=client)
+        wrapped = mem.wrap_openai(_fake_openai(_SyncCompletions(reply="Answer")))
+        wrapped.chat.completions.create(
+            model="gpt-4.1-mini",
+            messages=[{"role": "user", "content": text} for text in prompts],
+        )
+
+    assert requests.get("/api/v2/memory/search", {}).get("query") == expected
+    saved = requests["/api/v2/memory/add"]["messages"]
+    rows = [(m["role"], m["content"]) for m in saved]
+    if expected is None:
+        assert rows == [("assistant", "Answer")]
+    else:
+        assert rows == [("user", expected), ("assistant", "Answer")]
+
+
 def test_wrap_openai_real_sync_sdk_chat_message_and_deferred_flush() -> None:
     """Real openai.OpenAI + ChatCompletionMessage in tool loop + context manager."""
     everos_calls: list[tuple[str, dict[str, Any]]] = []
