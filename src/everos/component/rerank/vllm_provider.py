@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping, Sequence
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, nullcontext
 from typing import Any
 
 import httpx
@@ -73,6 +73,7 @@ class VllmRerankProvider:
         max_retries: Soft retry count on transport errors / 5xx.
         batch_size: Cap on documents per request.
         max_concurrent: Cap on in-flight requests across all batches.
+        shared_limit: Application-wide batch budget shared by rerank routes.
         http_client: Optional borrowed HTTP client, left open after each request.
         headers: Custom headers for a named endpoint. Named requests use
             their selected credentials even when borrowing an HTTP client.
@@ -88,6 +89,7 @@ class VllmRerankProvider:
         max_retries: int = 3,
         batch_size: int = 10,
         max_concurrent: int = 5,
+        shared_limit: asyncio.Semaphore | None = None,
         http_client: httpx.AsyncClient | None = None,
         headers: Mapping[str, str] | None = None,
     ) -> None:
@@ -106,6 +108,7 @@ class VllmRerankProvider:
         self._max_retries = max_retries
         self._batch_size = batch_size
         self._semaphore = asyncio.Semaphore(max_concurrent)
+        self._shared_limit = shared_limit or nullcontext()
 
     async def rerank(
         self,
@@ -145,7 +148,7 @@ class VllmRerankProvider:
             "query": query,
             "documents": documents,
         }
-        async with self._semaphore:
+        async with self._semaphore, self._shared_limit:
             response: httpx.Response | None = None
             for attempt in range(self._max_retries + 1):
                 try:

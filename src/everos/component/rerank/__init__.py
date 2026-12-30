@@ -33,10 +33,12 @@ from .factory import build_rerank_provider as build_rerank_provider
 from .protocol import RerankError as RerankError
 from .protocol import RerankProvider as RerankProvider
 from .protocol import RerankResult as RerankResult
+from .resolver import RERANK_SCENARIOS as RERANK_SCENARIOS
 from .resolver import resolve_rerank_settings as resolve_rerank_settings
 from .vllm_provider import VllmRerankProvider as VllmRerankProvider
 
 __all__ = [
+    "RERANK_SCENARIOS",
     "DashScopeRerankProvider",
     "DeepInfraRerankProvider",
     "RerankError",

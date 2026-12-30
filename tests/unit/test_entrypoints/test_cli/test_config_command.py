@@ -415,3 +415,18 @@ model = "listener"
     assert "audio.add: model = listener, host = media.test" in output
     assert "providers.media: api_key=" in output
     assert "private-" not in output
+
+
+def test_rerank_scenario_models_sources_and_hosts_are_safe(tmp_path: Path) -> None:
+    output = _show(
+        tmp_path,
+        '[rerank]\nmodel = "shared"\nmax_concurrent = 3\n'
+        '[rerank.agent_case]\nmodel = "cases"\napi_key = "private-token"\n'
+        'base_url = "https://case.test/secret-path"\nmax_concurrent = 1\n',
+    )
+    assert "agent_case: model = cases, host = case.test" in output
+    assert "episode: model = shared" in output
+    assert "max_concurrent = 1" in output
+    assert "rerank.agent_case" in output
+    assert "secret-path" not in output
+    assert "private-token" not in output

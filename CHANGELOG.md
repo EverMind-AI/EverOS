@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Per-scenario reranking** (#666). Configure separate cross-encoders for
+  episodes, agent cases, agent skills and knowledge topics. All four share
+  the existing `[rerank].max_concurrent` batch limit.
+
 - **Multimodal routing by file type and scenario** (#666). Reuse named
   OpenAI-compatible providers in `[multimodal]` and override image, PDF
   and audio clients for memory attachments and knowledge uploads.

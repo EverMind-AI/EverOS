@@ -37,6 +37,7 @@ from everos.memory.get import GetResponse as GetResponse
 from everos.memory.search import SearchRequest as SearchRequest
 from everos.memory.search import SearchResponse as SearchResponse
 
+from .bootstrap import RERANK_SCENARIOS as RERANK_SCENARIOS
 from .bootstrap import Application as Application
 from .bootstrap import ArchiveExportResult as ArchiveExportResult
 from .bootstrap import ArchiveFileEntry as ArchiveFileEntry
@@ -107,6 +108,7 @@ __all__ = [
     "BACKFILL_PHASES",
     "DEVICE_OWNER_SEPARATOR",
     "MAX_OWNER_ID_LENGTH",
+    "RERANK_SCENARIOS",
     "TASK_STATUSES",
     "Application",
     "ArchiveConflictError",
