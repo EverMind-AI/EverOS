@@ -6,7 +6,16 @@ from collections.abc import Sequence
 from typing import ClassVar
 
 from everos.memory.models import Episode
-from everos.memory.ports import EpisodeIndex, Filter, SearchHit, Stored, all_of, one_of
+from everos.memory.ports import (
+    EpisodeIndex,
+    Filter,
+    SearchHit,
+    Stored,
+    all_of,
+    any_of,
+    eq,
+    one_of,
+)
 
 from .base import RecallerDeps, RecallResult, from_hits, to_candidate
 
@@ -113,6 +122,24 @@ class EpisodeRecaller:
             return RecallResult.empty()
         full_where = all_of(where, one_of("entry_id", list(entry_ids)))
         hits = await self._index.find(full_where, limit=len(entry_ids))
+        return from_hits(hits, source="vector")
+
+    async def fetch_by_fact_parent_ids(
+        self, parent_ids: Sequence[str], where: Filter
+    ) -> RecallResult[Episode]:
+        """Resolve both entry-id and legacy memcell-id atomic fact links.
+
+        A legacy memcell can be shared by several episodes. Fetch all
+        matching active, in-scope episodes before MaxSim applies top-k.
+        """
+        if not parent_ids:
+            return RecallResult.empty()
+        parents = list(parent_ids)
+        fact_links = any_of(
+            one_of("entry_id", parents),
+            all_of(eq("parent_type", "memcell"), one_of("parent_id", parents)),
+        )
+        hits = await self._index.find(all_of(where, fact_links))
         return from_hits(hits, source="vector")
 
 
