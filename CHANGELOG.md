@@ -72,6 +72,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A failed owner deletion no longer lets new writes reuse deleted entry
+  IDs.** If restoring today's counters failed after the owner directory moved
+  to trash, the delete returned an error but released the owner lock with the
+  directory still absent; the next append created a fresh file starting from
+  `entry_count: 0`. Recovery now starts at the rename, covers the trash-mode
+  setup and counter restore, and shields rollback from cancellation. Rollback
+  only restores the original directory when the live owner directory is still
+  absent; a recreated live directory is preserved instead of deleting files
+  that may be intervening edits. A pending owner rejects daily-log writes
+  until `sweep_trash` restores the counters, and only recovery under the owner
+  lock clears that marker.
+
 - **An archive export no longer silently omits an unreadable Markdown
   directory.** The source walk ignored directory enumeration errors and
   treated a failed entry type check as a non-directory, so a permission error

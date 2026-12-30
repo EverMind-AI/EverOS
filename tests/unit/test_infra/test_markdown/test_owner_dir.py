@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import errno
 import json
 import os
@@ -10,6 +11,7 @@ import stat
 from pathlib import Path
 from typing import Any
 
+import anyio
 import pytest
 
 from everos.core.errors import DeletionIncompleteError, PathTraversalError
@@ -131,6 +133,314 @@ async def test_agent_owner_delete_counts_skill_dirs(root: MemoryRoot) -> None:
 async def test_delete_of_missing_owner_is_empty(root: MemoryRoot) -> None:
     deletion = await MarkdownOwnerDirStore(root).delete(_user("nobody"))
     assert (deletion.count, dict(deletion.refs)) == (0, {})
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
+@pytest.mark.parametrize(
+    ("folder_name", "kind"),
+    [("episodes", "episode"), (".atomic_facts", "atomic_fact")],
+    ids=["episode-first", "atomic-fact-after-partial-restore"],
+)
+async def test_failed_owner_delete_does_not_reuse_entry_ids_before_recovery(
+    root: MemoryRoot, folder_name: str, kind: str
+) -> None:
+    """The next write of the affected kind must not reuse its old IDs."""
+    await _seed_user(root, _user())
+    owner_dir = root.users_dir("app", "p") / "u1"
+    today_file = next((owner_dir / folder_name).glob("*.md"))
+    old_ids = {entry.id for entry in (await MarkdownReader.read(today_file)).entries}
+    original_mode = stat.S_IMODE(today_file.stat().st_mode)
+    today_file.chmod(0)
+    try:
+        with pytest.raises((PermissionError, DeletionIncompleteError)):
+            await MarkdownOwnerDirStore(root).delete(_user())
+    finally:
+        if today_file.exists():
+            today_file.chmod(original_mode)
+        else:
+            for moved_file in root.tmp_dir.glob(f"delete-*/owner/{folder_name}/*.md"):
+                moved_file.chmod(original_mode)
+
+    if kind == "episode":
+        episodes = MarkdownEpisodeStore(root)
+
+        async def append_next(text: str) -> Any:
+            return await episodes.append_many(
+                _user(), [_episode(text)], only_if=NO_SOURCE_CHECK
+            )
+    else:
+        facts = MarkdownAtomicFactStore(root)
+
+        async def append_next(text: str) -> Any:
+            return await facts.append_many(
+                _user(),
+                [
+                    AtomicFact(
+                        owner_id="u1", content=text, timestamp=_TS, parent_id="mc_after"
+                    )
+                ],
+                only_if=NO_SOURCE_CHECK,
+            )
+
+    try:
+        (new,) = await append_next("after")
+    except DeletionIncompleteError:
+        # The partially restored episode file makes the live owner directory
+        # unsafe to delete; recovery must be completed by sweep first.
+        assert await MarkdownOwnerDirStore(root).sweep_trash() == 1
+        (new,) = await append_next("after")
+
+    assert new.entry_id not in old_ids
+    assert owner_dir.is_dir()
+    assert not list(root.tmp_dir.glob("delete-*"))
+    assert await MarkdownOwnerDirStore(root).sweep_trash() == 0
+    (again,) = await append_next("again")
+    assert again.entry_id not in {*old_ids, new.entry_id}
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
+async def test_failed_rollback_blocks_id_reuse_before_sweep(
+    root: MemoryRoot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A rollback rename failure must block the next write until recovery."""
+    old = await _seed_user(root, _user())
+    owner_dir = root.users_dir("app", "p") / "u1"
+    today_file = next((owner_dir / "episodes").glob("*.md"))
+    original_mode = stat.S_IMODE(today_file.stat().st_mode)
+    today_file.chmod(0)
+
+    real_rename = anyio.Path.rename
+
+    async def deny_rollback(self: anyio.Path, target: object) -> None:
+        if ".tmp" in Path(str(self)).parts and Path(target) == owner_dir:
+            raise PermissionError(13, "Permission denied", str(self))
+        await real_rename(self, target)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(owner_dir_module.anyio.Path, "rename", deny_rollback)
+    try:
+        with pytest.raises(DeletionIncompleteError):
+            await MarkdownOwnerDirStore(root).delete(_user())
+    finally:
+        for moved_file in root.tmp_dir.glob("delete-*/owner/episodes/*.md"):
+            moved_file.chmod(original_mode)
+
+    assert owner_dir.exists() is False
+    episodes = MarkdownEpisodeStore(root)
+    with pytest.raises(DeletionIncompleteError, match="recovery is pending"):
+        await episodes.append_many(
+            _user(), [_episode("before sweep")], only_if=NO_SOURCE_CHECK
+        )
+
+    assert await MarkdownOwnerDirStore(root).sweep_trash() == 1
+    (new,) = await episodes.append_many(
+        _user(), [_episode("after sweep")], only_if=NO_SOURCE_CHECK
+    )
+    assert new.entry_id not in old
+
+
+async def test_failed_rollback_preserves_intervening_external_write(
+    root: MemoryRoot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rollback may not delete a Markdown file created while the owner was absent."""
+    await _seed_user(root, _user())
+    owner_dir = root.users_dir("app", "p") / "u1"
+    real_read = owner_dir_module.MarkdownReader.read
+
+    async def read_then_external_write(path: Path, *args: Any, **kwargs: Any) -> Any:
+        if ".tmp" in Path(path).parts and "owner" in Path(path).parts:
+            owner_dir.mkdir(parents=True, exist_ok=True)
+            (owner_dir / "manual.md").write_text("manual edit", encoding="utf-8")
+            raise PermissionError(13, "Permission denied", str(path))
+        return await real_read(path, *args, **kwargs)
+
+    monkeypatch.setattr(
+        owner_dir_module.MarkdownReader,
+        "read",
+        staticmethod(read_then_external_write),
+    )
+    with pytest.raises(DeletionIncompleteError):
+        await MarkdownOwnerDirStore(root).delete(_user())
+
+    assert (owner_dir / "manual.md").read_text(encoding="utf-8") == "manual edit"
+    assert list(root.tmp_dir.glob("delete-*"))
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
+async def test_secure_dir_failure_after_rename_does_not_reuse_ids(
+    root: MemoryRoot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failure before counter restoration is still inside rollback protection."""
+    old = await _seed_user(root, _user())
+    owner_dir = root.users_dir("app", "p") / "u1"
+    real_secure = owner_dir_module.secure_dir
+
+    def deny_moved_owner(path: Path) -> None:
+        if Path(path).name == "owner" and ".tmp" in Path(path).parts:
+            raise PermissionError(13, "Permission denied", str(path))
+        real_secure(path)
+
+    monkeypatch.setattr(owner_dir_module, "secure_dir", deny_moved_owner)
+    with pytest.raises(PermissionError):
+        await MarkdownOwnerDirStore(root).delete(_user())
+
+    assert owner_dir.is_dir()
+    (new,) = await MarkdownEpisodeStore(root).append_many(
+        _user(), [_episode("after secure_dir")], only_if=NO_SOURCE_CHECK
+    )
+    assert new.entry_id not in old
+
+
+async def test_rollback_preserves_counter_file_edited_before_snapshot(
+    root: MemoryRoot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An edit immediately after our counter write must survive a later failure."""
+    await _seed_user(root, _user())
+    edited: list[Path] = []
+    real_write = owner_dir_module.MarkdownWriter.write_markdown
+
+    async def write_then_edit(
+        self: owner_dir_module.MarkdownWriter,
+        path: Path,
+        *,
+        frontmatter: Any = None,
+        body: str = "",
+    ) -> Path:
+        replaced = await real_write(self, path, frontmatter=frontmatter, body=body)
+        if ".tmp" not in Path(path).parts and Path(path).parent.name == "episodes":
+            anyio_path = anyio.Path(path)
+            await anyio_path.write_text(
+                await anyio_path.read_text(encoding="utf-8") + "\nexternal edit\n",
+                encoding="utf-8",
+            )
+            edited.append(Path(path))
+        return replaced
+
+    real_read = owner_dir_module.MarkdownReader.read
+
+    async def fail_atomic_counter_read(path: Path, *args: Any, **kwargs: Any) -> Any:
+        if ".tmp" in Path(path).parts and Path(path).parent.name == ".atomic_facts":
+            raise PermissionError(13, "Permission denied", str(path))
+        return await real_read(path, *args, **kwargs)
+
+    monkeypatch.setattr(
+        owner_dir_module.MarkdownWriter, "write_markdown", write_then_edit
+    )
+    monkeypatch.setattr(
+        owner_dir_module.MarkdownReader,
+        "read",
+        staticmethod(fail_atomic_counter_read),
+    )
+    with pytest.raises((PermissionError, DeletionIncompleteError)):
+        await MarkdownOwnerDirStore(root).delete(_user())
+
+    assert edited and edited[0].exists()
+    assert "external edit" in edited[0].read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
+async def test_earlier_delete_completion_does_not_clear_later_recovery(
+    root: MemoryRoot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Completing an earlier delete outside the lock must not unblock a later one."""
+    old = await _seed_user(root, _user())
+    owners = MarkdownOwnerDirStore(root)
+    owner_dir = root.users_dir("app", "p") / "u1"
+    first_paused = asyncio.Event()
+    release_first = asyncio.Event()
+    real_empty = MarkdownOwnerDirStore._empty
+    first = True
+
+    async def paused_empty(self: MarkdownOwnerDirStore, scope: Any, moved: Any) -> Any:
+        nonlocal first
+        if first:
+            first = False
+            first_paused.set()
+            await release_first.wait()
+        return await real_empty(self, scope, moved)
+
+    async def deny_rollback(self: anyio.Path, target: object) -> None:
+        if ".tmp" in Path(str(self)).parts and Path(target) == owner_dir:
+            raise PermissionError(13, "Permission denied", str(self))
+        await real_rename(self, target)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(MarkdownOwnerDirStore, "_empty", paused_empty)
+    first_task = asyncio.create_task(owners.delete(_user()))
+    await first_paused.wait()
+
+    live_episode = next((owner_dir / "episodes").glob("*.md"))
+    original_mode = stat.S_IMODE(live_episode.stat().st_mode)
+    live_episode.chmod(0)
+    real_rename = anyio.Path.rename
+    monkeypatch.setattr(owner_dir_module.anyio.Path, "rename", deny_rollback)
+    with pytest.raises(DeletionIncompleteError):
+        await owners.delete(_user())
+    with pytest.raises(DeletionIncompleteError, match="recovery is pending"):
+        await MarkdownEpisodeStore(root).append_many(
+            _user(), [_episode("blocked")], only_if=NO_SOURCE_CHECK
+        )
+
+    release_first.set()
+    await first_task
+    with pytest.raises(DeletionIncompleteError, match="recovery is pending"):
+        await MarkdownEpisodeStore(root).append_many(
+            _user(), [_episode("still blocked")], only_if=NO_SOURCE_CHECK
+        )
+
+    for moved_file in root.tmp_dir.glob("delete-*/owner/episodes/*.md"):
+        moved_file.chmod(original_mode)
+    assert await MarkdownOwnerDirStore(root).sweep_trash() == 1
+    (new,) = await MarkdownEpisodeStore(root).append_many(
+        _user(), [_episode("after sweep")], only_if=NO_SOURCE_CHECK
+    )
+    assert new.entry_id not in old
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
+async def test_cancelled_owner_delete_rolls_back_before_propagating(
+    root: MemoryRoot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cancellation during counter restore still restores the original IDs."""
+    old = await _seed_user(root, _user())
+    owner_dir = root.users_dir("app", "p") / "u1"
+    real_read = owner_dir_module.MarkdownReader.read
+    scope = anyio.CancelScope()
+
+    async def read_then_cancel(path: Path, *args: Any, **kwargs: Any) -> Any:
+        result = await real_read(path, *args, **kwargs)
+        if ".tmp" in Path(path).parts and "owner" in Path(path).parts:
+            scope.cancel()
+            await anyio.lowlevel.checkpoint()
+        return result
+
+    monkeypatch.setattr(
+        owner_dir_module.MarkdownReader,
+        "read",
+        staticmethod(read_then_cancel),
+    )
+    with scope:
+        await MarkdownOwnerDirStore(root).delete(_user())
+
+    assert scope.cancelled_caught
+    assert owner_dir.is_dir()
+    (new,) = await MarkdownEpisodeStore(root).append_many(
+        _user(), [_episode("after cancel")], only_if=NO_SOURCE_CHECK
+    )
+    assert new.entry_id not in old
 
 
 async def test_sweep_finishes_a_deletion_cut_after_the_rename(root: MemoryRoot) -> None:
