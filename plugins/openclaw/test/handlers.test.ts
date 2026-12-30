@@ -1017,3 +1017,238 @@ test("session scope: a live, re-captured session is not FIFO-evicted from the bo
   assert.ok(lFlush, "L must be flushed");
   assert.equal(lFlush!.project_id, "RepoL"); // scope survived the flood because L stayed recent
 });
+
+test("session switch: a session resumed after a switch seal is sealed again by the next switch", async () => {
+  // The TUI never reports an end for either session, so the switch is A's only seal.
+  const spy = spyClient();
+  const h = createHandlers(baseDeps(spy.client));
+  const turn = async (sessionId: string) => {
+    await h.recall({ prompt: "q", messages: [] }, ctx({ sessionId }));
+    await h.capture({ messages: [{ role: "user", content: "x" }], success: true }, ctx({ sessionId }));
+  };
+  await turn("A");
+  await turn("B"); // seals A
+  await turn("A"); // the user goes back to A
+  await turn("C"); // seals A's new tail
+  assert.deepEqual(
+    spy.flushes.map((f) => f.session_id),
+    ["A", "A"],
+  );
+});
+
+test("flush: a session that continues after before_reset is sealed again at its real end", async () => {
+  // OpenClaw also fires before_reset for a parent that stays open next to a new
+  // child session (sessions.create with succeedsParent: false).
+  const spy = spyClient();
+  const h = createHandlers(baseDeps(spy.client));
+  const event = { messages: [{ role: "user", content: "x" }], success: true };
+  await h.capture(event, ctx());
+  await h.reset({ reason: "new" }, ctx());
+  await h.capture(event, ctx());
+  await h.flush({ sessionId: "sess-1", reason: "deleted", messageCount: 2 }, { sessionId: "sess-1" });
+  await h.flush({ sessionId: "sess-1", reason: "deleted", messageCount: 2 }, { sessionId: "sess-1" }); // still deduped
+  assert.equal(spy.flushes.length, 2);
+  assert.equal(spy.flushes[1]!.project_id, "EverOS");
+});
+
+test("flush: a turn captured while a seal is in flight keeps its scope for the next seal", async () => {
+  const spy = spyClient();
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const client: EverosClient = {
+    ...spy.client,
+    async flush(req) {
+      const first = spy.flushes.length === 0;
+      const result = await spy.client.flush(req);
+      if (first) await gate;
+      return result;
+    },
+  };
+  const h = createHandlers(baseDeps(client));
+  const event = { messages: [{ role: "user", content: "x" }], success: true };
+  await h.capture(event, ctx());
+  const sealing = h.reset({ reason: "new" }, ctx());
+  await h.capture(event, ctx());
+  release();
+  await sealing;
+  await h.flush({ sessionId: "sess-1", reason: "deleted", messageCount: 2 }, { sessionId: "sess-1" });
+  assert.deepEqual(
+    spy.flushes.map((f) => f.project_id),
+    ["EverOS", "EverOS", "EverOS"], // the reset, the captured turn's own seal, the real end
+  );
+});
+
+/** A client whose /add can be held back, over a modeled server-side buffer. */
+function gatedAddClient() {
+  const spy = spyClient();
+  const state = { buffered: 0, gate: Promise.resolve(), release: () => {} };
+  const client: EverosClient = {
+    ...spy.client,
+    async add(req) {
+      await state.gate;
+      state.buffered += req.messages.length;
+      return spy.client.add(req);
+    },
+    async flush(req) {
+      state.buffered = 0;
+      return spy.client.flush(req);
+    },
+  };
+  const hold = () => {
+    state.gate = new Promise<void>((resolve) => {
+      state.release = resolve;
+    });
+  };
+  return { client, state, hold, flushes: spy.flushes };
+}
+
+test("flush: a turn whose /add is still in flight when the session ends is sealed after it lands", async () => {
+  const { client, state, hold, flushes } = gatedAddClient();
+  const h = createHandlers(baseDeps(client));
+  const event = { messages: [{ role: "user", content: "x" }], success: true };
+  const end = { sessionId: "sess-1", reason: "new" as const, messageCount: 2 };
+  await h.capture(event, ctx());
+  await h.reset({ reason: "new" }, ctx());
+  hold();
+  const capturing = h.capture(event, ctx());
+  await h.reset({ reason: "new" }, ctx()); // flushes a buffer the turn has not reached
+  await h.flush(end, { sessionId: "sess-1" }); // the paired hook is still deduped
+  assert.equal(flushes.length, 2);
+  state.release();
+  await capturing;
+  assert.equal(state.buffered, 0);
+  assert.equal(flushes.length, 3);
+  assert.equal(flushes[2]!.project_id, "EverOS");
+});
+
+test("session switch: a turn whose /add is still in flight at the switch is sealed after it lands", async () => {
+  const { client, state, hold, flushes } = gatedAddClient();
+  const h = createHandlers(baseDeps(client));
+  const event = { messages: [{ role: "user", content: "x" }], success: true };
+  await h.recall({ prompt: "q", messages: [] }, ctx({ sessionId: "A" }));
+  hold();
+  const capturing = h.capture(event, ctx({ sessionId: "A" }));
+  await h.recall({ prompt: "q", messages: [] }, ctx({ sessionId: "B" })); // seals A too early
+  state.release();
+  await capturing;
+  assert.equal(state.buffered, 0);
+  await h.flush({ sessionId: "A", reason: "deleted", messageCount: 2 }, { sessionId: "A" }); // a real end still counts
+  assert.deepEqual(
+    flushes.map((f) => [f.session_id, f.project_id]),
+    [
+      ["A", "EverOS"],
+      ["A", "EverOS"],
+      ["A", "EverOS"],
+    ],
+  );
+});
+
+/** A client where every /add and /flush waits to be let through; flush drains BEFORE its response is held. */
+function steppedClient() {
+  const spy = spyClient();
+  const state = { buffered: 0 };
+  const adds: (() => void)[] = [];
+  const responses: ((err?: Error) => void)[] = [];
+  const client: EverosClient = {
+    ...spy.client,
+    async add(req) {
+      await new Promise<void>((resolve) => adds.push(resolve));
+      state.buffered += req.messages.length;
+      return spy.client.add(req);
+    },
+    async flush(req) {
+      state.buffered = 0;
+      const result = await spy.client.flush(req);
+      await new Promise<void>((resolve, reject) => responses.push((err) => (err ? reject(err) : resolve())));
+      return result;
+    },
+  };
+  return { client, state, adds, responses, flushes: spy.flushes };
+}
+
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+const oneTurn = { messages: [{ role: "user", content: "x" }], success: true };
+
+for (const order of ["add lands first", "flush response arrives first", "flush response fails first"]) {
+  test(`session switch: a turn captured while the switch seal is in flight is sealed (${order})`, async () => {
+    const { client, state, adds, responses, flushes } = steppedClient();
+    const h = createHandlers(baseDeps(client));
+    await h.recall({ prompt: "q", messages: [] }, ctx({ sessionId: "A" }));
+    await h.recall({ prompt: "q", messages: [] }, ctx({ sessionId: "B" })); // seal drains A, response pending
+    const capturing = h.capture(oneTurn, ctx({ sessionId: "A" }));
+    if (order === "add lands first") {
+      adds[0]!();
+      await settle();
+      responses[0]!();
+    } else {
+      responses[0]!(order.includes("fails") ? new Error("socket hang up") : undefined);
+      await settle();
+      adds[0]!();
+      await settle();
+    }
+    responses[1]?.();
+    await capturing;
+    assert.equal(state.buffered, 0);
+    assert.deepEqual(
+      flushes.map((f) => [f.session_id, f.project_id]),
+      [
+        ["A", "EverOS"],
+        ["A", "EverOS"],
+      ],
+    );
+  });
+}
+
+test("flush: a second capture does not hide from the first that a seal overlapped it", async () => {
+  const { client, state, adds, responses, flushes } = steppedClient();
+  const h = createHandlers(baseDeps(client));
+  const first = h.capture(oneTurn, ctx());
+  const resetting = h.reset({ reason: "new" }, ctx()); // drains before either turn lands
+  const second = h.capture(oneTurn, ctx()); // clears the reset's mark
+  adds[0]!();
+  await settle(); // the first turn's own seal has drained, its response is pending
+  adds[1]!();
+  await settle();
+  for (const respond of responses) respond();
+  await Promise.all([first, second, resetting]);
+  assert.equal(state.buffered, 0);
+  assert.equal(flushes.length, 3); // the reset, then one per late turn
+});
+
+test("flush: a failed seal after a late /add leaves the session open for the next hook, scope included", async () => {
+  const { client, state, adds, responses, flushes } = steppedClient();
+  const h = createHandlers(baseDeps(client));
+  const capturing = h.capture(oneTurn, ctx());
+  const resetting = h.reset({ reason: "new" }, ctx());
+  await settle();
+  responses[0]!();
+  await resetting; // retired the scope
+  adds[0]!();
+  await settle();
+  state.buffered = 1; // the server never got to the second flush
+  responses[1]!(new Error("ECONNREFUSED"));
+  await capturing;
+  const ending = h.flush({ sessionId: "sess-1", reason: "new", messageCount: 2 }, { sessionId: "sess-1" });
+  await settle();
+  responses[2]!();
+  await ending;
+  assert.equal(state.buffered, 0);
+  assert.equal(flushes[2]!.project_id, "EverOS");
+});
+
+test("flush: a capture that overlaps no seal is not flushed early", async () => {
+  const { client, adds, responses, flushes } = steppedClient();
+  const h = createHandlers(baseDeps(client));
+  const resetting = h.reset({ reason: "new" }, ctx());
+  const other = h.capture(oneTurn, ctx({ sessionId: "other" })); // another session's seal does not count
+  adds[0]!();
+  await other;
+  responses[0]!();
+  await resetting;
+  const later = h.capture(oneTurn, ctx()); // that seal is over
+  adds[1]!();
+  await later;
+  assert.equal(flushes.length, 1);
+});
