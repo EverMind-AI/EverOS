@@ -173,6 +173,7 @@ plugins/memory/everos/            # under ~/.hermes/plugins/ (user install)
 ├── plugin.yaml                   # manifest: name, version, description, hooks
 ├── __init__.py                   # EverosMemoryProvider + register(ctx)
 ├── client.py                     # thin HTTP client (/search, /add, /flush, /health)
+├── config.py                     # $HERMES_HOME/everos.json loading (shared with cli.py)
 ├── provision.py                  # detect-then-provision of the EverOS server
 ├── cli.py                        # optional: `hermes everos status`
 └── README.md                     # setup + config reference
