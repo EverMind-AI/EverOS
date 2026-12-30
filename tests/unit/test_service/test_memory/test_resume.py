@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import stat
 
 import pytest
 from everalgo.types import ChatMessage, MemCell
@@ -160,9 +162,20 @@ async def test_resume_skips_rows_deleted_after_session_discovery(
         await service.aclose()
 
 
+@pytest.mark.parametrize(
+    "unreadable_first",
+    [False, True],
+    ids=["normal", "permission-error-then-retry"],
+)
 async def test_resume_skips_a_memcell_whose_episode_exists(
-    storage: Storage,
+    storage: Storage, unreadable_first: bool
 ) -> None:
+    """An unreadable episode scan must not make an existing episode look absent."""
+    if unreadable_first and (
+        os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0
+    ):
+        pytest.skip("POSIX non-root permission check")
+
     await storage.create_schema()
     stores = build_stores(storage.root, storage.sqlite)
     cell = MemCell(
@@ -204,12 +217,30 @@ async def test_resume_skips_a_memcell_whose_episode_exists(
         agent_pipeline=_Pipeline(),
         bus=_Bus(),
     )
+    episode_dir = storage.root.users_dir("a", "p") / "u1" / "episodes"
+    original_mode = stat.S_IMODE(episode_dir.stat().st_mode)
     try:
+        if unreadable_first:
+            episode_dir.chmod(0o300)
+            try:
+                with pytest.raises(PermissionError):
+                    await service.resume_session(
+                        app_id="a", project_id="p", session_id="s1"
+                    )
+            finally:
+                episode_dir.chmod(original_mode)
+            assert pipeline.calls == []
+            assert await stores.memcell.find_pending_ids(
+                "s1", app_id="a", project_id="p"
+            ) == ["mc1"]
+
         assert (
             await service.resume_session(app_id="a", project_id="p", session_id="s1")
             == 1
         )
     finally:
+        if unreadable_first:
+            episode_dir.chmod(original_mode)
         await service.aclose()
 
     assert pipeline.calls == []
