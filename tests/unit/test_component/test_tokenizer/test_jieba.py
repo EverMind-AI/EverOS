@@ -378,6 +378,8 @@ def test_tokenize_repeated_hangul_bigram_keeps_each_occurrence() -> None:
         ("Αθήνα και Πάτρα", ["αθήνα", "και", "πάτρα"]),
         ("שלום עולם", ["שלום", "עולם"]),
         ("مرحبا، بالعالم؟", ["مرحبا", "بالعالم"]),
+        # No space after the comma, and the second word has a decomposed hamza.
+        ("أمل،ا\u0654مل", ["أمل", "أمل"]),
         ("नमस्ते दुनिया।", ["नमस्ते", "दुनिया"]),
         ("São été", ["são", "été"]),
     ],
