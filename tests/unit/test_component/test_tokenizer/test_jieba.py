@@ -424,3 +424,39 @@ def test_tokenize_script_words_mixed_with_chinese_and_english() -> None:
 def test_tokenize_symbols_in_script_blocks_add_no_tokens() -> None:
     """``×`` and ``÷`` sit among the accented letters but are not words."""
     assert _make_tokenizer().tokenize("12×34÷56") == ["12", "34", "56"]
+
+
+@pytest.mark.parametrize(
+    ("text", "min_len", "expected"),
+    [
+        ("я", 1, ["я"]),
+        ("я я", 1, ["я", "я"]),
+        # Lowercases to two code points, so it passes the default floor.
+        ("\u0130", 2, ["i\u0307"]),
+        ("\u0130 \u0130", 2, ["i\u0307", "i\u0307"]),
+    ],
+)
+def test_tokenize_single_letter_word_is_not_counted_twice(
+    text: str, min_len: int, expected: list[str]
+) -> None:
+    """jieba already emits a one-letter word, so the pass adds no second copy."""
+    assert _make_tokenizer(min_token_length=min_len).tokenize(text) == expected
+
+
+def test_tokenize_decomposed_single_letter_is_still_composed() -> None:
+    """jieba emits only the pieces of an NFD letter, so the whole is appended."""
+    tokens = _make_tokenizer(min_token_length=1).tokenize("e\u0301")
+    assert tokens == ["e", "\u0301", "\u00e9"]
+
+
+def test_tokenize_repeated_script_word_keeps_each_occurrence() -> None:
+    """Only copies of jieba's tokens are skipped, so term frequency stays."""
+    assert _make_tokenizer().tokenize("мир мир") == ["мир", "мир"]
+
+
+def test_tokenize_combining_marks_without_a_letter_add_no_tokens() -> None:
+    """Marks need a letter or number; Indic vowel signs in a word stay."""
+    tokenizer = _make_tokenizer()
+    assert tokenizer.tokenize("\u0301\u0301") == []
+    assert tokenizer.tokenize("ab \u0301\u0301 cd") == ["ab", "cd"]
+    assert tokenizer.tokenize("कि १२") == ["कि", "१२"]

@@ -243,7 +243,7 @@ def _script_words(text: str) -> list[str]:
 
     The blocks also carry punctuation (``،``, ``।``, ``×``), so a run is split
     at everything but letters, digits and combining marks. Marks stay: they
-    are the vowel signs of the Indic scripts.
+    are the vowel signs of the Indic scripts. A run of marks alone is no word.
     """
     words: list[str] = []
     for match in _WORD_RUN.finditer(text):
@@ -251,7 +251,11 @@ def _script_words(text: str) -> list[str]:
         spaced = "".join(
             char if unicodedata.category(char)[0] in "LMN" else " " for char in run
         )
-        words.extend(word for word in spaced.split() if _WORD_SCRIPT.search(word))
+        words.extend(
+            word
+            for word in spaced.split()
+            if _WORD_SCRIPT.search(word) and any(char.isalnum() for char in word)
+        )
     return words
 
 
@@ -361,9 +365,14 @@ class JiebaTokenizer:
                         already=set(out),
                     )
                 )
+            # jieba already emitted one-letter words. The set is taken before
+            # the loop, so a repeated word keeps each occurrence.
+            already = set(out)
             for word in _script_words(text):
                 tok = word.lower()
-                if len(tok) >= self._min_len and tok not in self._stopwords:
+                if tok in already or tok in self._stopwords:
+                    continue
+                if len(tok) >= self._min_len:
                     out.append(tok)
         return out
 
