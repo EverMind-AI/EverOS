@@ -364,24 +364,7 @@ base_url = "https://dashscope.aliyuncs.com"
 
 [查看全部案例 →](docs/use-cases.md)
 
-## 开源生态
-
-<table>
-<tr><th colspan="2">记忆运行时、插件与 SDK</th></tr>
-<tr><td width="26%"><strong>EverOS</strong><em>（本仓库）</em></td><td>本地优先、Markdown 原生的 AI Agent 与硬件长期记忆运行时。</td></tr>
-<tr><td width="26%"><strong><a href="plugins/README.md">plugins/</a></strong><em>（本仓库内）</em></td><td>官方 MCP 服务（<code>uvx everos-mcp</code>）与 11 套官方插件，覆盖 Claude Code、Codex、OpenClaw、Hermes、DSH、NVIDIA NeMo Relay、Dify、Antigravity 与 VS Code / Copilot CLI。</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMe">EverMe</a></strong></td><td>统一多端命令行（<code>evercli</code>）与插件套件，覆盖 31 款本地宿主。</td></tr>
-<tr><td width="26%"><strong>SDK 与平台组件</strong></td><td><a href="https://github.com/EverMind-AI/everos-cloud-sdk-python">everos-cloud-sdk-python</a> · <a href="https://github.com/EverMind-AI/EverOS-Convex">EverOS-Convex</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">astrbot_plugin_everos</a> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS-Tools</a></td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td><td>探索记忆驱动主动性与技能演化的开源 Agent Harness。</td></tr>
-<tr><th colspan="2">算法、研究与基准评测</th></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverAlgo">EverAlgo</a></strong></td><td>驱动 EverOS 的无状态抽取、排序、解析与记忆算子库。</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/HyperMem">HyperMem</a></strong></td><td>基于超图的分层长期对话记忆与由粗到细检索框架。</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/MSA">MSA</a></strong></td><td>面向 1 亿 Token 上下文与可扩展隐式记忆的 Memory Sparse Attention。</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/SkillCorpus">SkillCorpus</a></strong></td><td>面向检索就绪的 Agent 技能语料库与评测工具链。</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMemBench">EverMemBench</a></strong> · <strong><a href="https://github.com/EverMind-AI/EvoAgentBench">EvoAgentBench</a></strong></td><td>覆盖事实召回、推理与 Agent 自我演化的长周期基准测试。</td></tr>
-</table>
-
-### 联合发布伙伴
+## 联合发布伙伴
 
 <table>
 <tr>

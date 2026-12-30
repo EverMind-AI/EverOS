@@ -304,24 +304,7 @@ Un juego de productividad con memoria que convierte la planificación diaria en 
 
 [Galería completa de casos de uso →](../../docs/use-cases.md)
 
-## Ecosistema de código abierto
-
-<table>
-<tr><th colspan="2">Runtime, plugins y SDK</th></tr>
-<tr><td width="26%"><strong>EverOS</strong> <em>(este repositorio)</em></td><td>Runtime de memoria a largo plazo, <em>local-first</em> y nativo en Markdown, para agentes y dispositivos.</td></tr>
-<tr><td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>(en este repositorio)</em></td><td>Servidor MCP oficial (<code>uvx everos-mcp</code>) y 11 plugins de host para Claude Code, Codex, OpenClaw, Hermes, DSH, NVIDIA NeMo Relay, Dify, Antigravity y VS Code / Copilot CLI.</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMe">EverMe</a></strong></td><td>CLI unificada (<code>evercli</code>) y conjunto de plugins multiagente que cubren 31 hosts locales.</td></tr>
-<tr><td width="26%"><strong>SDK y componentes</strong></td><td><a href="https://github.com/EverMind-AI/everos-cloud-sdk-python">everos-cloud-sdk-python</a> · <a href="https://github.com/EverMind-AI/EverOS-Convex">EverOS-Convex</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">astrbot_plugin_everos</a> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS-Tools</a></td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td><td>Entorno de agentes de código abierto centrado en la proactividad basada en memoria y la evolución de habilidades.</td></tr>
-<tr><th colspan="2">Algoritmos, investigación y evaluación</th></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverAlgo">EverAlgo</a></strong></td><td>Operadores sin estado de extracción, ranking, análisis y memoria que impulsan EverOS.</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/HyperMem">HyperMem</a></strong></td><td>Memoria jerárquica basada en hipergrafos para la recuperación a largo plazo de grano grueso a fino.</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/MSA">MSA</a></strong></td><td>Memory Sparse Attention para memoria latente escalable y contextos de 100 millones de tokens.</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/SkillCorpus">SkillCorpus</a></strong></td><td>Corpus curados de habilidades para agentes listos para recuperación y herramientas de evaluación.</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMemBench">EverMemBench</a></strong> · <strong><a href="https://github.com/EverMind-AI/EvoAgentBench">EvoAgentBench</a></strong></td><td>Benchmarks longitudinales de recuerdo factual, razonamiento y autoevolución de agentes.</td></tr>
-</table>
-
-### Socios de lanzamiento
+## Socios de lanzamiento
 
 <table>
 <tr>

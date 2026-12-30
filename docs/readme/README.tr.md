@@ -304,24 +304,7 @@ Günlük planlamayı yaşayan bir görev günlüğüne dönüştüren bellek far
 
 [Tam kullanım senaryosu galerisi →](../../docs/use-cases.md)
 
-## Açık Kaynak Ekosistemi
-
-<table>
-<tr><th colspan="2">Çalışma Zamanı, Eklentiler ve SDK'ler</th></tr>
-<tr><td width="26%"><strong>EverOS</strong> <em>(bu depo)</em></td><td>Ajanlar ve cihazlar için yerel öncelikli, Markdown tabanlı uzun süreli bellek çalışma zamanı.</td></tr>
-<tr><td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>(bu depoda)</em></td><td>Resmi MCP sunucusu (<code>uvx everos-mcp</code>) ile Claude Code, Codex, OpenClaw, Hermes, DSH, NVIDIA NeMo Relay, Dify, Antigravity ve VS Code / Copilot CLI için 11 host eklentisi.</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMe">EverMe</a></strong></td><td>31 yerel ortamı kapsayan birleşik CLI (<code>evercli</code>) ve çoklu ajan eklenti paketi.</td></tr>
-<tr><td width="26%"><strong>SDK'ler ve Bileşenler</strong></td><td><a href="https://github.com/EverMind-AI/everos-cloud-sdk-python">everos-cloud-sdk-python</a> · <a href="https://github.com/EverMind-AI/EverOS-Convex">EverOS-Convex</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">astrbot_plugin_everos</a> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS-Tools</a></td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td><td>Bellek öncelikli proaktiflik ve beceri evrimini araştıran açık kaynaklı ajan çatısı.</td></tr>
-<tr><th colspan="2">Algoritmalar, Araştırma ve Değerlendirme</th></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverAlgo">EverAlgo</a></strong></td><td>EverOS'a güç veren durumsuz (stateless) çıkarım, sıralama, ayrıştırma ve bellek operatörleri.</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/HyperMem">HyperMem</a></strong></td><td>Uzun süreli kabadan inceye (coarse-to-fine) geri çağırım için hipergraf tabanlı hiyerarşik bellek.</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/MSA">MSA</a></strong></td><td>Ölçeklenebilir gizli bellek ve 100 milyon token bağlamları için Memory Sparse Attention.</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/SkillCorpus">SkillCorpus</a></strong></td><td>Derlenmiş, aramaya hazır ajan beceri derlemleri ve değerlendirme araçları.</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMemBench">EverMemBench</a></strong> · <strong><a href="https://github.com/EverMind-AI/EvoAgentBench">EvoAgentBench</a></strong></td><td>Olgusal hatırlama, akıl yürütme ve ajan öz-evrimi için boylamsal kıyaslamalar.</td></tr>
-</table>
-
-### Lansman İş Ortakları
+## Lansman İş Ortakları
 
 <table>
 <tr>

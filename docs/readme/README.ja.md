@@ -304,24 +304,7 @@ Claude Code・Codex・Gemini・OpenCode が実際の PTY プロセスとして�
 
 [ユースケース全ギャラリー →](../../docs/use-cases.md)
 
-## オープンソースエコシステム
-
-<table>
-<tr><th colspan="2">ランタイム・プラグイン＆SDK</th></tr>
-<tr><td width="26%"><strong>EverOS</strong> <em>（本リポジトリ）</em></td><td>エージェントやデバイス向けのローカルファースト・Markdown ネイティブ長期記憶ランタイム。</td></tr>
-<tr><td width="26%"><strong><a href="../../plugins/README.md">plugins/</a></strong> <em>（本リポジトリ内）</em></td><td>公式 MCP サーバー（<code>uvx everos-mcp</code>）および Claude Code・Codex・OpenClaw・Hermes・DSH・NVIDIA NeMo Relay・Dify・Antigravity・VS Code / Copilot CLI 向け 11 個のホストプラグイン。</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMe">EverMe</a></strong></td><td>31 のローカルホストに対応する統合 CLI（<code>evercli</code>）およびマルチエージェントプラグインスイート。</td></tr>
-<tr><td width="26%"><strong>SDK＆コンポーネント</strong></td><td><a href="https://github.com/EverMind-AI/everos-cloud-sdk-python">everos-cloud-sdk-python</a> · <a href="https://github.com/EverMind-AI/EverOS-Convex">EverOS-Convex</a> · <a href="https://github.com/EverMind-AI/astrbot_plugin_everos">astrbot_plugin_everos</a> · <a href="https://github.com/EverMind-AI/EverOS-Tools">EverOS-Tools</a></td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/Raven">Raven</a></strong></td><td>メモリファーストの能動性とスキル進化を探求するオープンソースのエージェントハーネス。</td></tr>
-<tr><th colspan="2">アルゴリズム・研究・評価</th></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverAlgo">EverAlgo</a></strong></td><td>EverOS を支えるステートレスな抽出・ランキング・パース・記憶オペレーター群。</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/HyperMem">HyperMem</a></strong></td><td>長期会話の粗密（Coarse-to-Fine）検索を実現するハイパーグラフベースの階層型メモリ。</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/MSA">MSA</a></strong></td><td>スケーラブルな潜在記憶と 1 億トークン級コンテキストを実現する Memory Sparse Attention。</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/SkillCorpus">SkillCorpus</a></strong></td><td>検索・評価ツール付きで整備された、すぐ検索に使えるエージェントスキルコーパス。</td></tr>
-<tr><td width="26%"><strong><a href="https://github.com/EverMind-AI/EverMemBench">EverMemBench</a></strong> · <strong><a href="https://github.com/EverMind-AI/EvoAgentBench">EvoAgentBench</a></strong></td><td>事実想起・推論・エージェント自己進化を評価する長期ベンチマーク。</td></tr>
-</table>
-
-### ローンチパートナー
+## ローンチパートナー
 
 <table>
 <tr>
