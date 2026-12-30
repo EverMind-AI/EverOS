@@ -6,6 +6,10 @@ event subscription (Immediate.on / Idle.on), and Idle.event_field
 remain immutable — these define strategy routing and changing them
 requires a code change and redeploy.
 
+Every load starts from the coded settings, not from what the previous
+load left: a setting that is no longer in the file goes back to its coded
+value, so the running engine matches what a restart would give.
+
 Per-strategy two-phase commit: enabled is applied independently for
 emergency-stop semantics; max_retries / gate / trigger parameters
 form one atomic group that fully rolls back on any failure inside it.
@@ -34,6 +38,11 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
+# A changed file is read after this time at the earliest, however short the debounce
+# window is. Some programs empty a file before they write it, and in between it looks
+# as if every override had been removed.
+_SETTLE_MS = 400
+
 
 class _SkipAtomicGroupError(Exception):
     """Internal sentinel raised when the non-enabled atomic group for
@@ -43,14 +52,14 @@ class _SkipAtomicGroupError(Exception):
 
 def _apply_enabled(
     meta: StrategyMeta,
-    override: StrategyOverride,
+    enabled: bool,
     name: str,
     registry: StrategyRegistry,
 ) -> StrategyMeta:
     """Step 1: apply `enabled` independently — never blocked by other fields."""
-    if override.enabled is None or override.enabled == meta.enabled:
+    if enabled == meta.enabled:
         return meta
-    new_meta = replace(meta, enabled=override.enabled)
+    new_meta = replace(meta, enabled=enabled)
     registry.replace(name, new_meta)
     return new_meta
 
@@ -59,7 +68,7 @@ def _build_atomic_meta(
     meta: StrategyMeta,
     override: StrategyOverride,
 ) -> tuple[StrategyMeta, Trigger]:
-    """Step 2 pure-compute: build (new_meta, new_trigger) from current state.
+    """Step 2 pure-compute: lay ``override`` over ``meta``, the coded settings.
 
     Raises `_SkipAtomicGroupError` on type mismatches or invalid gate intros.
     No registry / engine writes happen here.
@@ -144,11 +153,14 @@ def _apply_one_strategy(
     engine: OfflineEngine,
 ) -> None:
     """Two-phase commit for one strategy: enabled, then atomic group."""
-    meta = registry.get(name)
-    meta = _apply_enabled(meta, override, name, registry)
+    coded = registry.coded(name)
+    enabled = coded.enabled if override.enabled is None else override.enabled
+    meta = _apply_enabled(registry.get(name), enabled, name, registry)
 
     try:
-        new_meta, new_trigger = _build_atomic_meta(meta, override)
+        new_meta, new_trigger = _build_atomic_meta(
+            replace(coded, enabled=enabled), override
+        )
         if _needs_aps_reschedule(meta.trigger, new_trigger):
             _maybe_reschedule_aps(engine, name, new_trigger)
         registry.replace(name, new_meta)
@@ -168,7 +180,10 @@ def apply_overrides(
     root: TomlRoot,
     engine: OfflineEngine,
 ) -> None:
-    """Shallow-merge TomlRoot overrides into registry strategies in place.
+    """Give every registered strategy its coded settings plus its override.
+
+    A strategy ``root`` does not name, and a key its override leaves out,
+    get the coded value back: taking a line out of the file undoes it.
 
     Two-phase per-strategy semantics:
       Step 1 (enabled): applied independently — emergency-stop must
@@ -177,12 +192,12 @@ def apply_overrides(
         group. Any failure (type mismatch, invalid cron, APS reschedule
         error, ...) rolls the whole group back to the prior values.
     """
-    known = {m.name for m in registry.all()}
-    for name, override in root.strategies.items():
-        if name not in known:
+    for name in root.strategies:
+        if not registry.has(name):
             logger.warning("config_override_unknown_strategy", strategy_name=name)
-            continue
-        _apply_one_strategy(name, override, registry, engine)
+    for meta in registry.all():
+        override = root.strategies.get(meta.name, StrategyOverride())
+        _apply_one_strategy(meta.name, override, registry, engine)
 
 
 class ConfigReloader:
@@ -229,7 +244,9 @@ class ConfigReloader:
             await self._load_once()
         except Exception:
             logger.exception("config_reload_iteration_failed")
-        async for _changes in awatch(self._path, debounce=self._debounce_ms):
+        async for _changes in awatch(
+            self._path, debounce=self._debounce_ms, step=_SETTLE_MS
+        ):
             try:
                 await self._load_once()
             except Exception:

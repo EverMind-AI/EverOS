@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import pytest
 
@@ -364,6 +364,103 @@ def test_atomic_group_accepts_introducing_gate_with_explicit_threshold(
     assert g is not None
     assert g.threshold == 5
     assert g.cooldown_seconds == 60
+
+
+@pytest.mark.parametrize("coded", [True, False])
+def test_removing_an_override_restores_the_coded_enabled(
+    fake_engine: MagicMock, coded: bool
+) -> None:
+    """Commenting a block out again undoes it on the next load, as a restart
+    would; the strategy does not keep what the previous load set.
+    """
+    reg = StrategyRegistry()
+    reg.register(_make("s", enabled=coded))
+    flipped = TomlRoot(strategies={"s": StrategyOverride(enabled=not coded)})
+    apply_overrides(reg, flipped, fake_engine)
+    assert reg.get("s").enabled is not coded
+
+    apply_overrides(reg, TomlRoot(), fake_engine)
+
+    assert reg.get("s").enabled is coded
+
+
+def test_dropping_keys_from_a_block_restores_only_those_keys(
+    fake_engine: MagicMock,
+) -> None:
+    gate = Counter(threshold=3, event_field="user_id")
+    reg = StrategyRegistry()
+    reg.register(_make_cron("s", "0 3 * * *", max_retries=1, gate=gate))
+    full = StrategyOverride(
+        enabled=False,
+        cron="*/5 * * * *",
+        max_retries=5,
+        gate=CounterOverride(threshold=10),
+    )
+    apply_overrides(reg, TomlRoot(strategies={"s": full}), fake_engine)
+
+    kept = StrategyOverride(enabled=False)
+    apply_overrides(reg, TomlRoot(strategies={"s": kept}), fake_engine)
+
+    meta = reg.get("s")
+    assert meta.enabled is False
+    assert meta.trigger.expr == "0 3 * * *"
+    assert meta.max_retries == 1
+    assert meta.gate == gate
+    # The running schedule moved back too, not only the registry's copy.
+    assert fake_engine.reschedule_cron_job.call_args_list == [
+        call("s", "*/5 * * * *"),
+        call("s", "0 3 * * *"),
+    ]
+
+
+def test_removing_an_override_restores_the_idle_window(
+    fake_engine: MagicMock,
+) -> None:
+    reg = StrategyRegistry()
+    reg.register(_make_idle("s"))
+    root = TomlRoot(
+        strategies={"s": StrategyOverride(idle_seconds=120, scan_interval_seconds=15)}
+    )
+    apply_overrides(reg, root, fake_engine)
+
+    apply_overrides(reg, TomlRoot(), fake_engine)
+
+    t = reg.get("s").trigger
+    assert (t.idle_seconds, t.scan_interval_seconds) == (30, 10)
+    fake_engine.reschedule_idle_job.assert_called_with("s", scan_interval_seconds=10)
+
+
+def test_reloading_an_unchanged_file_does_not_reschedule(
+    fake_engine: MagicMock,
+) -> None:
+    """Each load starts over from the coded settings, yet a schedule that is
+    already running is left alone: rescheduling would reset its pending tick.
+    """
+    reg = StrategyRegistry()
+    reg.register(_make_cron("s", "0 3 * * *"))
+    root = TomlRoot(strategies={"s": StrategyOverride(cron="*/5 * * * *")})
+
+    apply_overrides(reg, root, fake_engine)
+    apply_overrides(reg, root, fake_engine)
+
+    fake_engine.reschedule_cron_job.assert_called_once_with("s", "*/5 * * * *")
+
+
+def test_failed_restore_keeps_the_running_schedule(fake_engine: MagicMock) -> None:
+    """The atomic group rolls back on the way back to the coded settings as
+    well, so the registry never claims a schedule APS does not run.
+    """
+    reg = StrategyRegistry()
+    reg.register(_make_cron("s", "0 3 * * *", enabled=True, max_retries=1))
+    override = StrategyOverride(enabled=False, cron="*/5 * * * *", max_retries=99)
+    apply_overrides(reg, TomlRoot(strategies={"s": override}), fake_engine)
+    fake_engine.reschedule_cron_job.side_effect = RuntimeError("APS error")
+
+    apply_overrides(reg, TomlRoot(), fake_engine)
+
+    assert reg.get("s").enabled is True
+    assert reg.get("s").trigger.expr == "*/5 * * * *"
+    assert reg.get("s").max_retries == 99
 
 
 @pytest.mark.asyncio
