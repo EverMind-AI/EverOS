@@ -4,12 +4,12 @@ EverOS supports two ways to connect MCP (Model Context Protocol) clients —
 Claude Code, Codex, Claude Desktop, Cursor, OpenCode, VS Code, and any other
 MCP host:
 
-1. **Built-in Streamable HTTP (`/mcp`)** — served directly by
-   `everos server start` at `http://127.0.0.1:8000/mcp` (no separate sidecar
-   process required).
-2. **Official stdio bridge (`everos-mcp`)** — [PyPI `everos-mcp`](https://pypi.org/project/everos-mcp/) ·
-   [source](../plugins/mcp/README.md), for stdio-only hosts or EverOS Cloud
-   OAuth.
+1. **Official stdio bridge (`everos-mcp`)** — [PyPI `everos-mcp`](https://pypi.org/project/everos-mcp/) ·
+   [source](../plugins/mcp/README.md), works with PyPI `everos 1.8.0`, stdio-only
+   hosts, and EverOS Cloud OAuth.
+2. **Built-in Streamable HTTP (`/mcp`)** — served directly by
+   `everos server start` at `http://127.0.0.1:8000/mcp` (available from source /
+   upcoming `v1.9+`; no separate sidecar process required).
 
 - [Prerequisites](#prerequisites)
 - [Add the server to your client](#add-the-server-to-your-client)
@@ -58,8 +58,10 @@ Optional environment variables: `EVEROS_USER_ID` (memory owner, default `default
 
 ## Direct HTTP MCP (built-in `/mcp`)
 
-Any client that supports Streamable HTTP MCP can connect straight to
-`http://127.0.0.1:8000/mcp` without launching `everos-mcp`:
+On source checkouts (`main` / upcoming `v1.9+`), any client that supports
+Streamable HTTP MCP can connect straight to `http://127.0.0.1:8000/mcp` without
+launching `everos-mcp` (PyPI `everos 1.8.0` users should use `uvx everos-mcp`
+above):
 
 ```bash
 # Claude Code (Streamable HTTP)
@@ -78,7 +80,7 @@ Install the root `skills/` bundle (`everos-memory` and `everos-setup`) into
 compatible coding agents with:
 
 ```bash
-npx skills add EverMind-AI/EverOS
+npx skills add EverMind-AI/EverOS --skill everos-memory --skill everos-setup
 ```
 
 ## What the assistant gets
