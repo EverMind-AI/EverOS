@@ -280,6 +280,41 @@ test("a closing tag with attributes or a self-closing slash cannot reach the hos
   assert.equal(neutralizeFenceTokens("a < b and c > d"), "a < b and c > d");
 });
 
+test("memories in other scripts are compared by their words, not only their digits", () => {
+  // Facts of one day share its date and time. Those used to be the only tokens
+  // seen in a Russian line, so every fact after the first counted as a repeat.
+  const facts = [
+    "20 декабря 2026 в 10:30 Анна выбрала базу данных",
+    "20 декабря 2026 в 10:30 Борис перенёс релиз на январь",
+    "20 декабря 2026 в 10:30 Борис перенёс релиз",
+  ];
+  const out = render(
+    { ...empty, episodes: [
+      { id: "e1", subject: "Встреча", summary: "План релиза", atomic_facts: facts.map((content) => ({ content })) },
+    ] },
+    empty,
+  );
+  assert.ok(out.block.includes(facts[0]));
+  assert.ok(out.block.includes(facts[1]), "a different fact from the same minute must survive");
+  assert.equal(out.block.split("\n").filter((l) => l.startsWith("  · ")).length, 2, "the repeat must still collapse");
+});
+
+test("memories in a script without spaces are compared by their words", () => {
+  // Thai: "Anna chose the database", "Boris moved the release", each on the same
+  // minute. Read as one word, the sentence was outvoted by the date before it,
+  // and without a date there was too little to compare.
+  const when = "20 ธันวาคม 2026 เวลา 10:30 ";
+  const facts = ["แอนนาเลือกฐานข้อมูล", "บอริสเลื่อนการเปิดตัว"];
+  const lines = (contents) => render(
+    { ...empty, episodes: [
+      { id: "e1", subject: "ประชุม", summary: "แผนงาน", atomic_facts: contents.map((content) => ({ content })) },
+    ] },
+    empty,
+  ).block.split("\n").filter((l) => l.startsWith("  · "));
+  assert.equal(lines(facts.map((fact) => when + fact)).length, 2, "a different fact from the same minute must survive");
+  assert.equal(lines([facts[0], facts[0]]).length, 1, "a repeat must collapse");
+});
+
 test("the assistant's own restatement does not take a second slot", () => {
   // The loop this closes: recall injects a fact, the model answers using it,
   // that answer is stored, and extraction turns it into a second entry saying
