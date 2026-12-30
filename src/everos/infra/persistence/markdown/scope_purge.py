@@ -7,6 +7,11 @@ files back empty at their id counters (entries are only appended to today's
 file; a later one must not reuse a purged id), then removes the folder. The
 extra ``<app_dir>/<project_dir>`` level keeps the trash out of the cascade's
 ``<app>/<project>/...`` globs, which also match dot-named directories.
+
+A job that fails after the move leaves that trash for the next attempt or for
+startup. The startup sweep restores the counters before removing such a folder;
+if that restore fails, startup fails closed with the trash retained, so a live
+write cannot reuse an id until the next start restores it.
 """
 
 from __future__ import annotations
@@ -136,24 +141,33 @@ class MarkdownScopePurger:
         await afailpoint("purge.after_step2b")
         return moved
 
+    def _owners_in_trash(self, trash: Path) -> list[tuple[Scope, Path]]:
+        """Every owner directory held in one ``.tmp/purge-*`` folder."""
+        owners: list[tuple[Scope, Path]] = []
+        for app in _children(trash):
+            for project in _children(app):
+                for folder, owner_type in _OWNER_TYPES.items():
+                    for moved in _children(project / folder):
+                        owners.append(
+                            (
+                                Scope(
+                                    app_id=app_id_from_dir(app.name),
+                                    project_id=project_id_from_dir(project.name),
+                                    owner_id=moved.name,
+                                    owner_type=owner_type,  # type: ignore[arg-type]
+                                ),
+                                moved,
+                            )
+                        )
+        return owners
+
     async def restore_counters(self, scope: PurgeScope, job_id: str) -> int:
         """Put today's counters back from this job's trash and the scope's
         ``/delete`` trash folders; owners restored."""
         owners: list[tuple[Scope, Path]] = [
             (owner, trash / MOVED_DIR) for trash, owner in self._delete_trash_of(scope)
         ]
-        trash = self._trash(job_id)
-        for app in _children(trash):
-            for project in _children(app):
-                for folder, owner_type in _OWNER_TYPES.items():
-                    for moved in _children(project / folder):
-                        owner = Scope(
-                            app_id=app_id_from_dir(app.name),
-                            project_id=project_id_from_dir(project.name),
-                            owner_id=moved.name,
-                            owner_type=owner_type,  # type: ignore[arg-type]
-                        )
-                        owners.append((owner, moved))
+        owners.extend(self._owners_in_trash(self._trash(job_id)))
         for owner, moved in owners:
             await self._owner_dirs.restore_today_counters(owner, moved)
         return len(owners)
@@ -175,7 +189,7 @@ class MarkdownScopePurger:
         return removed
 
     async def sweep_inactive(self, active_job_id: str | None) -> int:
-        """Remove ``.tmp/purge-*`` folders of jobs that no longer run (startup)."""
+        """Restore counters from, then remove, trash of jobs no longer running."""
         tmp = self._root.tmp_dir
         if not tmp.is_dir():
             return 0
@@ -183,7 +197,29 @@ class MarkdownScopePurger:
         for folder in sorted(tmp.glob(f"{_TRASH_PREFIX}*")):
             if folder.name == f"{_TRASH_PREFIX}{active_job_id}":
                 continue
-            await anyio.to_thread.run_sync(shutil.rmtree, folder)
+            try:
+                for owner, moved in self._owners_in_trash(folder):
+                    await self._owner_dirs.restore_today_counters(owner, moved)
+            except Exception as exc:
+                # Fail closed: the trash keeps the counters, but a live write
+                # in this process would reuse an id the purge removed. The
+                # caller (Application.start) must abort startup and retry on
+                # the next start; the same policy as owner_dir.sweep_trash.
+                logger.error(
+                    "purge_trash_counter_restore_failed",
+                    trash=folder.name,
+                    error=f"{type(exc).__name__}: {exc}"[:200],
+                )
+                raise
+            try:
+                await anyio.to_thread.run_sync(shutil.rmtree, folder)
+            except Exception as exc:
+                logger.error(
+                    "purge_trash_sweep_failed",
+                    trash=folder.name,
+                    error=f"{type(exc).__name__}: {exc}"[:200],
+                )
+                continue
             logger.info("purge_trash_swept", trash=folder.name)
             removed += 1
         return removed
