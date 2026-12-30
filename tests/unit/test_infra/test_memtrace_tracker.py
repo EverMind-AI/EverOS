@@ -46,6 +46,7 @@ import os
 import re
 import stat
 from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -1329,36 +1330,37 @@ async def test_unreadable_episode_directory_does_not_delete_tracked_entries(
     assert [node["version"] for node in versions] == [1]
 
 
-@pytest.mark.skipif(
-    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
-    reason="POSIX non-root permission check",
-)
 async def test_retry_after_incomplete_scan_records_other_changed_files(
-    tracker: MemTraceTracker, tmp_path: Path
+    tracker: MemTraceTracker,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A failed scan must roll back file state so a retry re-detects changes."""
-    alice_path = tmp_path / "users" / "alice" / "episodes" / "2026-01-01.md"
+    """A failed scan rolls back observed file state before retrying."""
     bob_path = tmp_path / "users" / "bob" / "episodes" / "2026-01-01.md"
-    for path in (alice_path, bob_path):
-        path.parent.mkdir(parents=True, exist_ok=True)
-    alice_path.write_text(_EPISODE_MD, encoding="utf-8")
+    bob_path.parent.mkdir(parents=True)
     bob_md = _EPISODE_MD.replace("alice", "bob").replace("sess_a", "sess_b")
     bob_path.write_text(bob_md, encoding="utf-8")
     await tracker._sync_files()
 
     bob_key = ("default", "default", "bob", "sess_b")
-    episode_dir = alice_path.parent
-    original_mode = stat.S_IMODE(episode_dir.stat().st_mode)
-    episode_dir.chmod(0o300)
-    try:
-        bob_path.write_text(
-            bob_md.replace("Alice went camping in July.", "Bob stayed home."),
-            encoding="utf-8",
-        )
+    bob_path.write_text(
+        bob_md.replace("Alice went camping in July.", "Bob stayed home."),
+        encoding="utf-8",
+    )
+    bob_rel = str(bob_path.relative_to(tmp_path))
+    original_state = tracker._file_state[bob_rel]
+    module = importlib.import_module("everos.infra.memtrace.tracker")
+
+    def incomplete_scan(root: Path, _out_dir: Path) -> Iterator[Path]:
+        yield bob_path
+        raise PermissionError(13, "Permission denied", str(root))
+
+    with monkeypatch.context() as m:
+        m.setattr(module, "_iter_memory_markdown", incomplete_scan)
         with pytest.raises(PermissionError):
             await tracker._sync_files()
-    finally:
-        episode_dir.chmod(original_mode)
+
+    assert tracker._file_state[bob_rel] == original_state
 
     await tracker._sync_files()
     versions = sorted(
