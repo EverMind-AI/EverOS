@@ -69,11 +69,26 @@ export function sessionEvents(session: Session): readonly SessionEvent[] {
   return (session as unknown as { events?: readonly SessionEvent[] }).events ?? []
 }
 
-function recentDirectUserMessages(session: Session): UserMessage[] {
-  return sessionEvents(session).flatMap((event) => {
-    if (event.type !== 'user/message' || !isDirectUserMessage(event.data)) return []
-    return [event.data]
-  })
+function recentDirectUserMessages(
+  session: Session,
+  limit: number,
+  excludedIds: ReadonlySet<string>,
+): UserMessage[] {
+  if (limit <= 0) return []
+  const events = sessionEvents(session)
+  const recent: UserMessage[] = []
+  for (let index = events.length - 1; index >= 0 && recent.length < limit; index -= 1) {
+    const event = events[index]
+    if (
+      event?.type !== 'user/message' ||
+      !isDirectUserMessage(event.data) ||
+      excludedIds.has(String(event.data.id))
+    ) {
+      continue
+    }
+    recent.push(event.data)
+  }
+  return recent.reverse()
 }
 
 /** Keep the current prompt dominant, then spend any remaining budget on recent history. */
@@ -93,10 +108,10 @@ export function buildRecallQuery(
   )
   if (!current) return ''
 
+  const historyLimit = Math.max(0, queryN - currentMessages.length)
+  if (historyLimit === 0) return current
   const currentIds = new Set(currentMessages.map((message) => String(message.id)))
-  const history = recentDirectUserMessages(session)
-    .filter((message) => !currentIds.has(String(message.id)))
-    .slice(-Math.max(0, queryN - currentMessages.length))
+  const history = recentDirectUserMessages(session, historyLimit, currentIds)
     .map((message) => blocksToText(message.content))
     .filter(Boolean)
     .join('\n')

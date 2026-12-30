@@ -191,10 +191,12 @@ opaque and are not treated as file paths or bearer URLs.
 - Starting a new DSH session establishes a read-after-write barrier for other pending
   sessions in the same workspace, so the first recall sees the latest committed memory.
 - A cursor based on DSH event sequence numbers captures only new live events, including
-  additional steps in the same turn.
+  additional steps in the same turn. Its last captured sequence is persisted in
+  `$DSH_HOME/everos-memory-cursors.json` (or `~/.dsh` when `DSH_HOME` is unset), so a
+  plugin reload resumes after already captured events instead of replaying them.
 - Add requests are split at EverOS's 500-message API limit.
-- A resumed DSH session starts capture at `Session.firstLiveSeq`; historical seed events
-  are not re-ingested.
+- A first-seen resumed DSH session starts capture at `Session.firstLiveSeq`; historical
+  seed events are not re-ingested. Later runs of the plugin use the durable cursor.
 - Auto-start never invokes a shell and is restricted to loopback URLs. A process started
   by the plugin is stopped during plugin disposal; an existing EverOS process is not.
 - If another EverOS process owns the OME lock, the plugin keeps polling and connects to
@@ -254,6 +256,9 @@ DSH_E2E_SOURCE_CONFIG=~/.everos/everos.toml ./scripts/e2e-everos.sh
 - The adapter records image metadata, not attachment bytes.
 - The EverOS add API has no idempotency key. An ambiguous network failure followed by a
   later retry may produce at-least-once capture semantics.
+- The durable capture cursor is a replay marker, not a record of EverOS contents.
+  Clearing a session's EverOS history does not rewind it; remove the session's entry from
+  `$DSH_HOME/everos-memory-cursors.json` (or the file) to re-ingest its existing events.
 - Recall currently has no management UI or explicit remember/forget tools.
 - `scripts/e2e-everos.sh` installs the DSH packages' `latest` dist-tag, which is still
   `0.1.0-rc.6` for `dsh-agent`; DSH 0.2.x is covered by `scripts/host-matrix.sh` only.

@@ -26,6 +26,7 @@ FAIL=0
 for v in "${VERSIONS[@]}"; do
   dir="$WORK/dsh-$v"
   mkdir -p "$dir"
+  mkdir -p "$dir/dsh-home"
   echo '{"name":"host-check","private":true,"type":"module"}' >"$dir/package.json"
   # Only the agent is pinned: npm resolves its llm/session peers the way a user's
   # install would (0.1.0-rc.6 pulls 0.1.0-rc.8 of both).
@@ -39,6 +40,6 @@ for v in "${VERSIONS[@]}"; do
   tar xzf "$WORK/$TARBALL" -C "$dir/node_modules/@everos-ai/dsh-plugin" --strip-components=1
   cp "$PKG/scripts/host-check.mjs" "$dir/"
   printf '%-12s ' "$v"
-  (cd "$dir" && node host-check.mjs) || FAIL=1
+  (cd "$dir" && DSH_HOME="$dir/dsh-home" node host-check.mjs) || FAIL=1
 done
 exit $FAIL
