@@ -267,9 +267,21 @@ async def search_episodes_agentic(
         return [*kept, *(c for c in candidates if c.id not in kept_ids)]
 
     # 8. Cross-encoder rerank fn (2-arg RerankFn, no internal truncation).
-    rerank_fn = build_rerank_fn(
+    rerank = build_rerank_fn(
         reranker, text_field="text", instruction=_RERANK_INSTRUCTION
     )
+
+    # everalgo slices the ranking to the sufficiency prompt size before
+    # returning it. Keep the full order for larger requests without adding
+    # documents to the prompt or crowding out new hits in Round 2.
+    first_ranking: list[Candidate] | None = None
+
+    async def rerank_fn(q: str, items: list[Candidate]) -> list[Candidate]:
+        nonlocal first_ranking
+        ranked = await rerank(q, items)
+        if top_k > _ROUND1_RERANK_TOP_N and first_ranking is None:
+            first_ranking = ranked
+        return ranked
 
     # 9. aagentic_retrieve — benchmark cluster main path.
     candidates, decision = await aagentic_retrieve(
@@ -287,6 +299,9 @@ async def search_episodes_agentic(
         rrf_k=_HYBRID_RRF_K,
         tz=tz,
     )
+
+    if decision.is_sufficient and first_ranking is not None:
+        candidates = first_ranking[:top_k]
 
     round_tag = "round1" if decision.is_sufficient else "round2"
     logger.info("agentic_search_decision", round=round_tag, query=query[:80])
