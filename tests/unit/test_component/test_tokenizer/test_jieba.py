@@ -369,3 +369,58 @@ def test_tokenize_hangul_runs_do_not_cross_non_hangul() -> None:
 def test_tokenize_repeated_hangul_bigram_keeps_each_occurrence() -> None:
     """Overlapping bigrams are not collapsed, so term frequency stays."""
     assert _make_tokenizer().tokenize("가가가") == ["가가", "가가"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Собака любит гулять", ["собака", "любит", "гулять"]),
+        ("Αθήνα και Πάτρα", ["αθήνα", "και", "πάτρα"]),
+        ("שלום עולם", ["שלום", "עולם"]),
+        ("مرحبا، بالعالم؟", ["مرحبا", "بالعالم"]),
+        ("नमस्ते दुनिया।", ["नमस्ते", "दुनिया"]),
+        ("São été", ["são", "été"]),
+    ],
+)
+def test_tokenize_space_delimited_script_keeps_whole_words(
+    text: str, expected: list[str]
+) -> None:
+    """jieba splits these scripts into characters; the words are kept whole.
+
+    Script punctuation (Arabic comma, danda) ends a word, and combining vowel
+    signs stay inside it.
+    """
+    assert _make_tokenizer().tokenize(text) == expected
+
+
+def test_tokenize_accented_word_is_appended_after_its_ascii_pieces() -> None:
+    """The pass is append-only: jieba's own tokens keep their place."""
+    assert _make_tokenizer().tokenize("café Müller") == [
+        "caf",
+        "ller",
+        "café",
+        "müller",
+    ]
+
+
+def test_tokenize_decomposed_accent_matches_composed() -> None:
+    """NFC folds a base letter plus a combining accent to one form."""
+    tokenizer = _make_tokenizer()
+    assert "café" in tokenizer.tokenize("cafe\u0301")
+    assert "café" in tokenizer.tokenize("caf\u00e9")
+
+
+def test_tokenize_script_words_honor_min_length_and_stopwords() -> None:
+    """Whole words are filtered like English ones, unlike lone kana."""
+    assert _make_tokenizer().tokenize("я и мир") == ["мир"]
+    assert _make_tokenizer(extra_stopwords=frozenset({"мир"})).tokenize("Мир") == []
+
+
+def test_tokenize_script_words_mixed_with_chinese_and_english() -> None:
+    tokens = _make_tokenizer().tokenize("hello 北京 Москва world")
+    assert tokens == ["hello", "北京", "world", "москва"]
+
+
+def test_tokenize_symbols_in_script_blocks_add_no_tokens() -> None:
+    """``×`` and ``÷`` sit among the accented letters but are not words."""
+    assert _make_tokenizer().tokenize("12×34÷56") == ["12", "34", "56"]
