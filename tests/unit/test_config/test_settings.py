@@ -326,3 +326,20 @@ def test_a_uri_allow_hosts_entry_that_would_never_match_fails_at_load(
 
     with pytest.raises(ValidationError, match="neither a host name nor a CIDR"):
         MultimodalSettings(uri_allow_hosts=[entry])
+
+
+@pytest.mark.parametrize(
+    "path", [(), ("vision",), ("vision", "knowledge_pdf"), ("audio", "add")]
+)
+@pytest.mark.parametrize("nested", [False, True])
+def test_multimodal_model_cannot_be_overridden_by_extra(
+    path: tuple[str, ...], nested: bool
+) -> None:
+    extra = {"model": "hidden-model"}
+    section = {"extra": {"extra_body": extra} if nested else extra}
+    for key in reversed(path):
+        section = {key: section}
+    with pytest.raises(ValueError, match=r"scenario.*model") as error:
+        Settings(multimodal=section)
+    assert ".".join(("multimodal", *path, "extra")) in str(error.value)
+    assert "hidden-model" not in str(error.value)

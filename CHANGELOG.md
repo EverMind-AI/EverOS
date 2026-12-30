@@ -72,6 +72,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Multimodal model selection** (#666). Reject model overrides inside
+  `extra` that could silently change the model shown by `everos config show`.
+  Move the selection to the scenario's `model` field.
+
 - **An archive export no longer silently omits an unreadable Markdown
   directory.** The source walk ignored directory enumeration errors and
   treated a failed entry type check as a non-directory, so a permission error

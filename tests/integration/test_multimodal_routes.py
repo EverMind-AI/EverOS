@@ -14,6 +14,7 @@ import pytest
 from everalgo.types import RawFile
 from starlette.datastructures import UploadFile
 
+from everos.component.llm import resolve_multimodal_tasks
 from everos.component.parser import aparse_file, build_raw_file
 from everos.config import Settings
 from everos.core.errors import LLMNotConfiguredError, LLMServiceError
@@ -190,6 +191,8 @@ async def test_knowledge_upload_uses_knowledge_route_at_bootstrap(
         llm={"api_key": "text"},
         multimodal={
             "api_key": "media",
+            "model": "parent",
+            "extra": {"top_p": 0.9},
             "sdk_max_retries": 0,
             "vision": {
                 "knowledge_pdf": {
@@ -215,4 +218,6 @@ async def test_knowledge_upload_uses_knowledge_route_at_bootstrap(
         await application.knowledge.create_from_upload(
             UploadFile(BytesIO(b"pdf"), filename="a.pdf"), title="Upload"
         )
-    assert calls == [("reader.test", "reader")]
+    selected = resolve_multimodal_tasks(settings)["vision.knowledge_pdf"].settings.model
+    assert selected == "reader"
+    assert calls == [("reader.test", selected)]
