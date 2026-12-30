@@ -90,7 +90,8 @@ was not last. Enumerating tags misses the next one Codex adds.
 
 **So don't infer it.** `UserPromptSubmit` is handed `prompt`: the text the user
 typed. `recall.js` records it against the turn id, and `capture.js` keys on it —
-a lookup, not a judgement. The shape list survives only as the fallback for a
+a lookup, not a judgement. A message steered into a running turn fires the hook
+again with the same id, so a turn keeps every prompt it was handed. The shape list survives only as the fallback for a
 turn whose prompt was never recorded (a session older than the plugin, or one
 where the hook did not run), and it is written to fail toward keeping: a stored
 line of scaffolding is noise, a dropped line of the user's own words is a loss.

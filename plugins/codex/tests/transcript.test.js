@@ -92,15 +92,28 @@ test("the prompt the host reported is what gets stored, not the scaffolding besi
     message("user", "why is the parser dropping the last row?", 2),
     message("assistant", "because of the off-by-one", 3),
   ];
-  const out = toEverosMessages(turn, { ...ids, userPrompt: "why is the parser dropping the last row?" });
+  const out = toEverosMessages(turn, { ...ids, userPrompts: ["why is the parser dropping the last row?"] });
   assert.deepEqual(out.filter((m) => m.role === "user").map((m) => m.content), [
     "why is the parser dropping the last row?",
   ]);
 });
 
+test("a short steered prompt does not let scaffolding through", () => {
+  const image = message("user", "ok", 3);
+  image.payload.content.unshift({ type: "input_text", text: "<image name=[Image #1]>" }, { type: "input_text", text: "</image>" });
+  const turn = [
+    message("user", "# AGENTS.md instructions\n\n<INSTRUCTIONS>\nMake sure lint is ok.", 0),
+    message("user", "<environment_context>\n<shell>ok-shell</shell>\n</environment_context>", 1),
+    message("user", "rename the flag", 2),
+    image,
+  ];
+  const out = toEverosMessages(turn, { ...ids, userPrompts: ["rename the flag", "ok"] });
+  assert.deepEqual(out.map((m) => m.content), ["rename the flag", "<image name=[Image #1]>\n</image>\nok"]);
+});
+
 test("a prompt the host appended context to is still recognised", () => {
   const turn = [message("user", "fix the flake\n\n<environment_context>cwd=/repo</environment_context>", 0)];
-  const out = toEverosMessages(turn, { ...ids, userPrompt: "fix the flake" });
+  const out = toEverosMessages(turn, { ...ids, userPrompts: ["fix the flake"] });
   assert.equal(out.length, 1);
   assert.match(out[0].content, /fix the flake/);
 });
@@ -116,7 +129,7 @@ test("without a recorded prompt, scaffolding is dropped by shape and real words 
     message("user", "# AGENTS.md instructions for /repo\nrules", 3),
     message("user", "please rebase onto main", 4),
   ];
-  const out = toEverosMessages(turn, ids); // no userPrompt
+  const out = toEverosMessages(turn, ids); // no userPrompts
   assert.deepEqual(out.map((m) => m.content), ["please rebase onto main"]);
 });
 
