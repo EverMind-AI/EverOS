@@ -42,9 +42,9 @@ round-trips as a string. Inline values are stringified on render
 everything is the raw text after the colon. Section titles are kept
 verbatim. This keeps parsing tolerant of stray fields, wrapped
 strings, and manually-typed timestamps; the strong-typed model lives
-in business writers + the SQLite/LanceDB indexes. A heading or field
-line inside a closed code fence is example markdown, not a field of
-the entry — the parser and :func:`section_value_span` both skip it.
+in business writers + the SQLite/LanceDB indexes. A heading, field
+line or ``<!-- entry:... -->`` marker inside a closed code fence is
+example markdown, not entry structure — every parser here skips it.
 
 Cross-user uniqueness is handled at the database layer via a composite
 ``<user_id>_<entry_id>`` field; it is *not* encoded into the
@@ -53,9 +53,10 @@ Cross-user uniqueness is handled at the database layer via a composite
 
 from __future__ import annotations
 
+import bisect
 import datetime as _dt
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Self
 
@@ -163,21 +164,76 @@ class Entry:
         return parse_structured_entry(self.body, _origin=self)
 
 
+def _next_unfenced(
+    pattern: re.Pattern[str],
+    text: str,
+    pos: int,
+    fences: Sequence[tuple[int, int]],
+) -> re.Match[str] | None:
+    """First match of ``pattern`` at or after ``pos`` outside ``fences``.
+
+    ``fences`` are sorted, non-overlapping spans; a bisect skips straight to
+    the span that could contain ``pos`` so scanning N entries costs O(N)
+    rather than checking every fence from the start for every marker.
+    """
+    if not fences:
+        return pattern.search(text, pos)
+    i = max(0, bisect.bisect_right(fences, (pos, float("inf"))) - 1)
+    for m in pattern.finditer(text, pos):
+        while i < len(fences) and fences[i][1] <= m.start():
+            i += 1
+        if i >= len(fences) or m.start() < fences[i][0]:
+            return m
+    return None
+
+
+def _entry_close(
+    close_re: re.Pattern[str], body: str, pos: int, fences: Sequence[tuple[int, int]]
+) -> re.Match[str] | None:
+    """Close marker after ``pos``: outside ``fences``, or raw if none is outside.
+
+    Falling back to the first close keeps a stray unclosed fence inside one
+    entry from swallowing its own close and every real entry after it.
+    """
+    match = _next_unfenced(close_re, body, pos, fences)
+    return match if match is not None else close_re.search(body, pos)
+
+
+def _suffix_spans_at(
+    body: str, spans: Sequence[tuple[int, int]], pos: int
+) -> Sequence[tuple[int, int]]:
+    """Re-pair fences from ``pos`` if ``pos`` sits inside a span computed earlier.
+
+    A fence opened before ``pos`` (e.g. a stray fence inside the previous
+    entry) must not pair with a closing fence after ``pos``.
+    """
+    i = bisect.bisect_right(spans, (pos, float("inf"))) - 1
+    if i >= 0 and spans[i][0] < pos < spans[i][1]:
+        return _fenced_spans(body, pos)
+    return spans
+
+
 def split_entries(body: str) -> list[Entry]:
     """Scan ``body`` and return every entry in order.
+
+    Markers inside a closed code fence are examples, not entry delimiters,
+    and fences never pair across an entry's close marker.
 
     Unmatched / unterminated open markers stop the scan at the first
     such marker — partial entries are not returned. Callers needing
     strict validation should layer a dedicated check on top.
     """
+    fences: Sequence[tuple[int, int]] = _fenced_spans(body)
     entries: list[Entry] = []
     pos = 0
     while True:
-        open_match = _OPEN_RE.search(body, pos)
+        fences = _suffix_spans_at(body, fences, pos)
+        open_match = _next_unfenced(_OPEN_RE, body, pos, fences)
         if open_match is None:
             break
         entry_id = open_match.group(1)
-        close_match = _close_re_for(entry_id).search(body, open_match.end())
+        close_re = _close_re_for(entry_id)
+        close_match = _entry_close(close_re, body, open_match.end(), fences)
         if close_match is None:
             # Unterminated entry — abort further scanning.
             break
@@ -194,20 +250,39 @@ def split_entries(body: str) -> list[Entry]:
 
 
 def find_entry(body: str, entry_id: str) -> Entry | None:
-    """Find the first entry with ``entry_id``, or ``None``."""
-    open_re = re.compile(rf"<!-- entry:{re.escape(entry_id)} -->")
-    open_match = open_re.search(body)
-    if open_match is None:
-        return None
-    close_match = _close_re_for(entry_id).search(body, open_match.end())
-    if close_match is None:
-        return None
-    return Entry(
-        id=entry_id,
-        body=_strip_one_newline(body[open_match.end() : close_match.start()]),
-        start=open_match.start(),
-        end=close_match.end(),
-    )
+    """Find the first entry with ``entry_id``, or ``None``.
+
+    Markers inside a closed code fence are skipped, and a stray fence in
+    one entry does not hide a later entry. Unlike ``split_entries``,
+    lookup recovers past an unterminated unrelated opener; only an
+    unterminated entry with ``entry_id`` itself returns ``None``.
+    """
+    fences: Sequence[tuple[int, int]] = _fenced_spans(body)
+    target_close_re = _close_re_for(entry_id)
+    pos = 0
+    while True:
+        fences = _suffix_spans_at(body, fences, pos)
+        open_match = _next_unfenced(_OPEN_RE, body, pos, fences)
+        if open_match is None:
+            return None
+        current_id = open_match.group(1)
+        close_re = (
+            target_close_re if current_id == entry_id else _close_re_for(current_id)
+        )
+        close_match = _entry_close(close_re, body, open_match.end(), fences)
+        if close_match is None:
+            if current_id == entry_id:
+                return None
+            pos = open_match.end()
+            continue
+        if current_id == entry_id:
+            return Entry(
+                id=entry_id,
+                body=_strip_one_newline(body[open_match.end() : close_match.start()]),
+                start=open_match.start(),
+                end=close_match.end(),
+            )
+        pos = close_match.end()
 
 
 def _close_re_for(entry_id: str) -> re.Pattern[str]:
@@ -273,15 +348,18 @@ def _fenced_spans(
 ) -> list[tuple[int, int]]:
     """Spans of closed fenced code blocks within ``text[start:end]``.
 
-    A heading or an inline field written inside one is an example, not a
-    field of this entry. A fence left unclosed opens nothing: a stray
+    Headings, inline fields and entry markers written inside one are
+    examples, not entry structure. A fence left unclosed opens nothing: a stray
     fence line in a value would otherwise hide every field below it,
     which costs more than the example it protects. Nor does it consume
     the fence lines that follow it — the scan resumes at the next one, so
     a later block that closes independently (a tilde fence after a stray
     backtick one, say) still protects the example inside it.
     """
-    fences = list(_FENCE_RE.finditer(text, start, len(text) if end is None else end))
+    stop = len(text) if end is None else end
+    if text.find("```", start, stop) == -1 and text.find("~~~", start, stop) == -1:
+        return []
+    fences = list(_FENCE_RE.finditer(text, start, stop))
     spans: list[tuple[int, int]] = []
     i = 0
     while i < len(fences):
@@ -301,9 +379,9 @@ def _fenced_spans(
 
 def _unfenced(
     matches: Iterable[re.Match[str]], fences: Sequence[tuple[int, int]]
-) -> list[re.Match[str]]:
-    """Keep only the matches that start outside a fenced code block."""
-    return [m for m in matches if not any(s <= m.start() < e for s, e in fences)]
+) -> Iterator[re.Match[str]]:
+    """Yield only the matches that start outside a fenced code block."""
+    return (m for m in matches if not any(s <= m.start() < e for s, e in fences))
 
 
 @dataclass(frozen=True)
@@ -392,7 +470,7 @@ def parse_structured_entry(
     fences = _fenced_spans(text)
 
     # Split on H3 lines; the head is whatever precedes the first one.
-    headings = _unfenced(_H3_RE.finditer(text), fences)
+    headings = list(_unfenced(_H3_RE.finditer(text), fences))
     head = text[: headings[0].start()] if headings else text
     sections_dict: dict[str, str] = {}
     for i, heading in enumerate(headings):
@@ -401,7 +479,7 @@ def parse_structured_entry(
         sections_dict[title] = text[heading.end() : stop].strip("\n").rstrip()
 
     header: str | None = None
-    h2 = next(iter(_unfenced(_H2_RE.finditer(head), fences)), None)
+    h2 = next(_unfenced(_H2_RE.finditer(head), fences), None)
     if h2:
         header = h2.group(1).strip()
 
@@ -448,7 +526,7 @@ def section_value_span(text: str, entry_id: str, title: str) -> tuple[int, int] 
     inner_start = entry.start + len(f"<!-- entry:{entry_id} -->")
     inner_end = entry.end - len(f"<!-- /entry:{entry_id} -->")
     fences = _fenced_spans(text, inner_start, inner_end)
-    headings = _unfenced(_H3_RE.finditer(text, inner_start, inner_end), fences)
+    headings = list(_unfenced(_H3_RE.finditer(text, inner_start, inner_end), fences))
     titled = [i for i, h in enumerate(headings) if h.group(1).strip() == title]
     if not titled:
         return None
