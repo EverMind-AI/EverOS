@@ -18,12 +18,20 @@ const LONG_RUN = /\S{400,}/g;
 // repository's own "no CJK outside README_zh and tests" check.
 const CJK = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/g;
 
+/** Scripts that put no spaces between words either, but whose words are several characters long. */
+const UNSPACED = /[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]+/gu;
+const WORDS = new Intl.Segmenter("en", { granularity: "word" });
+
 /** CJK has no spaces, so word-splitting alone would call any Chinese prompt "1 word". */
 export function countTokens(s) {
   const text = String(s ?? "");
   const cjk = (text.match(CJK) ?? []).length;
-  const latin = (text.replace(CJK, " ").match(/\S+/g) ?? []).length;
-  return cjk + latin;
+  let unspaced = 0;
+  for (const run of text.match(UNSPACED) ?? []) {
+    for (const part of WORDS.segment(run)) if (part.isWordLike) unspaced += 1;
+  }
+  const spaced = (text.replace(CJK, " ").replace(UNSPACED, " ").match(/\S+/g) ?? []).length;
+  return cjk + unspaced + spaced;
 }
 
 /** Only the host's wrappers. Capture reuses this; it must not touch the user's

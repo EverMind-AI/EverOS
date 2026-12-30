@@ -36,6 +36,18 @@ test("shouldRecall skips slash commands and short acknowledgements", () => {
   assert.equal(shouldRecall("这个项目用什么格式化工具"), true);
 });
 
+test("a question in a script without spaces is recalled, a short thanks is not", () => {
+  // Thai, Lao, Khmer and Burmese: "which database did we choose yesterday".
+  for (const question of [
+    "เมื่อวานเราเลือกฐานข้อมูลอะไร",
+    "ມື້ວານນີ້ພວກເຮົາເລືອກຖານຂໍ້ມູນອັນໃດ",
+    "ម្សិលមិញយើងបានជ្រើសរើសមូលដ្ឋានទិន្នន័យអ្វី",
+    "မနေ့ကဘယ်ဒေတာဘေ့စ်ကိုရွေးခဲ့သလဲ",
+  ]) assert.equal(shouldRecall(question), true, question);
+  assert.equal(shouldRecall("ครับ"), false);
+  assert.equal(shouldRecall("ขอบคุณครับ"), false);
+});
+
 test("shouldRecall ignores noise when counting", () => {
   assert.equal(shouldRecall("ok\n<system-reminder>a very long reminder with many words</system-reminder>"), false);
 });
