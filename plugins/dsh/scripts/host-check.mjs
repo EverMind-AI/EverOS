@@ -11,8 +11,20 @@ import http from 'node:http'
 import { Context } from '@deepseek-ai/cordis'
 import { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import * as llm from '@deepseek-ai/dsh-llm'
-import { SessionId, SessionStore } from '@deepseek-ai/dsh-session'
+import * as sessionModule from '@deepseek-ai/dsh-session'
 import * as everosPlugin from '@everos-ai/dsh-plugin'
+
+const { SessionId } = sessionModule
+// DSH 0.4 moved the session data and SessionStore services into their own
+// plugin packages. Older hosts export SessionStore from dsh-session directly.
+let SessionDataPlugin
+let SessionStore
+try {
+  SessionDataPlugin = (await import('@deepseek-ai/dsh-session-data-persisted')).default
+  SessionStore = (await import('@deepseek-ai/dsh-session-store')).default
+} catch {
+  SessionStore = sessionModule.SessionStore
+}
 
 const received = []
 const server = http.createServer((req, res) => {
@@ -46,6 +58,7 @@ const server = http.createServer((req, res) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 
 const ctx = new Context()
+if (SessionDataPlugin) await ctx.plugin(SessionDataPlugin)
 await ctx.plugin(SessionStore)
 // DSH 0.2.x AgentRegistry injects `sessionProjections`; 0.1.x has no such package.
 try {
@@ -65,7 +78,15 @@ if (!ctx.get('agents')) {
   process.exit(2)
 }
 
-const session = ctx.sessions.prepare(SessionId('host-check'), { meta: { cwd: '/work/host-check' } })
+let data
+let session
+if (SessionDataPlugin) {
+  data = await ctx.sessionData.create(SessionId('host-check'), { cwd: '/work/host-check' })
+  session = ctx.sessions.prepare(data, { mode: 'create' })
+  await data.flush()
+} else {
+  session = ctx.sessions.prepare(SessionId('host-check'), { meta: { cwd: '/work/host-check' } })
+}
 const leave = ctx.sessions.enter(session)
 ctx.sessions.announce(session)
 const signal = new AbortController().signal
@@ -138,6 +159,7 @@ const pass =
   summary.assistantToolCall === callId &&
   summary.toolResult === `${callId}|read_file|Ops rotates the key every Tuesday` &&
   summary.flushes === 1
+if (data) await data.close()
 console.log(`${pass ? 'PASS' : 'FAIL'} ${JSON.stringify(summary)}`)
 server.close()
 process.exit(pass ? 0 : 1)
