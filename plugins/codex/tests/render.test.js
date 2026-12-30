@@ -72,6 +72,41 @@ test("a repeated atomic fact appears once across the whole block", () => {
   assert.ok(out.block.includes("line-length is 88"), "the distinct fact stays");
 });
 
+test("an episode keeps its heading and three distinct facts when a fact repeats the heading", () => {
+  const subject = "Cedar cards use blue paper";
+  const details = [
+    "Cedar cards use blue paper and the envelopes have green stripes",
+    "Catalog pages need broad margins",
+    "Large boxes use gold ribbons",
+  ];
+  const atomic_facts = [subject, ...details].map((content) => ({ content }));
+  const out = render({ ...empty, episodes: [{ subject, atomic_facts }] }, empty);
+  assert.ok(out);
+  const lines = out.block.split("\n").filter((line) => line.startsWith("- ") || line.startsWith("  · "));
+  assert.deepEqual(lines, [`- ${subject}`, ...details.map((text) => `  · ${text}`)]);
+});
+
+test("a fact can add a time even when most of its words occur in the heading", () => {
+  const content = "Piano lesson start time 4pm";
+  const episode = {
+    subject: "Piano lesson",
+    summary: "Confirm the start time and bring sheet music",
+    atomic_facts: [{ content }],
+  };
+  const out = render({ ...empty, episodes: [episode] }, empty);
+  assert.ok(out.block.includes(`  · ${content}`));
+});
+
+test("a skipped episode cannot suppress a later case", () => {
+  const subject = "Cedar cards use blue paper";
+  const content = "Paint samples arrive every Friday";
+  const episodes = [{ subject }, { subject, atomic_facts: [{ content }] }];
+  const out = render({ ...empty, episodes }, { ...empty, agent_cases: [{ task_intent: content }] });
+  assert.equal(out.counts.episodes, 1);
+  assert.equal(out.counts.cases, 1);
+  assert.ok(out.block.includes(`- ${content}`));
+});
+
 test("genuinely different memories that share vocabulary both survive", () => {
   const out = render(
     { ...empty, episodes: [
