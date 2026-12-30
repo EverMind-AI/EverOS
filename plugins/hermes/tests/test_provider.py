@@ -252,6 +252,35 @@ class TestSyncTurn(unittest.TestCase):
         self.assertEqual(len(adds), 1)
         self.assertEqual(adds[0]["messages"][0]["content"][0]["uri"], "http://x/p.png")
 
+    def test_inline_image_carries_its_extension(self):
+        # EverOS answers 415 to a base64 item without ext, and the retry
+        # would then store "[image]" instead of the picture.
+        for mime, ext in (
+            ("image/png", "png"),
+            ("image/jpeg", "jpeg"),
+            ("image/svg+xml", "svg"),
+        ):
+            with self.subTest(mime=mime):
+                url = f"data:{mime};base64,QUJD"
+                part = {"type": "image_url", "image_url": {"url": url}}
+                self.provider.sync_turn(
+                    "q", "a", session_id="s", messages=[{"role": "user", "content": [part]}]
+                )
+                self.assertEqual(
+                    self.fake.of("add")[-1]["messages"][0]["content"],
+                    [{"type": "image", "base64": "QUJD", "ext": ext}],
+                )
+
+    def test_inline_image_without_a_mime_type_has_no_extension(self):
+        part = {"type": "image_url", "image_url": {"url": "data:;base64,QUJD"}}
+        self.provider.sync_turn(
+            "q", "a", session_id="s", messages=[{"role": "user", "content": [part]}]
+        )
+        self.assertEqual(
+            self.fake.of("add")[-1]["messages"][0]["content"],
+            [{"type": "image", "base64": "QUJD"}],
+        )
+
     def test_seal_waits_for_inflight_capture(self):
         mod._spawn_daemon = self.real_spawn  # real background thread here
         real_add = self.fake.add
