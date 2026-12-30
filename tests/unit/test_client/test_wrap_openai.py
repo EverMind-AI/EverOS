@@ -182,7 +182,10 @@ def test_wrap_openai_sync_recalls_injects_neutralizes_and_memorizes() -> None:
     assert everos_requests[1][1]["session_id"] == "chat-1"
 
 
-def test_wrap_openai_real_sync_sdk_chat_message_and_deferred_flush() -> None:
+@pytest.mark.parametrize("override", [False, True])
+def test_wrap_openai_real_sync_sdk_chat_message_and_deferred_flush(
+    override: bool,
+) -> None:
     """Real openai.OpenAI + ChatCompletionMessage in tool loop + context manager."""
     everos_calls: list[tuple[str, dict[str, Any]]] = []
     openai_requests: list[dict[str, Any]] = []
@@ -267,7 +270,11 @@ def test_wrap_openai_real_sync_sdk_chat_message_and_deferred_flush() -> None:
             {"role": "tool", "tool_call_id": "call_weather", "content": "18C sunny"}
         )
 
-        hop2 = client.chat.completions.create(model="gpt-4.1-mini", messages=messages)
+        followup = client.with_options(max_retries=0) if override else client
+        if override:
+            assert followup.max_retries == 0
+            assert client.max_retries == real_openai.max_retries != 0
+        hop2 = followup.chat.completions.create(model="gpt-4.1-mini", messages=messages)
         assert hop2.choices[0].message.content == "It is 18C in Tokyo."
 
     # Verify ChatCompletionMessage serialized cleanly (no bogus unset keys).
@@ -285,9 +292,11 @@ def test_wrap_openai_real_sync_sdk_chat_message_and_deferred_flush() -> None:
     ]
     assert [m["role"] for m in everos_calls[1][1]["messages"]] == ["user", "assistant"]
     assert [m["role"] for m in everos_calls[3][1]["messages"]] == ["tool", "assistant"]
+    assert everos_calls[3][1]["session_id"] == "s-real"
 
 
-async def test_wrap_openai_real_async_sdk_and_context_manager() -> None:
+@pytest.mark.parametrize("override", [False, True])
+async def test_wrap_openai_real_async_sdk_and_context_manager(override: bool) -> None:
     """Real openai.AsyncOpenAI works through @required_args and async with."""
     everos_paths: list[str] = []
 
@@ -335,7 +344,8 @@ async def test_wrap_openai_real_async_sdk_and_context_manager() -> None:
         ) as mem,
         mem.wrap_openai(real_async_openai) as client,
     ):
-        resp = await client.chat.completions.create(
+        scoped = client.copy(timeout=8.0) if override else client
+        resp = await scoped.chat.completions.create(
             model="gpt-4.1-mini",
             messages=[
                 {
