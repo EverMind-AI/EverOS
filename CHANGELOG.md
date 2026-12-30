@@ -159,6 +159,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their old tokens — run `everos cascade rebuild` to index existing Korean
   text. The rebuild re-reads every memory from its markdown source and
   re-embeds every row, so expect it to take a while on a large store.
+- **Keyword search no longer drops Russian, Greek, Hebrew, Arabic, Hindi and
+  accented Latin words.** jieba splits scripts outside its dictionary into
+  single characters and the minimum-length filter dropped them, so these
+  words never reached the BM25 token columns; an accented word kept at most
+  its ASCII pieces (`caf` for `café`). Each whole word in a space-delimited
+  script is now appended to jieba's own tokens, NFC-normalized. Chinese and
+  unaccented English token streams are unchanged. Known limits: words are not
+  stemmed, and scripts written without spaces, such as Thai, are still not
+  indexed. Rows written before this change keep their old tokens — run
+  `everos cascade rebuild` to index existing text. The rebuild re-reads every
+  memory from its markdown source and re-embeds every row, so expect it to
+  take a while on a large store.
 - **Agent filters no longer fail with a server error.** `agent_skill` has
   none of the filter columns and `agent_case` has no `sender_ids`, but
   `/search` and `/get` sent every filter to both tables, so an agent request

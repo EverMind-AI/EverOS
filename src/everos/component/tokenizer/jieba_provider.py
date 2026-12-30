@@ -50,6 +50,17 @@ words that share two syllables; Hangul compatibility jamo (``ㅋㅋ``) and
 decomposed (NFD) Hangul are not indexed. Bigrams honor
 ``min_token_length``, so a floor above 2 drops them.
 
+Accented Latin, Greek, Cyrillic, Hebrew, Arabic, Devanagari and the other
+space-delimited scripts in ``_WORD_SCRIPTS`` are outside jieba's dictionary
+too, and it splits them into single characters: a Russian word vanished and
+``São`` left nothing. After jieba's tokens, each whole word that holds such a
+character is appended, NFC-normalized, so composed and decomposed accents
+match. These are ordinary words, so the length floor and the stopwords apply.
+The ASCII pieces jieba keeps from an accented word (``caf`` from ``café``)
+stay in the stream. The pass is append-only and skipped for text without such
+a character. Words are not stemmed, and scripts written without spaces (Thai,
+Lao, Khmer, Burmese) are still not indexed.
+
 Known limits: one-kana particles (``の``, ``を``) become tokens; bigrams
 cross word boundaries and match unrelated words that share two kana
 (``アプリ`` and ``プリンター`` share ``プリ``), which BM25 ranks below the
@@ -169,11 +180,21 @@ _KANA_RUN: Final[re.Pattern[str]] = re.compile(
     "[\u3041-\u3096\u3099-\u309a\u309d-\u309f\u30a1-\u30fa\u30fc-\u30fe\u30ff\uff66-\uff9f]*"
 )
 
-# One precheck for both append passes. Chinese and English text fails this
-# single scan and skips both the kana and Hangul work, so their streams stay
-# byte-identical and pay one regex scan rather than two.
+# Space-delimited scripts jieba splits into single characters, as a character
+# class body: accented Latin through Sinhala, Georgian, Ethiopic, and the
+# Latin / Greek extended blocks. Vietnamese needs the latter.
+_WORD_SCRIPTS: Final[str] = (
+    "\u00c0-\u0dff\u10a0-\u10ff\u1200-\u139f\u1c80-\u1cbf\u1e00-\u1fff"
+)
+_WORD_SCRIPT: Final[re.Pattern[str]] = re.compile(f"[{_WORD_SCRIPTS}]")
+_WORD_RUN: Final[re.Pattern[str]] = re.compile(f"[0-9A-Za-z{_WORD_SCRIPTS}]+")
+
+# One precheck for every append pass. Chinese and English text fails this
+# single scan and skips the kana, Hangul and word work, so their streams stay
+# byte-identical and pay one regex scan rather than three.
 _SCRIPT_RUN: Final[re.Pattern[str]] = re.compile(
-    "[\u3041-\u3096\u309f\u30a1-\u30fa\u30ff\uff66-\uff6f\uff71-\uff9d\uac00-\ud7a3]"
+    "[\u3041-\u3096\u309f\u30a1-\u30fa\u30ff\uff66-\uff6f\uff71-\uff9d\uac00-\ud7a3"
+    f"{_WORD_SCRIPTS}]"
 )
 
 
@@ -215,6 +236,27 @@ def _hangul_run_tokens(text: str) -> list[str]:
         for match in _HANGUL_RUN.finditer(text)
         for token in _tokens_for_hangul_run(match.group())
     ]
+
+
+def _script_words(text: str) -> list[str]:
+    """Whole words of ``text`` holding a ``_WORD_SCRIPTS`` character.
+
+    The blocks also carry punctuation (``،``, ``।``, ``×``), so a run is split
+    at everything but letters, digits and combining marks. Marks stay: they
+    are the vowel signs of the Indic scripts. A run of marks alone is no word.
+    """
+    words: list[str] = []
+    for match in _WORD_RUN.finditer(text):
+        run = unicodedata.normalize("NFC", match.group())
+        spaced = "".join(
+            char if unicodedata.category(char)[0] in "LMN" else " " for char in run
+        )
+        words.extend(
+            word
+            for word in spaced.split()
+            if _WORD_SCRIPT.search(word) and any(char.isalnum() for char in word)
+        )
+    return words
 
 
 def _kana_tokens_to_append(
@@ -297,8 +339,8 @@ class JiebaTokenizer:
             if tok in self._stopwords:
                 continue
             out.append(tok)
-        # Kana and Hangul bigrams are append-only. A single script scan skips
-        # both passes for Chinese and English: no run list, token list or
+        # Every pass below is append-only. A single script scan skips them
+        # all for Chinese and English: no run list, token list or
         # set(out) is built, so their streams stay byte-identical.
         if _SCRIPT_RUN.search(text):
             runs = _kana_runs(text)
@@ -323,6 +365,15 @@ class JiebaTokenizer:
                         already=set(out),
                     )
                 )
+            # jieba already emitted one-letter words. The set is taken before
+            # the loop, so a repeated word keeps each occurrence.
+            already = set(out)
+            for word in _script_words(text):
+                tok = word.lower()
+                if tok in already or tok in self._stopwords:
+                    continue
+                if len(tok) >= self._min_len:
+                    out.append(tok)
         return out
 
     def tokenize_batch(self, texts: Sequence[str]) -> list[list[str]]:
