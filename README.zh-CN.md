@@ -264,14 +264,19 @@ base_url = "https://dashscope.aliyuncs.com"
 
 ### EverMind 官方打造
 
-由 EverMind 团队亲手打磨与维护的端到端参考实现——覆盖声纹会议室、智能座舱、第一视角智能眼镜、AI 游戏电脑与具身机械臂。我们已开源端到端 **EverOS 声纹识别 + 记忆** 参考栈，将本地 3D-Speaker 声纹识别与可选的 [**Voice Isolator（VoxLock 抗叠音与目标人声隔离）**](https://github.com/cyfyifanchen/EverOS-VoicePrint#voice-isolator--抗叠音与目标人声隔离)——单核 CPU 即可拆分 0 dB 重叠人声并锁定目标说话人——结合第一视角视频捕获与跨天游戏/桌面情景记忆，接入隔离式 EverOS 记忆空间。
-
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-zh-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-zh-v9.webp" alt="EverOS 声纹识别 + 记忆：本地多人声纹识别与独立记忆绑定" width="100%"></picture></a>
-
-[声纹项目代码 →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Voice Isolator 实听对比 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?voxlock=1#release) · [五场景交互演示 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#release) · [3D 在线房间 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [设备助手接口 →](docs/device-assistant.md)
+由 EverMind 团队亲手打磨与维护的 6 个端到端参考实现——涵盖开源 **EverOS 声纹识别 + 记忆** 参考栈的五大端侧场景（本地 3D-Speaker 声纹 + 可选 [**Voice Isolator（VoxLock 抗叠音与目标人声隔离）**](https://github.com/cyfyifanchen/EverOS-VoicePrint#voice-isolator--抗叠音与目标人声隔离)，单核 CPU 即可拆分 0 dB 重叠人声），以及基于 EverOS 活体关系记忆打造的开源乙女陪伴游戏 **EverOS Companion**。
 
 <table>
 <tr>
+<td width="50%" valign="top">
+
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#release"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-zh-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-zh-v9.webp" alt="声纹会议室" width="100%"></picture></a>
+
+**声纹会议室** · 本地 3D-Speaker 声纹结合 Voice Isolator，在一支共享麦克风下识别每位发言者并隔离归档各自的 EverOS 记忆。
+
+[在线演示](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#release) · [3D 在线房间](https://cyfyifanchen.github.io/EverOS-VoicePrint/) · [源码](https://github.com/cyfyifanchen/EverOS-VoicePrint)
+
+</td>
 <td width="50%" valign="top">
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#drive"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-zh-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-zh-v9.webp" alt="智能座舱" width="100%"></picture></a>
@@ -281,6 +286,8 @@ base_url = "https://dashscope.aliyuncs.com"
 [在线演示](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#drive) · [座舱抗串音实听](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?voxlock=1#drive)
 
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#glasses"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-zh-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-zh-v9.webp" alt="穿戴与智能眼镜" width="100%"></picture></a>
@@ -290,8 +297,6 @@ base_url = "https://dashscope.aliyuncs.com"
 [在线演示](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#glasses)
 
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#pc"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-zh-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-zh-v9.webp" alt="AI PC 与游戏战备搭档" width="100%"></picture></a>
@@ -301,6 +306,8 @@ base_url = "https://dashscope.aliyuncs.com"
 [在线演示](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#pc)
 
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#robot"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-zh-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-zh-v9.webp" alt="具身智能与机器人" width="100%"></picture></a>
@@ -310,10 +317,19 @@ base_url = "https://dashscope.aliyuncs.com"
 [在线演示](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#robot)
 
 </td>
+<td width="50%" valign="top">
+
+<a href="https://cyfyifanchen.github.io/EverOS-Companion/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-companion-zh-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-companion-zh-v9.webp" alt="EverOS Companion 乙女陪伴与活体关系记忆" width="100%"></picture></a>
+
+**乙女陪伴游戏（EverOS Companion）** · 四位原生语音男主与活体萌宠全屏陪伴，实现多角色 `project_id` 严格隔离、OME 偏好演化防 OOC（`deprecated_by`）与 `~260ms` 千人千面召回。
+
+[在线体验](https://cyfyifanchen.github.io/EverOS-Companion/) · [记忆透视台](https://cyfyifanchen.github.io/EverOS-Companion/?char=guhuai&open=memory,story) · [源码](https://github.com/cyfyifanchen/EverOS-Companion)
+
+</td>
 </tr>
 </table>
 
-[五场景在线体验 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html#release) · [Voice Isolator 实测基准 →](https://github.com/cyfyifanchen/EverOS-VoicePrint#voice-isolator--抗叠音与目标人声隔离) · [独立四设备视图 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42 秒演示视频 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+[声纹项目源码 →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [乙女陪伴源码 →](https://github.com/cyfyifanchen/EverOS-Companion) · [Voice Isolator 实听对比 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?voxlock=1#release) · [设备助手接口 →](docs/device-assistant.md) · [42 秒演示视频 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 ### 社区项目
 

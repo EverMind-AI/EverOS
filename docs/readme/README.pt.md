@@ -204,14 +204,19 @@ Arquivos `.md` reais em `~/.everos/` — não uma caixa-preta vetorial nem um si
 
 ### Criado pela EverMind
 
-Demos de referência ponta a ponta construídas e mantidas pela equipe EverMind — salas com impressão de voz, cockpits inteligentes, óculos com vídeo em primeira pessoa, AI gaming PCs e robôs incorporados. Nossa stack de referência de código aberto **EverOS Voiceprint + Memória** combina identificação local 3D-Speaker e um [**Voice Isolator** opcional (VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) — separando falas sobrepostas a 0 dB e travando o locutor-alvo em uma única thread de CPU — com captura visual egocêntrica, contexto de gaming e desktop entre dias e memória isolada no EverOS.
-
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v9.webp" alt="EverOS Voiceprint + Memória: identificação local de locutores combinada com memória por usuário no EverOS" width="100%"></picture></a>
-
-[Código Voiceprint →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Voice Isolator A/B →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [Vitrine 5 cenários →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Sala 3D ao vivo →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [API de Assistente de Dispositivo →](../../docs/device-assistant.md)
+Demos de referência ponta a ponta construídas e mantidas pela equipe EverMind — cinco cenários multimodais de borda com nossa stack open source **EverOS Voiceprint + Memória** (impressão de voz local 3D-Speaker + [**Voice Isolator** opcional (VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) separando vozes sobrepostas a 0 dB em uma única thread de CPU) mais **EverOS Companion**, um jogo otome de companhia vivo em código aberto com EverOS Relationship Memory.
 
 <table>
 <tr>
+<td width="50%" valign="top">
+
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v9.webp" alt="Salas de reunião com impressão de voz" width="100%"></picture></a>
+
+**Salas de reunião com impressão de voz** · Impressão de voz local 3D-Speaker com Voice Isolator identifica cada participante em um microfone compartilhado e isola a memória EverOS de cada pessoa.
+
+[Demo ao vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Sala 3D ao vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [Código](https://github.com/cyfyifanchen/EverOS-VoicePrint)
+
+</td>
 <td width="50%" valign="top">
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v9.webp" alt="Cockpit Inteligente" width="100%"></picture></a>
@@ -221,6 +226,8 @@ Demos de referência ponta a ponta construídas e mantidas pela equipe EverMind 
 [Demonstração ao vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive) · [Voice Isolator A/B](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#drive)
 
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v9.webp" alt="Wearables e Óculos Inteligentes" width="100%"></picture></a>
@@ -230,8 +237,6 @@ Demos de referência ponta a ponta construídas e mantidas pela equipe EverMind 
 [Demonstração ao vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v9.webp" alt="AI PC e Copiloto Gaming" width="100%"></picture></a>
@@ -241,6 +246,8 @@ Demos de referência ponta a ponta construídas e mantidas pela equipe EverMind 
 [Demonstração ao vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v9.webp" alt="IA Incorporada e Robôs" width="100%"></picture></a>
@@ -250,10 +257,19 @@ Demos de referência ponta a ponta construídas e mantidas pela equipe EverMind 
 [Demonstração ao vivo](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
 </td>
+<td width="50%" valign="top">
+
+<a href="https://cyfyifanchen.github.io/EverOS-Companion/?lang=en"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-companion-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-companion-en-v9.webp" alt="EverOS Companion: jogo otome vivo e memória de relacionamento" width="100%"></picture></a>
+
+**Companheiro IA e jogo otome** · Companheiro 2.5D vivo em tela cheia com 4 personagens dublados e pets animados — isolamento por personagem (`project_id`), evolução de preferências OME (`deprecated_by`) e recall divergente em ~260 ms.
+
+[Demo ao vivo](https://cyfyifanchen.github.io/EverOS-Companion/?lang=en) · [Cofre de memória](https://cyfyifanchen.github.io/EverOS-Companion/?lang=en&char=guhuai&open=memory,story) · [Código](https://github.com/cyfyifanchen/EverOS-Companion)
+
+</td>
 </tr>
 </table>
 
-[Vitrine interativa de 5 cenários →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Benchmark Voice Isolator →](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) · [Visão isolada de dispositivos →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [Vídeo de 42 s →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+[Código Voiceprint →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Código Companion →](https://github.com/cyfyifanchen/EverOS-Companion) · [Voice Isolator A/B →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [API de assistente de dispositivo →](../../docs/device-assistant.md) · [Vídeo de 42 s →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 ### Criado pela Comunidade
 

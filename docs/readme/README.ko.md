@@ -204,14 +204,19 @@ for ep in res["data"]["episodes"]:
 
 ### EverMind 공식 레퍼런스
 
-EverMind 팀이 직접 구축하고 유지보수하는 엔드투엔드 레퍼런스 데모 — 성문 회의실, 스마트 콕핏, 1인칭 스마트 글래스, AI 게이밍 PC, 임바디드 로봇. 오픈소스 **EverOS Voiceprint + Memory** 레퍼런스 스택은 로컬 3D-Speaker 화자 식별과 선택형 [**Voice Isolator**(VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation)(단일 CPU 스레드에서 0 dB 중첩 발화 분리 및 대상 화자 고정)를 1인칭 시각 캡처, 며칠에 걸친 게이밍·데스크톱 컨텍스트, 격리된 EverOS 메모리와 연결합니다.
-
-<a href="https://github.com/cyfyifanchen/EverOS-VoicePrint"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v9.webp" alt="EverOS Voiceprint + Memory: 로컬 화자 식별과 사용자별 EverOS 메모리 연동" width="100%"></picture></a>
-
-[Voiceprint 코드 →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Voice Isolator A/B →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [5개 장면 라이브 쇼케이스 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [라이브 3D 룸 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [디바이스 어시스턴트 API →](../../docs/device-assistant.md)
+EverMind 팀이 직접 구축하고 유지보수하는 6가지 엔드투엔드 레퍼런스 데모 — 오픈소스 **EverOS Voiceprint + Memory** 스택 기반 5가지 멀티모달 엣지 시나리오(로컬 3D-Speaker 화자 식별 + 단일 CPU 스레드에서 0 dB 중첩 발화를 분리하는 선택형 [**Voice Isolator**(VoxLock)](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation))와 EverOS Relationship Memory로 구동되는 오픈소스 리빙 오토메 컴패니언 **EverOS Companion**을 제공합니다.
 
 <table>
 <tr>
+<td width="50%" valign="top">
+
+<a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v9.webp" alt="성문 회의실" width="100%"></picture></a>
+
+**성문 회의실** · 로컬 3D-Speaker 성문과 Voice Isolator가 공유 마이크의 각 화자를 식별하고 참여자별 EverOS 메모리를 안전하게 격리합니다.
+
+[라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [3D 라이브 룸](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en) · [코드](https://github.com/cyfyifanchen/EverOS-VoicePrint)
+
+</td>
 <td width="50%" valign="top">
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-cockpit-en-v9.webp" alt="스마트 콕핏" width="100%"></picture></a>
@@ -221,6 +226,8 @@ EverMind 팀이 직접 구축하고 유지보수하는 엔드투엔드 레퍼런
 [라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#drive) · [Voice Isolator A/B](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#drive)
 
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-glasses-en-v9.webp" alt="웨어러블 &amp; 스마트 글래스" width="100%"></picture></a>
@@ -230,8 +237,6 @@ EverMind 팀이 직접 구축하고 유지보수하는 엔드투엔드 레퍼런
 [라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#glasses)
 
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-pc-en-v9.webp" alt="AI PC &amp; 게이밍 코파일럿" width="100%"></picture></a>
@@ -241,6 +246,8 @@ EverMind 팀이 직접 구축하고 유지보수하는 엔드투엔드 레퍼런
 [라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#pc)
 
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 <a href="https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-robot-en-v9.webp" alt="임바디드 AI &amp; 로봇" width="100%"></picture></a>
@@ -250,10 +257,19 @@ EverMind 팀이 직접 구축하고 유지보수하는 엔드투엔드 레퍼런
 [라이브 데모](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#robot)
 
 </td>
+<td width="50%" valign="top">
+
+<a href="https://cyfyifanchen.github.io/EverOS-Companion/?lang=en"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-companion-en-v8.webp"><img src="https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-companion-en-v9.webp" alt="EverOS Companion: 리빙 오토메 게임 및 관계 메모리" width="100%"></picture></a>
+
+**AI 컴패니언 &amp; 오토메 게임** · 풀스크린 2.5D 리빙 컴패니언(음성 4인방 + 애니메이션 펫) — 캐릭터별 `project_id` 격리, OME 선호도 진화(`deprecated_by`), ~260ms 분기 챕터 리콜을 시연합니다.
+
+[라이브 데모](https://cyfyifanchen.github.io/EverOS-Companion/?lang=en) · [메모리 볼트](https://cyfyifanchen.github.io/EverOS-Companion/?lang=en&char=guhuai&open=memory,story) · [코드](https://github.com/cyfyifanchen/EverOS-Companion)
+
+</td>
 </tr>
 </table>
 
-[5개 장면 인터랙티브 쇼케이스 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Voice Isolator 벤치마크 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/blob/main/README.en.md#voice-isolator--overlap--target-speaker-isolation) · [독립 디바이스 보기 →](https://cyfyifanchen.github.io/EverOS-VoicePrint/web/devices.html) · [42초 영상 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
+[Voiceprint 코드 →](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Companion 코드 →](https://github.com/cyfyifanchen/EverOS-Companion) · [Voice Isolator A/B →](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [디바이스 어시스턴트 API →](../../docs/device-assistant.md) · [42초 영상 →](https://github.com/cyfyifanchen/EverOS-VoicePrint/releases/download/docs-media-v1/devices.mp4)
 
 ### 커뮤니티 제작 프로젝트
 
