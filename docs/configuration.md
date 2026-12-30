@@ -70,6 +70,31 @@ everos config show --root /data/everos
 everos init --root /data/everos
 ```
 
+## Check model destinations
+
+Run `everos config check --root /data/everos` to validate model routes
+offline. Add `--remote` to send small requests to the configured destinations
+before serving. These calls may incur charges. Neither startup nor
+`everos config show` runs this preflight. The existing startup check for
+embedding dimensions is separate.
+
+The remote check uses a fixed chat prompt, a tiny PNG, a one-page PDF, a
+silent WAV, a sample embedding and one rerank document. It sends no stored
+memories and opens no index. Unconfigured optional clients are skipped.
+Equivalent calls share a result, with separate probes for each media type.
+At most four probes run at once. Each has a ten-second deadline and no
+retries. Rerank probes also share the configured batch limit.
+
+The output lists scenario names and outcomes. Use `everos config show`
+to identify the selected destinations. A passing probe confirms a usable
+response to the sample. It does not evaluate retrieval or parsing quality.
+
+| Exit | Meaning |
+|---|---|
+| `0` | Validation passed and any requested probes succeeded. |
+| `1` | At least one remote call failed or timed out. |
+| `2` | Invalid configuration. No probes were sent. |
+
 ## Configuration Reference
 
 ### `[memory]`
@@ -631,6 +656,34 @@ endpoint supplies the format.
 | `max_retries` | int | `3` | No | Retry count on failure. |
 | `batch_size` | int | `10` | No | Documents per batch. |
 | `max_concurrent` | int | `5` | No | Max parallel batch requests. |
+
+#### Per-scenario reranking
+
+Without overrides all four routes use the shared cross-encoder. Each child
+section accepts the same settings as `[rerank]`. For example, set
+`[rerank.knowledge_topic]` with `timeout_seconds = 15` to limit
+knowledge requests to 15 seconds. Environment overrides use the same nested
+section names and double underscores as other routes.
+
+| Section | Used by |
+|---|---|
+| `[rerank.episode]` | User agentic search |
+| `[rerank.agent_case]` | Agentic case search |
+| `[rerank.agent_skill]` | Agentic skill search and the hybrid skill cross-encoder |
+| `[rerank.knowledge_topic]` | Knowledge search and its upload prerequisite |
+
+A model override keeps the connection. Switching `provider_ref` picks up the
+new provider's key, headers, URL and request format. Selecting another endpoint
+on the same provider keeps the key and uses the new endpoint's URL. If
+the parent sets an explicit `provider` format, override it in the child
+when switching to a different format on that provider.
+Use `everos config show` to check the model, host and field sources.
+
+The parent `max_concurrent` limits all in-flight batches across routes, even
+with different models or timeouts. Set a smaller value on a child to limit
+that route further. A larger value cannot raise the shared limit. Only
+selected lanes need a cross-encoder. Hybrid case-only and LLM reranking
+still work without one.
 
 #### Shared rerank connection
 

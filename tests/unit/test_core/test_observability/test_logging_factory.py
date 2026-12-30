@@ -217,3 +217,22 @@ def test_openai_retry_info_respects_configured_verbosity(
     output = capsys.readouterr().out
     assert "synthetic-secret" not in output
     assert ("Retrying request" in output) is visible
+
+
+def test_cli_suppression_restores_diagnostics_on_failure(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import logging
+
+    from everos.core.observability.logging import suppress_cli_diagnostics
+
+    configure_logging("INFO")
+    logger = logging.getLogger("remote")
+    with pytest.raises(ValueError), suppress_cli_diagnostics():
+        logger.warning("private-url")
+        print("private-sdk-output", file=sys.stderr)
+        raise ValueError("invalid")
+    logger.warning("restored")
+    output = capsys.readouterr()
+    assert "restored" in output.out
+    assert "private" not in output.out + output.err

@@ -13,9 +13,10 @@ Adding a new provider = one match arm here + one new file under
 
 from __future__ import annotations
 
+import asyncio
 from typing import TypedDict
 
-from everos.config import RerankSettings, missing_config_error
+from everos.config import RerankClientSettings, missing_config_error
 
 from .dashscope_provider import DashScopeRerankProvider
 from .deepinfra_provider import DeepInfraRerankProvider
@@ -26,14 +27,18 @@ from .vllm_provider import VllmRerankProvider
 
 class _ConnectionOptions(TypedDict, total=False):
     headers: dict[str, str]
+    shared_limit: asyncio.Semaphore
 
 
-def build_rerank_provider(settings: RerankSettings) -> RerankProvider:
+def build_rerank_provider(
+    settings: RerankClientSettings, *, shared_limit: asyncio.Semaphore | None = None
+) -> RerankProvider:
     """Build a rerank provider from settings.
 
     Args:
         settings: Effective settings from :func:`~.resolver.resolve_rerank_settings`.
             Inline :class:`RerankSettings` can also be passed directly.
+        shared_limit: Optional batch budget shared by all scenarios.
 
     Returns:
         A :class:`RerankProvider` ready to call ``rerank``.
@@ -55,6 +60,8 @@ def build_rerank_provider(settings: RerankSettings) -> RerankProvider:
     api_key = settings.api_key.get_secret_value() if settings.api_key else ""
 
     connection: _ConnectionOptions = {}
+    if shared_limit is not None:
+        connection["shared_limit"] = shared_limit
     anonymous = False
     if isinstance(settings, ResolvedRerankSettings) and settings.headers is not None:
         connection["headers"] = {

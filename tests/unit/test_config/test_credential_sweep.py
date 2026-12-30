@@ -55,6 +55,14 @@ NAMED = "sweep"
 LLM_SECTIONS = ("llm", *(f"llm.{t.value}" for t in LLMTask), "decider")
 
 
+RERANK_SECTIONS = (
+    "rerank",
+    "rerank.episode",
+    "rerank.agent_case",
+    "rerank.agent_skill",
+    "rerank.knowledge_topic",
+)
+
 MEDIA_SECTIONS = (
     "multimodal",
     "multimodal.vision",
@@ -109,11 +117,11 @@ class Location:
 REGISTRY = tuple(
     [
         Location(f"{s}.api_key", "secret")
-        for s in (*LLM_SECTIONS, "embedding", "rerank", *MEDIA_SECTIONS)
+        for s in (*LLM_SECTIONS, "embedding", *RERANK_SECTIONS, *MEDIA_SECTIONS)
     ]
     + [
         Location(f"{s}.base_url", "url")
-        for s in (*LLM_SECTIONS, "embedding", "rerank", *MEDIA_SECTIONS)
+        for s in (*LLM_SECTIONS, "embedding", *RERANK_SECTIONS, *MEDIA_SECTIONS)
     ]
     + [Location(f"{s}.extra", "extra") for s in (*LLM_SECTIONS, *MEDIA_SECTIONS)]
     + [

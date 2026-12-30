@@ -22,9 +22,16 @@ module cannot reach them. Control their level with ``RUST_LOG`` env.
 from __future__ import annotations
 
 import logging
+import os
 import sys
 import traceback
-from contextlib import AbstractContextManager
+from collections.abc import Iterator
+from contextlib import (
+    AbstractContextManager,
+    contextmanager,
+    redirect_stderr,
+    redirect_stdout,
+)
 from typing import Any, TextIO
 
 import structlog
@@ -156,3 +163,23 @@ def configure_logging(level: str = "INFO") -> None:
         logging.getLogger(noisy).setLevel(logging.WARNING)
     # DEBUG dumps request credentials; INFO reports rate-limit retries.
     logging.getLogger("openai").setLevel(max(logging.INFO, log_level))
+
+
+@contextmanager
+def suppress_cli_diagnostics() -> Iterator[None]:
+    """Silence SDK prints and logs in an isolated CLI process only.
+
+    Both streams and the logging threshold are process-wide. Never use this
+    inside the server or around unrelated concurrent work.
+    """
+    previous = logging.root.manager.disable
+    try:
+        logging.disable(logging.CRITICAL)
+        with (
+            open(os.devnull, "w") as sink,
+            redirect_stdout(sink),
+            redirect_stderr(sink),
+        ):
+            yield
+    finally:
+        logging.disable(previous)

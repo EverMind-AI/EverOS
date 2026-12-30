@@ -84,7 +84,8 @@ async def health_report(
         # (search, the embedding strategies, backfill) asks whether a
         # provider was built.
         disabled_features=compute_disabled_features(
-            {**dataclasses.asdict(providers), "embed": capabilities.embedding}
+            {**dataclasses.asdict(providers), "embed": capabilities.embedding},
+            rerank_scenarios=capabilities.rerank_scenarios,
         ),
         cascade=await _probe_cascade(cascade),
         memorize_queue=await _probe_queue(queue_health),
@@ -111,12 +112,15 @@ async def _probe_queue(queue_health: QueueHealthProbe) -> QueueHealth | None:
         return queue_probe_failed(exc)
 
 
-def compute_disabled_features(caps: Mapping[str, bool]) -> list[str]:
+def compute_disabled_features(
+    caps: Mapping[str, bool], *, rerank_scenarios: frozenset[str] | None = None
+) -> list[str]:
     """Derive the features the configured providers leave disabled.
 
     Args:
         caps: Availability of ``"embed"``, ``"rerank"``, ``"multimodal_llm"``
             and ``"parser"``.
+        rerank_scenarios: Available record kinds when routing per scenario.
 
     Returns:
         A subset of ``"vector_search"``, ``"hybrid_search"``,
@@ -128,9 +132,13 @@ def compute_disabled_features(caps: Mapping[str, bool]) -> list[str]:
         disabled.extend(
             ["vector_search", "hybrid_search", "reflection", "skill_extraction"]
         )
-    if not caps["rerank"]:
+    agentic = knowledge = caps["rerank"]
+    if rerank_scenarios is not None:
+        agentic = bool(rerank_scenarios - {"knowledge_topic"})
+        knowledge = "knowledge_topic" in rerank_scenarios
+    if not agentic:
         disabled.append("agentic_search")
-    if not (caps["embed"] and caps["rerank"]):
+    if not (caps["embed"] and knowledge):
         disabled.append("knowledge")
     if not (caps["multimodal_llm"] and caps["parser"]):
         disabled.append("multimodal_upload")
