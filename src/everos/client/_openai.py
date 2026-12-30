@@ -26,7 +26,7 @@ import json
 import re
 import uuid
 from collections import deque
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
 
@@ -305,6 +305,7 @@ class _WrappedCompletions:
         flush: bool,
         app_id: str,
         project_id: str,
+        captured_tool_call_ids: deque[str],
     ) -> None:
         self._completions = completions
         self._everos = everos_client
@@ -318,9 +319,7 @@ class _WrappedCompletions:
         self._flush = flush
         self._app_id = app_id
         self._project_id = project_id
-        self._captured_tool_call_ids: deque[str] = deque(
-            maxlen=_MAX_TRACKED_TOOL_CALL_IDS
-        )
+        self._captured_tool_call_ids = captured_tool_call_ids
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._completions, name)
@@ -476,12 +475,22 @@ class _WrappedChat:
 class _WrappedOpenAI:
     """Transparent proxy around an OpenAI-compatible client."""
 
-    def __init__(self, client: Any, chat: _WrappedChat) -> None:
+    def __init__(
+        self, client: Any, chat: _WrappedChat, wrap: Callable[[Any], _WrappedOpenAI]
+    ) -> None:
         self._client = client
         self.chat = chat
+        self._wrap = wrap
 
     def __getattr__(self, name: str) -> Any:
-        return getattr(self._client, name)
+        attr = getattr(self._client, name)
+        if name not in ("copy", "with_options") or not callable(attr):
+            return attr
+
+        def with_options(*args: Any, **kwargs: Any) -> _WrappedOpenAI:
+            return self._wrap(attr(*args, **kwargs))
+
+        return with_options
 
     def __enter__(self) -> _WrappedOpenAI:
         enter = getattr(self._client, "__enter__", None)
@@ -551,19 +560,26 @@ def wrap_openai(
         )
 
     resolved_session = session_id or f"openai-{uuid.uuid4().hex[:12]}"
-    wrapped_completions = _WrappedCompletions(
-        openai_client.chat.completions,
-        everos_client,
-        is_async=openai_is_async,
-        user_id=user_id,
-        session_id=resolved_session,
-        recall_limit=recall_limit,
-        method=method,
-        include_profile=include_profile,
-        auto_memorize=auto_memorize,
-        flush=flush,
-        app_id=app_id,
-        project_id=project_id,
-    )
-    wrapped_chat = _WrappedChat(openai_client.chat, wrapped_completions)
-    return _WrappedOpenAI(openai_client, wrapped_chat)
+    # Per-request SDK copies continue the same session, including a tool loop
+    # whose first call was captured before the options changed.
+    captured_ids: deque[str] = deque(maxlen=_MAX_TRACKED_TOOL_CALL_IDS)
+
+    def wrap(client: Any) -> _WrappedOpenAI:
+        completions = _WrappedCompletions(
+            client.chat.completions,
+            everos_client,
+            is_async=openai_is_async,
+            user_id=user_id,
+            session_id=resolved_session,
+            recall_limit=recall_limit,
+            method=method,
+            include_profile=include_profile,
+            auto_memorize=auto_memorize,
+            flush=flush,
+            app_id=app_id,
+            project_id=project_id,
+            captured_tool_call_ids=captured_ids,
+        )
+        return _WrappedOpenAI(client, _WrappedChat(client.chat, completions), wrap)
+
+    return wrap(openai_client)
