@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`trustedrouter` provider preset.** Select it with `preset` to use
+  TrustedRouter for chat, embedding and image models.
+
 - **Multimodal routing by file type and scenario** (#666). Reuse named
   OpenAI-compatible providers in `[multimodal]` and override image, PDF
   and audio clients for memory attachments and knowledge uploads.

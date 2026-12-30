@@ -101,6 +101,56 @@ async def test_dashscope_preset_uses_native_rerank_and_compatible_chat(
     assert await rerank.rerank("query", ["first"]) == [(0, 0.8)]
 
 
+@pytest.mark.parametrize(
+    ("headers", "title"),
+    [({}, "EverOS"), ({"x-title": "Custom"}, "Custom")],
+)
+async def test_trustedrouter_preset_sends_its_own_key_and_title(
+    monkeypatch: pytest.MonkeyPatch, headers: dict[str, str], title: str
+) -> None:
+    settings = Settings(
+        providers={
+            "hosted": {
+                "preset": "trustedrouter",
+                "api_key": "hosted-key",
+                "headers": headers,
+            },
+            "other": {"preset": "openrouter", "api_key": "other-key"},
+        },
+        llm={"provider_ref": "hosted", "search": {"provider_ref": "other"}},
+        embedding={
+            "provider_ref": "hosted",
+            "model": "qwen/qwen3-embedding-4b",
+            "dim": 2,
+        },
+    )
+    tasks = {task.task: task for task in describe_llm_tasks(settings)}
+    assert tasks["episode"].settings.base_url == "https://api.trustedrouter.com/v1"
+    assert tasks["search"].settings.base_url == "https://openrouter.ai/api/v1"
+    assert settings.providers["other"].headers == {}
+
+    async def send(
+        _client: httpx.AsyncClient, request: httpx.Request, **kwargs: object
+    ) -> httpx.Response:
+        assert str(request.url) == "https://api.trustedrouter.com/v1/embeddings"
+        assert request.headers["Authorization"] == "Bearer hosted-key"
+        assert request.headers.get_list("X-Title") == [title]
+        return httpx.Response(
+            200,
+            request=request,
+            json={
+                "object": "list",
+                "model": "qwen/qwen3-embedding-4b",
+                "data": [{"object": "embedding", "index": 0, "embedding": [1.0, 0.0]}],
+            },
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    embedding = build_providers(settings).embedding
+    assert embedding is not None
+    assert len(await embedding.embed_query("query")) == 2
+
+
 def test_documented_gateway_uses_only_compatible_endpoints(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
