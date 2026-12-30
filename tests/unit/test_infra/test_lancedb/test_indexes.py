@@ -274,6 +274,52 @@ async def test_agent_skill_reads_return_domain_skills(storage: Storage) -> None:
     assert page.total == 2
 
 
+@pytest.mark.parametrize(
+    ("app_id", "project_id"), [("other", "default"), ("default", "other")]
+)
+async def test_agent_skill_cluster_scope(
+    storage: Storage, app_id: str, project_id: str
+) -> None:
+    query = [1.0] + [0.0] * (_DIM - 1)
+    local = AgentSkillRow(
+        id="a1_local",
+        owner_id="a1",
+        owner_type="agent",
+        name="local",
+        description="local",
+        description_tokens="local",
+        content="local",
+        content_tokens="local",
+        confidence=0.5,
+        maturity_score=0.6,
+        source_case_ids=["ac_1"],
+        cluster_id="cl_1",
+        md_path="agents/a1/skills/local/SKILL.md",
+        content_sha256="x" * 64,
+        vector=[0.0, 1.0] + [0.0] * (_DIM - 2),
+    )
+    other = local.model_copy(
+        update={
+            "id": "a1_other",
+            "name": "other",
+            "app_id": app_id,
+            "project_id": project_id,
+            "vector": query,
+        }
+    )
+    await storage.repos.agent_skill.upsert([local, other])
+    index = AgentSkillIndexAdapter(storage.repos.agent_skill)
+    top = await index.top_k_in_cluster(_AGENT, "cl_1", query, k=1)
+    count = await index.count_in_cluster(_AGENT, "cl_1")
+    assert ([item.item.name for item in top], count) == (["local"], 1)
+    assert top[0].scope == _AGENT
+    other_scope = Scope(
+        app_id=app_id, project_id=project_id, owner_id="a1", owner_type="agent"
+    )
+    assert await index.count_in_cluster(other_scope, "cl_1") == 1
+    assert await index.top_k_in_cluster(_AGENT, "missing", query, k=1) == []
+
+
 async def test_profile_get_decodes_the_json_buckets(storage: Storage) -> None:
     await storage.repos.user_profile.upsert(
         [

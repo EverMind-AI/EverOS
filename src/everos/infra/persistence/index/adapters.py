@@ -46,6 +46,8 @@ from everos.memory.ports import (
     ScoredKnowledgeTopic,
     SearchHit,
     Stored,
+    all_of,
+    eq,
     primary_key,
 )
 
@@ -229,7 +231,6 @@ class AgentSkillIndexAdapter(_SearchableIndex[AgentSkill]):
 
     def __init__(self, repo: AgentSkillIndexRepository[Any]) -> None:
         super().__init__(repo, _stored_agent_skill)
-        self._skills = repo
 
     async def paginate(
         self, where: Filter, page: Page
@@ -237,23 +238,21 @@ class AgentSkillIndexAdapter(_SearchableIndex[AgentSkill]):
         return await self._paginate(where, page)
 
     async def count(self) -> int:
-        return await self._skills.count()
+        return await self._repo.count()
 
     async def count_in_cluster(self, scope: Scope, cluster_id: str) -> int:
-        return await self._skills.count_in_cluster(
-            owner_id=scope.owner_id, cluster_id=cluster_id
-        )
+        where = all_of(scope.to_filter(), eq("cluster_id", cluster_id))
+        return await self._repo.count_where(where)
 
     async def top_k_in_cluster(
         self, scope: Scope, cluster_id: str, vector: Sequence[float], k: int
     ) -> list[Stored[AgentSkill]]:
-        rows = await self._skills.find_topk_relevant_in_cluster(
-            owner_id=scope.owner_id,
-            cluster_id=cluster_id,
-            query_vector=vector,
-            top_k=k,
-        )
-        return [_stored_agent_skill(_fields(r)) for r in rows]
+        if not vector:
+            raise ValueError("query_vector must be non-empty")
+        # Confine the candidate pool before ANN applies its limit.
+        where = all_of(scope.to_filter(), eq("cluster_id", cluster_id))
+        hits = await self.dense_search(vector, where, limit=k)
+        return [hit.stored for hit in hits]
 
 
 class ProfileIndexAdapter:
