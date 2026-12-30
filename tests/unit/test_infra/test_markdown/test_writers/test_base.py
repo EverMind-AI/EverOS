@@ -19,6 +19,8 @@ from everos.infra.persistence.markdown import (
     AgentScopedFrontmatter,
     MarkdownReader,
     UserScopedFrontmatter,
+    dump_frontmatter,
+    parse_frontmatter,
     render_structured_entry,
 )
 from everos.infra.persistence.markdown._writers import BaseDailyWriter
@@ -199,4 +201,37 @@ async def test_replace_section_rewrites_the_value_not_a_fenced_example(
         path, str(eid), "Summary", expected=summary, value="rewritten"
     )
     parsed = await MarkdownReader.read(path)
+    assert parsed.entries[0].as_structured().sections == {"Summary": "rewritten"}
+
+
+async def test_replace_section_ignores_a_marker_example_in_a_preamble_fence(
+    root: MemoryRoot,
+) -> None:
+    """A fenced copy of entry ``eid`` in a preamble is not the entry itself."""
+    writer = _UserDemoWriter(root)
+    summary = "the real summary"
+    eid = await writer.append(
+        "u_jason",
+        render_structured_entry(sections={"Summary": summary}),
+        date=dt.date(2026, 4, 22),
+    )
+    path = root.users_dir() / "u_jason" / "demos" / "demo-2026-04-22.md"
+    fenced_copy = (
+        "```markdown\n"
+        f"<!-- entry:{eid} -->\n### Summary\nan example\n<!-- /entry:{eid} -->\n"
+        "```\n"
+    )
+    raw = await MarkdownReader.read_text(path)
+    meta, body = parse_frontmatter(raw)
+    path.write_text(
+        dump_frontmatter(meta) + fenced_copy + "\n" + body, encoding="utf-8"
+    )
+
+    assert await writer.replace_section(
+        path, str(eid), "Summary", expected=summary, value="rewritten"
+    )
+    updated = await MarkdownReader.read_text(path)
+    assert fenced_copy in updated
+    parsed = await MarkdownReader.read(path)
+    assert len(parsed.entries) == 1
     assert parsed.entries[0].as_structured().sections == {"Summary": "rewritten"}

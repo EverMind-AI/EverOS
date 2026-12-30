@@ -21,6 +21,7 @@ from everos.infra.persistence.markdown import (
     AgentCaseWriter,
     AtomicFactReader,
     AtomicFactWriter,
+    EpisodeWriter,
     MarkdownReader,
 )
 from tests.fakes import handler_deps
@@ -282,3 +283,24 @@ async def test_atomic_fact_frontmatter_last_appended_at_carries_display_tz_offse
     ac_path = memory_root.agents_dir() / "a1" / ".cases" / "agent_case-2026-05-15.md"
     ac_fm = (await MarkdownReader.read(ac_path)).frontmatter
     assert ac_fm["last_appended_at"].endswith("+08:00"), ac_fm["last_appended_at"]
+
+
+async def test_episode_entries_survive_a_stray_fence_in_one_entry(
+    memory_root: MemoryRoot,
+) -> None:
+    """A stray fence in one episode's Content must not hide the other episodes."""
+    writer = EpisodeWriter(memory_root)
+    today = _dt.date(2026, 5, 15)
+    ids = []
+    for content in ["```py\nprint(1)", "plain", "```py\nprint(2)\n```"]:
+        ids.append(
+            await writer.append_entry(
+                "u1",
+                inline={"session_id": "s1"},
+                sections={"Content": content},
+                date=today,
+            )
+        )
+    path = memory_root.users_dir() / "u1" / "episodes" / "episode-2026-05-15.md"
+    parsed = await MarkdownReader.read(path)
+    assert [e.id for e in parsed.entries] == [str(eid) for eid in ids]
