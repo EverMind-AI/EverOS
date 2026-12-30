@@ -224,6 +224,28 @@ information from prior conversations. Sender-level isolation would require
 additional changes. Existing memory and buffered turns are retained.
 Only `true` enables an explicitly configured nonblank value.
 
+## Programmatic sender isolation
+
+A custom host integration can call `registerWithMemoryIdentity(api, resolver)`
+instead of registering the default entry. The async resolver takes trusted
+hook context and returns `{ userId, sessionScope? }` or `null`. Validate the
+channel, account and sender against the host's own bindings. Keep user IDs
+stable and unique across accounts. No chat text or model output is used for
+identity resolution.
+
+The handler requires a channel and sender on the hook, or a matching run ID
+from `message_received`. A session key alone is insufficient. The plugin
+uses the resolved owner for search, a per-owner agent ID, and a hashed
+session ID bound to the owner and original session. A change of owner within
+one session blocks that session. Unbound senders, CLI, cron and resolver errors
+skip memory operations. Use a fresh host session per sender. Reset and end
+hooks can seal a previously bound session without sender metadata. The plugin
+waits for pending writes, uses the captured project, and releases the binding
+after a successful flush. A failed flush keeps the binding for retry. Unknown
+or ambiguous sessions are skipped. Hosts
+that omit both sender information and run correlation cannot use this mode.
+The default plugin configuration continues to use the static identity.
+
 ## What gets recalled and captured
 
 ### Recalled
