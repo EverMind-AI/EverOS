@@ -81,8 +81,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only restores the original directory when the live owner directory is still
   absent; a recreated live directory is preserved instead of deleting files
   that may be intervening edits. A pending owner rejects daily-log writes
-  until `sweep_trash` restores the counters, and only recovery under the owner
-  lock clears that marker.
+  until every outstanding trash copy has restored its counters, and only a
+  successful recovery under the owner lock clears that marker.
 
 - **An archive export no longer silently omits an unreadable Markdown
   directory.** The source walk ignored directory enumeration errors and

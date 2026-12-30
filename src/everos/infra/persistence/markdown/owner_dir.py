@@ -90,7 +90,6 @@ class MarkdownOwnerDirStore:
             ]
             for earlier in moved:
                 await self._keep_today_counters(scope, earlier / MOVED_DIR)
-                clear_owner_recovery_pending(self._root, scope)
             if await anyio.Path(owner_dir).is_dir():
                 await self._move(scope, owner_dir, trash)
                 moved.append(trash)
@@ -98,6 +97,7 @@ class MarkdownOwnerDirStore:
                 return OwnerDirDeletion(refs={}, count=0)
             LOCKS.bump_delete_count(key)
             self._emptying.update(moved)
+            clear_owner_recovery_pending(self._root, scope)
         return await self._empty(scope, moved)
 
     async def _move(self, scope: Scope, owner_dir: Path, trash: Path) -> None:
@@ -119,42 +119,47 @@ class MarkdownOwnerDirStore:
         await anyio.Path(owner_dir).rename(trash / MOVED_DIR)
         try:
             secure_dir(trash / MOVED_DIR)
-        except BaseException:
-            await self._recover_failed_counter_restore(scope, owner_dir, trash)
+        except BaseException as exc:
+            await self._recover_failed_counter_restore(scope, owner_dir, trash, exc)
             raise
         await afailpoint("delete_owner.after_rename")
         try:
             await self._keep_today_counters(scope, trash / MOVED_DIR)
-        except FileNotFoundError:
+        except FileNotFoundError as exc:
             if not await anyio.Path(trash).exists():
                 return  # a purge of the scope took the trash, counters restored
-            await self._recover_failed_counter_restore(scope, owner_dir, trash)
+            await self._recover_failed_counter_restore(scope, owner_dir, trash, exc)
             raise
-        except BaseException:
-            await self._recover_failed_counter_restore(scope, owner_dir, trash)
+        except BaseException as exc:
+            await self._recover_failed_counter_restore(scope, owner_dir, trash, exc)
             raise
-        clear_owner_recovery_pending(self._root, scope)
         await afailpoint("delete_owner.after_restore")
 
     async def _recover_failed_counter_restore(
-        self, scope: Scope, owner_dir: Path, trash: Path
+        self,
+        scope: Scope,
+        owner_dir: Path,
+        trash: Path,
+        failure: BaseException,
     ) -> None:
         """Roll back under a shield, or leave the owner blocked for recovery.
 
         A cancelled task or a failing rollback must not release the owner lock
         with its deleted-ID counters missing. If rollback cannot complete,
-        daily-log writes for this owner are refused until a successful
-        ``sweep_trash`` restores the counters.
+        daily-log writes for this owner are refused until every outstanding
+        trash copy restores its counters under the owner lock.
         """
         with anyio.CancelScope(shield=True):
             try:
                 await self._rollback_move_after_failed_counters(owner_dir, trash)
-            except BaseException as exc:
+            except BaseException as rollback_error:
                 mark_owner_recovery_pending(self._root, scope)
+                if isinstance(failure, anyio.get_cancelled_exc_class()):
+                    raise failure from rollback_error
                 raise DeletionIncompleteError(
                     "owner deletion could not restore today's counters; "
                     "the trash is preserved for recovery"
-                ) from exc
+                ) from rollback_error
             clear_owner_recovery_pending(self._root, scope)
 
     async def _rollback_move_after_failed_counters(
@@ -261,13 +266,21 @@ class MarkdownOwnerDirStore:
 
     async def sweep_trash(self, *, skip: Callable[[Scope], bool] | None = None) -> int:
         finished = 0
-        for trash, scope in self._trash_folders(strict=True):
+        folders = self._trash_folders(strict=True)
+        outstanding: dict[Scope, int] = {}
+        for _, scope in folders:
+            if scope is not None:
+                outstanding[scope] = outstanding.get(scope, 0) + 1
+        for trash, scope in folders:
             if scope is not None and skip is not None and skip(scope):
                 continue  # a running purge owns this one (it restores, then removes)
             if scope is not None:
                 async with LOCKS.hold("owner", owner_lock(scope)):
                     await self._keep_today_counters(scope, trash / MOVED_DIR)
-                    clear_owner_recovery_pending(self._root, scope)
+                    remaining = outstanding[scope] - 1
+                    outstanding[scope] = remaining
+                    if remaining == 0:
+                        clear_owner_recovery_pending(self._root, scope)
             try:
                 await anyio.to_thread.run_sync(shutil.rmtree, trash)
             except OSError as exc:
