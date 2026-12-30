@@ -108,7 +108,7 @@ console.log(bad.join('; '))" )
 
 step "3. A session states a fact: recall runs, the turn is captured, the seal fires"
 command cp "$(dirname "$0")/e2e-everos.mjs" "$PROJECT/e2e-everos.mjs"
-( cd "$PROJECT" && DSH_E2E_BASE="$BASE" node e2e-everos.mjs store ) > "$WORK/store.txt" 2>&1
+( cd "$PROJECT" && DSH_HOME="$WORK/dsh-home" DSH_E2E_BASE="$BASE" node e2e-everos.mjs store ) > "$WORK/store.txt" 2>&1
 grep -q "^DONE" "$WORK/store.txt" || { bad "the store phase did not finish"; tail -10 "$WORK/store.txt"; }
 S=$(hits search); A=$(hits add); F=$(hits flush)
 [ "${S:-0}" -ge 1 ] && ok "recall reached EverOS ($S searches)" || bad "recall sent nothing"
@@ -131,7 +131,7 @@ else
 fi
 
 step "5. A FRESH session gets it back"
-( cd "$PROJECT" && DSH_E2E_BASE="$BASE" node e2e-everos.mjs recall ) > "$WORK/recall.txt" 2>&1
+( cd "$PROJECT" && DSH_HOME="$WORK/dsh-home" DSH_E2E_BASE="$BASE" node e2e-everos.mjs recall ) > "$WORK/recall.txt" 2>&1
 if grep -q "^INJECTED=0" "$WORK/recall.txt"; then
   bad "the fresh session was given nothing"
 elif grep -qE "^INJECTED=[1-9]" "$WORK/recall.txt"; then

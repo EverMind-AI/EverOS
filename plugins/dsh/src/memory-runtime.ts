@@ -4,6 +4,7 @@ import type { Session } from '@deepseek-ai/dsh-session'
 
 import { captureMessagesSince } from './capture.js'
 import type { ResolvedConfig } from './config.js'
+import type { CursorStore } from './cursor-store.js'
 import type { EverosClient } from './everos-client.js'
 import { projectIdOf, sessionIdOf } from './identity.js'
 import type { FlushResponse, MessageItem, PluginLogger } from './types.js'
@@ -25,6 +26,7 @@ interface SessionState {
   firstPendingAt?: number
   idleTimer?: ReturnType<typeof setTimeout>
   maxTimer?: ReturnType<typeof setTimeout>
+  toolNames: Map<string, string>
 }
 
 export interface MemoryRuntimeOptions {
@@ -32,6 +34,7 @@ export interface MemoryRuntimeOptions {
   config: ResolvedConfig
   userId: string
   logger: PluginLogger
+  cursorStore?: CursorStore
 }
 
 function serializedMessage(message: MessageItem): string {
@@ -61,15 +64,38 @@ export class MemoryRuntime {
 
   constructor(private readonly options: MemoryRuntimeOptions) {}
 
+  private cursorKey(session: Session): string {
+    return `${this.options.config.appId}:${projectIdOf(session, this.options.config.projectId)}:${sessionIdOf(session)}`
+  }
+
+  private persistCursor(session: Session, state: SessionState): void {
+    try {
+      this.options.cursorStore?.save(this.cursorKey(session), state.cursor)
+    } catch (error) {
+      this.options.logger.warn(`everos-memory: cursor persist failed (ignored): ${String(error)}`)
+    }
+  }
+
   private remember(session: Session): SessionState {
     const id = sessionIdOf(session)
     this.sessions.set(id, session)
     let state = this.states.get(id)
     if (!state) {
+      const base = session.firstLiveSeq - 1
+      let cursor = base
+      try {
+        const stored = this.options.cursorStore?.load(this.cursorKey(session))
+        if (stored !== undefined && Number.isSafeInteger(stored) && stored >= 0) {
+          cursor = Math.max(base, stored)
+        }
+      } catch (error) {
+        this.options.logger.warn(`everos-memory: cursor load failed (ignored): ${String(error)}`)
+      }
       state = {
-        cursor: session.firstLiveSeq - 1,
+        cursor,
         pendingMessages: 0,
         pendingTokens: 0,
+        toolNames: new Map(),
       }
       this.states.set(id, state)
     }
@@ -111,6 +137,7 @@ export class MemoryRuntime {
       this.options.userId,
       this.options.config.agentId,
       this.options.config.captureMaxChars,
+      state.toolNames,
     )
     const projectId = projectIdOf(session, this.options.config.projectId)
     for (let index = 0; index < slice.messages.length; index += ADD_MAX_MESSAGES) {
@@ -126,7 +153,10 @@ export class MemoryRuntime {
         { timeoutMs: this.options.config.captureTimeoutMs },
       )
       const last = batch.at(-1)
-      if (last) state.cursor = last.seq
+      if (last) {
+        state.cursor = last.seq
+        this.persistCursor(session, state)
+      }
       if (batch.length > 0) {
         state.firstPendingAt ??= Date.now()
         state.pendingMessages += batch.length
@@ -137,6 +167,7 @@ export class MemoryRuntime {
       }
     }
     state.cursor = Math.max(state.cursor, slice.scannedThroughSeq)
+    this.persistCursor(session, state)
     return state
   }
 

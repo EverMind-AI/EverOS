@@ -55,12 +55,27 @@ function toolCalls(blocks: readonly ContentBlock[], maxChars: number): ToolCall[
   return calls.length === 0 ? undefined : calls
 }
 
-function toolNameIndex(events: readonly SessionEvent[]): Map<string, string> {
+function toolNameIndex(events: readonly SessionEvent[], end: number): Map<string, string> {
   const names = new Map<string, string>()
-  for (const event of events) {
+  for (let index = 0; index < end; index += 1) {
+    const event = events[index]
+    if (!event) continue
     if (event.type === 'tool/call') names.set(String(event.data.callId), event.data.name)
   }
   return names
+}
+
+/** Session logs are append-only and ordered by seq. */
+function firstEventAfter(events: readonly SessionEvent[], afterSeq: number): number {
+  let low = 0
+  let high = events.length
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    const event = events[middle]
+    if (!event || event.seq > afterSeq) high = middle
+    else low = middle + 1
+  }
+  return low
 }
 
 /**
@@ -76,19 +91,28 @@ export function captureMessagesSince(
   userId: string,
   configuredAgentId: string | undefined,
   maxChars: number,
+  toolNames?: Map<string, string>,
 ): CaptureSlice {
   const agentId = agentIdOf(session, configuredAgentId)
   const events = sessionEvents(session)
-  const names = toolNameIndex(events)
+  const start = firstEventAfter(events, afterSeq)
+  const names = toolNames ?? new Map<string, string>()
+  let earlierNames: Map<string, string> | undefined
   const output: CapturedMessage[] = []
   let scannedThroughSeq = afterSeq
 
-  for (const event of events) {
-    if (event.seq <= afterSeq) continue
+  for (let index = start; index < events.length; index += 1) {
+    const event = events[index]
+    if (!event) continue
     scannedThroughSeq = Math.max(scannedThroughSeq, event.seq)
     const timestamp = Number.isSafeInteger(event.time) && event.time > 0 ? event.time : Date.now()
 
     switch (event.type) {
+      case 'tool/call': {
+        names.set(String(event.data.callId), event.data.name)
+        break
+      }
+
       case 'user/message': {
         if (!isDirectUserMessage(event.data)) break
         const content = clipText(blocksToText(event.data.content), maxChars)
@@ -134,11 +158,17 @@ export function captureMessagesSince(
         const status =
           (wrapped?.isError ?? message.isError) || event.data.error ? '[tool error]\n' : ''
         const content = clipText(`${status}${resultText}`, maxChars).trim() || '[empty tool result]'
+        let name = names.get(callId)
+        if (!name) {
+          earlierNames ??= toolNameIndex(events, start)
+          name = earlierNames.get(callId)
+          if (name) names.set(callId, name)
+        }
         output.push({
           seq: event.seq,
           item: {
             sender_id: agentId,
-            sender_name: names.get(callId) ?? 'tool',
+            sender_name: name ?? 'tool',
             role: 'tool',
             timestamp,
             content,

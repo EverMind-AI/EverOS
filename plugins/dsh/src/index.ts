@@ -5,6 +5,7 @@ import type { PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-session'
 
 import { Config, type Config as PluginConfig, resolveConfig } from './config.js'
+import { FileCursorStore } from './cursor-store.js'
 import { createEverosClient } from './everos-client.js'
 import { resolveUserId } from './identity.js'
 import { MemoryRuntime } from './memory-runtime.js'
@@ -29,7 +30,13 @@ export function apply(ctx: Context, input: PluginConfig): void {
     baseUrl: config.baseUrl,
     apiVersion: config.apiVersion,
   })
-  const runtime = new MemoryRuntime({ client, config, userId, logger })
+  const runtime = new MemoryRuntime({
+    client,
+    config,
+    userId,
+    logger,
+    cursorStore: new FileCursorStore(),
+  })
 
   ctx.on(
     'agent/pre-step',
