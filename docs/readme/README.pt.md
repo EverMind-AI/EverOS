@@ -341,14 +341,7 @@ Um jogo de produtividade com memória que transforma o planejamento diário em u
 </tr>
 </table>
 
-## Comunidade
-
-- **Discord:** [Participe da comunidade](https://discord.gg/QHQ2YYp7cH)
-- **WeCom:** [Grupo da Comunidade EverMind](https://github.com/EverMind-AI/EverOS/discussions/67)
-- **X:** [@evermind](https://x.com/evermind) · Mantenedor [@ElliotChen](https://x.com/ElliotChen) / [@cyfyifanchen](https://github.com/cyfyifanchen)
-- **Documentação e Lançamentos:** [docs.evermind.ai](https://docs.evermind.ai) · [Guia de Engenharia](../../docs/engineering.md) · [Changelog](../../CHANGELOG.md)
-
-### Contribuidores
+## Contribuidores
 
 Agradecemos a todos que contribuíram para o EverOS! Quer participar? Confira o [Guia de Contribuição](../../CONTRIBUTING.md).
 
@@ -402,7 +395,7 @@ Agradecemos a todos que contribuíram para o EverOS! Quer participar? Confira o 
 </p>
 <!-- contributors:end -->
 
-### Histórico de Estrelas
+## Histórico de Estrelas
 
 <a href="https://www.star-history.com/#EverMind-AI/EverOS&Date">
  <picture>
@@ -412,7 +405,7 @@ Agradecemos a todos que contribuíram para o EverOS! Quer participar? Confira o 
  </picture>
 </a>
 
-### Licença
+## Licença
 
 Apache 2.0 — veja [LICENSE](../../LICENSE).
 

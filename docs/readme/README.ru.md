@@ -341,14 +341,7 @@ Open-source приложения и эксперименты от участни
 </tr>
 </table>
 
-## Сообщество
-
-- **Discord:** [Присоединиться к сообществу](https://discord.gg/QHQ2YYp7cH)
-- **WeCom:** [Группа сообщества EverMind](https://github.com/EverMind-AI/EverOS/discussions/67)
-- **X:** [@evermind](https://x.com/evermind) · Мейнтейнер [@ElliotChen](https://x.com/ElliotChen) / [@cyfyifanchen](https://github.com/cyfyifanchen)
-- **Документация и релизы:** [docs.evermind.ai](https://docs.evermind.ai) · [Инженерный справочник](../../docs/engineering.md) · [История релизов](../../CHANGELOG.md)
-
-### Участники проекта
+## Участники проекта
 
 Спасибо всем, кто внёс вклад в развитие EverOS! Хотите присоединиться? Ознакомьтесь с [руководством по участию](../../CONTRIBUTING.md).
 
@@ -402,7 +395,7 @@ Open-source приложения и эксперименты от участни
 </p>
 <!-- contributors:end -->
 
-### История звёзд
+## История звёзд
 
 <a href="https://www.star-history.com/#EverMind-AI/EverOS&Date">
  <picture>
@@ -412,7 +405,7 @@ Open-source приложения и эксперименты от участни
  </picture>
 </a>
 
-### Лицензия
+## Лицензия
 
 Apache 2.0 — см. [LICENSE](../../LICENSE).
 

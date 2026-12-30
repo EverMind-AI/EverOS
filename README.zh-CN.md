@@ -401,14 +401,7 @@ base_url = "https://dashscope.aliyuncs.com"
 </tr>
 </table>
 
-## 社区
-
-- **Discord：** [加入社区](https://discord.gg/QHQ2YYp7cH)
-- **企业微信：** [EverMind 社区群](https://github.com/EverMind-AI/EverOS/discussions/67)
-- **X：** [@evermind](https://x.com/evermind) · 维护者 [@ElliotChen](https://x.com/ElliotChen) / [@cyfyifanchen](https://github.com/cyfyifanchen)
-- **文档与发布：** [docs.evermind.ai](https://docs.evermind.ai) · [工程规范](docs/engineering.md) · [更新日志](CHANGELOG.md)
-
-### 贡献者
+## 贡献者
 
 感谢每一位为 EverOS 做出贡献的伙伴！如果你想参与贡献，欢迎查看 [贡献指南](CONTRIBUTING.md)。
 
@@ -462,7 +455,7 @@ base_url = "https://dashscope.aliyuncs.com"
 </p>
 <!-- contributors:end -->
 
-### Star History
+## Star History
 
 <a href="https://www.star-history.com/#EverMind-AI/EverOS&Date">
  <picture>
@@ -472,7 +465,7 @@ base_url = "https://dashscope.aliyuncs.com"
  </picture>
 </a>
 
-### 开源协议
+## 开源协议
 
 基于 Apache 2.0 协议开源，详见 [LICENSE](LICENSE)。
 

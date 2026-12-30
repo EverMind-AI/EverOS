@@ -341,14 +341,7 @@ A memory-aware productivity game turning everyday planning into a living quest l
 </tr>
 </table>
 
-## Community
-
-- **Discord:** [Join the community](https://discord.gg/QHQ2YYp7cH)
-- **WeCom:** [EverMind Community Group](https://github.com/EverMind-AI/EverOS/discussions/67)
-- **X:** [@evermind](https://x.com/evermind) · Maintainer [@ElliotChen](https://x.com/ElliotChen) / [@cyfyifanchen](https://github.com/cyfyifanchen)
-- **Docs &amp; Releases:** [docs.evermind.ai](https://docs.evermind.ai) · [Engineering Guide](docs/engineering.md) · [Changelog](CHANGELOG.md)
-
-### Contributors
+## Contributors
 
 Thank you to everyone who has contributed to EverOS! Want to get involved? Check out the [Contributing Guide](CONTRIBUTING.md).
 
@@ -402,7 +395,7 @@ Thank you to everyone who has contributed to EverOS! Want to get involved? Check
 </p>
 <!-- contributors:end -->
 
-### Star History
+## Star History
 
 <a href="https://www.star-history.com/#EverMind-AI/EverOS&Date">
  <picture>
@@ -412,7 +405,7 @@ Thank you to everyone who has contributed to EverOS! Want to get involved? Check
  </picture>
 </a>
 
-### License
+## License
 
 Apache 2.0 — see [LICENSE](LICENSE).
 

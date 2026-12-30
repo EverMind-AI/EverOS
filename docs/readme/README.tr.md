@@ -341,14 +341,7 @@ Günlük planlamayı yaşayan bir görev günlüğüne dönüştüren bellek far
 </tr>
 </table>
 
-## Topluluk
-
-- **Discord:** [Topluluğa katılın](https://discord.gg/QHQ2YYp7cH)
-- **WeCom:** [EverMind Topluluk Grubu](https://github.com/EverMind-AI/EverOS/discussions/67)
-- **X:** [@evermind](https://x.com/evermind) · Bakımcı [@ElliotChen](https://x.com/ElliotChen) / [@cyfyifanchen](https://github.com/cyfyifanchen)
-- **Belgeler ve Sürümler:** [docs.evermind.ai](https://docs.evermind.ai) · [Mühendislik Kılavuzu](../../docs/engineering.md) · [Değişiklik Günlüğü](../../CHANGELOG.md)
-
-### Katkıda Bulunanlar
+## Katkıda Bulunanlar
 
 EverOS'a katkıda bulunan herkese teşekkür ederiz! Siz de dahil olmak ister misiniz? [Katkı Kılavuzu](../../CONTRIBUTING.md) dosyasına göz atın.
 
@@ -402,7 +395,7 @@ EverOS'a katkıda bulunan herkese teşekkür ederiz! Siz de dahil olmak ister mi
 </p>
 <!-- contributors:end -->
 
-### Yıldız Geçmişi
+## Yıldız Geçmişi
 
 <a href="https://www.star-history.com/#EverMind-AI/EverOS&Date">
  <picture>
@@ -412,7 +405,7 @@ EverOS'a katkıda bulunan herkese teşekkür ederiz! Siz de dahil olmak ister mi
  </picture>
 </a>
 
-### Lisans
+## Lisans
 
 Apache 2.0 — bkz. [LICENSE](../../LICENSE).
 

@@ -341,14 +341,7 @@ Claude Code・Codex・Gemini・OpenCode が実際の PTY プロセスとして�
 </tr>
 </table>
 
-## コミュニティ
-
-- **Discord：** [コミュニティに参加](https://discord.gg/QHQ2YYp7cH)
-- **WeCom：** [EverMind コミュニティグループ](https://github.com/EverMind-AI/EverOS/discussions/67)
-- **X：** [@evermind](https://x.com/evermind) · メンテナー [@ElliotChen](https://x.com/ElliotChen) / [@cyfyifanchen](https://github.com/cyfyifanchen)
-- **ドキュメント＆リリース：** [docs.evermind.ai](https://docs.evermind.ai) · [開発者ガイド](../../docs/engineering.md) · [変更履歴](../../CHANGELOG.md)
-
-### コントリビューター
+## コントリビューター
 
 EverOS に貢献してくださったすべての皆さまに感謝します。参加をご希望の方は [コントリビューションガイド](../../CONTRIBUTING.md) をご覧ください。
 
@@ -402,7 +395,7 @@ EverOS に貢献してくださったすべての皆さまに感謝します。�
 </p>
 <!-- contributors:end -->
 
-### スター数の推移
+## スター数の推移
 
 <a href="https://www.star-history.com/#EverMind-AI/EverOS&Date">
  <picture>
@@ -412,7 +405,7 @@ EverOS に貢献してくださったすべての皆さまに感謝します。�
  </picture>
 </a>
 
-### ライセンス
+## ライセンス
 
 Apache 2.0 — 詳細は [LICENSE](../../LICENSE) を参照してください。
 
