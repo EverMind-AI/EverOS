@@ -12,7 +12,9 @@ import json
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
+from everos.config.settings import ProfileSettings
 from everos.infra.persistence.index.adapters import ProfileIndexAdapter
 from everos.infra.persistence.lancedb import (
     UserProfile,
@@ -205,3 +207,65 @@ async def test_everalgos_lists_never_reach_profile_data() -> None:
         "implicit_traits",
         "profile_timestamp_ms",
     }
+
+
+async def test_shared_profile_fallback_requires_explicit_scope(
+    storage: Storage,
+) -> None:
+    await storage.repos.user_profile.upsert(
+        [
+            _profile_row(owner_id="u_alice", project_id="personal", summary="shared"),
+            _profile_row(owner_id="u_alice", project_id="alpha", summary="local"),
+            _profile_row(owner_id="u_bob", project_id="personal", summary="private"),
+        ]
+    )
+    index = ProfileIndexAdapter(storage.repos.user_profile)
+    assert (
+        await ProfileRecaller(index).fetch(
+            "u_alice", app_id="default", project_id="beta"
+        )
+        == []
+    )
+    settings = ProfileSettings.model_validate(
+        {
+            "shared_fallbacks": [
+                {
+                    "app_id": "default",
+                    "user_id": "u_alice",
+                    "project_id": target,
+                    "source_project_id": "personal",
+                }
+                for target in ("alpha", "beta")
+            ]
+        }
+    )
+    recaller = ProfileRecaller(index, settings=settings)
+    (shared,) = await recaller.fetch("u_alice", app_id="default", project_id="beta")
+    assert shared.profile_data["summary"] == "shared"
+    assert shared.project_id == "personal"
+    (local,) = await recaller.fetch("u_alice", app_id="default", project_id="alpha")
+    assert local.profile_data["summary"] == "local"
+    assert await recaller.fetch("u_bob", app_id="default", project_id="beta") == []
+    assert await recaller.fetch("u_alice", app_id="other", project_id="beta") == []
+    assert await recaller.fetch("u_alice", app_id="default", project_id="gamma") == []
+
+
+def test_shared_profile_rejects_ambiguous_or_wildcard_rules() -> None:
+    rule = dict(
+        app_id="default",
+        user_id="u_alice",
+        project_id="beta",
+        source_project_id="personal",
+    )
+    with pytest.raises(ValidationError, match="only one shared profile"):
+        ProfileSettings.model_validate(
+            {"shared_fallbacks": [rule, {**rule, "source_project_id": "other"}]}
+        )
+    for invalid in (
+        {"user_id": "*"},
+        {"project_id": ""},
+        {"source_project_id": "beta"},
+        {"app_id": "default_app"},
+    ):
+        with pytest.raises(ValidationError):
+            ProfileSettings.model_validate({"shared_fallbacks": [{**rule, **invalid}]})

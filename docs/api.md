@@ -1117,6 +1117,25 @@ independent of `radius` (which is a per-recall cosine threshold).
 profile and include it in `data.profiles`. The profile is not
 ranked; `score` is `null`. Ignored when `agent_id` is set.
 
+By default only the requested project is read. To allow a cold project
+to inherit a profile, add an explicit rule to the server's `everos.toml`:
+
+```toml
+[[profile.shared_fallbacks]]
+app_id = "default"
+user_id = "u_alice"
+project_id = "beta"
+source_project_id = "personal"
+```
+
+This rule authorizes the **entire** `personal` profile for this user in
+`beta`. Use a dedicated source containing only information intended for
+sharing. The local profile wins when present. Otherwise search reads the
+named source once, returning its original `project_id`. There is no
+chaining, copying, automatic promotion or cross-project episode search.
+Only configure rules for authorized users and destinations. Remove the
+rule and restart the server to revoke the fallback.
+
 **`enable_llm_rerank`** — Opt-in LLM rerank pass for
 `method: "hybrid"`. Applies to `agent_case` and `agent_skill` fusion
 only; the episode hybrid path ranks with its own LR-calibrated
