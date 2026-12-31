@@ -7,6 +7,7 @@ __all__ = [
     "CascadeHealthReport",
     "CascadeStatus",
     "HealthReport",
+    "InputLogHealthReport",
     "OmeRun",
     "OmeTriggerResult",
     "ProviderStatus",
@@ -83,6 +84,16 @@ class HealthReport:
     disabled_features: list[str]
     cascade: CascadeHealthReport | None
     memorize_queue: QueueHealth | None
+    input_log: InputLogHealthReport | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class InputLogHealthReport:
+    """Historical best-effort input-log write failures."""
+
+    failed_writes: int
+    last_failure_at: object | None
+    last_failure_request_id: str | None
 
 
 @dataclasses.dataclass(frozen=True)

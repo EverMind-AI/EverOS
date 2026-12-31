@@ -155,6 +155,33 @@ async def test_write_failure_does_not_escape(tmp_path: Path, monkeypatch) -> Non
 
     monkeypatch.setattr(writer, "_append_sync", _boom)
     await writer.log_add(_payload(), request_id="r1")  # must not raise
+    health = writer.health()
+    assert health.failed_writes == 1
+    assert health.last_failure_request_id == "r1"
+    assert health.last_failure_at is not None
+
+
+async def test_health_keeps_historical_failure_after_a_later_success(
+    tmp_path: Path, monkeypatch
+) -> None:
+    writer = InputLogWriter(
+        root=tmp_path,
+        settings=InputLogSettings(enabled=True),
+        app_dir=app_dir_name,
+        project_dir=project_dir_name,
+    )
+
+    def _boom(*args: object, **kwargs: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(writer, "_append_sync", _boom)
+    await writer.log_add(_payload(), request_id="failed")
+    monkeypatch.undo()
+    await writer.log_add(_payload(), request_id="recovered")
+
+    health = writer.health()
+    assert health.failed_writes == 1
+    assert health.last_failure_request_id == "failed"
 
 
 def test_settings_default_is_enabled() -> None:

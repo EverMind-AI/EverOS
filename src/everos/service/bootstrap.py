@@ -833,6 +833,7 @@ def build_application(
             ),
             capabilities=capabilities,
             queue_health=memory.queue_health,
+            input_log_health=input_log.health,
         ),
         purge=purge,
         capabilities=capabilities,
