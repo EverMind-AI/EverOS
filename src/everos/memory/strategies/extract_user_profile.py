@@ -122,11 +122,13 @@ async def _fold(
         new_profile = await _extract(
             event, deps, episodes=batch, existing=existing, language=language
         )
-    except asyncio.CancelledError:
+    except (asyncio.CancelledError, TimeoutError) as exc:
         previous_limit = deps.profile_batcher.limit_for(scope)
         next_limit = deps.profile_batcher.shrink(scope, len(batch))
         logger.warning(
-            "user_profile_fold_cancelled",
+            "user_profile_fold_cancelled"
+            if isinstance(exc, asyncio.CancelledError)
+            else "user_profile_fold_timed_out",
             owner_id=event.owner_id,
             episode_entry_id=event.episode_entry_id,
             episodes=len(batch),

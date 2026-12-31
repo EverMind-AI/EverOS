@@ -363,6 +363,32 @@ async def test_a_cancelled_fold_retries_the_owner_with_a_smaller_batch() -> None
     assert [len(call.args[0]) for call in extract.call_args_list] == [4, 2]
 
 
+async def test_a_timed_out_fold_retries_the_owner_with_a_smaller_batch() -> None:
+    deps = make_deps(profile_batcher=ProfileBatcher(4))
+    scope = _scope()
+    for entry_id, timestamp in [
+        ("ep_own", _TS),
+        ("ep_w1", _TS + 1),
+        ("ep_w2", _TS + 2),
+        ("ep_w3", _TS + 3),
+    ]:
+        _seed_indexed(deps, scope, entry_id, timestamp=timestamp)
+    with _extractor(
+        side_effect=[
+            TimeoutError("profile budget exhausted"),
+            _algo_profile(timestamp=_TS + 1),
+        ]
+    ) as extract:
+        with pytest.raises(TimeoutError, match="profile budget exhausted"):
+            await extract_user_profile(_own_event("ep_own"), deps)
+        assert deps.profile_batcher.limit_for(scope) == 2
+
+        await extract_user_profile(_own_event("ep_own"), deps)
+
+    assert extract.call_count == 2
+    assert [len(call.args[0]) for call in extract.call_args_list] == [4, 2]
+
+
 async def test_a_cap_of_one_folds_the_events_episode_alone() -> None:
     deps = make_deps(profile_batcher=ProfileBatcher(1))
     _seed(deps, _scope())
