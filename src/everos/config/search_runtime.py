@@ -7,6 +7,8 @@ __all__ = ["SearchConfigSource"]
 import os
 from typing import Any
 
+from pydantic import ValidationError
+
 from everos.core.observability.logging import get_logger
 
 from .settings import DeciderSettings, load_settings
@@ -48,14 +50,19 @@ class SearchConfigSource:
             current = getattr(cfg, field)
             try:
                 if isinstance(current, bool):
-                    over[field] = raw == "1"
+                    parsed: Any = raw == "1"
                 elif isinstance(current, int):
-                    over[field] = int(raw)
+                    parsed = int(raw)
                 else:
-                    over[field] = float(raw)
-            except ValueError:
-                # A malformed override is worth saying out loud rather than silently
-                # falling back: the run would report a configuration it never used.
+                    parsed = float(raw)
+                validated = DeciderSettings.model_validate(
+                    {**cfg.model_dump(), field: parsed}
+                )
+                over[field] = getattr(validated, field)
+            except (ValueError, ValidationError):
+                # A malformed or out-of-range override is worth saying out loud rather
+                # than silently falling back: the run would report a configuration it
+                # never used.
                 logger.warning(
                     "llm_multiround_bad_env_override", env=env, value=raw[:40]
                 )
