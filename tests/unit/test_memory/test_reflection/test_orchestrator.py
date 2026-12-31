@@ -20,6 +20,8 @@ from unittest.mock import ANY, AsyncMock, MagicMock
 
 import pytest
 import structlog.testing
+from everalgo.testing import FakeLLMClient
+from everalgo.user_memory import EpisodeReflector
 
 from everos.core.locks import LOCKS
 from everos.infra.persistence.lancedb import render_predicate
@@ -131,7 +133,9 @@ class _Ports:
     memcell_store: MagicMock
     profile_store: MagicMock
 
-    def orchestrator(self) -> ReflectionOrchestrator:
+    def orchestrator(
+        self, custom_instructions: str | None = None
+    ) -> ReflectionOrchestrator:
         return ReflectionOrchestrator(
             cluster_store=self.cluster_store,
             episode_store=self.episode_store,
@@ -140,6 +144,7 @@ class _Ports:
             report_store=self.report_store,
             profile_store=self.profile_store,
             reflector=self.reflector,
+            custom_instructions=custom_instructions,
         )
 
     def finisher(self) -> ReflectionFinisher:
@@ -835,3 +840,44 @@ async def test_an_unreadable_profile_falls_back_to_the_vote(ports: _Ports) -> No
     assert [e["event"] for e in logs if e["log_level"] == "warning"] == [
         "reflection_profile_unreadable"
     ]
+
+
+@pytest.mark.parametrize("update", [False, True])
+async def test_reflection_preserves_actor_attribution(
+    ports: _Ports, update: bool
+) -> None:
+    # Exercise the real reflector's system and user messages for both merge modes.
+    luca = _stored_episode(episode="Luca is building a tide gauge.")
+    priya = _stored_episode(
+        entry_id="ep_20260601_0002", episode="Priya is building a hydrophone array."
+    )
+    llm = FakeLLMClient(
+        responses=[
+            '{"content":"Luca builds a tide gauge. Priya builds a hydrophone array.",'
+            '"summary":"Priya builds a hydrophone array.","title":"Lab projects"}'
+        ]
+    )
+    ports.reflector.areflect = AsyncMock(wraps=EpisodeReflector(llm=llm).areflect)
+    custom = "Use short sentences." if update else None
+    orch = ports.orchestrator(custom_instructions=custom)
+    result = await orch._call_reflector(
+        episodes=[luca, priya],
+        merged_entry_ids=[luca.ref.entry_id] if update else [],
+        is_update=update,
+        owner_id="u_priya",
+        output_language="English",
+    )
+    assert result is not None
+    (call,) = llm.calls
+    system, user = call.messages
+    assert luca.item.episode in user.content
+    assert priya.item.episode in user.content
+    assert "Preserve who did what" in system.content
+    assert "closing paragraph" in system.content
+    assert "title" in system.content and "summary" in system.content
+    assert "Do not infer the memory owner's participation" in system.content
+    if custom:
+        assert system.content.count(custom) == 1
+        assert system.content.index(custom) > system.content.index(
+            "Preserve who did what"
+        )

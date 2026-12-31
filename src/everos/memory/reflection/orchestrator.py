@@ -79,6 +79,16 @@ logger = get_logger(__name__)
 _MAX_CLUSTERS_PER_RUN = 10
 _PREVIEW_CHARS = 200
 
+# The merged narrative feeds atomic fact extraction. A shared topic or owner
+# scope is not evidence that the owner took part in another person's work.
+_ATTRIBUTION_RULES = (
+    "Preserve who did what in the narrative, its closing paragraph, the summary "
+    "and the title. Keep each action, project and role with the person or group "
+    "credited in the source. Do not infer the memory owner's participation from "
+    "a shared topic or from reporting someone else's work. If the actor is "
+    "unclear, leave the attribution uncertain."
+)
+
 type StoredEpisode = Stored[Episode]
 type ReflectionMode = Literal["init", "update"]
 
@@ -102,7 +112,7 @@ class ReflectionOrchestrator:
         profile_store: The owner's profile, whose frozen language every merge
             of the owner is written in.
         reflector: Algorithm-side EpisodeReflector (areflect).
-        custom_instructions: Appended to the reflector's rules; ``None`` for none.
+        custom_instructions: Optional deployment rules after the attribution guidance.
     """
 
     def __init__(
@@ -124,7 +134,11 @@ class ReflectionOrchestrator:
         self._report_store = report_store
         self._profile_store = profile_store
         self._reflector = reflector
-        self._custom_instructions = custom_instructions
+        self._custom_instructions = (
+            f"{_ATTRIBUTION_RULES}\n\n{custom_instructions}"
+            if custom_instructions
+            else _ATTRIBUTION_RULES
+        )
 
     async def run(
         self,
