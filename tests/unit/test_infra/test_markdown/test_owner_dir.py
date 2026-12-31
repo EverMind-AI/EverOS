@@ -588,6 +588,67 @@ async def test_successful_delete_retry_clears_pending_after_all_restores(
     os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
     reason="POSIX non-root permission check",
 )
+async def test_unreadable_manifest_retry_keeps_unrestored_folder_pending(
+    root: MemoryRoot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A retry that cannot identify every unrecovered trash folder stays blocked."""
+    old_fact_ids, healthy, unrecovered, fact_mode = await _leave_two_recovery_folders(
+        root
+    )
+    facts = MarkdownAtomicFactStore(root)
+
+    async def append_fact() -> Any:
+        return await facts.append_many(
+            _user(),
+            [
+                AtomicFact(
+                    owner_id="u1",
+                    content="blocked",
+                    timestamp=_TS,
+                    parent_id="mc_after",
+                )
+            ],
+            only_if=NO_SOURCE_CHECK,
+        )
+
+    with pytest.raises(DeletionIncompleteError, match="recovery is pending"):
+        await append_fact()
+
+    # Let the healthy folder finish, and let the retry move the partly
+    # re-created live owner. The unrecovered folder's manifest is unreadable,
+    # so the retry cannot attribute its counter to this owner.
+    for path in healthy.glob("owner/episodes/*.md"):
+        path.chmod(0o600)
+    manifest = unrecovered / "scope.json"
+    real_read_text = Path.read_text
+
+    def deny_manifest(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self == manifest:
+            raise PermissionError(13, "Permission denied", self)
+        return real_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", deny_manifest)
+
+    await MarkdownOwnerDirStore(root).delete(_user())
+
+    assert (unrecovered / "owner").is_dir()
+    with pytest.raises(DeletionIncompleteError, match="recovery is pending"):
+        await append_fact()
+
+    # Once the private inputs are readable again the same trash folder can
+    # restore its counter and release the owner.
+    monkeypatch.setattr(Path, "read_text", real_read_text)
+    for path in unrecovered.glob("owner/.atomic_facts/*.md"):
+        path.chmod(fact_mode)
+    assert await MarkdownOwnerDirStore(root).sweep_trash() == 1
+    (new,) = await append_fact()
+    assert new.entry_id not in old_fact_ids
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
 async def test_cancellation_after_partial_restore_keeps_pending(
     root: MemoryRoot, monkeypatch: pytest.MonkeyPatch
 ) -> None:

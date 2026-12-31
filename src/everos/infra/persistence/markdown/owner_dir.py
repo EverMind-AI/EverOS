@@ -97,7 +97,8 @@ class MarkdownOwnerDirStore:
                 return OwnerDirDeletion(refs={}, count=0)
             LOCKS.bump_delete_count(key)
             self._emptying.update(moved)
-            clear_owner_recovery_pending(self._root, scope)
+            if not self._has_unidentified_moved_owner():
+                clear_owner_recovery_pending(self._root, scope)
         return await self._empty(scope, moved)
 
     async def _move(self, scope: Scope, owner_dir: Path, trash: Path) -> None:
@@ -160,7 +161,8 @@ class MarkdownOwnerDirStore:
                     "owner deletion could not restore today's counters; "
                     "the trash is preserved for recovery"
                 ) from rollback_error
-            clear_owner_recovery_pending(self._root, scope)
+            if not self._has_unidentified_moved_owner():
+                clear_owner_recovery_pending(self._root, scope)
 
     async def _rollback_move_after_failed_counters(
         self, owner_dir: Path, trash: Path
@@ -263,6 +265,18 @@ class MarkdownOwnerDirStore:
                     ) from exc
             found.append((trash, scope if owner_moved else None))
         return found
+
+    def _has_unidentified_moved_owner(self) -> bool:
+        """Whether a trash folder holds a moved owner no manifest can attribute.
+
+        Such a folder may hold this owner's missing counters. Clearing the
+        pending guard before it is identified would let a later write reuse
+        an ID that is still waiting to be restored.
+        """
+        return any(
+            scope is None and self._owner_moved(trash)
+            for trash, scope in self._trash_folders()
+        )
 
     async def sweep_trash(self, *, skip: Callable[[Scope], bool] | None = None) -> int:
         finished = 0
