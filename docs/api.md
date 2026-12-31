@@ -999,6 +999,21 @@ same way; `task_id` is the `request_id` a `202` carried.
 `200 OK`, or `404 NOT_FOUND` when the row never existed or has aged out of
 `row_retention_hours`.
 
+For a scope-bound receipt, pass all three query parameters from the
+original request, including explicit `default` values where applicable:
+
+```text
+GET /api/v2/tasks/{task_id}?app_id=demo&project_id=alpha&session_id=s1
+```
+
+The local server checks the exact app, project and session before returning
+the task. A mismatch returns the same `404` as a missing or expired row.
+A partial scope returns `422`. Omitting all three keeps the original
+task-ID lookup. This check confirms the caller's expected scope and does
+not authenticate the caller. For `memory_add`, `success` confirms delivery
+to the memorize pipeline. Messages can still be buffered; it does not
+confirm episode extraction or search visibility.
+
 | Field | Type | Notes |
 |---|---|---|
 | `id` | `string` | The request id |

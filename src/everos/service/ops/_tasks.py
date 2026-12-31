@@ -16,10 +16,25 @@ if TYPE_CHECKING:
 _MAX_TASK_PAGE_SIZE = 100
 
 
-async def get_task(inbox: MemorizeInboxStore, request_id: str) -> TaskItem | None:
-    """One accepted request's outcome; ``None`` once it aged out (or never was)."""
+async def get_task(
+    inbox: MemorizeInboxStore,
+    request_id: str,
+    *,
+    app_id: str | None = None,
+    project_id: str | None = None,
+    session_id: str | None = None,
+) -> TaskItem | None:
+    """Check the stored session before exposing status or error details."""
+    scope = (app_id, project_id, session_id)
+    scoped = any(value is not None for value in scope)
+    if scoped and not all(scope):
+        raise InvalidInputError("provide app_id, project_id and session_id together")
     row = await inbox.get_task(request_id)
-    return None if row is None else to_task_item(row)
+    if row is None or (
+        scoped and scope != (row.app_id, row.project_id, row.session_id)
+    ):
+        return None
+    return to_task_item(row)
 
 
 async def list_tasks(

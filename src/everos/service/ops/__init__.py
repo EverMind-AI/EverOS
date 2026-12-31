@@ -154,9 +154,22 @@ class OpsService:
 
     # ── tasks ──────────────────────────────────────────────────────────────
 
-    async def get_task(self, request_id: str) -> TaskItem | None:
-        """One accepted request's outcome; ``None`` once it aged out (or never was)."""
-        return await _tasks.get_task(self._inbox, request_id)
+    async def get_task(
+        self,
+        request_id: str,
+        *,
+        app_id: str | None = None,
+        project_id: str | None = None,
+        session_id: str | None = None,
+    ) -> TaskItem | None:
+        """One accepted request, optionally restricted to its original session."""
+        return await _tasks.get_task(
+            self._inbox,
+            request_id,
+            app_id=app_id,
+            project_id=project_id,
+            session_id=session_id,
+        )
 
     async def list_tasks(
         self,
