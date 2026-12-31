@@ -49,7 +49,7 @@ from ._errors import (
     transport_error,
     upstream_http_error,
 )
-from .protocol import RerankResult, RerankServiceError
+from .protocol import RerankResult, RerankServiceError, parse_score
 
 # Qwen3-Reranker chat template. The DeepInfra inference API treats the reranker
 # as a yes/no generator, so the prompt scaffolding must be supplied client-side
@@ -226,7 +226,7 @@ def _extract_scores(
             f"DeepInfra rerank returned {len(row)} scores, expected {expected_len}"
         )
     try:
-        return [float(s) for s in row]
+        return [parse_score(s) for s in row]
     except (TypeError, ValueError) as exc:
         message = mask_secrets(str(exc), secrets)
         if message != str(exc):

@@ -11,6 +11,7 @@ across providers whose backends may not natively support ``top_n``.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import NamedTuple, Protocol, runtime_checkable
 
@@ -30,6 +31,17 @@ class RerankResult(NamedTuple):
 
     index: int
     score: float
+
+
+def parse_score(value: float | str) -> float:
+    """Reject non-finite scores before they can distort the top-k ordering."""
+    try:
+        score = float(value)
+    except OverflowError as exc:
+        raise RerankServiceError("Rerank score must be finite") from exc
+    if not math.isfinite(score):
+        raise RerankServiceError("Rerank score must be finite")
+    return score
 
 
 def offset_chunk(

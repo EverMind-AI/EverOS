@@ -55,7 +55,7 @@ from ._errors import (
     transport_error,
     upstream_http_error,
 )
-from .protocol import RerankResult, RerankServiceError, offset_chunk
+from .protocol import RerankResult, RerankServiceError, offset_chunk, parse_score
 
 
 class VllmRerankProvider:
@@ -196,7 +196,7 @@ def _parse_rerank_results(
             parsed.append(
                 RerankResult(
                     index=int(item["index"]),
-                    score=float(item["relevance_score"]),
+                    score=parse_score(item["relevance_score"]),
                 )
             )
         except (KeyError, TypeError, ValueError) as exc:
