@@ -48,18 +48,26 @@ class SearchConfigSource:
             current = getattr(cfg, field)
             try:
                 if isinstance(current, bool):
-                    over[field] = raw == "1"
+                    parsed_value: int | float | bool = raw == "1"
                 elif isinstance(current, int):
-                    over[field] = int(raw)
+                    parsed_value = int(raw)
                 else:
-                    over[field] = float(raw)
+                    parsed_value = float(raw)
+                candidate = DeciderSettings.model_validate(
+                    {**cfg.model_dump(), field: parsed_value}
+                )
             except ValueError:
-                # A malformed override is worth saying out loud rather than silently
-                # falling back: the run would report a configuration it never used.
+                # ValueError also covers Pydantic's ValidationError. A malformed
+                # override is worth saying out loud rather than silently falling
+                # back: the run would report a configuration it never used.
                 logger.warning(
                     "llm_multiround_bad_env_override", env=env, value=raw[:40]
                 )
-        return cfg.model_copy(update=over) if over else cfg
+                continue
+            over[field] = getattr(candidate, field)
+        if not over:
+            return cfg
+        return DeciderSettings.model_validate({**cfg.model_dump(), **over})
 
     def trace_path(self) -> str | None:
         """Read the optional JSONL destination, preserving per-call toggles."""
