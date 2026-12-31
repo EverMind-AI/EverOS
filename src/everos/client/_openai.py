@@ -174,14 +174,14 @@ def _serialize_tool_calls(raw_tool_calls: Any) -> list[dict[str, Any]]:
 
 def _extract_assistant_message(response: Any) -> dict[str, Any] | None:
     """Extract assistant content and/or tool_calls from an OpenAI response."""
-    choices = getattr(response, "choices", None)
+    choices = _msg_get(response, "choices")
     if not choices:
         return None
-    message = getattr(choices[0], "message", None)
+    message = _msg_get(choices[0], "message")
     if message is None:
         return None
-    text = _extract_text(getattr(message, "content", None))
-    tool_calls = _serialize_tool_calls(getattr(message, "tool_calls", None))
+    text = _extract_text(_msg_get(message, "content"))
+    tool_calls = _serialize_tool_calls(_msg_get(message, "tool_calls"))
     if not text and not tool_calls:
         return None
     row: dict[str, Any] = {"role": "assistant", "content": text}
