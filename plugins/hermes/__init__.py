@@ -14,6 +14,7 @@ import getpass
 import hashlib
 import json
 import logging
+import math
 import re
 import threading
 import time
@@ -37,6 +38,8 @@ logger = logging.getLogger(__name__)
 
 APP_ID = "hermes"
 SCOPE_MAX = 128  # EverOS caps scope/session ids at 128 chars (422 above)
+FLUSH_TIMEOUT_S = 10.0
+MAX_FLUSH_TIMEOUT_S = 300.0
 RECALL_TIMEOUT_S = 5.0  # per-search cap; recall fail-opens past it
 
 # ── configuration ($HERMES_HOME/everos.json) ─────────────────────────────────
@@ -126,9 +129,22 @@ class Config:
         self.query_max_units: int = _int_or(
             values.get("query_max_units"), DEFAULTS["query_max_units"]
         )
+        self.flush_timeout_s = _flush_timeout(values.get("flush_timeout_s"))
         self.everos_dir: str | None = s("everos_dir")
         raw_cmd = s("start_cmd")
         self.start_cmd: list[str] | None = split_command(raw_cmd) if raw_cmd else None
+
+
+def _flush_timeout(raw: Any) -> float:
+    if isinstance(raw, bool) or not isinstance(raw, (str, int, float)):
+        return FLUSH_TIMEOUT_S
+    try:
+        seconds = float(raw)
+    except (TypeError, ValueError, OverflowError):
+        return FLUSH_TIMEOUT_S
+    if math.isfinite(seconds) and 0 < seconds <= MAX_FLUSH_TIMEOUT_S:
+        return seconds
+    return FLUSH_TIMEOUT_S
 
 
 def _os_user() -> str | None:
@@ -636,11 +652,10 @@ class EverosMemoryProvider(MemoryProvider):
         for ev in list(self._pending):
             ev.wait(timeout=max(0.0, deadline - time.monotonic()))
         try:
-            # Seals run host-synchronously (compaction/exit wait on us) — keep
-            # the worst-case stall short; turns are already buffered server-side.
+            # Seals run synchronously. A client timeout leaves the outcome unknown.
             client.flush(
                 {"session_id": sid, "app_id": APP_ID, "project_id": project},
-                timeout_s=10.0,
+                timeout_s=self._cfg.flush_timeout_s,
             )
             logger.info("[everos] flush session=%s reason=%s", sid[:8], reason)
         except Exception as err:
@@ -750,6 +765,11 @@ class EverosMemoryProvider(MemoryProvider):
                 "key": "query_max_units",
                 "description": "Weighted clip for the recall query (CJK char = 2 units)",
                 "default": str(DEFAULTS["query_max_units"]),
+            },
+            {
+                "key": "flush_timeout_s",
+                "description": "Seconds for /flush (positive, at most 300)",
+                "default": str(FLUSH_TIMEOUT_S),
             },
             {
                 "key": "everos_dir",
