@@ -46,6 +46,7 @@ import os
 import re
 import stat
 from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -1287,6 +1288,160 @@ async def test_restart_reconciles_downtime_deletion(
     versions = sorted(nodes["alice_ep_1"], key=lambda node: node["version"])
     assert [node["version"] for node in versions] == [1, 2]
     assert json.loads(versions[-1]["value"])["deleted"] is True
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
+@pytest.mark.parametrize("restart", [False, True], ids=["active", "restart"])
+async def test_unreadable_episode_directory_does_not_delete_tracked_entries(
+    tracker: MemTraceTracker, tmp_path: Path, restart: bool
+) -> None:
+    """An incomplete walk must not turn unreadable files into deletions."""
+    md_path = tmp_path / "users" / "alice" / "episodes" / "2026-01-01.md"
+    md_path.parent.mkdir(parents=True)
+    md_path.write_text(_EPISODE_MD, encoding="utf-8")
+    await tracker._sync_files()
+
+    active = MemTraceTracker() if restart else tracker
+    episode_dir = md_path.parent
+    original_mode = stat.S_IMODE(episode_dir.stat().st_mode)
+    episode_dir.chmod(0o300)
+    try:
+        with pytest.raises(PermissionError):
+            await active._sync_files()
+    finally:
+        episode_dir.chmod(original_mode)
+
+    key = ("default", "default", "alice", "sess_a")
+    versions = sorted(
+        _nodes_by_name(_load_export(active, key))["alice_ep_1"],
+        key=lambda node: node["version"],
+    )
+    assert [node["version"] for node in versions] == [1]
+    assert json.loads(versions[0]["value"]).get("deleted") is not True
+
+    await active._sync_files()
+    versions = sorted(
+        _nodes_by_name(_load_export(active, key))["alice_ep_1"],
+        key=lambda node: node["version"],
+    )
+    assert [node["version"] for node in versions] == [1]
+
+
+async def test_retry_after_incomplete_scan_records_other_changed_files(
+    tracker: MemTraceTracker,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failed scan rolls back observed file state before retrying."""
+    bob_path = tmp_path / "users" / "bob" / "episodes" / "2026-01-01.md"
+    bob_path.parent.mkdir(parents=True)
+    bob_md = _EPISODE_MD.replace("alice", "bob").replace("sess_a", "sess_b")
+    bob_path.write_text(bob_md, encoding="utf-8")
+    await tracker._sync_files()
+
+    bob_key = ("default", "default", "bob", "sess_b")
+    bob_path.write_text(
+        bob_md.replace("Alice went camping in July.", "Bob stayed home."),
+        encoding="utf-8",
+    )
+    bob_rel = str(bob_path.relative_to(tmp_path))
+    original_state = tracker._file_state[bob_rel]
+    module = importlib.import_module("everos.infra.memtrace.tracker")
+
+    def incomplete_scan(root: Path, _out_dir: Path) -> Iterator[Path]:
+        yield bob_path
+        raise PermissionError(13, "Permission denied", str(root))
+
+    with monkeypatch.context() as m:
+        m.setattr(module, "_iter_memory_markdown", incomplete_scan)
+        with pytest.raises(PermissionError):
+            await tracker._sync_files()
+
+    assert tracker._file_state[bob_rel] == original_state
+
+    await tracker._sync_files()
+    versions = sorted(
+        _nodes_by_name(_load_export(tracker, bob_key))["bob_ep_1"],
+        key=lambda node: node["version"],
+    )
+    assert [node["version"] for node in versions] == [1, 2]
+    assert "Bob stayed home." in json.loads(versions[-1]["value"])["content"]
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="POSIX non-root permission check",
+)
+async def test_startup_retry_preserves_watcher_processed_entries(
+    tracker: MemTraceTracker, tmp_path: Path
+) -> None:
+    """Watcher scans during startup backoff must stay live after reconciliation."""
+    alice_dir = tmp_path / "users" / "alice" / "episodes"
+    alice_dir.mkdir(parents=True)
+    bob_path = tmp_path / "users" / "bob" / "episodes" / "2026-01-01.md"
+    bob_path.parent.mkdir(parents=True)
+    bob_md = _EPISODE_MD.replace("alice", "bob").replace("sess_a", "sess_b")
+    bob_path.write_text(bob_md, encoding="utf-8")
+    await tracker._sync_files()
+
+    bob_key = ("default", "default", "bob", "sess_b")
+    bob_rel = str(bob_path.relative_to(tmp_path))
+    restarted = MemTraceTracker()
+    original_mode = stat.S_IMODE(alice_dir.stat().st_mode)
+    alice_dir.chmod(0o300)
+    try:
+        with pytest.raises(PermissionError):
+            await restarted._sync_files()
+    finally:
+        alice_dir.chmod(original_mode)
+
+    bob_path.write_text(
+        bob_md.replace("Alice went camping in July.", "Bob stayed home."),
+        encoding="utf-8",
+    )
+    await restarted._sync_files(paths={bob_rel})
+    versions = sorted(
+        _nodes_by_name(_load_export(restarted, bob_key))["bob_ep_1"],
+        key=lambda node: node["version"],
+    )
+    assert [node["version"] for node in versions] == [1, 2]
+    assert "Bob stayed home." in json.loads(versions[-1]["value"])["content"]
+
+    await restarted._sync_files()
+    versions = sorted(
+        _nodes_by_name(_load_export(restarted, bob_key))["bob_ep_1"],
+        key=lambda node: node["version"],
+    )
+    assert [node["version"] for node in versions] == [1, 2]
+    assert "Bob stayed home." in json.loads(versions[-1]["value"])["content"]
+
+
+@pytest.mark.parametrize(
+    ("case_insensitive", "expected"),
+    [(False, ["lower.md"]), (True, ["UPPER.MD", "lower.md"])],
+    ids=["posix", "windows"],
+)
+def test_markdown_scan_preserves_platform_extension_case(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    case_insensitive: bool,
+    expected: list[str],
+) -> None:
+    """The strict walk keeps Path.glob's platform-aware ``*.md`` matching."""
+    module = importlib.import_module("everos.infra.memtrace.tracker")
+    root = tmp_path / "memory"
+    root.mkdir()
+    for name in ("lower.md", "UPPER.MD"):
+        (root / name).write_text(_EPISODE_MD, encoding="utf-8")
+    monkeypatch.setattr(module, "_MARKDOWN_SUFFIX_CASE_INSENSITIVE", case_insensitive)
+
+    found = sorted(
+        path.name for path in module._iter_memory_markdown(root, tmp_path / "out")
+    )
+    assert found == expected
 
 
 async def test_concurrent_search_requests_share_one_graph(

@@ -166,7 +166,7 @@ import os
 import re
 import stat
 import uuid
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from functools import partial
@@ -218,6 +218,54 @@ except ImportError:  # pragma: no cover - exercised only without smartcomment
 
 # Directories that never hold memory markdown (indexes / staging / exports).
 _SKIP_DIR_NAMES = {".index", ".tmp", "memtrace"}
+_MARKDOWN_SUFFIX_CASE_INSENSITIVE = os.name == "nt"
+
+
+def _is_markdown_name(name: str) -> bool:
+    """Match ``*.md`` using the platform's case rules, as ``Path.glob`` did."""
+    candidate = name.lower() if _MARKDOWN_SUFFIX_CASE_INSENSITIVE else name
+    return candidate.endswith(".md")
+
+
+def _iter_memory_markdown(root: Path, out_dir: Path) -> Iterator[Path]:
+    """Yield ``*.md`` under root, propagating enumeration/stat errors.
+
+    ``Path.rglob`` silently skips an unreadable directory.  That makes a
+    previously tracked file disappear from ``seen``, so the diff classifies
+    it as a deletion and applies a deletion version to the trace graph while
+    the Markdown file is still there.  Only a directory that vanished is
+    skipped; permission and I/O errors reach the caller and retry the diff.
+    """
+
+    def walk(directory: Path) -> Iterator[Path]:
+        try:
+            with os.scandir(directory) as entries:
+                found = list(entries)
+        except FileNotFoundError:
+            return
+        for entry in found:
+            if entry.name in _SKIP_DIR_NAMES:
+                continue
+            try:
+                is_dir = entry.is_dir(follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            if is_dir:
+                child = Path(entry.path)
+                if child == out_dir or child.is_relative_to(out_dir):
+                    continue
+                yield from walk(child)
+                continue
+            if not _is_markdown_name(entry.name):
+                continue
+            try:
+                if entry.is_file(follow_symlinks=True):
+                    yield Path(entry.path)
+            except FileNotFoundError:
+                continue
+
+    yield from walk(root)
+
 
 # Per-session cap on the tracked message index; the oldest identities (and
 # their snapshots / binding state) are dropped when a session outgrows it.
@@ -2936,7 +2984,10 @@ class MemTraceTracker:
             )
             try:
                 if paths is None:
-                    changed, deleted = await asyncio.to_thread(self._scan)
+                    changed, deleted = await asyncio.to_thread(
+                        self._scan,
+                        reparse_all=not self._first_scan_done,
+                    )
                 else:
                     changed, deleted = await asyncio.to_thread(self._scan, paths)
                 present: set[ScopedIdentity] = set()
@@ -2968,9 +3019,17 @@ class MemTraceTracker:
                 raise
 
     def _scan(
-        self, paths: set[str] | None = None
+        self,
+        paths: set[str] | None = None,
+        *,
+        reparse_all: bool = False,
     ) -> tuple[list[MemoryFileSnapshot], list[str]]:
         """Scan the memory root (runs in a worker thread).
+
+        Path-specific scans can update ``_file_state`` before the first full
+        post-start scan succeeds. ``reparse_all`` reparses those cached files
+        for that full scan so restart reconciliation sees every live entry
+        rather than mistaking a watcher-applied entry for a downtime deletion.
 
         Returns:
             `tuple[list[MemoryFileSnapshot], list[str]]`:
@@ -2980,7 +3039,7 @@ class MemTraceTracker:
         changed: list[MemoryFileSnapshot] = []
         seen: set[str] = set()
         candidates = (
-            self._root.rglob("*.md")
+            _iter_memory_markdown(self._root, self._out_dir)
             if paths is None
             else (self._root / path for path in paths)
         )
@@ -2997,7 +3056,7 @@ class MemTraceTracker:
                 continue
             seen.add(rel)
             state = (stat.st_mtime_ns, stat.st_size)
-            if self._file_state.get(rel) == state:
+            if not reparse_all and self._file_state.get(rel) == state:
                 continue
             try:
                 snapshot = parse_memory_file(path, relative_to=self._root)
