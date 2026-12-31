@@ -760,6 +760,10 @@ Retention is applied when a scope writes and, at startup, to every existing
 scope, so an idle scope's old files do not accumulate forever.
 
 A failed log write is reported at error level and **never fails `/add`**.
+With `enabled = false`, `GET /health` still carries the `input_log` block and
+reports `healthy = true`, `failures = 0` and no reasons; that means no write
+was attempted, not that the audit log is active. `input_log` is absent only
+when no writer is wired into the service.
 On POSIX, `.input_log/` is created `0700` and each `*.jsonl` file `0600`
 (an existing file is tightened on the next write).
 

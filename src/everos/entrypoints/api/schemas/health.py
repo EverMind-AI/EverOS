@@ -118,6 +118,14 @@ class ResumeHealthBlock(BaseModel):
     last_error: str | None
 
 
+class InputLogHealthBlock(BaseModel):
+    healthy: bool
+    failures: int
+    last_failure_at: str | None
+    last_request_id: str | None
+    reasons: list[str]
+
+
 class HealthResponse(BaseModel):
     """Response schema for ``GET /health``.
 
@@ -144,3 +152,4 @@ class HealthResponse(BaseModel):
     """Present while the started application runs the memorize queue."""
     resume: ResumeHealthBlock | None = None
     """Latest startup resume result; ``None`` before the service starts."""
+    input_log: InputLogHealthBlock | None = None
