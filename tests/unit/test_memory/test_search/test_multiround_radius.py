@@ -164,7 +164,8 @@ async def test_multiround_empty_seed_after_radius_skips_decider(
     )
     llm = FakeLLMClient(responses=['{"core": [], "next_queries": []}'])
 
-    response = await _manager(storage, llm, tmp_path / "empty.jsonl").search(
+    trace_path = tmp_path / "empty.jsonl"
+    response = await _manager(storage, llm, trace_path).search(
         SearchRequest(
             user_id="alice",
             query="seed",
@@ -176,3 +177,9 @@ async def test_multiround_empty_seed_after_radius_skips_decider(
 
     assert response.data.episodes == []
     assert llm.call_count == 0
+
+    final = json.loads(trace_path.read_text(encoding="utf-8"))
+    assert final["round_idx"] is None
+    assert "core_indices" not in final
+    assert (final["owner_id"], final["question"]) == ("alice", "seed")
+    assert final["injected"] == []

@@ -566,6 +566,9 @@ async def test_trace_records_every_schema_field(
     assert per_round[0]["round_kind"] == "seed"
     assert per_round[1]["round_kind"] == "subquery"
     assert per_round[0]["core_source_subquery"] == ["original question"]
+    assert per_round[0]["core_carried_in"] == []
+    assert [c["id"] for c in per_round[1]["core_carried_in"]] == ["alice__a"]
+    assert [c["id"] for c in per_round[1]["core_added"]] == ["alice__z"]
 
     fin = final[0]
     assert set(fin) >= _FINAL

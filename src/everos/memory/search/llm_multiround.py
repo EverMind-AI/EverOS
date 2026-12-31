@@ -622,7 +622,6 @@ async def _search_episodes_subq(
     # per-sub-query rrf(sparse, dense)[:topk].
     decide = decider or LLMRoundDecider(llm, tuning_source=tuning_source)
 
-    core_by_id: dict[str, Candidate] = {}  # accumulated core (best-score candidate)
     core_ids: set[str] = set()
     core_order: list[str] = []  # core insertion order (drives core-first)
     core_source: dict[str, str] = {}  # id -> sub-query that first cored it (#4)
@@ -712,7 +711,7 @@ async def _search_episodes_subq(
                 }
             )
         if round_idx == 0 and not any(b for _, b in blocks):
-            return []  # empty seed — nothing to rank or decide over
+            break  # Skip the decider but still trace the empty final injection.
 
         # Render the blocked decider view + CORE-SO-FAR (global index across blocks).
         rendered, global_cands, index_meta = _render_blocks(
@@ -737,7 +736,6 @@ async def _search_episodes_subq(
                 continue
             core_ids.add(cid)
             core_order.append(cid)
-            core_by_id[cid] = cand_by_id.get(cid, global_cands[gi])
             core_source[cid] = str(index_meta[gi]["sub_query"])
             core_added.append(
                 {
@@ -769,7 +767,7 @@ async def _search_episodes_subq(
                             "subject": str(cand_by_id[cid].metadata.get("subject", "")),
                             "summary": str(cand_by_id[cid].metadata.get("summary", "")),
                         }
-                        for cid in core_order
+                        for cid in core_order[:n_before]
                         if cid in cand_by_id
                     ],
                     block_meta=block_meta,
@@ -801,8 +799,6 @@ async def _search_episodes_subq(
             break
         cur_queries = decision.queries  # else continue; (3) the loop caps rounds
 
-    if not cand_by_id and not core_by_id:
-        return []
     return _finalize_injection(
         owner_id=owner_id,
         question=query,
