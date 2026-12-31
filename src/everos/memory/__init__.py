@@ -22,6 +22,7 @@ business logic (extract / search / reflection / custom_instructions).
 from ._partition_locks import user_cluster_lock as user_cluster_lock
 from .device import DEVICE_OWNER_SEPARATOR as DEVICE_OWNER_SEPARATOR
 from .device import MAX_OWNER_ID_LENGTH as MAX_OWNER_ID_LENGTH
+from .device import SENDER_NAME_FALLBACK_KEY as SENDER_NAME_FALLBACK_KEY
 from .device import DeviceBatch as DeviceBatch
 from .device import DeviceLine as DeviceLine
 from .device import project_device_batch as project_device_batch
@@ -37,6 +38,7 @@ from .models import ToolCall as ToolCall
 __all__ = [
     "DEVICE_OWNER_SEPARATOR",
     "MAX_OWNER_ID_LENGTH",
+    "SENDER_NAME_FALLBACK_KEY",
     "AgentCase",
     "AtomicFact",
     "CanonicalMessage",

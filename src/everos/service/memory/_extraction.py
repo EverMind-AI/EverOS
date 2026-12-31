@@ -57,6 +57,10 @@ class ExtractionSupervisor:
         """
         return {m for m in memcell_ids if m in self._running or m in self._succeeded}
 
+    def running(self, memcell_ids: Collection[str]) -> bool:
+        """Whether an extraction still holds any of these cells."""
+        return any(m in self._running for m in memcell_ids)
+
     def supervise[T](
         self,
         coro: Coroutine[Any, Any, T],

@@ -19,6 +19,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
+import pytest
 
 from everos.core.errors import (
     DeletionIncompleteError,
@@ -28,6 +29,7 @@ from everos.core.errors import (
 )
 from everos.entrypoints.api.app import create_app
 from everos.infra.persistence.sqlite import SqliteMemorizeInboxStore
+from everos.memory.extract.ingest import process
 from everos.memory.get import (
     GetData,
     GetEpisodeItem,
@@ -52,7 +54,12 @@ from everos.service import (
     SearchHit,
     SearchKnowledgeResult,
 )
-from tests.fakes import make_application, make_storage
+from tests.fakes import (
+    InMemorySenderNameStore,
+    make_application,
+    make_storage,
+    unused_raw_file_builder,
+)
 
 
 def _client_for(
@@ -366,7 +373,7 @@ async def test_mcp_header_pinning_random_fence_and_secret_guard() -> None:
         assert bad_bool.json()["result"]["isError"] is True
         assert "boolean" in bad_bool.json()["result"]["content"][0]["text"]
 
-        # Valid add_memory stores with sender_name + defer_extraction=True and flushes.
+        # Valid add_memory supplies fallback names, defers extraction and flushes.
         added = await client.post(
             "/mcp",
             headers={"X-EverOS-User-Id": "alice", "Mcp-Session-Id": "mcp-s1"},
@@ -386,10 +393,31 @@ async def test_mcp_header_pinning_random_fence_and_secret_guard() -> None:
         assert not added.json()["result"].get("isError")
         assert "mcp-s1" in added.json()["result"]["content"][0]["text"]
         assert application.memory.calls[0][2] is True  # defer_extraction=True
-        stored_msgs = application.memory.calls[0][0]["messages"]
+        # Assert the names that reach the conversation, after name resolution.
+        payload = application.memory.calls[0][0]
+        store = InMemorySenderNameStore()
+        ingested = await process(
+            payload,
+            sender_names=store,
+            multimodal_llm=None,
+            raw_file_builder=unused_raw_file_builder,
+        )
+        stored_msgs = [m.model_dump() for m in ingested.messages]
         assert stored_msgs[0]["sender_name"] == "User"
         assert stored_msgs[1]["sender_name"] == "Assistant"
         assert stored_msgs[1]["sender_id"] == "assistant-alice"
+        assert store.names == {}
+
+        names = {"alice": "Alice", "assistant-alice": "Clover"}
+        await store.upsert_many("default", "default", names)
+        named = await process(
+            payload,
+            sender_names=store,
+            multimodal_llm=None,
+            raw_file_builder=unused_raw_file_builder,
+        )
+        assert [m.sender_name for m in named.messages] == ["Alice", "Clover"]
+        assert await store.get_many("default", "default", set(names)) == names
 
 
 async def test_mcp_profile_list_delete_agent_and_knowledge_tools() -> None:
@@ -713,6 +741,7 @@ async def test_mcp_add_memory_queued_flush_uses_unique_sqlite_request_ids(
             add_req_id = application.memory.add.await_args.kwargs["request_id"]
             flush_req_id = application.memory.flush.await_args.kwargs["request_id"]
             assert add_req_id != flush_req_id
+            assert add_req_id in text and flush_req_id in text
     finally:
         await storage.aclose()
 
@@ -842,3 +871,121 @@ async def test_mcp_add_memory_flush_edge_cases_and_exception_boundaries() -> Non
         assert boom.json()["id"] == 45
         assert boom.json()["error"]["code"] == -32603
         assert "internal secret boom" not in boom.json()["error"]["message"]
+
+
+async def _call_tool(client: httpx.AsyncClient, name: str, **args: object) -> dict:
+    response = await client.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": name, "arguments": args},
+        },
+    )
+    assert response.status_code == 200
+    return response.json()["result"]
+
+
+async def test_mcp_unexpected_flush_failure_keeps_partial_result() -> None:
+    application = make_application()
+    application.memory.flush = AsyncMock(side_effect=TimeoutError("private detail"))
+    client, _ = _client_for(application)
+    async with client:
+        result = await _call_tool(
+            client, "add_memory", session_id="trip", user_message="note"
+        )
+    assert result["isError"] is True
+    text = result["content"][0]["text"]
+    assert "trip" in text and "flush failed" in text and "Do not resubmit" in text
+    assert "private detail" not in text
+
+
+async def test_mcp_queued_add_preserves_task_on_failed_flush() -> None:
+    application = make_application()
+    application.memory.add = AsyncMock(return_value=Queued(message_count=1, pending=1))
+    application.memory.flush = AsyncMock(side_effect=QueueSaturatedError("full"))
+    client, _ = _client_for(application)
+    async with client:
+        result = await _call_tool(
+            client,
+            "add_memory",
+            session_id="trip",
+            user_message="note",
+            async_mode=True,
+        )
+    assert result["isError"] is True
+    text = result["content"][0]["text"]
+    assert "Queued" in text and "Stored" not in text
+    assert application.memory.add.await_args.kwargs["request_id"] in text
+    assert "trip" in text and "flush failed" in text and "Do not resubmit" in text
+
+
+@pytest.mark.parametrize(
+    ("add_queued", "flush_queued"), [(True, None), (True, False), (False, True)]
+)
+async def test_mcp_reports_only_the_tasks_actually_queued(
+    add_queued: bool, flush_queued: bool | None
+) -> None:
+    application = make_application()
+    application.memory.add = AsyncMock(
+        return_value=Queued(message_count=1, pending=1)
+        if add_queued
+        else MemorizeResult(message_count=1, status="accumulated")
+    )
+    application.memory.flush = AsyncMock(
+        return_value=Queued(message_count=0, pending=1)
+        if flush_queued
+        else FlushResult(status="no_extraction")
+    )
+    client, _ = _client_for(application)
+    async with client:
+        result = await _call_tool(
+            client, "add_memory", user_message="note", flush=flush_queued is not None
+        )
+    assert not result.get("isError")
+    text = result["content"][0]["text"]
+    assert (
+        application.memory.add.await_args.kwargs["request_id"] in text
+    ) == add_queued
+    if flush_queued is None:
+        application.memory.flush.assert_not_awaited()
+    else:
+        assert (
+            application.memory.flush.await_args.kwargs["request_id"] in text
+        ) == flush_queued
+        if not flush_queued:
+            assert "no_extraction" in text
+    assert ("Stored" in text) != add_queued
+
+
+async def test_mcp_implicit_conversation_follows_user_on_shared_transport() -> None:
+    application = make_application()
+    application.memory.delete.return_value = SimpleNamespace(count=1)
+    client, _ = _client_for(application)
+    async with client:
+        client.headers["X-EverOS-User-Id"] = "alice"
+        init = await client.post(
+            "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "initialize"}
+        )
+        issued = init.headers["Mcp-Session-Id"]
+        client.headers["Mcp-Session-Id"] = issued
+        await _call_tool(client, "add_memory", user_message="first", flush=False)
+        assert application.memory.calls[0][0]["session_id"] == issued
+        del client.headers["X-EverOS-User-Id"]
+        result = await _call_tool(
+            client, "add_memory", user_message="second", user_id="bob"
+        )
+        bob = application.memory.calls[1][0]["session_id"]
+        assert bob != issued and f"session_id={bob}" in result["content"][0]["text"]
+        client.headers["X-EverOS-User-Id"] = "bob"
+        deleted = await _call_tool(client, "delete_session")
+        assert application.memory.delete.await_args.kwargs["session_id"] == bob
+        assert "Raw messages" in deleted["content"][0]["text"]
+        await _call_tool(
+            client, "add_memory", user_message="shared", session_id="meeting"
+        )
+        assert [row[0]["session_id"] for row in application.memory.calls[-2:]] == [
+            "meeting",
+            "meeting",
+        ]

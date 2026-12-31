@@ -20,8 +20,9 @@ class EverOSClientError(RuntimeError):
         code: Structured EverOS error code when present in the JSON body,
             or ``"TIMEOUT"`` / ``"TRANSPORT_ERROR"`` for transport failures.
         detail: Raw error body or sanitized transport reason.
-        session_id: Session identifier when a partial failure occurred after
-            messages were already saved (e.g., follow-up flush failed).
+        session_id: Session identifier when the server accepted the add but
+            the follow-up flush failed.
+        add_result: Receipt for that add, including its status and request ID.
     """
 
     def __init__(
@@ -32,12 +33,14 @@ class EverOSClientError(RuntimeError):
         code: str | None = None,
         detail: Any = None,
         session_id: str | None = None,
+        add_result: AddResult | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.detail = detail
         self.session_id = session_id
+        self.add_result = add_result
 
 
 @dataclasses.dataclass(frozen=True)

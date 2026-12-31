@@ -100,6 +100,11 @@ does this by itself); to rebuild the whole index from markdown (recovery
 from drift / corruption, and once after upgrading a Milvus root to 1.4.2)
 run `everos cascade rebuild`.
 
+When `everos add` reports `Queued`, check `GET /api/v2/tasks/{id}` for each
+reported task ID. The add and a requested `--flush` can finish separately.
+If the flush fails after the add was accepted, keep the session ID and check
+the add before retrying the flush with the SDK or HTTP API.
+
 ## Portable memory export and restore (`export` / `verify` / `import`)
 
 Because Markdown is EverOS's single source of truth, a memory root can be moved

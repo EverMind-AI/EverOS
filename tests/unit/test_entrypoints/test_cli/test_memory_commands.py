@@ -292,3 +292,48 @@ def test_cli_status_reports_local_root_http_errors_and_redacts_url(
     assert res_err.exit_code == 0
     assert "HTTP 403" in res_err.output
     assert "not reachable" not in res_err.output
+
+
+def test_cli_queued_add_and_flush_report_tasks_not_completion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        add = request.url.path.endswith("/add")
+        return httpx.Response(
+            202,
+            json={
+                "request_id": "job-add" if add else "job-flush",
+                "data": {
+                    "status": "queued",
+                    "message_count": int(add),
+                    "pending": 1 if add else 2,
+                },
+            },
+        )
+
+    _patch_client(monkeypatch, handler)
+    res = CliRunner().invoke(root_app, ["add", "note", "--async", "--flush"])
+    assert res.exit_code == 0
+    assert "Queued" in res.output and "Saved" not in res.output
+    assert "job-add" in res.output and "job-flush" in res.output
+
+
+def test_cli_connection_lost_during_flush_reports_saved_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/add"):
+            return httpx.Response(
+                200,
+                json={
+                    "request_id": "request-1",
+                    "data": {"status": "accumulated", "message_count": 1},
+                },
+            )
+        raise httpx.ConnectError("refused", request=request)
+
+    _patch_client(monkeypatch, handler)
+    res = CliRunner().invoke(root_app, ["add", "note", "--flush", "--session", "trip"])
+    assert res.exit_code == 1
+    assert "trip" in res.output and "flush failed" in res.output
+    assert "refused" in res.output
