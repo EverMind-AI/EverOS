@@ -42,7 +42,11 @@ from ._writers import (
     BaseDailyWriter,
     EpisodeWriter,
 )
-from .stores import owner_lock
+from .stores import (
+    clear_owner_recovery_pending,
+    mark_owner_recovery_pending,
+    owner_lock,
+)
 
 logger = get_logger(__name__)
 
@@ -93,6 +97,8 @@ class MarkdownOwnerDirStore:
                 return OwnerDirDeletion(refs={}, count=0)
             LOCKS.bump_delete_count(key)
             self._emptying.update(moved)
+            if not self._has_unidentified_moved_owner():
+                clear_owner_recovery_pending(self._root, scope)
         return await self._empty(scope, moved)
 
     async def _move(self, scope: Scope, owner_dir: Path, trash: Path) -> None:
@@ -112,15 +118,75 @@ class MarkdownOwnerDirStore:
         )
         secure_file(trash / _MANIFEST)
         await anyio.Path(owner_dir).rename(trash / MOVED_DIR)
-        secure_dir(trash / MOVED_DIR)
+        try:
+            secure_dir(trash / MOVED_DIR)
+        except BaseException as exc:
+            await self._recover_failed_counter_restore(scope, owner_dir, trash, exc)
+            raise
         await afailpoint("delete_owner.after_rename")
         try:
             await self._keep_today_counters(scope, trash / MOVED_DIR)
-        except FileNotFoundError:
-            if await anyio.Path(trash).exists():
-                raise
-            return  # a purge of the scope took the trash, counters restored
+        except FileNotFoundError as exc:
+            if not await anyio.Path(trash).exists():
+                return  # a purge of the scope took the trash, counters restored
+            await self._recover_failed_counter_restore(scope, owner_dir, trash, exc)
+            raise
+        except BaseException as exc:
+            await self._recover_failed_counter_restore(scope, owner_dir, trash, exc)
+            raise
         await afailpoint("delete_owner.after_restore")
+
+    async def _recover_failed_counter_restore(
+        self,
+        scope: Scope,
+        owner_dir: Path,
+        trash: Path,
+        failure: BaseException,
+    ) -> None:
+        """Roll back under a shield, or leave the owner blocked for recovery.
+
+        A cancelled task or a failing rollback must not release the owner lock
+        with its deleted-ID counters missing. If rollback cannot complete,
+        daily-log writes for this owner are refused until every outstanding
+        trash copy restores its counters under the owner lock.
+        """
+        with anyio.CancelScope(shield=True):
+            try:
+                await self._rollback_move_after_failed_counters(owner_dir, trash)
+            except BaseException as rollback_error:
+                mark_owner_recovery_pending(self._root, scope)
+                if isinstance(failure, anyio.get_cancelled_exc_class()):
+                    raise failure from rollback_error
+                raise DeletionIncompleteError(
+                    "owner deletion could not restore today's counters; "
+                    "the trash is preserved for recovery"
+                ) from rollback_error
+            if not self._has_unidentified_moved_owner():
+                clear_owner_recovery_pending(self._root, scope)
+
+    async def _rollback_move_after_failed_counters(
+        self, owner_dir: Path, trash: Path
+    ) -> None:
+        """Put the moved owner back only when the live directory is still absent.
+
+        Any re-created live owner directory may contain our partial counter
+        files or an intervening external edit; bytes written by us cannot be
+        distinguished safely after the fact. Preserve both sides and let the
+        caller mark pending recovery instead of deleting data.
+        """
+        if await anyio.Path(owner_dir).exists():
+            raise DeletionIncompleteError(
+                "owner directory appeared during rollback; preserving both copies"
+            )
+        await anyio.Path(trash / MOVED_DIR).rename(owner_dir)
+        try:
+            await anyio.to_thread.run_sync(shutil.rmtree, trash)
+        except OSError as exc:
+            logger.warning(
+                "owner_delete_rollback_trash_cleanup_failed",
+                trash=trash.name,
+                error=repr(exc)[:200],
+            )
 
     async def _empty(self, scope: Scope, moved: Sequence[Path]) -> OwnerDirDeletion:
         """Inventory the trash folders, then remove them."""
@@ -200,14 +266,35 @@ class MarkdownOwnerDirStore:
             found.append((trash, scope if owner_moved else None))
         return found
 
+    def _has_unidentified_moved_owner(self) -> bool:
+        """Whether a trash folder holds a moved owner no manifest can attribute.
+
+        Such a folder may hold this owner's missing counters. Clearing the
+        pending guard before it is identified would let a later write reuse
+        an ID that is still waiting to be restored.
+        """
+        return any(
+            scope is None and self._owner_moved(trash)
+            for trash, scope in self._trash_folders()
+        )
+
     async def sweep_trash(self, *, skip: Callable[[Scope], bool] | None = None) -> int:
         finished = 0
-        for trash, scope in self._trash_folders(strict=True):
+        folders = self._trash_folders(strict=True)
+        outstanding: dict[Scope, int] = {}
+        for _, scope in folders:
+            if scope is not None:
+                outstanding[scope] = outstanding.get(scope, 0) + 1
+        for trash, scope in folders:
             if scope is not None and skip is not None and skip(scope):
                 continue  # a running purge owns this one (it restores, then removes)
             if scope is not None:
                 async with LOCKS.hold("owner", owner_lock(scope)):
                     await self._keep_today_counters(scope, trash / MOVED_DIR)
+                    remaining = outstanding[scope] - 1
+                    outstanding[scope] = remaining
+                    if remaining == 0:
+                        clear_owner_recovery_pending(self._root, scope)
             try:
                 await anyio.to_thread.run_sync(shutil.rmtree, trash)
             except OSError as exc:

@@ -26,6 +26,7 @@ import yaml
 from everalgo.user_memory import OutputLanguage
 from pydantic import ValidationError
 
+from everos.core.errors import DeletionIncompleteError
 from everos.core.locks import LOCKS, owner_key
 from everos.core.observability.logging import get_logger
 from everos.core.utils.datetime import (
@@ -74,6 +75,36 @@ def owner_lock(scope: Scope) -> str:
     return owner_key(scope.app_id, scope.project_id, scope.owner_type, scope.owner_id)
 
 
+_OWNER_RECOVERY_PENDING: set[tuple[str, str, str, str, str]] = set()
+"""Owners whose failed delete could not restore today's counters yet."""
+
+
+def _owner_recovery_key(
+    root: MemoryRoot, scope: Scope
+) -> tuple[str, str, str, str, str]:
+    return (
+        str(root.root),
+        scope.app_id,
+        scope.project_id,
+        scope.owner_type,
+        scope.owner_id,
+    )
+
+
+def owner_recovery_pending(root: MemoryRoot, scope: Scope) -> bool:
+    """Whether writes for this owner must wait for delete recovery."""
+    return _owner_recovery_key(root, scope) in _OWNER_RECOVERY_PENDING
+
+
+def mark_owner_recovery_pending(root: MemoryRoot, scope: Scope) -> None:
+    """Block daily-log writes until a pending owner-delete recovery succeeds."""
+    _OWNER_RECOVERY_PENDING.add(_owner_recovery_key(root, scope))
+
+
+def clear_owner_recovery_pending(root: MemoryRoot, scope: Scope) -> None:
+    _OWNER_RECOVERY_PENDING.discard(_owner_recovery_key(root, scope))
+
+
 class _DailyLogStore[T]:
     """Append / deprecate for one daily-log kind.
 
@@ -110,6 +141,10 @@ class _DailyLogStore[T]:
         if not items:
             return []
         async with LOCKS.hold("owner", owner_lock(scope)):
+            if owner_recovery_pending(self._root, scope):
+                raise DeletionIncompleteError(
+                    "owner deletion recovery is pending; retry the deletion"
+                )
             if not await self._sources_alive(scope, only_if, len(items)):
                 return []
             eids = await self._writer.append_entries(
@@ -132,6 +167,10 @@ class _DailyLogStore[T]:
         for md_path, entry_id in entries:
             by_file[md_path][entry_id] = replaced_by
         async with LOCKS.hold("owner", owner_lock(scope)):
+            if owner_recovery_pending(self._root, scope):
+                raise DeletionIncompleteError(
+                    "owner deletion recovery is pending; retry the deletion"
+                )
             if not await self._sources_alive(scope, only_if, len(entries)):
                 return False
             for md_path, replaced in by_file.items():
