@@ -160,7 +160,7 @@ class MemorizeQueueWorker:
         )
         self._wake.set()
         if self._task is not None and self._task.done():
-            await self.ensure_running()  # a dead loop heals on the next use
+            self._restart(self._task)
         logger.info(
             "memorize_queue_enqueued",
             row_id=row.id,
@@ -176,17 +176,25 @@ class MemorizeQueueWorker:
         """Recover ``processing`` rows, purge expired ones, launch the loop."""
         if self._task is not None:
             return
-        await recover_processing(self._inbox, max_replays=self._cfg.max_replays)
-        await self._sweep()
+        await self._recover()
         self._stopping = False
-        self._wake.set()  # deliver whatever survived the restart right away
-        self._task = asyncio.create_task(self._run(), name="memorize-queue-worker")
-        self._task.add_done_callback(self._on_loop_done)
+        self._launch(restart=False)
         logger.info(
             "memorize_queue_started",
             accepting=self.accepting,
             max_concurrency=self._cfg.max_concurrency,
         )
+
+    async def _recover(self) -> None:
+        await recover_processing(self._inbox, max_replays=self._cfg.max_replays)
+        await self._sweep()
+
+    def _launch(self, *, restart: bool) -> None:
+        self._wake.set()  # deliver whatever survived the restart right away
+        self._task = asyncio.create_task(
+            self._run(restart=restart), name="memorize-queue-worker"
+        )
+        self._task.add_done_callback(self._on_loop_done)
 
     async def stop(self) -> None:
         """Finish the rows in flight (bounded), then exit the loop.
@@ -200,6 +208,10 @@ class MemorizeQueueWorker:
             return
         self._stopping = True
         self._wake.set()
+        if self._task.done():
+            await self._abandon_in_flight()
+            self._task = None
+            return
         try:
             async with asyncio.timeout(self._stop_grace):
                 await self._task
@@ -219,41 +231,26 @@ class MemorizeQueueWorker:
         A cancellation that did not come from ``stop()`` (some embedding
         code cancelling tasks wholesale) counts as the loop dying too.
         """
+        error = "cancelled" if task.cancelled() else repr(task.exception())
         if self._stopping or task is not self._task:
             return
         self._last_loop_error_at = get_utc_now()
         logger.error(
             "memorize_queue_loop_died",
-            error="cancelled" if task.cancelled() else repr(task.exception()),
+            error=error,
             restarts=self._loop_restarts,
         )
-        asyncio.get_running_loop().create_task(
-            self._restart_later(), name="memorize-queue-restart"
-        )
-
-    async def _restart_later(self) -> None:
         # Back off, so a loop that dies at once cannot restart in a hot loop.
-        await asyncio.sleep(min(2.0**self._loop_restarts, 60.0))
-        await self.ensure_running()
+        delay = min(2 ** min(self._loop_restarts, 6), 60)
+        asyncio.get_running_loop().call_later(delay, self._restart, task)
 
-    async def ensure_running(self) -> bool:
-        """Relaunch the loop if it died; ``True`` when it is running after.
-
-        ``False`` while stopping, and for a worker that was never started
-        (the lifespan owns the first start). Called from ``enqueue``, so the
-        queue heals on its next use even before the restart scheduled by the
-        loop's own exit has run.
-        """
-        if self._stopping or self._task is None:
-            return False
-        if not self._task.done():
-            return True
+    def _restart(self, task: asyncio.Task[None]) -> None:
+        """Only the first of the next enqueue and the timer replaces this loop."""
+        if self._stopping or task is not self._task:
+            return
         self._loop_restarts += 1
-        await self._abandon_in_flight()
-        self._task = None
         logger.warning("memorize_queue_loop_restarting", restarts=self._loop_restarts)
-        await self.start()
-        return True
+        self._launch(restart=True)
 
     async def _abandon_in_flight(self) -> None:
         """Cancel the rows in flight; the next ``start()`` requeues them."""
@@ -353,7 +350,17 @@ class MemorizeQueueWorker:
 
     # ── consumer side ──────────────────────────────────────────────────────
 
-    async def _run(self) -> None:
+    async def _run(self, *, restart: bool) -> None:
+        if restart:
+            # Recovery can fail too. Keep it under the loop's own supervision.
+            await self._abandon_in_flight()
+            try:
+                await self._recover()
+            except Exception:
+                if not self._stopping:
+                    raise
+                logger.exception("memorize_queue_recovery_failed_during_stop")
+                return
         while not self._stopping:
             # The enqueue wake is the main path; the timeout is the fallback
             # sweep that also catches rows left behind by a missed wake.
