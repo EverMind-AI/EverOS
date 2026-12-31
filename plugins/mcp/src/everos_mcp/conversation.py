@@ -251,10 +251,13 @@ class ConversationRegistry:
                 del self._items[k]
 
     async def aclose(self, drain_timeout: float = 30) -> None:
-        pending = [c.drain(drain_timeout) for c in self._items.values() if c.busy]
-        if pending:
-            await asyncio.gather(*pending)
-        await self._http.aclose()
+        if self._http.is_closed:
+            return
+        try:
+            if pending := [c.drain(drain_timeout) for c in self._items.values() if c.busy]:
+                await asyncio.gather(*pending)
+        finally:
+            await self._http.aclose()
 
     def __len__(self) -> int:
         return len(self._items)

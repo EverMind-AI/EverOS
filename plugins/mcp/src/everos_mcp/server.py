@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -910,13 +912,36 @@ async def _serve_http(host: str, port: int, allowed_hosts: str) -> None:
         f" -> {registry.base_url}",
         file=sys.stderr,
     )
-    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="info"))
+
+    async def _close() -> None:
+        try:
+            await registry.aclose()
+        finally:
+            if introspector is not None:
+                await introspector.aclose()
+
+    class _Server(uvicorn.Server):
+        async def shutdown(self, sockets: list[Any] | None = None) -> None:
+            await super().shutdown(sockets=sockets)
+            # Drain before serve() exits and re-raises the signal; a second Ctrl-C
+            # sets force_exit to cut the wait short.
+            if not self.force_exit:
+                closing = asyncio.create_task(_close())
+                try:
+                    while not closing.done() and not self.force_exit:
+                        await asyncio.wait({closing}, timeout=0.1)
+                finally:
+                    if not closing.done():
+                        closing.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await closing
+
+    server = _Server(uvicorn.Config(app, host=host, port=port, log_level="info"))
     try:
         await server.serve()
     finally:
-        await registry.aclose()
-        if introspector is not None:
-            await introspector.aclose()
+        if not server.force_exit:
+            await _close()
 
 
 if __name__ == "__main__":

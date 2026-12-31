@@ -8,9 +8,12 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import signal
 
 import httpx
 import pytest
+import uvicorn
+from sse_starlette.sse import AppStatus
 
 from everos_mcp import __version__, server
 from everos_mcp.client import EverOSClient, EverOSError
@@ -1594,3 +1597,90 @@ def test_delete_handles_unknown_rebuild_targets_without_echoing_them(tool_client
     reply = run(server.delete_memories(["a"]))
     assert "Nothing was deleted" in reply and "derived memories" in reply
     assert "other" not in reply
+
+
+@pytest.fixture
+def run_http(monkeypatch):
+    keys = ("PUBLIC_URL", "AUTHORIZATION_SERVER", "INTROSPECTION_URL", "INTROSPECTION_SECRET")
+    monkeypatch.setattr(AppStatus, "should_exit", AppStatus.should_exit)
+    monkeypatch.setattr(server, "_registry", None)
+
+    async def go(sig, gate, loop, *, on_shutdown=None, on_signal=None, oauth=False):
+        for key in keys:
+            monkeypatch.delenv(f"EVEROS_MCP_{key}", raising=False)
+            if oauth:
+                monkeypatch.setenv(f"EVEROS_MCP_{key}", "https://auth.example.com")
+
+        async def startup(self, sockets=None):
+            self.started = True
+
+        async def main_loop(self):
+            await loop(self, server._registry.resolve(hdrs()))
+            self.handle_exit(sig, None)
+
+        async def shutdown(self, sockets=None):
+            if on_shutdown is not None:
+                on_shutdown(self)
+
+        for attr, fn in (("startup", startup), ("main_loop", main_loop), ("shutdown", shutdown)):
+            monkeypatch.setattr(uvicorn.Server, attr, fn)
+        monkeypatch.setattr(signal, "raise_signal", on_signal or (lambda _sig: None))
+        try:
+            await asyncio.wait_for(server._serve_http("127.0.0.1", mcp.settings.port, ""), 5.0)
+            if server._registry._http.is_closed:
+                await asyncio.wait_for(server._registry.aclose(drain_timeout=30), 5.0)
+            return server._registry._http.is_closed
+        finally:
+            gate.set()
+            if server._registry is not None:
+                await asyncio.gather(*(c.drain() for c in server._registry._items.values()))
+                await server._registry._http.aclose()
+
+    return go
+
+
+def test_serve_http_drains_saves_before_signal_reraises(run_http, monkeypatch):
+    seen, at_sig, intro = [], [], []
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(ep := req.url.path.rsplit("/", 1)[-1])
+        if ep == "add" and not entered.is_set():
+            entered.set()
+            await release.wait()
+        return httpx.Response(200, json={"data": {"status": "extracted"}})
+
+    async def loop(srv, conv):
+        intro.append(srv.config.app.introspector)
+        for _ in range(2):
+            conv.spawn(conv.store([{"role": "user", "content": "x"}], conv.session_id), "add")
+        await entered.wait()
+
+    def on_down(_srv):
+        release.set()
+
+    def on_sig(sig):
+        at_sig.append((list(seen), server._registry._http.is_closed, intro[0]._http.is_closed, sig))
+
+    transport, reg = httpx.MockTransport(handler), ConversationRegistry
+    monkeypatch.setattr(server, "ConversationRegistry", lambda u: reg(u, transport=transport))
+    run(run_http(signal.SIGTERM, release, loop, on_shutdown=on_down, on_signal=on_sig, oauth=True))
+    assert at_sig == [(["add", "flush", "add", "flush"], True, True, signal.SIGTERM)]
+
+
+@pytest.mark.parametrize("when,client_closed", [("during_shutdown", False), ("during_drain", True)])
+def test_serve_http_force_exit_aborts_stuck_drain(run_http, monkeypatch, when, client_closed):
+    never, orig_drain = asyncio.Event(), Conversation.drain
+
+    async def loop(srv, conv):
+        async def spy_drain(self, timeout=None):
+            asyncio.get_running_loop().call_soon(srv.handle_exit, signal.SIGINT, None)
+            return await orig_drain(self, timeout=timeout)
+
+        if when == "during_drain":
+            monkeypatch.setattr(Conversation, "drain", spy_drain)
+        conv.spawn(never.wait(), "stuck")
+
+    down = (lambda srv: srv.handle_exit(signal.SIGINT, None)) if when == "during_shutdown" else None
+    http_closed = run(run_http(signal.SIGINT, never, loop, on_shutdown=down))
+    assert http_closed is client_closed
