@@ -476,18 +476,22 @@ async def test_wrap_openai_async_preserves_full_tool_chain_on_fresh_wrapper() ->
     assert added_batches[0][3]["content"] == "The file has 42 lines."
 
 
-@pytest.mark.parametrize("first_accepted", [True, False])
+@pytest.mark.parametrize(
+    ("first_accepted", "reuse_id"), [(True, False), (False, False), (False, True)]
+)
 def test_tool_loop_recovers_after_intermediate_add_failure(
     first_accepted: bool,
+    reuse_id: bool,
 ) -> None:
     writes: list[list[dict[str, Any]]] = []
     flushes = 0
+    previous_turn = reuse_id
 
     def handler(request: httpx.Request) -> httpx.Response:
         nonlocal flushes
         path = request.url.path
         if path.endswith("/completions"):
-            if len(writes) == 2:
+            if len(writes) == 2 or (previous_turn and writes):
                 return httpx.Response(200, json=_openai_json_reply("Sunny"))
             name = ("city", "weather")[len(writes)]
             call = {
@@ -498,7 +502,9 @@ def test_tool_loop_recovers_after_intermediate_add_failure(
             return httpx.Response(200, json=_openai_json_reply(None, tool_calls=[call]))
         if path.endswith("/add"):
             writes.append(json.loads(request.content)["messages"])
-            if len(writes) == 2 or (len(writes) == 1 and not first_accepted):
+            if not previous_turn and (
+                len(writes) == 2 or (len(writes) == 1 and not first_accepted)
+            ):
                 return httpx.Response(503, json={"error": {"message": "unavailable"}})
         if path.endswith("/flush"):
             flushes += 1
@@ -510,9 +516,24 @@ def test_tool_loop_recovers_after_intermediate_add_failure(
         ) as http,
         EverOS(base_url="http://localhost", user_id="alice", http_client=http) as mem,
         mem.wrap_openai(
-            OpenAI(api_key="test", http_client=http), session_id="s", flush=True
+            OpenAI(api_key="test", http_client=http), session_id="s", flush=not reuse_id
         ) as client,
     ):
+        if previous_turn:
+            # A new prompt can reuse a call ID even if the session never flushed.
+            first = {"role": "user", "content": "Where am I?"}
+            reply = client.chat.completions.create(model="test", messages=[first])
+            assert writes[0][1]["tool_calls"][0]["id"] == "city"
+            client.chat.completions.create(
+                model="test",
+                messages=[
+                    first,
+                    reply.choices[0].message,
+                    {"role": "tool", "tool_call_id": "city", "content": "Paris"},
+                ],
+            )
+            writes.clear()
+            previous_turn = False
         messages: list[Any] = [{"role": "user", "content": "Local weather?"}]
         for name, result in [("city", "Tokyo"), ("weather", "sunny")]:
             reply = client.chat.completions.create(model="test", messages=messages)
@@ -537,4 +558,4 @@ def test_tool_loop_recovers_after_intermediate_add_failure(
         "city",
         "weather",
     ]
-    assert flushes == 1
+    assert flushes == (0 if reuse_id else 1)

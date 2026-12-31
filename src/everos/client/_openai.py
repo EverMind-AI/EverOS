@@ -335,6 +335,16 @@ class _WrappedCompletions:
         secrets = getattr(self._everos, "_secrets", ())
         return mask_secrets(str(exc), secrets) if secrets else str(exc)
 
+    def _start_turn_if_needed(self, messages: Sequence[Any]) -> None:
+        # IDs can be reused across turns. Reset before a new prompt's add
+        # can fail, even if this session never requests a flush.
+        for msg in reversed(messages):
+            role = _msg_get(msg, "role")
+            if role not in _INSTRUCTION_ROLES:
+                if role == "user":
+                    self._captured_tool_call_ids.clear()
+                break
+
     def _record_tool_call_ids(self, ids: set[str], *, flushed: bool) -> None:
         if flushed:
             self._captured_tool_call_ids.clear()
@@ -357,6 +367,7 @@ class _WrappedCompletions:
 
         if messages:
             try:
+                self._start_turn_if_needed(messages)
                 query = _latest_user_prompt(messages)
                 if query:
                     hits = self._everos.search(
@@ -411,6 +422,7 @@ class _WrappedCompletions:
 
         if messages:
             try:
+                self._start_turn_if_needed(messages)
                 query = _latest_user_prompt(messages)
                 if query:
                     maybe_hits = self._everos.search(
