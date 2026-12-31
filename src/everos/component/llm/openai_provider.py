@@ -7,11 +7,12 @@ shape so SDK-backed routes share validation, retry budgets and observation.
 ``achat`` follows the recommended flow of ``llm-contract.md`` §7, one private
 method per step:
 
-1. ``_build_request`` -- build the request once; every attempt sends it as is,
+1. ``_build_request`` -- build the request once; keep the same output cap,
    so no retry can raise ``max_tokens`` (§3.1). ``None`` falls back to the
    configured default and is otherwise left out. Messages go out via
    ``model_dump()``, multimodal parts included (§3.2).
-2. ``_send`` -- one SDK call; transport retries are the SDK's ``max_retries``.
+2. ``_send`` -- adapt explicitly rejected options before retrying. The SDK
+   handles transport retries via ``max_retries``.
    ``asyncio.CancelledError`` is never caught (§3.3).
 3. ``_check_upstream`` -- a flagged refusal, ``content_filter`` or absent
    content raises (§3.4, §3.5); a ``length`` cut-off, no choice and ``abort``
@@ -353,7 +354,7 @@ class OpenAIProvider:
     async def _send(
         self, request: dict[str, Any], secrets: Sequence[str]
     ) -> ChatCompletion:
-        """Issue one SDK call; the SDK applies its own transport retries.
+        """Send via the configured transport, preserving the output cap.
 
         Raises:
             LLMCallError: ``reason="transport"`` when the SDK gives up.
@@ -380,7 +381,12 @@ class OpenAIProvider:
             if self._completion is not None:
                 return await self._completion(**request)
             assert client is not None
-            return await client.chat.completions.create(**request)
+            while True:
+                try:
+                    return await client.chat.completions.create(**request)
+                except openai.BadRequestError as exc:
+                    if not _adapt_rejected_option(request, exc):
+                        raise
         except openai.OpenAIError as exc:
             raise LLMCallError(
                 masked_exception_message(exc, secrets),
@@ -435,6 +441,31 @@ class OpenAIProvider:
             model=mask_secrets(self._model, secrets),
             response_format_mode=self._response_format_mode,
         )
+
+
+def _adapt_rejected_option(
+    request: dict[str, Any], error: openai.BadRequestError
+) -> bool:
+    """Each correction removes its triggering key, bounding resends to two."""
+    if (
+        error.param == "max_tokens"
+        and "max_completion_tokens" in error.message
+        and "max_tokens" in request
+        and "max_completion_tokens" not in request
+    ):
+        request["max_completion_tokens"] = request.pop("max_tokens")
+        return True
+    if (
+        error.param == "temperature"
+        and (
+            "Only the default (1) value is supported" in error.message
+            or "is not supported with this model" in error.message
+        )
+        and "temperature" in request
+    ):
+        del request["temperature"]
+        return True
+    return False
 
 
 def _check_upstream(completion: ChatCompletion) -> str:

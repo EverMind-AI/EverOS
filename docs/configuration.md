@@ -238,6 +238,12 @@ an explicit endpoint or inline URL override.
 | `max_tokens` | int | unset | No | Output cap sent only when a call names none; unset, the request carries none. A reasoning model bills its thinking against it. |
 | `sdk_max_retries` | int | unset | No | Transport retries inside the OpenAI SDK; unset keeps the SDK default. They multiply with `invalid_reply_retries` and `truncated_reply_retries`. |
 
+If a Chat Completions endpoint rejects `max_tokens` and asks for
+`max_completion_tokens`, the OpenAI provider retries with the same cap under
+that name. If the endpoint rejects `temperature` entirely or supports only
+the default value of 1,
+the provider retries without `temperature`. Each adjustment applies to that call only.
+
 `[llm]` is the only LLM section you need: every task below uses it unless its
 own section says otherwise. `[llm]` and its task sections reject unknown keys
 -- a typo fails startup with the list of valid names, instead of being ignored

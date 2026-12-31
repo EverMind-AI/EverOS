@@ -650,3 +650,76 @@ async def test_named_providers_do_not_share_custom_headers(
     assert upstream.headers[1].get_list("authorization") == ["Bearer second-key"]
     assert "x-provider" not in upstream.headers[1]
     assert all("x-ambient" not in headers for headers in upstream.headers)
+
+
+@pytest.mark.parametrize("max_tokens_code", ["unsupported_parameter", None])
+@pytest.mark.parametrize(
+    ("temperature_code", "message"),
+    [
+        ("unsupported_value", "Only the default (1) value is supported."),
+        (
+            "unsupported_parameter",
+            "Unsupported parameter: 'temperature' is not supported with this model.",
+        ),
+        (
+            None,
+            "Unsupported parameter: 'temperature' is not supported with this model.",
+        ),
+        (None, "Only the default (1) value is supported."),
+    ],
+)
+async def test_reasoning_model_rejects_both_generation_options(
+    max_tokens_code: str | None, temperature_code: str | None, message: str
+) -> None:
+    upstream = _Upstream(
+        httpx.Response(
+            400,
+            json={
+                "error": {
+                    "param": "max_tokens",
+                    "code": max_tokens_code,
+                    "message": "Use 'max_completion_tokens' instead.",
+                }
+            },
+        ),
+        httpx.Response(
+            400,
+            json={
+                "error": {
+                    "param": "temperature",
+                    "code": temperature_code,
+                    "message": message,
+                }
+            },
+        ),
+        _completion(),
+    )
+    await _provider(upstream, max_tokens=64).achat(
+        _prompt(), response_format=_Reply, temperature=0.0
+    )
+    first, second, third = upstream.bodies
+    assert first.pop("max_tokens") == 64
+    assert second == {**first, "max_completion_tokens": 64}
+    assert second.pop("temperature") == 0.0
+    assert third == second
+
+
+async def test_out_of_range_temperature_still_fails() -> None:
+    upstream = _Upstream(
+        httpx.Response(
+            400,
+            json={
+                "error": {
+                    "param": "temperature",
+                    "code": "unsupported_value",
+                    "message": "Expected a value between 0 and 2.",
+                }
+            },
+        )
+    )
+    with pytest.raises(LLMCallError) as info:
+        await _provider(upstream).achat(
+            _prompt(), response_format=_Reply, temperature=3
+        )
+    assert info.value.reason == "transport"
+    assert len(upstream.bodies) == 1
