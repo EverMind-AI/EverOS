@@ -40,6 +40,7 @@ keys and other unrelated environment variables are not forwarded.
 | `user_id` | OS account | Developer identity for the user track |
 | `agent_id` | `hermes` | Constant pooled agent identity |
 | `query_max_units` | `500` | Weighted recall-query clip (CJK char = 2 units) |
+| `agent_llm_rerank` | `false` | Opt in to LLM reranking on agent search only; embeddings must still be configured. |
 | `everos_dir` | — | EverOS checkout, for auto-start from its venv |
 | `start_cmd` | `everos server start` | Auto-start command (quote spaced paths) |
 
@@ -54,6 +55,9 @@ then forwards extracted content to **the LLM and embedding providers you
 configured in EverOS** (cloud services unless you point EverOS at local models).
 Nothing else leaves the machine; the memory store (Markdown/SQLite/LanceDB) is
 local.
+
+Opting into agent LLM reranking may send rerank inputs to the model
+configured in EverOS and add latency and cost.
 
 ## License
 
