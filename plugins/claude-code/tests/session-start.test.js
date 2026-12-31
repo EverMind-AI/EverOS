@@ -6,6 +6,7 @@ import path from "node:path";
 import { startFakeEveros } from "./helpers/fake-everos.js";
 import { runHookScript } from "./helpers/run-hook.js";
 import { markStored, statePath, readState, touchSession } from "../hooks/scripts/lib/state.js";
+import { sanitizeId } from "../hooks/scripts/lib/identity.js";
 
 const SCRIPT = "hooks/scripts/session-start.js";
 function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), "everos-cc-start-")); }
@@ -57,6 +58,29 @@ test("a session abandoned by a cancelled SessionEnd is sealed by the next one", 
     assert.equal(flushes[0].body.session_id, "old-session");
     assert.equal(flushes[0].body.project_id, "repo-that-is-not-this-one", "must seal the project the session ran in, not this one");
     assert.equal(readState(dir, "old-session").flushed, true);
+  } finally { await server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("abandoned sessions are flushed with sanitized session_id matching capture and flush", async () => {
+  const server = await startFakeEveros();
+  const dir = tmp();
+  try {
+    const stale = new Date(Date.now() - 35 * 60 * 1000);
+    const specialId = "workspace:sess/1";
+    const overlongId = "s".repeat(140);
+    for (const id of [specialId, overlongId]) {
+      markStored(dir, id, "p1", "proj");
+      fs.utimesSync(statePath(dir, id), stale, stale);
+    }
+
+    await runHookScript(SCRIPT, { session_id: "new-session", cwd: "/w", source: "startup" }, {
+      EVEROS_CC_BASE_URL: server.baseUrl, EVEROS_CC_DATA_DIR: dir,
+      EVEROS_CC_USER_ID: "tester", EVEROS_CC_PROJECT_ID: "proj",
+    });
+    const sentIds = server.only("/api/v2/memory/flush").map((r) => r.body.session_id).sort();
+    assert.deepEqual(sentIds, [sanitizeId(specialId, "unknown"), sanitizeId(overlongId, "unknown")].sort());
+    assert.equal(readState(dir, specialId).flushed, true);
+    assert.equal(readState(dir, overlongId).flushed, true);
   } finally { await server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
