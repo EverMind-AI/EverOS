@@ -103,6 +103,7 @@ Every option can also be set in the plugin row of the DSH Cordis profile:
     appId: dsh
     userId: alice
     agentId: dsh
+    autoRecall: true
     recallMethod: keyword
     queryN: 3
     queryMaxChars: 2000
@@ -128,6 +129,7 @@ Every option can also be set in the plugin row of the DSH Cordis profile:
 | `projectId` | workspace-derived | Optional fixed project partition |
 | `userId` | operating-system account | User-memory owner |
 | `agentId` | DSH agent preset | Agent-memory owner |
+| `autoRecall` | `true` | Search both tracks and inject memory at the start of each turn |
 | `recallMethod` | `keyword` | EverOS retrieval method; `keyword` supports LLM-only Tier 1 |
 | `queryN` | `3` | Direct user messages blended into a recall query |
 | `queryMaxChars` | `2000` | Recall-query character budget |
@@ -158,6 +160,12 @@ Every option can also be set in the plugin row of the DSH Cordis profile:
 All derived identifiers are deterministic and path-safe.
 
 ## Context and capture policy
+
+Set `autoRecall: false` when a host uses separate on-demand retrieval, such as
+EverOS MCP tools. This skips both automatic searches and context injection.
+Turn capture and session flushing continue, including `flushOnSessionSwitch`
+when enabled. Configure the on-demand tools separately and use the same
+memory scope to retrieve the captured turns.
 
 Recall is injected with DSH provenance:
 

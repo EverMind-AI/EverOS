@@ -42,6 +42,7 @@ export function apply(ctx: Context, input: PluginConfig): void {
       } catch (error) {
         logger.warn(`everos-memory: session-switch flush failed open: ${String(error)}`)
       }
+      if (!config.autoRecall) return decision
       try {
         const recalled = await recallMessage({
           client,

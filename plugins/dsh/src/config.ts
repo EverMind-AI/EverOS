@@ -8,6 +8,7 @@ export const DEFAULTS = {
   baseUrl: 'http://127.0.0.1:8000',
   apiVersion: 'auto' as ApiVersion,
   appId: 'dsh',
+  autoRecall: true,
   recallMethod: 'keyword' as SearchMethod,
   queryN: 3,
   queryMaxChars: 2_000,
@@ -41,6 +42,8 @@ export interface Config {
   userId?: string
   /** Agent identity. The DSH agent preset is used otherwise. */
   agentId?: string
+  /** Search and inject memory at the start of each turn. */
+  autoRecall?: boolean
   /** EverOS retrieval method. Keyword works with the Tier 1 LLM-only setup. */
   recallMethod?: SearchMethod
   /** Number of direct user messages blended into each recall query. */
@@ -86,6 +89,7 @@ export const Config: z<Config> = z.object({
   projectId: z.string(),
   userId: z.string(),
   agentId: z.string(),
+  autoRecall: z.boolean().default(DEFAULTS.autoRecall),
   recallMethod: z
     .union(['keyword', 'vector', 'hybrid', 'agentic'] as const)
     .default(DEFAULTS.recallMethod),
@@ -115,6 +119,7 @@ export interface ResolvedConfig {
   projectId?: string
   userId?: string
   agentId?: string
+  autoRecall: boolean
   recallMethod: SearchMethod
   queryN: number
   queryMaxChars: number
@@ -214,6 +219,7 @@ export function resolveConfig(input: Config = {}): ResolvedConfig {
     projectId: scopeId(input.projectId, undefined, 'projectId'),
     userId: optionalString(input.userId),
     agentId: optionalString(input.agentId),
+    autoRecall: input.autoRecall ?? DEFAULTS.autoRecall,
     recallMethod: input.recallMethod ?? DEFAULTS.recallMethod,
     queryN: positiveInteger(input.queryN, DEFAULTS.queryN, 'queryN'),
     queryMaxChars: positiveInteger(input.queryMaxChars, DEFAULTS.queryMaxChars, 'queryMaxChars'),
