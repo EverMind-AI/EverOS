@@ -8,6 +8,31 @@ external demos or integrations you can study and adapt.
 <tr>
 <td width="50%" valign="top">
 
+[![EverOS Voiceprint + Memory](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-voiceprint-en-v9.webp)](https://github.com/cyfyifanchen/EverOS-VoicePrint)
+
+#### EverOS Voiceprint + Memory
+
+End-to-end multimodal edge reference stack built by EverMind — local 3D-Speaker voiceprint identification and optional VoxLock Voice Isolator (0 dB overlapping speech separation on a single CPU thread) across meeting rooms, smart cockpits, egocentric smart glasses, AI gaming PCs, and embodied robots with per-user EverOS memory isolation.
+
+[Code](https://github.com/cyfyifanchen/EverOS-VoicePrint) · [Live 5-Scene Showcase](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en#release) · [Voice Isolator A/B](https://cyfyifanchen.github.io/EverOS-VoicePrint/showcase.html?lang=en&voxlock=1#release) · [Live 3D Room](https://cyfyifanchen.github.io/EverOS-VoicePrint/?lang=en)
+
+</td>
+<td width="50%" valign="top">
+
+[![EverOS Companion](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/enterprise-companion-en-v9.webp)](https://github.com/cyfyifanchen/EverOS-Companion)
+
+#### EverOS Companion (Living Otome Game)
+
+Fullscreen living 2.5D companion showcase built by EverMind with 4 voiced leads and animated companion pets — demonstrating strict per-character `project_id` isolation, OME preference evolution (`deprecated_by`), proactive future-event triggers, and ~260ms divergent chapter recall.
+
+[Code](https://github.com/cyfyifanchen/EverOS-Companion) · [Live Demo](https://cyfyifanchen.github.io/EverOS-Companion/?lang=en) · [Memory Vault](https://cyfyifanchen.github.io/EverOS-Companion/?lang=en&char=guhuai&open=memory,story)
+
+</td>
+</tr>
+
+<tr>
+<td width="50%" valign="top">
+
 [![AIUI Sports Agents for Smart Glasses](https://github.com/EverMind-AI/EverOS/releases/download/docs-media-v1/uc-7a8e6bca.webp)](https://github.com/EasonZhu1997/AIUI-Sports-Agents)
 
 #### AIUI Sports Agents
