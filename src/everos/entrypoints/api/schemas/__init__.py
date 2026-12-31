@@ -51,6 +51,7 @@ from .memorize import MessageItemDTO as MessageItemDTO
 from .memorize import ToolCallDTO as ToolCallDTO
 from .memorize import ToolFunctionDTO as ToolFunctionDTO
 from .ome import RunSummary as RunSummary
+from .ome import TriggerEvent as TriggerEvent
 from .ome import TriggerRequest as TriggerRequest
 from .ome import TriggerResponse as TriggerResponse
 from .purge import PurgeConfirmRequest as PurgeConfirmRequest
@@ -112,6 +113,7 @@ __all__ = [
     "ToolFunctionDTO",
     "TopicDetailResponse",
     "TopicOverviewDTO",
+    "TriggerEvent",
     "TriggerRequest",
     "TriggerResponse",
 ]

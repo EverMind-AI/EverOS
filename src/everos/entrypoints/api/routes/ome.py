@@ -19,7 +19,11 @@ async def trigger(req: TriggerRequest, app: ApplicationDep) -> TriggerResponse:
     watcher-input window). See docs/api.md#eventual-consistency.
     """
     result = await app.ops.ome_trigger(
-        req.name, force=req.force, wait_seconds=req.timeout
+        req.name,
+        force=req.force,
+        wait_seconds=req.timeout,
+        event_topic=req.event.topic if req.event is not None else None,
+        event_payload=req.event.payload if req.event is not None else None,
     )
     return TriggerResponse(
         status=result.status,

@@ -8,9 +8,10 @@ recovery.
 
 from __future__ import annotations
 
-__all__ = ["resolve_topic"]
+__all__ = ["resolve_declared_topic", "resolve_topic"]
 
 import importlib
+from collections.abc import Iterable
 from functools import cache
 from typing import Any
 
@@ -36,3 +37,21 @@ def resolve_topic(topic: str) -> type[Event]:
     if not (isinstance(cls, type) and issubclass(cls, Event)):
         raise TypeError(f"topic {topic!r} did not resolve to an Event subclass")
     return cls
+
+
+def resolve_declared_topic(
+    topic: str, candidates: Iterable[type[Event]]
+) -> type[Event]:
+    """Pick the declared event class whose :meth:`Event.topic` is ``topic``.
+
+    Unlike :func:`resolve_topic`, this never imports anything: the class
+    comes from the strategy's own declaration, so request input cannot
+    name an arbitrary module.
+
+    Raises:
+        ValueError: No candidate declares ``topic``.
+    """
+    for cls in candidates:
+        if cls.topic() == topic:
+            return cls
+    raise ValueError(f"topic {topic!r} does not match a declared event class")

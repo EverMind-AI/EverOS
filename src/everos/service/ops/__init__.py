@@ -41,7 +41,8 @@ __all__ = [
     "format_tokens",
 ]
 
-from typing import TYPE_CHECKING
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
 
 from . import _cascade, _ome, _tasks
 from ._health import QueueHealthProbe, health_report, no_queue
@@ -186,11 +187,27 @@ class OpsService:
     # ── OME ────────────────────────────────────────────────────────────────
 
     async def ome_trigger(
-        self, name: str, *, force: bool, wait_seconds: float
+        self,
+        name: str,
+        *,
+        force: bool,
+        wait_seconds: float,
+        event_topic: str | None = None,
+        event_payload: Mapping[str, Any] | None = None,
     ) -> OmeTriggerResult:
-        """Trigger a strategy and wait (bounded); ``NotFoundError`` if unknown."""
+        """Trigger a strategy and wait (bounded); ``NotFoundError`` if unknown.
+
+        ``event_topic`` / ``event_payload`` name the event to dispatch for a
+        strategy that only listens to an event; without them the engine
+        emits a ``ManualTick``.
+        """
         return await _ome.trigger(
-            self._engine, name, force=force, wait_seconds=wait_seconds
+            self._engine,
+            name,
+            force=force,
+            wait_seconds=wait_seconds,
+            event_topic=event_topic,
+            event_payload=event_payload,
         )
 
     def ome_lock_is_free(self) -> bool:

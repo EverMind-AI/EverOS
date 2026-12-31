@@ -2,7 +2,23 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+class TriggerEvent(BaseModel):
+    """An event to dispatch to the strategy instead of a ``ManualTick``.
+
+    Event-driven strategies (``Immediate(on=[EpisodeExtracted])`` and the
+    like) only match their declared event class, so a manual trigger for
+    them needs the event itself. ``topic`` is the event class's
+    :meth:`Event.topic` value (``"<module>:<class>"``) and ``payload`` is
+    the event's JSON body.
+    """
+
+    topic: str
+    payload: dict[str, Any] = Field(default_factory=dict)
 
 
 class TriggerRequest(BaseModel):
@@ -11,6 +27,8 @@ class TriggerRequest(BaseModel):
     name: str
     timeout: float = 120.0
     force: bool = False
+    event: TriggerEvent | None = None
+    """Event to dispatch; omitted, the engine emits a ``ManualTick``."""
 
 
 class RunSummary(BaseModel):
