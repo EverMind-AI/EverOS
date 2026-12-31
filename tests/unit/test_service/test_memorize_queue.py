@@ -33,7 +33,7 @@ from sqlmodel import SQLModel
 
 from everos.config import SqliteSettings
 from everos.config.settings import AsyncQueueSettings
-from everos.core.errors import PayloadTooLargeError, QueueSaturatedError
+from everos.core.errors import PayloadTooLargeError, QueueSaturatedError, StorageError
 from everos.core.utils.datetime import get_utc_now
 from everos.infra.persistence import MemoryRoot
 from everos.infra.persistence.sqlite import (
@@ -996,6 +996,57 @@ async def test_dead_loop_restarts_on_next_enqueue(
         await w.stop()
 
 
+@pytest.mark.parametrize("stop_during_recovery", [False, True])
+async def test_dead_loop_retries_recovery_after_enqueue(
+    repo: MemorizeInboxRepo,
+    fake: _FakeMemorize,
+    monkeypatch: pytest.MonkeyPatch,
+    stop_during_recovery: bool,
+) -> None:
+    """A busy inbox at restart must not reject a committed row or strand it."""
+    w = _worker(_settings())
+    await w.start()
+    try:
+        assert w._task is not None
+        w._task.cancel()
+        done, _ = await asyncio.wait([w._task], timeout=2)
+        assert done
+
+        recover = repo.requeue_processing
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        calls = 0
+
+        async def busy_once(*, max_replays: int) -> tuple[int, int]:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                entered.set()
+                if stop_during_recovery:
+                    await asyncio.wait_for(release.wait(), timeout=2)
+                raise StorageError("database is busy")
+            return await recover(max_replays=max_replays)
+
+        monkeypatch.setattr(repo, "requeue_processing", busy_once)
+        pending = await w.enqueue(
+            _payload(), request_id="r1", is_final=False, defer_extraction=False
+        )
+        assert pending == 1
+        await asyncio.wait_for(entered.wait(), timeout=2)
+        if stop_during_recovery:
+            asyncio.get_running_loop().call_soon(release.set)
+            await w.stop()
+            assert not w.started
+            await w.start()
+        await asyncio.wait_for(fake.called.wait(), timeout=5)
+        await _wait_until_status(repo, "r1", "success")
+        assert calls == 2
+        assert fake.calls == [("s1", False, False)]
+        assert (await w.health()).healthy
+    finally:
+        await w.stop()
+
+
 async def test_dead_loop_restarts_itself(
     repo: MemorizeInboxRepo, fake: _FakeMemorize, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1137,8 +1188,6 @@ async def test_a_lock_wait_records_a_fixed_message_without_the_sql(
     converts it); its ``last_error`` must not carry the SQL or its values,
     which ride on the chained ``OperationalError``."""
     from sqlalchemy.exc import OperationalError
-
-    from everos.core.errors import StorageError
 
     async def memorize_hitting_a_lock(
         payload: dict[str, Any], **_: Any
