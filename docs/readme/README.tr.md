@@ -11,12 +11,11 @@
   <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <strong>Türkçe</strong> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a></sub> <!-- cjk-allow: language switcher -->
 </p>
 
-<h2 align="center">EverOS'u ajanlarınızda bugün kullanın.</h2>
+<h2 align="center">Claude Code, Codex'te aldığınız kararları hatırlar.</h2>
 
 <p align="center">
-  Claude Code, Codex'te aldığınız kararları hatırlar. OpenClaw, Hermes'in bıraktığı yerden devam eder.<br>
-  Diskinizde gerçek Markdown dosyaları — ne bir veritabanı kara kutusu ne de sanal bir dosya sistemi.<br>
-  Apache-2.0 · 31 ajan + uç donanım · <strong>LoCoMo'da 1 numara (94.61%)</strong> ve <strong>LongMemEval (94.00%)</strong>.
+  OpenClaw, Hermes'in bıraktığı yerden devam eder — tek bir ortak bellek, diskinizde gerçek Markdown dosyaları olarak saklanır.<br>
+  Apache-2.0 · 30+ ajan ve araç · <strong>LoCoMo'da 1 numara (94.61%)</strong> · LongMemEval 94.00%
 </p>
 
 </div>
@@ -150,10 +149,11 @@ for ep in res["data"]["episodes"]:
 
 | | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
 | :--- | :--- | :--- | :--- | :--- |
-| **Doğruluk kaynağı** | **Diskte gerçek `.md` dosyaları** (`~/.everos/`, Git ve Obsidian) | Sanal `viking://` FS (`ov` CLI / Studio) | PostgreSQL (`pg0` / harici Postgres) | Vektör DB (Qdrant / Chroma; Cloud Graph) |
-| **Neleri geliştirir** | Profil + epizodik anılar + **`SKILL.md`** + wiki | Kaynaklar + L0/L1/L2 özetleri + beceriler | Olgular + gözlemler + zihinsel modeller | Kullanıcı / oturum olguları |
-| **Modlar ve uç cihaz** | Metin + **görseller, PDF, ses, Office + ses izi / uç cihazlar** | Metin, belgeler, depolar ve VLM | Konuşmalar ve metin | Konuşmalar ve uygulama durumu |
-| **Yerel ve lisans** | **Sıfır altyapılı yerel** (SQLite + LanceDB) · **Apache-2.0** | Yerel sunucu (embed + VLM) · AGPL-3.0 | Gömülü `pg0` / Docker · MIT | Gömülü / Docker · Apache-2.0 |
+| **Bellek nerede durur** | `~/.everos/` içinde **düz `.md` dosyaları** — VS Code, Obsidian veya `git diff` ile açılır | `ov` CLI / sunucu arkasında sanal `viking://` FS | Postgres satırları (gömülü `pg0` veya harici) | Vektör deposu kayıtları (ör. Qdrant) veya Mem0 Cloud |
+| **Yerel yığın** | **Süreç içi SQLite + LanceDB**, tek bir LLM anahtarı | OpenViking sunucusu + embedding modeli + VLM | Docker veya gömülü `pg0` + LLM anahtarı | Kütüphane + vektör deposu ya da Docker sunucusu |
+| **Ne öğrenir** | Kullanıcı profili, bölümler, **`SKILL.md`** becerileri, bilgi tabanı — metin, görsel, PDF, ses ve Office'ten | Kaynaklar, L0/L1/L2 özetleri, beceriler | Gerçekler, gözlemler, zihinsel modeller | Kullanıcı, oturum ve ajan belleği |
+| **Lisans** | **Apache-2.0** | AGPL-3.0 | MIT | Apache-2.0 |
+| **Şu durumda seçin…** | belleği dosya olarak okuyup düzenlemek ve sürümlemek, ajanlar, ses ve uç cihazlar arasında paylaşmak istiyorsanız | ajanlarınız büyük doküman ve kod koleksiyonları üzerinde katmanlı bağlam istiyorsa | yerleşik arayüzlü, Docker öncelikli bir bellek sunucusu istiyorsanız | panelli, yönetilen bir bulut bellek API'si istiyorsanız |
 
 [Depolama düzeni →](../../docs/storage_layout.md) · [Bellek nasıl çalışır →](../../docs/how-memory-works.md)
 

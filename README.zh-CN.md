@@ -11,12 +11,11 @@
   <sub><a href="README.md">English</a> · <strong>中文</strong> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a> · <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.pt.md">Português</a> · <a href="docs/readme/README.tr.md">Türkçe</a> · <a href="docs/readme/README.ru.md">Русский</a> · <a href="docs/readme/README.uk.md">Українська</a></sub>
 </p>
 
-<h2 align="center">从今天开始，在你所有的 Agent 里用上 EverOS。</h2>
+<h2 align="center">Claude Code 记得你在 Codex 里定下的方案。</h2>
 
 <p align="center">
-  Claude Code 记得你在 Codex 里定下的方案，OpenClaw 接着 Hermes 的进度继续干。<br>
-  真正的本机 Markdown 文件 —— 不是数据库黑盒，也不是虚拟文件系统。<br>
-  Apache-2.0 · 覆盖 31 个 Agent 与端侧硬件 · <strong>LoCoMo 94.61%</strong> 与 <strong>LongMemEval 94.00%</strong> 第一。
+  OpenClaw 接着 Hermes 的进度继续干——同一份记忆，以真实 Markdown 文件存在你的硬盘上。<br>
+  Apache-2.0 · 30+ Agent 与工具 · <strong>LoCoMo 94.61% 第一</strong> · LongMemEval 94.00%
 </p>
 
 </div>
@@ -176,8 +175,8 @@ base_url = "https://dashscope.aliyuncs.com"
 <table>
 <thead>
 <tr>
-<th width="9%" align="left"></th>
-<th width="31%" align="left">EverOS</th>
+<th width="8%" align="left"></th>
+<th width="32%" align="left">EverOS</th>
 <th width="21%" align="left">OpenViking</th>
 <th width="20%" align="left">Hindsight</th>
 <th width="19%" align="left">Mem0</th>
@@ -186,31 +185,38 @@ base_url = "https://dashscope.aliyuncs.com"
 <tbody>
 <tr>
 <td><strong>存储</strong></td>
-<td><strong>磁盘真实 <code>.md</code> 文件</strong>（<code>~/.everos/</code>，Git / Obsidian 原生）</td>
-<td>虚拟 <code>viking://</code> FS（<code>ov</code> CLI / Studio）</td>
-<td>PostgreSQL（<code>pg0</code> / 外置 Postgres）</td>
-<td>向量库（Qdrant / Chroma；云端 Graph）</td>
+<td><strong>磁盘上的普通 <code>.md</code> 文件</strong>（<code>~/.everos/</code>），VS Code / Obsidian / <code>git diff</code> 直接打开</td>
+<td><code>ov</code> CLI / 服务端背后的虚拟 <code>viking://</code> FS</td>
+<td>Postgres 表中的行（内嵌 <code>pg0</code> 或外置）</td>
+<td>向量库记录（如 Qdrant）或 Mem0 Cloud</td>
+</tr>
+<tr>
+<td><strong>依赖</strong></td>
+<td><strong>进程内 SQLite + LanceDB</strong>，一个 LLM Key</td>
+<td>OpenViking 服务 + Embedding 模型 + VLM</td>
+<td>Docker 或内嵌 <code>pg0</code> + LLM Key</td>
+<td>库 + 向量库，或 Docker 服务</td>
 </tr>
 <tr>
 <td><strong>沉淀</strong></td>
-<td>用户画像 + 情景记忆 + <strong><code>SKILL.md</code></strong> + 知识库</td>
-<td>资源 + L0/L1/L2 摘要 + 技能</td>
-<td>事实 + 观察结论 + 认知模型</td>
-<td>用户 / 会话事实</td>
+<td>用户画像、情景记忆、<strong><code>SKILL.md</code></strong> 技能、知识库（支持文本、图片、PDF、音频与 Office）</td>
+<td>资源、L0/L1/L2 摘要、技能</td>
+<td>事实、观察结论、认知模型</td>
+<td>用户 / 会话 / Agent 记忆</td>
 </tr>
 <tr>
-<td><strong>模态</strong></td>
-<td>文本 + <strong>图片 / PDF / 音频 / Office + 声纹与端侧硬件</strong></td>
-<td>文本、文档、代码库与 VLM</td>
-<td>对话与文本</td>
-<td>对话与应用状态</td>
+<td><strong>协议</strong></td>
+<td><strong>Apache-2.0</strong></td>
+<td>AGPL-3.0</td>
+<td>MIT</td>
+<td>Apache-2.0</td>
 </tr>
 <tr>
-<td><strong>部署</strong></td>
-<td><strong>本地零中间件</strong>（SQLite + LanceDB）· <strong>Apache-2.0</strong></td>
-<td>本地服务（需配 Embedding + VLM）· AGPL-3.0</td>
-<td>内嵌 <code>pg0</code> / Docker · MIT</td>
-<td>内嵌库 / Docker · Apache-2.0</td>
+<td><strong>适合</strong></td>
+<td>希望记忆像文件一样可读、可改、可版本化，并在多个 Agent、语音与端侧设备间共享</td>
+<td>需要在大量文档与代码上做分层上下文加载</td>
+<td>想要 Docker 优先、自带 UI 的记忆服务</td>
+<td>想要带 Dashboard 的托管云端记忆 API</td>
 </tr>
 </tbody>
 </table>

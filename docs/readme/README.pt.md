@@ -11,12 +11,11 @@
   <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <strong>Português</strong> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a></sub> <!-- cjk-allow: language switcher -->
 </p>
 
-<h2 align="center">Use o EverOS nos seus agentes hoje.</h2>
+<h2 align="center">O Claude Code lembra o que você decidiu no Codex.</h2>
 
 <p align="center">
-  O Claude Code lembra o que você decidiu no Codex. O OpenClaw retoma de onde o Hermes parou.<br>
-  Arquivos Markdown reais no seu disco — não uma caixa-preta de banco de dados, nem um sistema de arquivos virtual.<br>
-  Apache-2.0 · 31 agentes + hardware edge · <strong>nº 1 no LoCoMo (94.61%)</strong> e no <strong>LongMemEval (94.00%)</strong>.
+  O OpenClaw retoma de onde o Hermes parou — uma única memória compartilhada, guardada como arquivos Markdown reais no seu disco.<br>
+  Apache-2.0 · mais de 30 agentes e ferramentas · <strong>nº 1 no LoCoMo (94.61%)</strong> · LongMemEval 94.00%
 </p>
 
 </div>
@@ -150,10 +149,11 @@ Arquivos `.md` reais em `~/.everos/` — não uma caixa-preta vetorial nem um si
 
 | | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
 | :--- | :--- | :--- | :--- | :--- |
-| **Fonte da verdade** | **Arquivos `.md` reais em disco** (`~/.everos/`, Git e Obsidian) | FS virtual `viking://` (`ov` CLI / Studio) | PostgreSQL (`pg0` / Postgres externo) | Banco vetorial (Qdrant / Chroma; Cloud Graph) |
-| **O que evolui** | Perfil + episódios + **`SKILL.md`** + wiki | Recursos + resumos L0/L1/L2 + habilidades | Fatos + observações + modelos mentais | Fatos de usuário / sessão |
-| **Modalidades e edge** | Texto + **imagens, PDF, áudio, Office + impressão de voz / edge** | Texto, docs, repositórios e VLM | Conversas e texto | Conversas e estado de app |
-| **Local e licença** | **Local zero-infra** (SQLite + LanceDB) · **Apache-2.0** | Servidor local (embed + VLM) · AGPL-3.0 | `pg0` incorporado / Docker · MIT | Incorporada / Docker · Apache-2.0 |
+| **Onde a memória fica** | **Arquivos `.md` reais** em `~/.everos/` — abra no VS Code, no Obsidian ou com `git diff` | FS virtual `viking://` por trás da CLI `ov` / servidor | Linhas no Postgres (`pg0` embutido ou externo) | Registros em um vector store (ex.: Qdrant) ou Mem0 Cloud |
+| **Stack local** | **SQLite + LanceDB no próprio processo**, uma chave de LLM | Servidor OpenViking + modelo de embeddings + VLM | Docker ou `pg0` embutido + chave de LLM | Biblioteca + vector store, ou servidor Docker |
+| **O que aprende** | Perfil do usuário, episódios, skills **`SKILL.md`**, base de conhecimento — a partir de texto, imagens, PDF, áudio e Office | Recursos, resumos L0/L1/L2, skills | Fatos, observações, modelos mentais | Memórias de usuário, sessão e agente |
+| **Licença** | **Apache-2.0** | AGPL-3.0 | MIT | Apache-2.0 |
+| **Escolha se…** | você quer memória que possa ler, editar e versionar como arquivos, compartilhada entre agentes, voz e dispositivos edge | seus agentes precisam de contexto em camadas sobre grandes coleções de documentos e código | você quer um servidor de memória Docker-first com UI integrada | você quer uma API de memória gerenciada na nuvem com dashboard |
 
 [Layout de armazenamento →](../../docs/storage_layout.md) · [Como a memória funciona →](../../docs/how-memory-works.md)
 

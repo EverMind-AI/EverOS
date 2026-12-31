@@ -11,12 +11,11 @@
   <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <strong>한국어</strong> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a></sub>
 </p>
 
-<h2 align="center">오늘 바로 내 에이전트에서 EverOS를 사용하세요.</h2>
+<h2 align="center">Claude Code는 Codex에서 내린 결정을 기억합니다.</h2>
 
 <p align="center">
-  Claude Code는 Codex에서 내린 결정을 기억하고, OpenClaw는 Hermes의 맥락에서 그대로 이어갑니다.<br>
-  디스크 위의 실제 Markdown 파일 — 데이터베이스 블랙박스도, 가상 파일시스템도 아닙니다.<br>
-  Apache-2.0 · 31개 에이전트 + 엣지 하드웨어 · <strong>LoCoMo (94.61%)</strong> 및 <strong>LongMemEval (94.00%) #1</strong>.
+  OpenClaw는 Hermes가 멈춘 곳에서 이어갑니다 — 하나의 공유 메모리가 디스크 위 실제 Markdown 파일로 저장됩니다.<br>
+  Apache-2.0 · 30개 이상의 에이전트와 도구 · <strong>LoCoMo 1위 (94.61%)</strong> · LongMemEval 94.00%
 </p>
 
 </div>
@@ -150,10 +149,11 @@ for ep in res["data"]["episodes"]:
 
 | | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
 | :--- | :--- | :--- | :--- | :--- |
-| **원본 저장소** | **디스크 위의 실제 `.md` 파일** (`~/.everos/`, Git &amp; Obsidian) | 가상 `viking://` FS (`ov` CLI / Studio) | PostgreSQL (`pg0` / 외부 Postgres) | 벡터 DB (Qdrant / Chroma; Cloud Graph) |
-| **진화하는 대상** | 사용자 프로필 + 에피소드 + **`SKILL.md`** + 위키 | 리소스 + L0/L1/L2 요약 + 스킬 | 팩트 + 관찰 기록 + 멘탈 모델 | 사용자 / 세션 팩트 |
-| **모달리티 &amp; 엣지** | 텍스트 + **이미지, PDF, 오디오, Office + 성문 / 엣지 디바이스** | 텍스트, 문서, 저장소 &amp; VLM | 대화 &amp; 텍스트 | 대화 &amp; 앱 상태 |
-| **로컬 &amp; 라이선스** | **무인프라 로컬** (SQLite + LanceDB) · **Apache-2.0** | 로컬 서버 (Embedding + VLM) · AGPL-3.0 | 내장 `pg0` / Docker · MIT | 내장 / Docker · Apache-2.0 |
+| **메모리 저장 위치** | `~/.everos/` 아래의 **일반 `.md` 파일** — VS Code, Obsidian, `git diff`로 바로 열람 | `ov` CLI / 서버 뒤의 가상 `viking://` FS | Postgres 행 (내장 `pg0` 또는 외부) | 벡터 스토어(예: Qdrant) 레코드 또는 Mem0 Cloud |
+| **로컬 구성** | **프로세스 내 SQLite + LanceDB**, LLM 키 하나 | OpenViking 서버 + 임베딩 모델 + VLM | Docker 또는 내장 `pg0` + LLM 키 | 라이브러리 + 벡터 스토어, 또는 Docker 서버 |
+| **학습하는 것** | 사용자 프로필, 에피소드, **`SKILL.md`** 스킬, 지식 베이스 (텍스트·이미지·PDF·오디오·Office에서) | 리소스, L0/L1/L2 요약, 스킬 | 사실, 관찰, 멘탈 모델 | 사용자·세션·에이전트 메모리 |
+| **라이선스** | **Apache-2.0** | AGPL-3.0 | MIT | Apache-2.0 |
+| **이럴 때 선택** | 메모리를 파일처럼 읽고 수정하고 버전 관리하며, 에이전트·음성·엣지 디바이스 간에 공유하고 싶을 때 | 대규모 문서·코드에 대해 계층형 컨텍스트가 필요할 때 | UI가 내장된 Docker 우선 메모리 서버가 필요할 때 | 대시보드가 있는 관리형 클라우드 메모리 API가 필요할 때 |
 
 [스토리지 구조 →](../../docs/storage_layout.md) · [메모리 동작 원리 →](../../docs/how-memory-works.md)
 

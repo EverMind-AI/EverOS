@@ -11,12 +11,11 @@
   <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <strong>日本語</strong> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a></sub>
 </p>
 
-<h2 align="center">今日から、あなたのエージェントで EverOS を。</h2>
+<h2 align="center">Claude Code は、Codex で決めたことを覚えています。</h2>
 
 <p align="center">
-  Claude Code が Codex での判断を覚え、OpenClaw が Hermes の続きから引き継ぎます。<br>
-  ディスク上の本物の Markdown ファイル — データベースのブラックボックスでも、仮想ファイルシステムでもありません。<br>
-  Apache-2.0 · 31 エージェント + エッジハードウェア · <strong>LoCoMo（94.61%）</strong>＆<strong>LongMemEval（94.00%）で No.1</strong>。
+  OpenClaw は Hermes の続きから引き継ぎます — 共有メモリは、ディスク上の本物の Markdown ファイルとして保存されます。<br>
+  Apache-2.0 · 30 以上のエージェントとツール · <strong>LoCoMo（94.61%）で No.1</strong> · LongMemEval 94.00%
 </p>
 
 </div>
@@ -150,10 +149,11 @@ for ep in res["data"]["episodes"]:
 
 | | **EverOS** | **OpenViking** | **Hindsight** | **Mem0** |
 | :--- | :--- | :--- | :--- | :--- |
-| **データの正本** | **ディスク上の本物の `.md` ファイル**（`~/.everos/`、Git＆Obsidian） | 仮想 `viking://` FS（`ov` CLI / Studio） | PostgreSQL（`pg0` / 外部 Postgres） | ベクトル DB（Qdrant / Chroma、Cloud 版 Graph） |
-| **進化・蓄積する対象** | ユーザープロファイル + エピソード + **`SKILL.md`** + Wiki | リソース + L0/L1/L2 要約 + スキル | ファクト + 観察 + メンタルモデル | ユーザー／セッションのファクト |
-| **モダリティ＆エッジ** | テキスト + **画像・PDF・音声・Office + 声紋／エッジデバイス** | テキスト・文書・リポジトリ＆VLM | 会話＆テキスト | 会話＆アプリ状態 |
-| **ローカル＆ライセンス** | **インフラ不要のローカル**（SQLite + LanceDB）· **Apache-2.0** | ローカルサーバー（Embedding + VLM）· AGPL-3.0 | 組み込み `pg0` / Docker · MIT | 組み込み / Docker · Apache-2.0 |
+| **メモリの保存先** | `~/.everos/` 内の**プレーンな `.md` ファイル** — VS Code、Obsidian、`git diff` でそのまま開ける | `ov` CLI / サーバー経由の仮想 `viking://` FS | Postgres の行（組み込み `pg0` または外部） | ベクトルストア（例: Qdrant）のレコード、または Mem0 Cloud |
+| **ローカル構成** | **プロセス内 SQLite + LanceDB**、LLM キー 1 つ | OpenViking サーバー + Embedding モデル + VLM | Docker または組み込み `pg0` + LLM キー | ライブラリ + ベクトルストア、または Docker サーバー |
+| **学習する内容** | ユーザープロファイル、エピソード、**`SKILL.md`** スキル、ナレッジベース（テキスト・画像・PDF・音声・Office から） | リソース、L0/L1/L2 要約、スキル | 事実、観察、メンタルモデル | ユーザー・セッション・エージェントのメモリ |
+| **ライセンス** | **Apache-2.0** | AGPL-3.0 | MIT | Apache-2.0 |
+| **こんな人に** | メモリをファイルとして読み・編集し・バージョン管理したい、そしてエージェント・音声・エッジデバイス間で共有したい | 大量のドキュメントやコードに対して階層化されたコンテキストが必要 | UI 付きの Docker ファーストなメモリサーバーが欲しい | ダッシュボード付きのマネージドなクラウドメモリ API が欲しい |
 
 [ストレージ構成 →](../../docs/storage_layout.md) · [メモリの仕組み →](../../docs/how-memory-works.md)
 
