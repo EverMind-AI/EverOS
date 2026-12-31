@@ -474,3 +474,67 @@ async def test_wrap_openai_async_preserves_full_tool_chain_on_fresh_wrapper() ->
     assert added_batches[0][1]["tool_calls"][0]["id"] == "call_wc"
     assert added_batches[0][2]["tool_call_id"] == "call_wc"
     assert added_batches[0][3]["content"] == "The file has 42 lines."
+
+
+@pytest.mark.parametrize("first_accepted", [True, False])
+def test_tool_loop_recovers_after_intermediate_add_failure(
+    first_accepted: bool,
+) -> None:
+    writes: list[list[dict[str, Any]]] = []
+    flushes = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal flushes
+        path = request.url.path
+        if path.endswith("/completions"):
+            if len(writes) == 2:
+                return httpx.Response(200, json=_openai_json_reply("Sunny"))
+            name = ("city", "weather")[len(writes)]
+            call = {
+                "id": name,
+                "type": "function",
+                "function": {"name": name, "arguments": "{}"},
+            }
+            return httpx.Response(200, json=_openai_json_reply(None, tool_calls=[call]))
+        if path.endswith("/add"):
+            writes.append(json.loads(request.content)["messages"])
+            if len(writes) == 2 or (len(writes) == 1 and not first_accepted):
+                return httpx.Response(503, json={"error": {"message": "unavailable"}})
+        if path.endswith("/flush"):
+            flushes += 1
+        return httpx.Response(200, json={"data": {}})
+
+    with (
+        httpx.Client(
+            base_url="http://localhost", transport=httpx.MockTransport(handler)
+        ) as http,
+        EverOS(base_url="http://localhost", user_id="alice", http_client=http) as mem,
+        mem.wrap_openai(
+            OpenAI(api_key="test", http_client=http), session_id="s", flush=True
+        ) as client,
+    ):
+        messages: list[Any] = [{"role": "user", "content": "Local weather?"}]
+        for name, result in [("city", "Tokyo"), ("weather", "sunny")]:
+            reply = client.chat.completions.create(model="test", messages=messages)
+            messages.extend(
+                [
+                    reply.choices[0].message,
+                    {"role": "tool", "tool_call_id": name, "content": result},
+                ]
+            )
+        client.chat.completions.create(model="test", messages=messages)
+
+    accepted = (writes[0] if first_accepted else []) + writes[2]
+    assert [m["content"] for m in accepted] == [
+        "Local weather?",
+        "",
+        "Tokyo",
+        "",
+        "sunny",
+        "Sunny",
+    ]
+    assert [m["tool_call_id"] for m in accepted if m["role"] == "tool"] == [
+        "city",
+        "weather",
+    ]
+    assert flushes == 1

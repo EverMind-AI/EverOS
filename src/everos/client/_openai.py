@@ -230,9 +230,9 @@ def _build_capture_turn(
     - If every trailing ``tool_call_id`` was already recorded on the preceding
       wrapped call, emit only the new ``tool`` rows plus the new assistant
       response (avoiding duplicate user/assistant entries).
-    - Otherwise (e.g., fresh wrapper instance), emit from the latest ``user``
-      row through all intermediate ``assistant(tool_calls)`` and ``tool`` rows
-      plus the new assistant response so tool results are never orphaned.
+    - After a failed intermediate add, resume after the last confirmed
+      assistant tool batch in this turn. With no confirmed batch (e.g., a
+      fresh wrapper), include the full turn from the latest user message.
     """
     non_system = [m for m in messages if _msg_get(m, "role") not in _INSTRUCTION_ROLES]
     if not non_system:
@@ -261,7 +261,13 @@ def _build_capture_turn(
                     break
             for msg in non_system[start:]:
                 normalized = _normalize_input_message(msg)
-                if normalized is not None:
+                if normalized is None:
+                    continue
+                calls = normalized.get("tool_calls")
+                if calls and all(call["id"] in captured_set for call in calls):
+                    # The add that stored this batch also stored its prefix.
+                    turn.clear()
+                else:
                     turn.append(normalized)
     else:
         for msg in reversed(non_system):
