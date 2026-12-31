@@ -19,7 +19,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 _ENTRY_OPEN = re.compile(r"<!--\s*entry:([^\s>]+?)\s*-->")
-_ENTRY_CLOSE = re.compile(r"<!--\s*/entry:([^\s>]+?)\s*-->")
+
+
+def _entry_close_re(entry_id: str) -> re.Pattern[str]:
+    """Build the closing-marker regex matching a specific entry id."""
+    return re.compile(rf"<!--\s*/entry:{re.escape(entry_id)}\s*-->")
+
+
 _INLINE_FIELD = re.compile(r"^\*\*([A-Za-z_0-9]+)\*\*:\s*(.*)$")
 _SECTION_HEAD = re.compile(r"^###\s+(.+?)\s*$")
 _FRONTMATTER_LINE = re.compile(r"^([A-Za-z_0-9]+):\s*(.*)$")
@@ -241,12 +247,11 @@ def parse_memory_file(
     opens = list(_ENTRY_OPEN.finditer(text))
     for i, open_match in enumerate(opens):
         entry_id = open_match.group(1)
-        close_match = _ENTRY_CLOSE.search(text, open_match.end())
-        block_end = (
-            close_match.start()
-            if close_match
-            else (opens[i + 1].start() if i + 1 < len(opens) else len(text))
+        next_open = opens[i + 1].start() if i + 1 < len(opens) else len(text)
+        close_match = _entry_close_re(entry_id).search(
+            text, open_match.end(), next_open
         )
+        block_end = close_match.start() if close_match else next_open
         block = text[open_match.end() : block_end]
         entries.append(
             _parse_entry_block(
