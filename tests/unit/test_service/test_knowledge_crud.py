@@ -3,7 +3,7 @@
 White-box surfaces mocked:
     ``documents`` repo (get_by_doc_id, list_documents, upsert_from_handler)
     ``topics`` repo (get_topics_by_doc_id, get_topics_by_ids,
-                     count_by_doc_id)
+                     count_by_doc_id, count_by_doc_ids)
     ``anyio.Path.is_dir`` + ``anyio.to_thread.run_sync`` for delete_document.
 """
 
@@ -321,7 +321,7 @@ async def test_list_documents_returns_paginated_result() -> None:
     page_result = DocumentListPage(rows=rows, total=10)
 
     mock_doc_repo.list_documents = AsyncMock(return_value=page_result)
-    mock_topic_repo.count_by_doc_id = AsyncMock(return_value=4)
+    mock_topic_repo.count_by_doc_ids = AsyncMock(return_value={"d_doc1": 4})
 
     result = await make_knowledge_service(
         documents=mock_doc_repo,
@@ -344,6 +344,8 @@ async def test_list_documents_returns_paginated_result() -> None:
     assert result.documents[0].doc_id == "d_doc1"
     assert result.documents[0].topic_count == 4
     assert result.documents[1].doc_id == "d_doc2"
+    assert result.documents[1].topic_count == 0
+    mock_topic_repo.count_by_doc_ids.assert_awaited_once_with(["d_doc1", "d_doc2"])
     mock_doc_repo.list_documents.assert_awaited_once_with(
         app_id="app1",
         project_id="proj1",

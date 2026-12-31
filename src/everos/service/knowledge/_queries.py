@@ -10,7 +10,6 @@ from __future__ import annotations
 
 __all__ = ["KnowledgeQueries"]
 
-import asyncio
 from datetime import datetime
 
 from everos.core.errors import DocumentNotFoundError, TopicNotFoundError
@@ -89,8 +88,8 @@ class KnowledgeQueries:
                 descending=sort_order.lower() != "asc",
             ),
         )
-        counts = await asyncio.gather(
-            *(self._catalog.count_topics(d.doc_id) for d in listed.items)
+        counts = await self._catalog.count_topics_by_doc(
+            [d.doc_id for d in listed.items]
         )
         return DocumentListResult(
             documents=[
@@ -98,10 +97,10 @@ class KnowledgeQueries:
                     doc_id=d.doc_id,
                     category_id=d.category_id,
                     title=d.title,
-                    topic_count=count,
+                    topic_count=counts.get(d.doc_id, 0),
                     created_at=_recorded(d.created_at),
                 )
-                for d, count in zip(listed.items, counts, strict=True)
+                for d in listed.items
             ],
             total=listed.total,
             page=page,

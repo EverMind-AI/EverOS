@@ -105,6 +105,9 @@ class SqliteKnowledgeCatalog:
     async def count_topics(self, doc_id: str) -> int:
         return await self._topics.count_by_doc_id(doc_id)
 
+    async def count_topics_by_doc(self, doc_ids: Collection[str]) -> dict[str, int]:
+        return await self._topics.count_by_doc_ids(list(doc_ids))
+
 
 def _document(row: KnowledgeDocumentRow) -> KnowledgeDocument:
     return KnowledgeDocument(
