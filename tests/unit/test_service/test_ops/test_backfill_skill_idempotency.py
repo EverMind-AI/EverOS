@@ -5,7 +5,7 @@ the index via the phase's cascade sync afterwards. If Phase 3 is
 interrupted between the md write and the sync (Ctrl-C during
 ``engine.wait_idle`` or between ``engine.stop`` and the sync call),
 markdown-only skills are left behind. Round-1's scan
-gated cluster replay only on ``storage.repos.agent_skill.count_in_cluster > 0``
+gated cluster replay only on ``AgentSkillIndex.count_in_cluster > 0``
 — on the next Phase-3 run those md-only clusters looked "unextracted"
 and got re-emitted, causing duplicate skill extraction.
 
@@ -23,7 +23,7 @@ from everos.infra.persistence import MemoryRoot
 from everos.infra.persistence.index.adapters import AgentSkillIndexAdapter
 from everos.infra.persistence.markdown import MarkdownAgentSkillStore
 from everos.infra.persistence.sqlite import SqliteClusterStore
-from everos.memory.ports import Scope
+from everos.memory.ports import Filter, Scope
 from everos.service import BackfillDeps
 from everos.service.ops.backfill._skills import _scan_skill_source
 from tests.fakes import backfill_deps
@@ -42,11 +42,11 @@ def _deps(root: Path, cluster_id: str) -> BackfillDeps:
 
 
 class _StubAgentSkillRepo:
-    """Return count_in_cluster == 0 for every cluster — LanceDB never
+    """Return count_where == 0 for every cluster — LanceDB never
     saw the skill get indexed. The disk check must still skip the
     cluster."""
 
-    async def count_in_cluster(self, *, owner_id: str, cluster_id: str) -> int:
+    async def count_where(self, where: Filter | None = None) -> int:
         return 0
 
 
