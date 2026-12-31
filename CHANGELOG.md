@@ -7,9 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-31
+
+EverOS 1.9.0 ships a top-level Python SDK (`EverOS`, `AsyncEverOS`, `wrap_openai`),
+quick-access memory CLI commands (`everos add`, `everos search`, `everos status`),
+and a built-in Streamable HTTP `/mcp` server directly inside `everos server start`,
+alongside reusable Agent Skills (`skills/everos-memory` and `skills/everos-setup`)
+and the consolidated official plugins monorepo under `plugins/`. It also adds
+portable memory archives (`everos export`, `verify`, `import`), shared named
+providers with presets, multimodal routing by file type and scenario, optional
+LiteLLM routes (`everos[litellm]`), kana and Hangul keyword indexing, stricter
+credential masking, and SSRF protection for `http(s)` content URIs.
+
 ### Added
 
-- **Multimodal routing by file type and scenario** (#666). Reuse named
+- **Python SDK (`EverOS`, `AsyncEverOS`), `wrap_openai()`, and memory CLI
+  commands (`everos add`, `everos search`, `everos status`)** (#883). Exposes a
+  typed HTTP client over `/api/v2/memory` from top-level `everos`, an OpenAI
+  client wrapper that automatically recalls and captures conversation context,
+  and terminal commands for adding, searching, and checking server status.
+
+- **Built-in Streamable HTTP `/mcp` endpoint and Agent Skills** (#886).
+  `everos server start` now serves MCP directly at `http://127.0.0.1:8000/mcp`
+  without requiring a separate sidecar bridge, alongside installable
+  `skills/everos-memory/SKILL.md` and `skills/everos-setup/SKILL.md`.
+
+- **Consolidated official plugins monorepo (`plugins/`)** (#770, #777, #830).
+  Brings `everos-mcp`, Claude Code, Codex, OpenClaw, Hermes, DeepSeek Harness
+  (DSH), NVIDIA NeMo Relay, Dify (Self-Hosted and Cloud), Antigravity, and
+  VS Code / GitHub Copilot (`agent-plugin`) into one repository with isolated
+  dependencies and path-routed CI.
+
+- **Multimodal routing by file type and scenario** (#666, #758). Reuse named
   OpenAI-compatible providers in `[multimodal]` and override image, PDF
   and audio clients for memory attachments and knowledge uploads.
   `everos config show` reports each route and its field sources.
@@ -70,7 +99,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   upstream's own message, with configured credentials masked. Other error
   responses are unchanged.
 
+### Removed
+
+- **Terminal `everos demo` command and Textual TUI** (#771). Retired the
+  standalone/cloud `everos demo` TUI, Netlify demo relay, and the `textual`
+  runtime dependency. Use `everos init && everos server start` or the Python
+  SDK (`from everos import EverOS`) to get started.
+
 ### Fixed
+
+- **OME recovers queued runs after restart** (#874), and search, cascade,
+  markdown, and embedding paths harden agentic ranking, RRF tie-breaking,
+  embedding batch ordering, fenced Markdown parsing, and skill lineage updates
+  (#760, #761, #762, #804, #805, #812, #819, #821, #824, #833, #836, #838,
+  #840, #842, #850, #852, #854, #856, #857).
 
 - **An archive export no longer silently omits an unreadable Markdown
   directory.** The source walk ignored directory enumeration errors and
@@ -247,6 +289,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Upgrade
 
+- `everos demo` and the Textual TUI were removed in 1.9.0; use
+  `everos init && everos server start` or `from everos import EverOS` instead.
 - A client that sends `http(s)` content items pointing at an intranet host
   needs that host name or its network in `[multimodal] uri_allow_hosts`
   (`EVEROS_MULTIMODAL__URI_ALLOW_HOSTS`, e.g. `'["docs.corp",
@@ -3339,7 +3383,8 @@ for AI agents.
 - **Decoupled algorithms** — memory extraction algorithms live in the standalone
   `everalgo-*` libraries published on PyPI.
 
-[Unreleased]: https://github.com/EverMind-AI/EverOS/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/EverMind-AI/EverOS/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/EverMind-AI/EverOS/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/EverMind-AI/EverOS/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/EverMind-AI/EverOS/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/EverMind-AI/EverOS/compare/v1.6.0...v1.7.0
