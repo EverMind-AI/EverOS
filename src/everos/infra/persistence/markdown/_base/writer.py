@@ -223,8 +223,10 @@ class MarkdownWriter:
 
         Raises:
             FileNotFoundError: If ``path`` does not exist.
+            PathTraversalError: If ``path`` escapes the configured root.
         """
         target = Path(path)
+        self._ensure_within_root(target)
         async with self.locked(target):
             # 1. Read raw text.
             raw = await MarkdownReader.read_text(target)
