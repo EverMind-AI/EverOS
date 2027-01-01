@@ -35,9 +35,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, Self
 
-from apscheduler.triggers.cron import CronTrigger
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from everos.core.utils.crontab import crontab_trigger
 from everos.memory.ports.events import Event
 
 if TYPE_CHECKING:
@@ -64,9 +64,9 @@ class Cron(_TriggerBase):
     @field_validator("expr")
     @classmethod
     def _validate_crontab(cls, v: str) -> str:
-        # Delegates to APS's own parser so the trigger object cannot
-        # represent any crontab that APS would later refuse.
-        CronTrigger.from_crontab(v)
+        # The parser that schedules the job, so the trigger object cannot
+        # represent any crontab that it would later refuse.
+        crontab_trigger(v)
         return v
 
 

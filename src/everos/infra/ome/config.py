@@ -9,8 +9,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated, Self
 
-from apscheduler.triggers.cron import CronTrigger
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from everos.core.utils.crontab import crontab_trigger
 
 
 class CounterOverride(BaseModel):
@@ -40,7 +41,7 @@ class StrategyOverride(BaseModel):
     def _validate_crontab(cls, v: str | None) -> str | None:
         if v is not None:
             try:
-                CronTrigger.from_crontab(v)
+                crontab_trigger(v)
             except ValueError:
                 # APScheduler includes the rejected field in its error message.
                 raise ValueError("invalid cron expression") from None

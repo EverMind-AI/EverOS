@@ -28,9 +28,10 @@ def test_immediate_rejects_empty_on() -> None:
         Immediate(on=[])
 
 
-def test_cron_accepts_expression() -> None:
-    t = Cron(expr="0 3 * * *")
-    assert t.expr == "0 3 * * *"
+@pytest.mark.parametrize("expr", ["0 3 * * *", "0 3 * * 7"])
+def test_cron_accepts_expression(expr: str) -> None:
+    t = Cron(expr=expr)
+    assert t.expr == expr
 
 
 def test_cron_rejects_blank() -> None:
