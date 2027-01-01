@@ -23,7 +23,7 @@ import json
 from collections.abc import Sequence
 from datetime import UTC, timedelta, timezone
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from everalgo.rank.fusion import cosine_to_lr_score
@@ -31,7 +31,7 @@ from everalgo.testing import FakeLLMClient
 
 from everos.component.tokenizer import Tokenizer
 from everos.config import load_settings
-from everos.core.errors import ProviderNotConfiguredError
+from everos.core.errors import ConfigurationError, ProviderNotConfiguredError
 from everos.memory.models import CanonicalMessage, Cluster
 from everos.memory.ports import All, Scope, SearchHit, SessionKey, one_of
 from everos.memory.search import FilterError, FilterNode
@@ -356,6 +356,11 @@ async def test_user_keyword_filters_compile_pinned_owner() -> None:
 # ── VECTOR (MaxSim atomic) ────────────────────────────────────────────
 
 
+class _LyingEmbedding(_StubEmbedding):
+    async def embed(self, text: str) -> list[float]:
+        return [0.0] * (self.dim // 2)
+
+
 async def test_embed_query_rejects_a_width_that_disagrees_with_dim() -> None:
     """A provider returning a width other than its declared ``dim`` must fail
     at the embed step, not inside LanceDB.
@@ -368,12 +373,6 @@ async def test_embed_query_rejects_a_width_that_disagrees_with_dim() -> None:
     ``InvalidInputError``: callers only ever send query *text*, so the width is
     entirely our provider's doing.
     """
-    from everos.core.errors import ConfigurationError
-
-    class _LyingEmbedding(_StubEmbedding):
-        async def embed(self, text: str) -> list[float]:
-            return [0.0] * (self.dim // 2)  # declares dim, returns half of it
-
     mgr = _build_manager(embedding=_LyingEmbedding(dim=8))
 
     with pytest.raises(ConfigurationError) as excinfo:
@@ -785,6 +784,26 @@ class _StubLLM:
 
     async def chat(self, *args: Any, **kwargs: Any) -> Any:
         return ""
+
+
+@pytest.mark.parametrize(
+    "request_data",
+    [
+        _agent_req(method=SearchMethod.AGENTIC, agent_memory_type="agent_case"),
+        _agent_req(method=SearchMethod.AGENTIC, agent_memory_type="agent_skill"),
+        _user_req(method=SearchMethod.AGENTIC),
+        _user_req(method=SearchMethod.LLM_MULTIROUND),
+    ],
+)
+async def test_iterative_search_rejects_wrong_query_width(
+    request_data: SearchRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dense_search = AsyncMock(return_value=[])
+    monkeypatch.setattr(ScriptedIndex, "dense_search", dense_search)
+    manager = _build_manager(embedding=_LyingEmbedding(dim=8), reranker=_StubReranker())
+    with pytest.raises(ConfigurationError, match=r"4-dimension.*dim=8"):
+        await manager.search(request_data)
+    dense_search.assert_not_awaited()
 
 
 async def test_agentic_episode_delegates_to_search_episodes_agentic(

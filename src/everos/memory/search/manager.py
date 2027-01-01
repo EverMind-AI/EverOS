@@ -433,7 +433,7 @@ class SearchManager:
                 episode_recaller=self._ep,
                 atomic_fact_recaller=self._fact,
                 cluster_store=self._clusters,
-                embed_query_fn=self._embedding.embed_query,  # type: ignore[union-attr]
+                embed_query_fn=self._embed_query,
                 reranker=self._reranker,  # type: ignore[arg-type]
                 llm=self._llm,  # type: ignore[arg-type]
                 top_k=self._top_k(req.top_k),
@@ -452,7 +452,7 @@ class SearchManager:
                 project_id=req.project_id,
                 episode_recaller=self._ep,
                 atomic_fact_recaller=self._fact,
-                embed_query_fn=self._embedding.embed_query,  # type: ignore[union-attr]
+                embed_query_fn=self._embed_query,
                 llm=self._decider_llm,  # type: ignore[arg-type]
                 top_k=self._top_k(req.top_k),
                 radius=_effective_radius(req),
@@ -607,7 +607,7 @@ class SearchManager:
                 req.query,
                 where=where,
                 case_recaller=self._case,
-                embed_query_fn=self._embedding.embed_query,  # type: ignore[union-attr]
+                embed_query_fn=self._embed_query,
                 reranker=self._reranker,  # type: ignore[arg-type]
                 llm=self._llm,  # type: ignore[arg-type]
                 top_k=self._top_k(req.top_k, cap=_AGENT_TOP_K_CAP),
@@ -694,7 +694,7 @@ class SearchManager:
                 req.query,
                 where=where,
                 skill_recaller=self._skill,
-                embed_query_fn=self._embedding.embed_query,  # type: ignore[union-attr]
+                embed_query_fn=self._embed_query,
                 reranker=self._reranker,  # type: ignore[arg-type]
                 llm=self._llm,  # type: ignore[arg-type]
                 top_k=self._top_k(req.top_k, cap=_AGENT_TOP_K_CAP),
