@@ -23,7 +23,7 @@ from everalgo.testing import FakeLLMClient
 from everos.component.tokenizer import Tokenizer
 from everos.config import load_settings
 from everos.core.errors import FilterError
-from everos.infra.cascade._projections import AgentSkillHandler
+from everos.infra.cascade._projections import AgentCaseHandler, AgentSkillHandler
 from everos.infra.persistence.index.adapters import (
     AgentCaseIndexAdapter,
     AgentSkillIndexAdapter,
@@ -32,7 +32,11 @@ from everos.infra.persistence.index.adapters import (
 )
 from everos.infra.persistence.lancedb import AgentCase as LanceAgentCase
 from everos.infra.persistence.lancedb import AgentSkill as LanceAgentSkill
-from everos.infra.persistence.markdown import AgentSkillFrontmatter, AgentSkillWriter
+from everos.infra.persistence.markdown import (
+    AgentCaseWriter,
+    AgentSkillFrontmatter,
+    AgentSkillWriter,
+)
 from everos.memory.get import GetManager, GetMemoryType, GetRequest
 from everos.memory.ports import all_of, array_has_any
 from everos.memory.search import FilterNode, compile_filters
@@ -364,6 +368,73 @@ async def test_search_follows_a_skill_lineage_only_edit(seeded: Storage) -> None
     assert skill_name in await recall_names("s2")
     assert skill_name not in await recall_names("s1")
     embedding.assert_awaited_once()
+    assert (await handler.handle_added_or_modified(md_path)).skipped == 1
+
+
+async def test_search_tracks_case_metadata_edits_without_reembedding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, storage: Storage
+) -> None:
+    monkeypatch.setenv("EVEROS_ROOT", str(tmp_path))
+    day = dt.date(2026, 11, 2)
+    writer = AgentCaseWriter(storage.root)
+    entry = await writer.append_entry(
+        AGENT,
+        inline={
+            "owner_id": AGENT,
+            "session_id": "s1",
+            "timestamp": "2026-11-02T10:00:00+00:00",
+            "parent_type": "memcell",
+            "parent_id": "mc_1",
+            "quality_score": 0.8,
+        },
+        sections={"TaskIntent": "Deploy", "Approach": "Verify rollout"},
+        date=day,
+    )
+    entry_id = str(entry)
+    path = next(storage.root.root.rglob("agent_case-*.md"))
+    md_path = path.relative_to(storage.root.root).as_posix()
+    tokenizer = MagicMock(spec=Tokenizer)
+    tokenizer.tokenize.side_effect = str.split
+    embed = AsyncMock(return_value=[_vector()])
+    handler = AgentCaseHandler(
+        handler_deps(
+            memory_root=storage.root,
+            tokenizer=tokenizer,
+            index=storage.repos,
+            embedding=MagicMock(embed_batch=embed),
+        )
+    )
+    await handler.handle_added_or_modified(md_path)
+    await storage.repos.agent_skill.upsert([_skill("deploy", [entry_id])])
+    manager = _search_manager(storage)
+
+    async def recall(filters: dict[str, Any]) -> tuple[list[str], list[str]]:
+        response = await manager.search(
+            SearchRequest(
+                agent_id=AGENT,
+                query="deploy",
+                method=SearchMethod.VECTOR,
+                filters=FilterNode.model_validate(filters),
+            )
+        )
+        return (
+            [case.entry_id for case in response.data.agent_cases],
+            [skill.name for skill in response.data.agent_skills],
+        )
+
+    expected = ([entry_id], ["deploy"])
+    assert await recall({"session_id": "s1"}) == expected
+    text = path.read_text(encoding="utf-8")
+    edited = text.replace("**session_id**: s1", "**session_id**: s2")
+    edited = edited.replace("mc_1", "mc_2").replace("10:00:00", "11:00:00")
+    path.write_text(edited, encoding="utf-8")
+    outcome = await handler.handle_added_or_modified(md_path)
+    assert (outcome.upserted, outcome.skipped) == (1, 0)
+    assert await recall({"session_id": "s2"}) == expected
+    assert await recall({"session_id": "s1"}) == ([], [])
+    assert await recall({"parent_id": "mc_2"}) == expected
+    assert await recall({"timestamp": {"gte": "2026-11-02T11:00:00Z"}}) == expected
+    embed.assert_awaited_once()
     assert (await handler.handle_added_or_modified(md_path)).skipped == 1
 
 

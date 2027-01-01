@@ -56,6 +56,23 @@ class AgentCaseHandler(BaseDailyLogHandler):
     """Includes quality_score (semantic score, not audit). Audit
     inline (owner_id / session_id / timestamp / parent_id) is excluded."""
 
+    @staticmethod
+    def _filter_fields(entry: ParsedEntry) -> dict[str, Any]:
+        inline = entry.structured.inline
+        return {
+            "session_id": inline.get("session_id", ""),
+            "timestamp": require_iso_timestamp(inline.get("timestamp")),
+            "parent_type": inline.get("parent_type") or ParentType.MEMCELL.value,
+            "parent_id": inline.get("parent_id", ""),
+        }
+
+    def _metadata_changes(self, entry: ParsedEntry, prior: AgentCase) -> dict[str, Any]:
+        return {
+            key: value
+            for key, value in self._filter_fields(entry).items()
+            if getattr(prior, key) != value
+        }
+
     def _embed_texts(self, entry: ParsedEntry) -> tuple[str, ...]:
         return VECTOR_PROJECTIONS[self.kind].texts(
             {"task_intent": entry.structured.sections.get("TaskIntent", "").strip()}
@@ -85,10 +102,7 @@ class AgentCaseHandler(BaseDailyLogHandler):
             owner_type=owner_type,
             app_id=app_id,
             project_id=project_id,
-            session_id=s.inline.get("session_id", ""),
-            timestamp=require_iso_timestamp(s.inline.get("timestamp")),
-            parent_type=s.inline.get("parent_type") or ParentType.MEMCELL.value,
-            parent_id=s.inline.get("parent_id", ""),
+            **self._filter_fields(entry),
             quality_score=require_float(
                 s.inline.get("quality_score"), field="quality_score"
             ),

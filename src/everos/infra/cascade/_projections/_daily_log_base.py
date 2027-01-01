@@ -12,8 +12,8 @@ The hash covers **only content-bearing fields** declared by each
 subclass in :attr:`content_change_keys` (a tuple of ``"section:Name"``
 / ``"inline:name"`` strings). Audit inline fields (owner_id /
 session_id / timestamp / parent_id / sender_ids) are NOT in the hash
-— editing them does NOT propagate to LanceDB and does NOT waste an
-embed call.
+— editing them does not trigger an embed call. Handlers can patch
+searchable metadata independently of the content digest.
 
 Subclasses bind their ``kind`` / ``content_change_keys`` as ClassVars,
 expose their table's repository as ``index_repo``, and override
@@ -30,7 +30,13 @@ from collections.abc import Sequence
 from typing import Any, ClassVar
 
 from everos.core.observability.logging import get_logger
-from everos.infra.persistence.index import IndexRepository, all_of, eq, one_of
+from everos.infra.persistence.index import (
+    IndexRepository,
+    all_of,
+    eq,
+    one_of,
+    primary_key,
+)
 from everos.infra.persistence.markdown import MarkdownReader, StructuredEntry
 
 from ..models import HandlerOutcome
@@ -134,7 +140,7 @@ class BaseDailyLogHandler(Handler):
         owner_id, owner_type = resolve_owner(parsed.frontmatter, md_path)
         app_id, project_id = resolve_scope(md_path)
 
-        to_build, skipped = self._diff_entries(new_entries, existing)
+        to_build, patches, skipped = self._diff_entries(new_entries, existing)
         to_upsert = await self._embed_entries(
             to_build,
             owner_id,
@@ -153,6 +159,19 @@ class BaseDailyLogHandler(Handler):
         ]
 
         await self._apply_lance_changes(to_upsert, to_delete_ids, md_path)
+        patched = 0
+        for prior, updates in patches:
+            if fence is not None and fence.blocks(prior):
+                continue
+            await self.index_repo.update(
+                updates,
+                where=all_of(
+                    primary_key(app_id, project_id, prior.id),
+                    eq("md_path", md_path),
+                    eq("content_sha256", prior.content_sha256),
+                ),
+            )
+            patched += 1
         await self._propagate_deprecations(
             parsed.frontmatter,
             owner_id,
@@ -162,27 +181,36 @@ class BaseDailyLogHandler(Handler):
         return HandlerOutcome(
             md_path=md_path,
             kind=self.kind,
-            upserted=len(to_upsert),
+            upserted=len(to_upsert) + patched,
             deleted=len(to_delete_ids),
             skipped=skipped,
         )
 
-    @staticmethod
+    def _metadata_changes(self, entry: ParsedEntry, prior: Any) -> dict[str, Any]:
+        """Columns to update without rebuilding a matching content digest."""
+        return {}
+
     def _diff_entries(
+        self,
         new_entries: list[ParsedEntry],
         existing: list[Any],
-    ) -> tuple[list[ParsedEntry], int]:
-        """Compare new entries against existing rows, return changed + skip count."""
+    ) -> tuple[list[ParsedEntry], list[tuple[Any, dict[str, Any]]], int]:
+        """Separate content rebuilds, metadata patches and unchanged entries."""
         existing_by_entry = {row.entry_id: row for row in existing}
         to_build: list[ParsedEntry] = []
+        patches: list[tuple[Any, dict[str, Any]]] = []
         skipped = 0
         for entry in new_entries:
             prior = existing_by_entry.get(entry.entry_id)
             if prior is not None and prior.content_sha256 == entry.content_sha256:
-                skipped += 1
+                changes = self._metadata_changes(entry, prior)
+                if changes:
+                    patches.append((prior, changes))
+                else:
+                    skipped += 1
                 continue
             to_build.append(entry)
-        return to_build, skipped
+        return to_build, patches, skipped
 
     async def _embed_entries(
         self,
