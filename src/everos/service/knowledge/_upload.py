@@ -65,8 +65,11 @@ def looks_like_utf8_text(upload: KnowledgeUpload) -> bool:
     mime type is missing or ``application/octet-stream`` (``curl -F
     file=@x.md`` without a ``type=``) and the extension is on the allowlist.
     ``text/html`` is deliberately excluded (see :data:`_PLAIN_TEXT_MIMES`).
+
+    Only the base media type is classified: parameters such as
+    ``text/markdown; charset=utf-8`` do not change what the type means.
     """
-    mime = (upload.content_type or "").lower()
+    mime = (upload.content_type or "").split(";", 1)[0].strip().lower()
     if mime in _PLAIN_TEXT_MIMES:
         return True
     if mime and mime != "application/octet-stream":
