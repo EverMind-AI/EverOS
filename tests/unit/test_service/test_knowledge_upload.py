@@ -76,10 +76,17 @@ def _service(**overrides: Any) -> tuple[Any, _CapturingExtractor]:
         ("text/plain", "note.txt", True),
         ("TEXT/MARKDOWN", "note.md", True),
         ("text/x-rst", "readme.rst", True),
+        # Parameters do not change the base type.
+        ("text/markdown; charset=utf-8", "note.md", True),
+        ("text/plain;charset=UTF-8", "note.txt", True),
+        ("text/plain ; charset=utf-8", "note.txt", True),
         # HTML must reach the parser, whose cleaner strips active markup.
         ("text/html", "page.html", False),
         ("TEXT/HTML", "page.html", False),
+        ("text/html; charset=utf-8", "page.html", False),
         ("application/octet-stream", "note.md", True),
+        ("application/octet-stream; name=note.md", "note.md", True),
+        ("application/octet-stream; name=note.bin", "note.bin", False),
         (None, "note.md", True),
         ("", "notes.rst", True),
         ("application/octet-stream", "note.bin", False),
@@ -122,13 +129,19 @@ async def test_an_upload_within_the_limit_or_of_unknown_size_is_read(
     assert extractor.parsed == ParsedContent(text="# Hi")
 
 
-async def test_plain_text_skips_an_installed_parser() -> None:
+@pytest.mark.parametrize(
+    "mime",
+    ["text/markdown", "text/markdown; charset=utf-8", "text/plain;charset=UTF-8"],
+)
+async def test_plain_text_skips_an_installed_parser(mime: str) -> None:
     async def parser_must_not_run(raw: RawFile) -> ParsedContent:
         raise AssertionError("the parser must not run for plain text")
 
     service, extractor = _service(parser_available=True, parse_file=parser_must_not_run)
     with pytest.raises(_ExtractionReachedError):
-        await service.create_from_upload(_Upload(b"plain"), title="t")
+        await service.create_from_upload(
+            _Upload(b"plain", content_type=mime), title="t"
+        )
     assert extractor.parsed == ParsedContent(text="plain")
 
 
