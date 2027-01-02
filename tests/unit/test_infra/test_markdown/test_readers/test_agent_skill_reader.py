@@ -7,6 +7,7 @@ from pathlib import Path
 
 import anyio
 import pytest
+import yaml
 from pydantic import ValidationError
 
 from everos.infra.persistence import MemoryRoot
@@ -448,3 +449,57 @@ async def test_read_script_is_none_for_a_file_removed_before_the_read(
     vanish_once_seen(await writer.write_script("a1", "alpha", "run.py", "pass\n"))
 
     assert await reader.read_script("a1", "alpha", "run.py") is None
+
+
+# ── Malformed YAML frontmatter isolation ─────────────────────────────────
+
+
+async def test_list_by_cluster_skips_malformed_yaml_frontmatter(
+    writer: AgentSkillWriter,
+    reader: AgentSkillReader,
+    tmp_path: Path,
+) -> None:
+    """Malformed YAML in one SKILL.md must be skipped, not abort the cluster scan."""
+    for name in ("aaa", "zzz"):
+        await writer.write_main(
+            "a1",
+            name,
+            frontmatter=_make_fm(
+                id=f"a1_{name}", agent_id="a1", name=name, cluster_id="cl1"
+            ),
+            body=f"body {name}",
+        )
+
+    bad_dir = MemoryRoot(root=tmp_path).agents_dir() / "a1" / "skills" / "skill_bad"
+    bad_dir.mkdir(parents=True, exist_ok=True)
+    (bad_dir / "SKILL.md").write_text(
+        "---\n"
+        "type: agent_skill\n"
+        "agent_id: a1\n"
+        "track: agent\n"
+        "id: a1_bad\n"
+        "name: [\n"
+        "---\n"
+        "body bad\n",
+        encoding="utf-8",
+    )
+
+    results = await reader.list_by_cluster("a1", "cl1")
+
+    assert [fm.name for fm, _body in results] == ["aaa", "zzz"]
+
+
+async def test_read_main_propagates_malformed_yaml_frontmatter(
+    reader: AgentSkillReader,
+    tmp_path: Path,
+) -> None:
+    """read_main asks for one specific skill and must still propagate yaml.YAMLError."""
+    bad_dir = MemoryRoot(root=tmp_path).agents_dir() / "a1" / "skills" / "skill_bad"
+    bad_dir.mkdir(parents=True, exist_ok=True)
+    (bad_dir / "SKILL.md").write_text(
+        "---\nid: a1_bad\nname: [\n---\nbody bad\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(yaml.YAMLError):
+        await reader.read_main("a1", "bad", schema=AgentSkillFrontmatter)

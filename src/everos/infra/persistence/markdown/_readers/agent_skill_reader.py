@@ -54,6 +54,7 @@ from pathlib import Path
 from typing import TypeVar
 
 import anyio
+import yaml
 from pydantic import ValidationError
 
 from everos.core.observability.logging import get_logger
@@ -132,8 +133,8 @@ class AgentSkillReader:
         name-based re-derivation this method exists to avoid, one call
         later.
 
-        A ``SKILL.md`` whose frontmatter fails schema validation is logged
-        and skipped, not propagated. Isolating it matters because the
+        A ``SKILL.md`` whose frontmatter fails YAML parsing or schema validation
+        is logged and skipped, not propagated. Isolating it matters because the
         blast radius of propagating is the whole cluster, not the one
         file: :meth:`_read_path` validates the full
         :class:`AgentSkillFrontmatter` schema, so *any* constraint can
@@ -168,7 +169,7 @@ class AgentSkillReader:
         for path in paths:
             try:
                 parsed = await self._read_path(path, schema=AgentSkillFrontmatter)
-            except ValidationError as exc:
+            except (ValidationError, yaml.YAMLError) as exc:
                 logger.warning(
                     "agent_skill.list_by_cluster.unparseable_skill_skipped",
                     path=str(path),
@@ -230,6 +231,7 @@ class AgentSkillReader:
         the file is not there, including when it went after the glob.
 
         Raises:
+            yaml.YAMLError: the file's frontmatter contains malformed YAML.
             ValidationError: the file's frontmatter violates *schema*.
                 Propagated to the caller — ``read_main`` asked for one
                 specific skill and a corrupt answer is not a substitute,
