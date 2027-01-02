@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from everos.infra.persistence.markdown import find_entry, split_entries
+from everos.infra.persistence.markdown import (
+    find_entry,
+    render_structured_entry,
+    split_entries,
+)
 from everos.infra.persistence.markdown._base.entries import section_value_span
 
 
@@ -123,3 +127,29 @@ def test_section_value_span_stops_at_the_next_real_heading() -> None:
     span = section_value_span(body, "a", "Summary")
     assert span is not None
     assert body[span[0] : span[1]] == "real\n~~~\n### Summary\nexample\n~~~"
+
+
+def test_section_value_span_covers_rendered_h3_headings_in_body() -> None:
+    """Rendered H3 lines stay inside their section span and never hijack another."""
+    content = (
+        "Planning meeting\n"
+        "### Action items\n"
+        "Send the revised quote on Friday.\n"
+        "### Summary\n"
+        "Not the episode summary."
+    )
+    rendered = render_structured_entry(
+        header="a",
+        sections={"Summary": "Budget agreed.", "Content": content},
+    )
+    body = f"<!-- entry:a -->\n{rendered}\n<!-- /entry:a -->"
+
+    summary_span = section_value_span(body, "a", "Summary")
+    assert summary_span is not None
+    assert body[summary_span[0] : summary_span[1]] == "Budget agreed."
+
+    content_span = section_value_span(body, "a", "Content")
+    assert content_span is not None
+    raw_content = body[content_span[0] : content_span[1]]
+    assert "Send the revised quote on Friday." in raw_content
+    assert "Not the episode summary." in raw_content

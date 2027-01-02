@@ -200,3 +200,29 @@ async def test_replace_section_rewrites_the_value_not_a_fenced_example(
     )
     parsed = await MarkdownReader.read(path)
     assert parsed.entries[0].as_structured().sections == {"Summary": "rewritten"}
+
+
+async def test_replace_section_preserves_h3_headings_in_expected_and_value(
+    root: MemoryRoot,
+) -> None:
+    """``replace_section`` unescapes ``expected`` and escapes ``value`` cleanly."""
+    writer = _UserDemoWriter(root)
+    original_summary = "Budget agreed.\n### Follow-up\nConfirm Friday."
+    content = "Planning meeting\n### Summary\nSend the revised quote on Friday."
+    eid = await writer.append(
+        "u_jason",
+        render_structured_entry(
+            sections={"Summary": original_summary, "Content": content}
+        ),
+        date=dt.date(2026, 4, 22),
+    )
+    path = root.users_dir() / "u_jason" / "demos" / "demo-2026-04-22.md"
+    new_summary = "Updated summary.\n### Action items\nShip Friday."
+    assert await writer.replace_section(
+        path, str(eid), "Summary", expected=original_summary, value=new_summary
+    )
+    parsed = await MarkdownReader.read(path)
+    assert parsed.entries[0].as_structured().sections == {
+        "Summary": new_summary,
+        "Content": content,
+    }
