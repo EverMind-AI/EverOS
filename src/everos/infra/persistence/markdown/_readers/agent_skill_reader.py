@@ -54,6 +54,7 @@ from pathlib import Path
 from typing import TypeVar
 
 import anyio
+import yaml
 from pydantic import ValidationError
 
 from everos.core.observability.logging import get_logger
@@ -132,13 +133,18 @@ class AgentSkillReader:
         name-based re-derivation this method exists to avoid, one call
         later.
 
-        A ``SKILL.md`` whose frontmatter fails schema validation is logged
-        and skipped, not propagated. Isolating it matters because the
-        blast radius of propagating is the whole cluster, not the one
-        file: :meth:`_read_path` validates the full
-        :class:`AgentSkillFrontmatter` schema, so *any* constraint can
-        raise — a hand-edited ``name``, but equally a field that a later
-        schema revision made required and existing files therefore lack.
+        A ``SKILL.md`` that fails to decode, fails to parse as YAML, or
+        fails schema validation is logged and skipped, not propagated —
+        ``UnicodeDecodeError``, ``YAMLError`` and ``ValidationError``
+        respectively, the last because *any* constraint can raise: a
+        hand-edited ``name``, but equally a field that a later schema
+        revision made required and existing files therefore lack. Those
+        three are not every way a frontmatter block can fail. A PyYAML
+        node constructor can raise a plain :exc:`ValueError` that is no
+        ``YAMLError`` — an unquoted out-of-range date such as
+        ``2026-02-30`` — and that still aborts the walk. Isolating the
+        file matters because the blast radius of propagating is the whole
+        cluster, not the one file.
         A single bad file would otherwise abort the enumeration, starve
         ``extract_agent_skill`` of every existing skill in the cluster,
         and dead-letter that cluster's extraction on every subsequent
@@ -168,7 +174,7 @@ class AgentSkillReader:
         for path in paths:
             try:
                 parsed = await self._read_path(path, schema=AgentSkillFrontmatter)
-            except ValidationError as exc:
+            except (ValidationError, yaml.YAMLError, UnicodeDecodeError) as exc:
                 logger.warning(
                     "agent_skill.list_by_cluster.unparseable_skill_skipped",
                     path=str(path),
@@ -230,11 +236,17 @@ class AgentSkillReader:
         the file is not there, including when it went after the glob.
 
         Raises:
+            UnicodeDecodeError: the file is not valid UTF-8.
+            YAMLError: the frontmatter block is not well-formed YAML.
             ValidationError: the file's frontmatter violates *schema*.
-                Propagated to the caller — ``read_main`` asked for one
-                specific skill and a corrupt answer is not a substitute,
-                while ``list_by_cluster`` catches it per file so one bad
-                file cannot starve the rest of the cluster.
+
+            All three are propagated to the caller — ``read_main`` asked
+            for one specific skill and a corrupt answer is not a
+            substitute, while ``list_by_cluster`` catches them per file so
+            one bad file cannot starve the rest of the cluster. A
+            well-formed block can still raise something else from
+            :meth:`MarkdownReader.parse`, which ``list_by_cluster`` does
+            not catch: see its note on out-of-range dates.
         """
         text = await _read_text_if_present(path)
         if text is None:
