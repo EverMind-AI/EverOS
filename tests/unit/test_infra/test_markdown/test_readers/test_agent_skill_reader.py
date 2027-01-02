@@ -271,6 +271,9 @@ async def test_list_by_cluster_finds_skill_whose_directory_suffix_has_a_space(
             "maturity_score: 0.5\ncluster_id: cl1\n",
             id="traversal_name",
         ),
+        # Not every bad file even reaches the schema: invalid YAML syntax
+        # fails in the frontmatter parse one layer earlier.
+        pytest.param("name: [\n", id="malformed_yaml"),
     ],
 )
 async def test_list_by_cluster_skips_unparseable_skill(
@@ -280,10 +283,12 @@ async def test_list_by_cluster_skips_unparseable_skill(
 ) -> None:
     """One unparseable ``SKILL.md`` must not starve the whole cluster.
 
-    ``_read_path`` validates the full :class:`AgentSkillFrontmatter` schema,
-    so a single malformed file used to abort the entire enumeration — and
-    the enumeration is what feeds ``extract_agent_skill`` its existing
-    skills. Propagating would leave that strategy raising on every run for
+    ``_read_path`` parses the frontmatter as YAML and then validates the
+    full :class:`AgentSkillFrontmatter` schema, and a file can fail at
+    either step, so a single malformed file used to abort the entire
+    enumeration — and the enumeration is what feeds ``extract_agent_skill``
+    its existing skills. Propagating would leave that strategy raising on
+    every run for
     the whole cluster, i.e. permanently dead-lettered: the exact failure
     mode the md-first read path was introduced to eliminate. The good files
     on either side of the bad one pin that the skip is per-file rather than
@@ -310,6 +315,41 @@ async def test_list_by_cluster_skips_unparseable_skill(
 
     assert [fm.name for fm, _ in results] == ["aaa", "zzz"]
     assert [body for _, body in results] == ["body aaa", "body zzz"]
+
+
+async def test_list_by_cluster_skips_a_skill_that_is_not_utf8(
+    root: MemoryRoot, reader: AgentSkillReader
+) -> None:
+    """A ``SKILL.md`` that does not decode is one bad file too.
+
+    Every markdown read in this package decodes as UTF-8, so a file saved
+    in another encoding fails before either the YAML parse or the schema
+    validation. It is the same single-file fault as the cases above and
+    must cost the cluster the same nothing — again with a good file on
+    either side of it in glob order.
+    """
+    skills = root.agents_dir() / "a1" / "skills"
+
+    def _write_good(dirname: str, name: str) -> None:
+        d = skills / dirname
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text(
+            f"---\ntype: agent_skill\nagent_id: a1\ntrack: agent\n"
+            f"id: a1_{name}\nname: {name}\ndescription: d\nconfidence: 0.5\n"
+            f"maturity_score: 0.5\ncluster_id: cl1\n---\nbody {name}\n",
+            encoding="utf-8",
+        )
+
+    _write_good("skill_aaa", "aaa")
+    (skills / "skill_bad").mkdir(parents=True)
+    (skills / "skill_bad" / "SKILL.md").write_bytes(
+        "---\nid: a1_bad\ndescription: caf\u00e9\n---\nbody bad\n".encode("latin-1")
+    )
+    _write_good("skill_zzz", "zzz")
+
+    results = await reader.list_by_cluster("a1", "cl1")
+
+    assert [fm.name for fm, _ in results] == ["aaa", "zzz"]
 
 
 async def test_read_main_propagates_validation_error(
