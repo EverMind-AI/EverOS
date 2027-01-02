@@ -7,13 +7,15 @@ __all__ = ["ExtractionSupervisor", "FinishedMemcells"]
 import asyncio
 import json
 from collections import Counter
+from contextlib import asynccontextmanager, contextmanager
 from typing import TYPE_CHECKING, Any
 
+from everos.core.errors import SessionBusyError
 from everos.core.observability.logging import get_logger
 from everos.memory.ports import Scope, all_of, eq
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Coroutine
+    from collections.abc import AsyncIterator, Collection, Coroutine, Iterator
 
     from everos.memory.ports import EpisodeIndex, EpisodeStore, MemcellStore
 
@@ -46,8 +48,46 @@ class ExtractionSupervisor:
 
     def __init__(self) -> None:
         self._tasks: set[asyncio.Task[Any]] = set()
+        self._task_spaces: dict[asyncio.Task[Any], tuple[str, str] | None] = {}
         self._running: Counter[str] = Counter()
         self._succeeded: dict[str, None] = {}  # insertion-ordered set
+        self._preparing: Counter[tuple[str, str]] = Counter()
+        self._delete_blocked: set[tuple[str, str]] = set()
+        self._delete_changed = asyncio.Event()
+
+    @asynccontextmanager
+    async def prepare(self, space: tuple[str, str]) -> AsyncIterator[None]:
+        """Enter one cut, waiting for a deletion of the same app/project.
+
+        Other app/project spaces keep running: only the space this cut writes
+        to is fenced.
+        """
+        while space in self._delete_blocked:
+            self._delete_changed.clear()
+            await self._delete_changed.wait()
+        self._preparing[space] += 1
+        try:
+            yield
+        finally:
+            self._preparing[space] -= 1
+            if not self._preparing[space]:
+                del self._preparing[space]
+
+    @contextmanager
+    def fence_delete(self, space: tuple[str, str]) -> Iterator[None]:
+        """Block cuts in one app/project while its deletion runs.
+
+        Cuts already inside ``prepare`` or a deletion already running in the
+        same space refuse; deletions of unrelated spaces are independent.
+        """
+        if self._preparing.get(space) or space in self._delete_blocked:
+            raise SessionBusyError("memory work is running; nothing was deleted")
+        self._delete_blocked.add(space)
+        try:
+            yield
+        finally:
+            self._delete_blocked.discard(space)
+            self._delete_changed.set()
 
     def accounted_for(self, memcell_ids: Collection[str]) -> set[str]:
         """Of ``memcell_ids``, those extracting now or recently extracted here.
@@ -65,18 +105,24 @@ class ExtractionSupervisor:
         memcell_ids: list[str],
         label: str = "memorize_extraction",
         expected: tuple[type[BaseException], ...] = (),
+        space: tuple[str, str] | None = None,
     ) -> asyncio.Task[T]:
         """Run ``coro`` as a task that outlives its caller.
 
         A failure is logged as ``<label>_failed`` unless it is one of
         ``expected`` (an answer the caller reports itself).
+
+        ``space`` is the ``(app_id, project_id)`` a scoped :meth:`drain` waits
+        for; ``None`` is waited for by shutdown (and an unscoped drain) only.
         """
         task: asyncio.Task[T] = asyncio.ensure_future(coro)
         self._tasks.add(task)
+        self._task_spaces[task] = space
         self._running.update(memcell_ids)
 
         def _done(t: asyncio.Task[T]) -> None:
             self._tasks.discard(t)
+            self._task_spaces.pop(t, None)
             self._running.subtract(memcell_ids)
             self._running = +self._running  # drop the ids no task holds
             if not t.cancelled() and t.exception() is None:
@@ -106,12 +152,35 @@ class ExtractionSupervisor:
     def in_flight(self) -> int:
         return len(self._tasks)
 
-    async def drain(self, wait_seconds: float) -> int:
-        """Wait up to ``wait_seconds`` for running extractions; return what is left."""
-        pending = {t for t in self._tasks if not t.done()}
+    async def drain(
+        self,
+        wait_seconds: float,
+        *,
+        exclude_current: bool = False,
+        space: tuple[str, str] | None = None,
+    ) -> int:
+        """Wait up to ``wait_seconds`` for running tasks; return what is left.
+
+        With ``space``, only tasks belonging to that ``(app_id, project_id)``
+        count as in flight. Without it, every supervised task counts.
+        """
+        current = asyncio.current_task() if exclude_current else None
+        pending = {
+            t
+            for t in self._tasks
+            if t is not current
+            and not t.done()
+            and (space is None or self._task_spaces.get(t) == space)
+        }
         if pending:
             await asyncio.wait(pending, timeout=wait_seconds)
-        return sum(1 for t in self._tasks if not t.done())
+        return sum(
+            1
+            for t in self._tasks
+            if t is not current
+            and not t.done()
+            and (space is None or self._task_spaces.get(t) == space)
+        )
 
     async def shutdown(self, wait_seconds: float) -> None:
         """:meth:`drain` for shutdown: log what runs, and what is abandoned."""

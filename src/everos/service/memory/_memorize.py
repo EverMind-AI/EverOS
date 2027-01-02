@@ -184,13 +184,15 @@ class Memorizer:
             # Buffers and memcells are scoped by app / project, so two sessions
             # that merely share a session_id across projects must not wait on
             # each other (the queue runs them side by side).
-            lock_key = session_key(
-                payload.get("app_id", "default"),
-                payload.get("project_id", "default"),
-                session_id,
-            )
+            app_id = payload.get("app_id", "default")
+            project_id = payload.get("project_id", "default")
+            space = (app_id, project_id)
+            lock_key = session_key(app_id, project_id, session_id)
             timeout_s = self._settings.memorize.session_lock_timeout_seconds
-            async with LOCKS.hold("session", lock_key, max_wait=timeout_s):
+            async with (
+                self._extractions.prepare(space),
+                LOCKS.hold("session", lock_key, max_wait=timeout_s),
+            ):
                 prepared = await self._cut(
                     payload,
                     mode=mode,
@@ -209,15 +211,13 @@ class Memorizer:
                 if self._purge_marks is not None:
                     # Tracked so a purge of the scope waits for it, even after
                     # the request is gone.
-                    where = (
-                        payload.get("app_id", "default"),
-                        payload.get("project_id", "default"),
-                    )
+                    where = space
                     work = _tracked(work, self._purge_marks, origin_or_now(), where)
                 extraction = self._extractions.supervise(
                     work,
                     session_id=session_id,
                     memcell_ids=boundary.memcell_ids,
+                    space=space,
                 )
             try:
                 return await asyncio.shield(extraction)

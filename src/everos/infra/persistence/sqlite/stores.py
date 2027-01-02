@@ -91,6 +91,21 @@ class SqliteSessionBufferStore:
         )
         return [_row_to_message(row) for row in rows]
 
+    async def remove_owner(
+        self,
+        *,
+        app_id: str,
+        project_id: str,
+        owner_id: str,
+        session_id: str | None = None,
+    ) -> int:
+        return await self._buffer.remove_owner(
+            app_id=app_id,
+            project_id=project_id,
+            owner_id=owner_id,
+            session_id=session_id,
+        )
+
     async def keep(
         self,
         session: SessionKey,
