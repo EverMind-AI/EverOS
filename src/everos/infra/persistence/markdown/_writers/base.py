@@ -36,9 +36,11 @@ from everos.core.utils.datetime import today_with_timezone
 from everos.infra.persistence.markdown._base.entries import (
     Entry,
     EntryId,
+    escape_section_body,
     render_structured_entry,
     section_value_span,
     split_entries,
+    unescape_section_body,
 )
 from everos.infra.persistence.markdown._base.frontmatter import (
     BaseFrontmatter,
@@ -294,10 +296,16 @@ class BaseDailyWriter:
             except FileNotFoundError:
                 return False
             span = section_value_span(raw, entry_id, title)
-            if span is None or raw[span[0] : span[1]] != expected:
+            if (
+                span is None
+                or unescape_section_body(raw[span[0] : span[1]]) != expected
+            ):
                 return False
             start, end = span
-            await self._writer.write(path, raw[:start] + value.rstrip() + raw[end:])
+            await self._writer.write(
+                path,
+                raw[:start] + escape_section_body(value.rstrip()) + raw[end:],
+            )
             return True
 
     async def drop_deprecations(self, path: Path, keys: Collection[str]) -> bool:

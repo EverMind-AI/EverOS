@@ -717,3 +717,35 @@ async def test_has_parent_finds_the_written_episode(root: MemoryRoot) -> None:
 
     assert await store.has_parent(_user(), "mc_1") is True
     assert await store.has_parent(_user(), "mc_other") is False
+
+
+async def test_episode_with_h3_headings_round_trips_and_replaces_summary(
+    root: MemoryRoot,
+) -> None:
+    """Narrative H3 headings survive store round-trip and summary CAS updates."""
+    store = MarkdownEpisodeStore(root)
+    narrative = (
+        "Planning meeting\n"
+        "### Action items\n"
+        "Send the revised quote on Friday.\n"
+        "### Summary\n"
+        "Not the episode summary."
+    )
+    ref = await store.append(
+        _user(),
+        _episode(subject="Planning", summary="Budget agreed.", episode=narrative),
+        only_if=NO_SOURCE_CHECK,
+    )
+    assert ref is not None
+
+    (stored,) = await store.read_many(_user(), [ref.entry_id])
+    assert stored.item.subject == "Planning"
+    assert stored.item.summary == "Budget agreed."
+    assert stored.item.episode == narrative
+
+    assert await store.replace_summary(
+        _user(), ref.entry_id, expected="Budget agreed.", summary="Final budget."
+    )
+    (updated,) = await store.read_many(_user(), [ref.entry_id])
+    assert updated.item.summary == "Final budget."
+    assert updated.item.episode == narrative

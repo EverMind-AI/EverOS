@@ -45,6 +45,10 @@ strings, and manually-typed timestamps; the strong-typed model lives
 in business writers + the SQLite/LanceDB indexes. A heading or field
 line inside a closed code fence is example markdown, not a field of
 the entry — the parser and :func:`section_value_span` both skip it.
+Unfenced ``###`` lines inside a section body are backslash-escaped on
+render (``\### ...``, reversible for existing backslashes) and
+unescaped on parse so narrative headings never split or overwrite
+sections.
 
 Cross-user uniqueness is handled at the database layer via a composite
 ``<user_id>_<entry_id>`` field; it is *not* encoded into the
@@ -240,6 +244,12 @@ _INLINE_RE = re.compile(
 )
 # H3 line: ``### Title``.
 _H3_RE = re.compile(r"^###\s+(.+?)\s*$", re.MULTILINE)
+# Unfenced section-body lines that would collide with ``_H3_RE`` (including
+# bare ``###`` before a newline, since ``\s+`` crosses newlines) or with an
+# already-escaped form (``\###`` -> ``\\###``), leaving ``#### ...`` and
+# ``###word`` untouched.
+_SECTION_H3_ESCAPE_RE = re.compile(r"^(\\*)(###(?:\s|$))", re.MULTILINE)
+_SECTION_H3_UNESCAPE_RE = re.compile(r"^\\(\\*)(###(?:\s|$))", re.MULTILINE)
 # Fenced code block delimiter: three or more backticks or tildes, indented by
 # at most three spaces, optionally followed by an info string.
 _FENCE_RE = re.compile(r"^ {0,3}(?P<fence>`{3,}|~{3,})(?P<info>[^\n]*)$", re.MULTILINE)
@@ -306,6 +316,42 @@ def _unfenced(
     return [m for m in matches if not any(s <= m.start() < e for s, e in fences)]
 
 
+def escape_section_body(body: str) -> str:
+    """Escape unfenced ``###`` lines so section content cannot split sections.
+
+    Lines inside a closed fenced code block are already skipped by
+    :func:`parse_structured_entry` and :func:`section_value_span`, so they
+    are left untouched. Outside closed fences, every line matching
+    ``\\*###`` followed by whitespace or end-of-line gains one leading
+    backslash, making the transform bijective with
+    :func:`unescape_section_body`.
+    """
+    if "###" not in body:
+        return body
+    fences = _fenced_spans(body)
+
+    def _replace(match: re.Match[str]) -> str:
+        if any(s <= match.start() < e for s, e in fences):
+            return match.group(0)
+        return "\\" + match.group(0)
+
+    return _SECTION_H3_ESCAPE_RE.sub(_replace, body)
+
+
+def unescape_section_body(body: str) -> str:
+    """Inverse of :func:`escape_section_body` for unfenced ``\\###`` lines."""
+    if "\\###" not in body:
+        return body
+    fences = _fenced_spans(body)
+
+    def _replace(match: re.Match[str]) -> str:
+        if any(s <= match.start() < e for s, e in fences):
+            return match.group(0)
+        return match.group(1) + match.group(2)
+
+    return _SECTION_H3_UNESCAPE_RE.sub(_replace, body)
+
+
 @dataclass(frozen=True)
 class StructuredEntry(Entry):
     """:class:`Entry` whose body has been parsed as audit-form data.
@@ -361,7 +407,7 @@ def render_structured_entry(
     for title, body in sections.items():
         lines.append("")
         lines.append(f"### {title}")
-        lines.append(body.rstrip())
+        lines.append(escape_section_body(body.rstrip()))
 
     return "\n".join(lines)
 
@@ -398,7 +444,9 @@ def parse_structured_entry(
     for i, heading in enumerate(headings):
         title = heading.group(1).strip()
         stop = headings[i + 1].start() if i + 1 < len(headings) else len(text)
-        sections_dict[title] = text[heading.end() : stop].strip("\n").rstrip()
+        sections_dict[title] = unescape_section_body(
+            text[heading.end() : stop].strip("\n").rstrip()
+        )
 
     header: str | None = None
     h2 = next(iter(_unfenced(_H2_RE.finditer(head), fences)), None)
@@ -434,9 +482,11 @@ def parse_structured_entry(
 def section_value_span(text: str, entry_id: str, title: str) -> tuple[int, int] | None:
     """Offsets in ``text`` of the ``### title`` value of entry ``entry_id``.
 
-    The span covers what :func:`parse_structured_entry` returns for that
-    section -- the blank lines around it and its trailing whitespace are
-    outside -- so putting another stripped value there round-trips through
+    The span covers the stored section slice in ``text`` -- the blank lines
+    around it and its trailing whitespace are outside -- whose unescaped
+    content (:func:`unescape_section_body`) is what
+    :func:`parse_structured_entry` returns. Putting another stripped and
+    escaped (:func:`escape_section_body`) value there round-trips through
     the parser. With the title repeated, the last one wins, as in the parser.
 
     Returns:

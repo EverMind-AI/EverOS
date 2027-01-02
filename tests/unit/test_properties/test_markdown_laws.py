@@ -22,9 +22,9 @@ generated domain, with the domain's limits spelled out:
    end in ``\n`` or in text, never in a bare carriage return.
 4. ``render_structured_entry`` then ``parse_structured_entry`` returns the
    header, the inline fields and the sections, for single-line keys and
-   values and section bodies with no ``###`` heading line. The audit form
-   has no escaping, so a section body that itself contains a ``### ``
-   line splits into two sections: a documented limit of the format.
+   values and arbitrary section bodies (including ``### `` headings, which
+   are backslash-escaped outside closed code fences on render and
+   unescaped on parse).
 5. ``parse_inline_list`` inverts ``_render_value`` for lists of ids drawn
    from the entry-id alphabet (no commas, no edge whitespace).
 6. Every ``session_id`` the API accepts (``SessionId``) comes back from a
@@ -121,7 +121,6 @@ _section_body = st.text(max_size=120).filter(
         # The H3 pattern's trailing ``\s*`` runs on over a whitespace-only first
         # line ("\n", "\r\n", "\x0c\n", "  \n" ...), so it is not kept.
         "\n" not in re.match(r"\s*", s).group()
-        and not any(line.startswith("###") for line in s.splitlines())
     )
 )
 

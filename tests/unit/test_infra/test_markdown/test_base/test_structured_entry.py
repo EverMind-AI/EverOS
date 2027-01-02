@@ -260,3 +260,53 @@ def test_parse_unclosed_fence_leaves_a_later_closed_fence_intact() -> None:
         "Body": "the body\n~~~md\n### Summary\nan example\n~~~",
         "Notes": "the notes",
     }
+
+
+# ── unfenced H3 headings inside section bodies ──────────────────────────
+
+
+@pytest.mark.parametrize(
+    "heading",
+    ["#### Action items", "### Action items", "### Summary", "###\tAction items"],
+)
+def test_round_trip_preserves_markdown_headings_in_section_body(heading: str) -> None:
+    """An H3 heading in narrative text keeps Content intact and Summary untouched."""
+    content = f"Planning meeting\n{heading}\nSend the revised quote on Friday."
+    sections = {
+        "Subject": "Planning",
+        "Summary": "Budget agreed.",
+        "Content": content,
+    }
+    rendered = render_structured_entry(header="ep_20260101_00000001", sections=sections)
+    parsed = parse_structured_entry(rendered)
+    assert parsed.sections == sections
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "### First line heading\nbody text",
+        "intro\n\\### Already escaped\noutro",
+        "intro\n\\\\### Double escaped\noutro",
+        "intro\n###\nnext line",
+        "intro\n###",
+        (
+            "intro\n"
+            "```md\n"
+            "### Fenced example\n"
+            "\\### Fenced backslash\n"
+            "```\n"
+            "### Real H3\n"
+            "after"
+        ),
+    ],
+)
+def test_round_trip_preserves_escaped_bare_and_mixed_h3_lines(body: str) -> None:
+    """Escaping round-trips literal backslashes, bare ``###``, and fenced blocks."""
+    sections = {"Summary": "Real summary", "Content": body, "Notes": "Trailing section"}
+    rendered = render_structured_entry(header="ep_001", sections=sections)
+    # Fenced examples stay verbatim inside the code block.
+    if "```md" in body:
+        assert "```md\n### Fenced example\n\\### Fenced backslash\n```" in rendered
+    parsed = parse_structured_entry(rendered)
+    assert parsed.sections == sections
