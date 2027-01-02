@@ -238,10 +238,12 @@ class MemoryService:
         The client can retry after deletion completes.
         """
 
+        space = (app_id, project_id)
+
         async def fenced_delete() -> DeleteResult:
-            with self._extractions.fence_delete():
+            with self._extractions.fence_delete(space):
                 left = await self._extractions.drain(
-                    self._delete_wait, exclude_current=True
+                    self._delete_wait, exclude_current=True, space=space
                 )
                 if left:
                     raise SessionBusyError(
@@ -262,6 +264,7 @@ class MemoryService:
             memcell_ids=[],
             label="memory_delete",
             expected=(SessionBusyError, PathTraversalError),
+            space=space,
         )
         try:
             return await asyncio.shield(task)
@@ -297,6 +300,7 @@ class MemoryService:
             session_id=None,
             memcell_ids=[],
             label="memory_delete_by_ids",
+            space=(app_id, project_id),
         )
         try:
             return await asyncio.shield(task)
